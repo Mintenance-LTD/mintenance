@@ -147,8 +147,8 @@ The exports contain 14,478 image entries, 5,603 with annotations. Exact-byte ded
 be pooled into a benchmark. Annotation differences and coarse visual matches have separate review
 reports. No new split or training eligibility was assigned.
 
-The library also holds 175 original-resolution images from the four smaller projects and 696 AI
-draft images in a separate `ai-drafts/` folder. Full local box coordinates are available for 497 of
+The library also holds 175 original-resolution images from the four smaller projects and 733 AI
+draft images in a separate `ai-drafts/` folder. Full local box coordinates are available for 534 of
 those drafts; the remainder link to their full Roboflow annotations and saved checkpoint receipts.
 Original-resolution images must not inherit resized-version coordinates without checking transforms.
 All candidates remain pending independent review, source-permission checks and capture grouping.
@@ -161,14 +161,14 @@ no drafts were accepted into the dataset, and the beta/pilot training holds rema
 
 Pass 5 stops at original browser queue position 483: 262 images inspected, with 170 draft-labelled
 images / 198 boxes and 92 flag-only images. After browser control became unavailable, pass 6 switched
-to direct original-image inspection through the connector and a saved ID queue. Its first 600 images
-contain 395 draft-labelled images / 442 boxes and 205 flag-only images. Connector searches verified all
-862 pass 5/6 records, annotation counts and expected tags. All pass 6 boxes passed local boundary checks.
-At the 600-image checkpoint, offset pagination duplicated two rows and omitted two others; overlapping
+to direct original-image inspection through the connector and a saved ID queue. Its first 668 saved images
+contain 432 draft-labelled images / 480 boxes and 236 flag-only images. Connector searches verified all
+930 pass 5/6 records, annotation counts and expected tags. All pass 6 boxes passed local boundary checks.
+At both the 600- and 668-image checkpoints, offset pagination duplicated two rows and omitted two others; overlapping
 boundary reads recovered both missing IDs, and all expected IDs/counts/tags then matched. Use unique
 IDs and compare every expected record rather than trusting returned page lengths.
-The library also stores the 297 flag-only originals
-in `review-only/`; these are not confirmed negatives. All 1,168 original downloads passed hash and
+The library also stores the 328 flag-only originals
+in `review-only/`; these are not confirmed negatives. All 1,236 original downloads passed hash and
 dimension checks. No training eligibility was granted.
 
 The continuation ending at index 599 added 200 inspected images: 116 draft-labelled images / 132 boxes and 84
@@ -182,8 +182,9 @@ also needs approved whole-image assessment targets; detection boxes alone do not
 ### Subsequent inspection and review preparation (26 October)
 
 A further 200 originals, queue indices 600–799, have now been inspected. Clear visible regions have
-draft proposals; ambiguous cases retain review flags and observations. Uploads are slower than
-inspection because the connector is returning write-rate limits. Do not count prepared local
+draft proposals; ambiguous cases retain review flags and observations. Of those 200, 68 were saved
+and verified remotely (37 draft-labelled images / 38 boxes and 31 flag-only images); 132 remain local.
+The sequential uploader stopped after exhausting rate-limit retries. Do not count prepared local
 proposals as saved Roboflow annotations. The next **uninspected** queue index is 800, leaving 1,009
 uninspected records in this saved queue; some inspected records still require upload.
 
@@ -191,15 +192,22 @@ The private recovery files are:
 
 - `.vercel/roboflow-annotation-pass-6-2026-10-26.json`: successful annotation/tag receipts.
 - `.vercel/roboflow-local-proposals-2026-10-26.json`: 65 proposals for indices 635–699, with per-row
-  upload status. A sequential uploader is processing these with rate-limit backoff.
+  upload status: 33 saved, 32 pending. The uploader has stopped; no background upload is running.
 - `.vercel/roboflow-local-proposals-next-2026-10-26.json`: 100 prepared proposals for indices 700–799
   (59 draft-labelled images / 62 boxes and 41 flag-only images), not yet uploaded.
 
 Reconcile pending proposals by image ID against the main receipt and fresh remote searches before
 resuming. An annotation may have saved before its tag request failed: finish only the missing tag
 write in that case, and never enable annotation overwrite to bypass a conflict. All proposals remain
-outside the accepted dataset. The 600-image snapshot and source-library counts above are the last
+outside the accepted dataset. The 668-image snapshot and source-library counts above are the last
 fully reconciled library snapshot, not the current inspection total.
+
+The next upload is flag-only index 668, `jXH0xDWNSMuV3xLLmS8P`; no annotation was saved for it.
+See `.vercel/roboflow-upload-state-2026-10-26.json`,
+`.vercel/roboflow-direct-verification-668.json` and
+`.vercel/roboflow-remote-annotation-snapshot-668.json`. Resume pending uploads after the service
+accepts writes, without repeating completed annotation saves. The synchronized library contains
+all 930 verified pass 5/6 records; its 1,236 originals passed dimension and hash checks.
 
 A 50-image calibration pack (25 draft-labelled and 25 uncertain, with 50 distinct image hashes) is
 prepared in ignored `training-data/annotation-review-2026-10-26/`. Open `index.html` for originals,

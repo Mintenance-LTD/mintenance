@@ -89,6 +89,15 @@ Inspect a small sample from these sources after the calibration review identifie
 Prefer original colour images and retain each source's annotations separately until mapping and
 deduplication are complete. The workspace name alone does not verify an institutional affiliation.
 
+Six original images were sampled separately, three each from Damp Stain and Spalling and exposed
+rebar. The damp examples include tile-joint discoloration, a dark ceiling/wall band and a mottled
+shower floor; these illustrate why stain, mould and missing finish need distinct review criteria.
+The spalling examples show concrete surface loss, exposed metal and varied framing/resolution.
+Only originals and annotation counts/classes were inspected, not mask geometry, so annotation
+quality is still unverified. The Damp Stain image-search endpoint reported 1,019 records while its
+listing reported 985; choose a fixed export version and reconcile counts before importing.
+These six samples are held separately in ignored local inspection storage, not in the training library.
+
 ## Regenerate the local pack
 
 Run from the repository root with Node 20.19.4. The candidate library and generated pack stay in
