@@ -179,50 +179,64 @@ Do not start training from these drafts yet: independent annotation review, sour
 capture grouping and a clean held-out evaluation split remain unresolved. The main assessment VLM
 also needs approved whole-image assessment targets; detection boxes alone do not supply them.
 
-### Subsequent inspection and review preparation (26 October)
+### Current pause checkpoint (26 October, 23:05 UTC)
 
-A further 200 originals, queue indices 600–799, have now been inspected. Clear visible regions have
-draft proposals; ambiguous cases retain review flags and observations. Of those 200, 68 were saved
-and verified remotely (37 draft-labelled images / 38 boxes and 31 flag-only images); 132 remain local.
-The sequential uploader stopped after exhausting rate-limit retries. Do not count prepared local
-proposals as saved Roboflow annotations. The next **uninspected** queue index is 800, leaving 1,009
-uninspected records in this saved queue; some inspected records still require upload.
+Paused at the user's request. **No background uploader or retry is running.**
+The saved direct queue has **1,809 rows but only 1,566 unique image IDs**: 243 rows repeat earlier IDs.
+Earlier remaining-image estimates based on row counts were overstated. Because offset pagination
+also duplicated/omitted records, coverage of the full 2,301-image job still needs reconciliation.
+
+**1,344 unique images have been inspected** from this saved queue; 222 unique images remain.
+The first **690 records are saved and remotely verified**: 442 draft-labelled images / 492 boxes
+and 248 flag-only images. This continuation recovered 22 queued records. A further **654 unique
+proposals remain local**: 423 draft-labelled images / 461 boxes and 231 flag-only images.
+All remain AI proposals, outside the accepted dataset and ineligible for training.
+
+The latest remote snapshot contains all 952 pass 5/6 records (612 draft-tagged and 340 flag-only).
+Overlapping pagination reads recovered two omitted IDs; all expected tags and annotation counts
+matched. The synchronized library has 1,258 originals, all verified by dimensions and SHA-256:
+175 smaller-project originals, 743 AI-draft originals (544 with local coordinates), and 340
+review-only originals. Flag-only records are not confirmed negatives.
 
 The private recovery files are:
 
-- `.vercel/roboflow-annotation-pass-6-2026-10-26.json`: successful annotation/tag receipts.
-- `.vercel/roboflow-local-proposals-2026-10-26.json`: 65 proposals for indices 635–699, with per-row
-  upload status: 33 saved, 32 pending. The uploader has stopped; no background upload is running.
-- `.vercel/roboflow-local-proposals-next-2026-10-26.json`: 100 prepared proposals for indices 700–799
-  (59 draft-labelled images / 62 boxes and 41 flag-only images), not yet uploaded.
+- `.vercel/roboflow-annotation-pass-6-2026-10-26.json`: 690 successful annotation/tag receipts.
+- `.vercel/roboflow-local-proposals-2026-10-26.json`: indices 635–699, 55 saved / 10 pending.
+- `.vercel/roboflow-local-proposals-next-2026-10-26.json`: 100 pending proposals, indices 700–799.
+- `.vercel/roboflow-local-proposals-800-2026-10-26.json`: 200 pending proposals, indices 800–999.
+- `.vercel/roboflow-local-proposals-1000-2026-10-26.json`: 344 pending unique proposals,
+  indices 1000–1055 plus 288 later unique IDs through source queue index 1562. These are noncontiguous.
+- `.vercel/roboflow-queue-duplicate-audit-2026-10-26.json`: repeated queue IDs.
+- `.vercel/roboflow-repeat-inspections-2026-10-26.json`: 96 repeat inspections excluded from
+  upload; earlier proposals retained. Seventy box arrays differ, including coordinate variations;
+  these are reconciliation cases, not 70 established labelling errors. No earlier labels were overwritten.
+- `.vercel/roboflow-upload-state-2026-10-26.json`: paused status and exact next records.
+- `.vercel/roboflow-upload-retry-5-journal-2026-10-26.json`: latest stopped retry.
+- `.vercel/roboflow-remote-annotation-snapshot-690.json`: latest verified remote metadata.
 
-Reconcile pending proposals by image ID against the main receipt and fresh remote searches before
-resuming. An annotation may have saved before its tag request failed: finish only the missing tag
-write in that case, and never enable annotation overwrite to bypass a conflict. All proposals remain
-outside the accepted dataset. The 668-image snapshot and source-library counts above are the last
-fully reconciled library snapshot, not the current inspection total.
+**Next upload:** flag-only source queue index 690, `25U3zNKEP6TOJb0Gs8qc`. Its tag write
+still returned "Too Many Requests" after cooldown/retries; no annotation or tags were saved for it.
+Earlier partial annotation/tag writes at 685 and 686 were recovered and reconciled. There are no
+known unresolved partial annotation writes. Resume only when the user asks, reconcile IDs against
+receipts and fresh remote searches, and retry missing operations without annotation overwrite.
 
-The next upload is flag-only index 668, `jXH0xDWNSMuV3xLLmS8P`; no annotation was saved for it.
-See `.vercel/roboflow-upload-state-2026-10-26.json`,
-`.vercel/roboflow-direct-verification-668.json` and
-`.vercel/roboflow-remote-annotation-snapshot-668.json`. Resume pending uploads after the service
-accepts writes, without repeating completed annotation saves. The synchronized library contains
-all 930 verified pass 5/6 records; its 1,236 originals passed dimension and hash checks.
+**Next inspection:** source queue index 1563, `awdRs8EWWLh4mgd7gvba`. Images 1563–1570 were
+displayed but no proposals were saved before the pause; inspect them again. Build the continuation
+list by unique image ID minus all receipt/proposal IDs. Do not use proposal array lengths as raw
+queue offsets. All 1,566 unique saved-queue originals are downloaded; 1,563 distinct byte hashes
+were found. No annotations were propagated automatically to similar crops.
 
-A 50-image calibration pack (25 draft-labelled and 25 uncertain, with 50 distinct image hashes) is
-prepared in ignored `training-data/annotation-review-2026-10-26/`. Open `index.html` for originals,
+A 50-image calibration pack (25 draft-labelled and 25 uncertain, with 50 distinct image hashes)
+remains in ignored `training-data/annotation-review-2026-10-26/`. Open `index.html` for originals,
 optional draft overlays and Roboflow links; record decisions in `review-register.csv`. No reviewer
-decisions have been invented. The [review guide](ROBOFLOW_REVIEW_GUIDE.md) explains the handoff,
-corrections, permissions, capture grouping and separate VLM review. It also records a small public
-Universe shortlist for damp, mould, surface loss and exposed rebar; no external project was imported.
-The reusable generator is `scripts/vlm-training/build-annotation-review-pack.mjs`; its four focused
-tests passed. Private images and populated review records stay out of Git.
+decisions have been invented. The [review guide](ROBOFLOW_REVIEW_GUIDE.md) explains corrections,
+permissions, capture grouping and separate VLM review, and records the public Universe shortlist.
+No external project was imported. The review-pack generator's four focused tests passed previously.
+Private images and populated review records stay out of Git.
 
-The backlog is unfinished. Resume from `.vercel/roboflow-direct-review-queue.json` and the last
-`sourceQueueIndex` in `.vercel/roboflow-annotation-pass-6-2026-10-26.json`; these indexes are independent
-of the browser queue. The source library contains copies of all pass receipts and
-`annotation-sync-verification.json`. Later progress may exceed the counts above; inspect the live
-checkpoint and re-verify before reporting it.
+The backlog is unfinished. Before claiming complete coverage, reconcile a fresh full-job ID
+inventory against all prior passes and current proposals. Keep related crops, rotations and capture
+frames together for splitting; draft boxes do not supply full assessment targets.
 
 Export an existing Roboflow dataset version as **COCO JSON** and extract it locally. The audit
 recognizes `_annotations.coco.json` at the root or in `train`, `valid`, and `test`, with image
