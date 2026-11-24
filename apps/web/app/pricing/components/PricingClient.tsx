@@ -779,9 +779,17 @@ export function PricingClient({
                 color: 'var(--me-brand)',
                 borderRadius: 'var(--me-radius-card)',
               }}
-              onClick={() => router.push(AGENCY_DEMO_PATH)}
+              onClick={() =>
+                router.push(
+                  userType === 'homeowner'
+                    ? AGENCY_DEMO_PATH
+                    : '/contact?subject=Contractor%20plan%20enquiry'
+                )
+              }
             >
-              Request an agency demo
+              {userType === 'homeowner'
+                ? 'Request an agency demo'
+                : 'Ask about contractor plans'}
             </MotionButton>
             <MotionButton
               whileHover={{ scale: 1.05 }}
