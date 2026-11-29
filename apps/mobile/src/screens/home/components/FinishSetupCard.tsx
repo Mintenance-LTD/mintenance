@@ -11,13 +11,8 @@
  *
  * Navigation plumbing
  * --------------------
- * The card lives under the tab navigator, so to reach screens
- * in sibling stacks (ProfileTab / BusinessTab) we call
- * `navigation.navigate('ProfileTab', { screen: 'Foo' })` at the
- * root level. The `NavigationProp` here is loosely typed
- * because each dashboard gets its own typed `useNavigation`
- * binding — trying to thread a single strict type through all
- * stacks is more friction than it's worth for three callers.
+ * The card lives under the tab navigator. Its actions target
+ * screens inside the Profile and Business tabs.
  */
 
 import React from 'react';
@@ -37,11 +32,10 @@ import { useOnboardingProgress } from '../../../hooks/useOnboardingProgress';
 import type { OnboardingActionKey } from '../../../hooks/useOnboardingProgress';
 import { logger } from '../../../utils/logger';
 import { me } from '../../../design-system/mint-editorial';
-
-type Navigation = NavigationProp<Record<string, object | undefined>>;
+import type { RootTabParamList } from '../../../navigation/types';
 
 export const FinishSetupCard: React.FC = () => {
-  const navigation = useNavigation<Navigation>();
+  const navigation = useNavigation<NavigationProp<RootTabParamList>>();
   const { user } = useAuth();
   const progress = useOnboardingProgress();
 
@@ -70,7 +64,10 @@ export const FinishSetupCard: React.FC = () => {
         navigation.navigate('ProfileTab', { screen: 'EditProfile', initial: false });
         return;
       case 'add_property':
-        navigation.navigate('BusinessTab', { screen: 'AddProperty' });
+        navigation.navigate('ProfileTab', {
+          screen: 'AddProperty',
+          initial: false,
+        });
         return;
       case 'verify_business':
         navigation.navigate('BusinessTab', {
