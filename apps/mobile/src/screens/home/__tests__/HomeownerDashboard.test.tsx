@@ -7,8 +7,8 @@
  *  - @react-navigation/native (capture navigate())
  *  - useAuth (drive user / signOut)
  *  - logger, animations primitives, Ionicons
- *  - dashboard sub-components other than the agency shortcut, plus push-permission (stubbed to host
- *    elements that re-expose their callback props as fireable buttons)
+ *  - dashboard sub-components other than the property view picker, plus
+ *    push-permission (stubbed to expose their callbacks as fireable buttons)
  *
  * Goal: exercise every handler/CTA/nav-row and every conditional branch
  * (greeting by hour, jobsLoading vs active vs empty subtitle, unread
@@ -23,7 +23,7 @@ import { render, fireEvent } from '@testing-library/react-native';
 // import after mocks
 // ============================================================================
 import { HomeownerDashboard } from '../HomeownerDashboard';
-const mockPropertyView = { view: 'home', ready: true };
+const mockPropertyView = { view: 'home', ready: true, enabled: true };
 jest.mock('../../../hooks/usePropertyView', () => ({
   usePropertyView: () => mockPropertyView,
 }));
@@ -427,17 +427,25 @@ describe('HomeownerDashboard', () => {
     };
   });
 
-  it('opens the landlord quote inbox from the real Agency shortcut', () => {
-    const { getByText, queryByText, rerender } = render(<HomeownerDashboard />);
-    expect(queryByText('Open agency quote approvals')).toBeNull();
+  it('opens property manager quotes from the Agency dropdown', () => {
+    const { getByLabelText, getByText, queryByText, rerender } = render(
+      <HomeownerDashboard />
+    );
+    fireEvent.press(getByLabelText('Your view: My home'));
+    expect(queryByText('Property manager quotes')).toBeNull();
+    fireEvent.press(getByLabelText('Close Your view'));
+
     mockPropertyView.view = 'agency';
     rerender(<HomeownerDashboard />);
-    fireEvent.press(getByText('Open agency quote approvals'));
+    expect(queryByText('Property manager quotes')).toBeNull();
+    fireEvent.press(getByLabelText('Your view: Agency'));
+    fireEvent.press(getByText('Property manager quotes'));
 
     expect(mockNavigate).toHaveBeenCalledWith('ProfileTab', {
       screen: 'AgencyPrivateWork',
       params: { viewer: 'landlord' },
     });
+    expect(queryByText('Property manager quotes')).toBeNull();
   });
 
   // --------------------------------------------------------------------------

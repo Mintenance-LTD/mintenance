@@ -7,13 +7,21 @@ import {
   canManageInbox,
   type WorkspaceAccess,
 } from '../../screens/properties/components/portfolioInboxModel';
-import { PROPERTY_VIEWS, type PropertyView } from '@mintenance/shared';
+import {
+  PROPERTY_VIEWS,
+  propertyNavigationVisible,
+  type PropertyView,
+} from '@mintenance/shared';
 import { usePropertyView } from '../../hooks/usePropertyView';
 import type { RootTabParamList } from '../../navigation/types';
 import { me } from '../../design-system/mint-editorial';
 import { PropertyChoice } from './PropertyChoice';
 
-export function PropertyViewSwitcher() {
+export function PropertyViewSwitcher({
+  showPropertyManagerQuotes = false,
+}: {
+  showPropertyManagerQuotes?: boolean;
+}) {
   const { view, setView, ready, enabled, saved, accountId } = usePropertyView();
   const navigation = useNavigation<NavigationProp<RootTabParamList>>();
   if (!enabled) return null;
@@ -28,6 +36,23 @@ export function PropertyViewSwitcher() {
       >
         {(dismiss) => (
           <>
+            {showPropertyManagerQuotes &&
+              ready &&
+              propertyNavigationVisible(view, '/agency-work') && (
+                <TouchableOpacity
+                  accessibilityRole='button'
+                  style={styles.linkButton}
+                  onPress={() => {
+                    dismiss();
+                    navigation.navigate('ProfileTab', {
+                      screen: 'AgencyPrivateWork',
+                      params: { viewer: 'landlord' },
+                    });
+                  }}
+                >
+                  <Text style={styles.link}>Property manager quotes</Text>
+                </TouchableOpacity>
+              )}
             <Text style={styles.detail}>
               Your plan and property permissions still apply.
             </Text>

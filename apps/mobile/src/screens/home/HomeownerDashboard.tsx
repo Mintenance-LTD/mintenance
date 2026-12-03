@@ -10,9 +10,6 @@
  * "home, taken care of" rather than "look at my numbers".
  */
 
-import { AgencyPrivateWorkShortcut } from './components/AgencyPrivateWorkShortcut';
-import { usePropertyView } from '../../hooks/usePropertyView';
-import { propertyNavigationVisible } from '@mintenance/shared';
 import { PropertyViewSwitcher } from '../../components/properties/PropertyViewSwitcher';
 import { isActiveJob } from '../../utils/jobActivity';
 import React, { useState } from 'react';
@@ -57,7 +54,6 @@ const appIcon = require('../../../assets/icon.png');
 
 export const HomeownerDashboard: React.FC = () => {
   const { user, signOut } = useAuth();
-  const { view: propertyView, ready: propertyViewReady } = usePropertyView();
   const navigation =
     useNavigation<NavigationProp<Record<string, object | undefined>>>();
   const queryClient = useQueryClient();
@@ -272,12 +268,7 @@ export const HomeownerDashboard: React.FC = () => {
           </View>
         </View>
 
-        <PropertyViewSwitcher />
-        {user?.role === 'homeowner' &&
-          propertyViewReady &&
-          propertyNavigationVisible(propertyView, '/agency-work') && (
-            <AgencyPrivateWorkShortcut viewer='landlord' />
-          )}
+        <PropertyViewSwitcher showPropertyManagerQuotes />
 
         {/* Editorial greeting — caption + serif headline + subtitle */}
         <FadeIn duration={400}>
