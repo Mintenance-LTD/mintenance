@@ -4,7 +4,7 @@
  * homeowner to add their first property BEFORE they hit the
  * "post a job" wall inside QuickJobModal.
  *
- * Primary CTA navigates to BusinessTab/AddProperty (the existing
+ * Primary CTA navigates to ProfileTab/AddProperty (the existing
  * full-screen form) — that route already exists and handles
  * address capture + persistence. Secondary "Skip for now" records
  * dismissal in AsyncStorage via the gate hook.
@@ -27,19 +27,13 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation, NavigationProp } from '@react-navigation/native';
 import { useOnboardingTheme } from '../../hooks/useOnboardingTheme';
-
-type Navigation = NavigationProp<Record<string, object | undefined>>;
+import type { RootStackParamList } from '../../navigation/types';
 
 interface FirstPropertyPromptModalProps {
   visible: boolean;
   onDismiss: () => void | Promise<unknown>;
-  /**
-   * Called after the user taps "Add property" and we've navigated
-   * away. The gate hook's `refresh()` should be wired here so the
-   * modal auto-hides after the user returns from AddPropertyScreen
-   * with a freshly created property.
-   */
-  onAfterNavigate?: () => void | Promise<unknown>;
+  /** Pause onboarding prompts so the form is visible. */
+  onAfterNavigate: () => void;
 }
 
 const BENEFITS: { icon: keyof typeof Ionicons.glyphMap; text: string }[] =
@@ -63,20 +57,16 @@ export const FirstPropertyPromptModal: React.FC<
 > = ({ visible, onDismiss, onAfterNavigate }) => {
   const theme = useOnboardingTheme();
   const styles = createStyles(theme);
-  const navigation = useNavigation<Navigation>();
+  const navigation = useNavigation<NavigationProp<RootStackParamList>>();
 
   if (!visible) return null;
 
   const handleAddProperty = () => {
-    // Send the user into the existing full-screen form. We don't
-    // want to dismiss-then-navigate because if navigation fails
-    // (unlikely but possible) the user is left staring at a dead
-    // dashboard. Navigate first; if it succeeds the modal becomes
-    // covered naturally, and we close it on the next render cycle.
-    navigation.navigate('BusinessTab', { screen: 'AddProperty' });
-    if (onAfterNavigate) {
-      void onAfterNavigate();
-    }
+    navigation.navigate('Main', {
+      screen: 'ProfileTab',
+      params: { screen: 'AddProperty', initial: false },
+    });
+    onAfterNavigate();
   };
 
   return (

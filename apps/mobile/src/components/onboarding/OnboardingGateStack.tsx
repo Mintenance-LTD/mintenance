@@ -215,7 +215,7 @@ export const OnboardingGateStack: React.FC = () => {
       <FirstPropertyPromptModal
         visible={showFirstProperty}
         onDismiss={firstProperty.dismiss}
-        onAfterNavigate={firstProperty.refresh}
+        onAfterNavigate={pauseForSetup}
       />
       <LocationSoftAskModal
         visible={showLocationSoftAsk}

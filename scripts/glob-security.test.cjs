@@ -13,17 +13,20 @@ test('lockfile excludes vulnerable modern glob and minimatch copies', () => {
     if (name.endsWith('/glob') && major >= 9)
       assert.equal(pkg.version, '14.0.3', name);
     if (name.endsWith('/minimatch') && major >= 9)
-      assert.equal(pkg.version, '11.0.3', name);
+      assert.equal(pkg.version, '11.0.8', name);
   }
 });
 
-test('minimatch bounds globstar/parent amplification at the requested limit', () => {
+test('minimatch rejects globstar/parent patterns that exceed the limit', () => {
   const source = `
+    const assert = require('node:assert/strict');
     const { Minimatch } = require(${JSON.stringify(require.resolve('minimatch'))});
-    const m = new Minimatch('**/../a/b/'.repeat(10) + '*.js', {
-      optimizationLevel: 2, braceExpandMax: 32
-    });
-    if (m.globParts.length > 32) process.exit(1);
+    assert.throws(
+      () => new Minimatch('**/../a/b/'.repeat(10) + '*.js', {
+        optimizationLevel: 2, braceExpandMax: 32
+      }),
+      { name: 'RangeError', message: /too many patterns/ }
+    );
   `;
   execFileSync(process.execPath, ['-e', source], {
     timeout: 3000,

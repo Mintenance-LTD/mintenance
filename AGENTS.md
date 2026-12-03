@@ -10,7 +10,7 @@ configuration before relying on their routing or model-readiness claims.
 ## Cursor Cloud specific instructions
 
 ### Node.js version
-This project requires Node.js **20.19.4** (see `.nvmrc`). The VM comes with Node 22 by default; the update script activates the correct version via nvm.
+This project requires Node.js **22.23.5** (see `.nvmrc`). The VM comes with Node 22 by default; the update script activates the correct version via nvm.
 
 ### Environment setup
 - **Package manager**: npm (uses `package-lock.json`, npm workspaces)

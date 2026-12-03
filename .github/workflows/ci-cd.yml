@@ -55,7 +55,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@53b83947a5a98c8d113130e565377fae1a50d02f # v6
         with:
-          node-version: '20.19.4'
+          node-version: '22.23.5'
           cache: 'npm'
 
       - name: Pin npm
@@ -223,7 +223,7 @@ jobs:
         if: steps.filter.outputs.mobile == 'true'
         uses: actions/setup-node@53b83947a5a98c8d113130e565377fae1a50d02f # v6
         with:
-          node-version: '20.19.4'
+          node-version: '22.23.5'
           cache: 'npm'
 
       - name: Pin npm
@@ -297,7 +297,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@53b83947a5a98c8d113130e565377fae1a50d02f # v6
         with:
-          node-version: '20.19.4'
+          node-version: '22.23.5'
       - name: Detect native changes
         id: changes
         env:
@@ -328,7 +328,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@53b83947a5a98c8d113130e565377fae1a50d02f # v6
         with:
-          node-version: '20.19.4'
+          node-version: '22.23.5'
           cache: 'npm'
 
       - name: Install pinned EAS CLI
@@ -393,7 +393,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@53b83947a5a98c8d113130e565377fae1a50d02f # v6
         with:
-          node-version: '20.19.4'
+          node-version: '22.23.5'
           cache: 'npm'
 
       - name: Install pinned EAS CLI
@@ -460,7 +460,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@53b83947a5a98c8d113130e565377fae1a50d02f # v6
         with:
-          node-version: '20.19.4'
+          node-version: '22.23.5'
           cache: 'npm'
 
       - name: Pin npm

@@ -134,8 +134,8 @@ docs/                  Architecture, release records, AI and pilot documentation
 
 ### Requirements
 
-- Use **Node.js 20.19.4**, pinned in [`.nvmrc`](.nvmrc), for the development/CI baseline. The root
-  engine range is `>=20.19.4 <25`.
+- Use **Node.js 22.23.5**, pinned in [`.nvmrc`](.nvmrc), for the development/CI baseline. The root
+  engine range is `>=22.23.5 <25`.
 - The root manifest declares **npm 11.6.2**. Install dependencies from the repository root.
 - Database-backed features need a configured development Supabase project. Payment testing needs
   Stripe test-mode settings.

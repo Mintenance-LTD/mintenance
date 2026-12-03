@@ -62,7 +62,7 @@ jobs:
       - name: Setup Node.js for local fixture regressions
         uses: actions/setup-node@53b83947a5a98c8d113130e565377fae1a50d02f # v6
         with:
-          node-version: '20.19.4'
+          node-version: '22.23.5'
 
       - name: Verify restored smoke test against local fixtures
         run: node --test scripts/k6-smoke.test.mjs
@@ -97,7 +97,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@53b83947a5a98c8d113130e565377fae1a50d02f # v6
         with:
-          node-version: '20.19.4'
+          node-version: '22.23.5'
 
       - name: Validate staging configuration
         working-directory: apps/web/load-tests/k6
