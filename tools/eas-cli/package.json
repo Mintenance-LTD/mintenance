@@ -2,13 +2,14 @@
   "name": "mintenance-eas-tooling",
   "private": true,
   "engines": {
-    "node": "20.19.4"
+    "node": "22.23.5"
   },
   "dependencies": {
     "eas-cli": "25.3.0"
   },
   "overrides": {
     "node-forge": "1.4.3",
-    "@oclif/plugin-autocomplete": "3.2.40"
+    "@oclif/plugin-autocomplete": "3.2.40",
+    "tar": "8.0.2"
   }
 }
