@@ -1,6 +1,29 @@
-// Security preparation now verifies upstream-fixed Zod; no temporary backport.
 const fs = require('node:fs');
 const path = require('node:path');
+
+function applyExpoTarCompatibility(root, packages) {
+  if (!packages['node_modules/tar']?.version.startsWith('8.')) return;
+
+  const original = 'await pipeline(stream, transformStream, (0, _tar().extract)({';
+  const patched =
+    'await pipeline(stream, transformStream, (input) => (0, _tar().extract)({\n' +
+    '        input,';
+
+  // Expo SDK 54 expects tar 7 to return a writable extractor. Keep the existing
+  // pipeline and checksum, and pass its input to the patched tar 8 extractor.
+  for (const [location, metadata] of Object.entries(packages)) {
+    if (!location.endsWith('/@expo/cli') || metadata.version !== '54.0.28') continue;
+    const file = path.join(root, location, 'build/src/utils/npm.js');
+    if (!fs.existsSync(file)) continue;
+    const source = fs.readFileSync(file, 'utf8');
+    if (source.includes(patched)) continue;
+    if (!source.includes(original)) {
+      throw new Error('Expo SDK 54 tar compatibility patch could not be applied');
+    }
+    fs.writeFileSync(file, source.replace(original, patched));
+  }
+}
+
 function applyPatches(root = path.resolve(__dirname, '..')) {
   const lock = JSON.parse(fs.readFileSync(path.join(root, 'package-lock.json'), 'utf8'));
   const entries = Object.entries(lock.packages).filter(([location]) => location.endsWith('/zod'));
@@ -10,6 +33,7 @@ function applyPatches(root = path.resolve(__dirname, '..')) {
     const installed = JSON.parse(fs.readFileSync(path.join(root, location, 'package.json'), 'utf8'));
     if (installed.version !== metadata.version) throw new Error('Zod installation does not match the lockfile');
   }
+  applyExpoTarCompatibility(root, lock.packages);
 }
 module.exports = { applyPatches };
 if (require.main === module) applyPatches();

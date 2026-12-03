@@ -12,6 +12,7 @@ test('EAS archive retains the full security preparation chain and excludes secre
   for (const file of [
     'scripts/rebuild-native.mjs',
     'scripts/apply-security-patches.cjs',
+    'scripts/eas-prebuild-compat.cjs',
     'scripts/patch-zod-v3.cjs',
   ]) {
     assert.equal(rules.ignores(file), false, file);
