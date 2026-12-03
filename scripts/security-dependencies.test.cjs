@@ -1,11 +1,41 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { createRequire } = require('node:module');
+const { createHash } = require('node:crypto');
+const fs = require('node:fs/promises');
+const os = require('node:os');
+const path = require('node:path');
 const { applyPatches } = require('./apply-security-patches.cjs');
 require('./audit-policy.test.cjs');
 require('./glob-security.test.cjs');
 
 applyPatches();
+
+test('Expo extracts templates with patched tar while preserving the checksum and filenames', async (t) => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'mintenance-expo-template-'));
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  const source = path.join(root, 'package');
+  const output = path.join(root, 'output');
+  const archive = path.join(root, 'template.tgz');
+  await fs.mkdir(source);
+  await fs.writeFile(path.join(source, 'gitignore'), 'node_modules/\n');
+  await fs.writeFile(path.join(source, 'excluded.txt'), 'excluded');
+
+  const cli = path.dirname(require.resolve('@expo/cli/package.json'));
+  const cliRequire = createRequire(path.join(cli, 'package.json'));
+  await cliRequire('tar').create({ cwd: root, file: archive, gzip: true }, ['package']);
+  const { extractLocalNpmTarballAsync } = cliRequire('./build/src/utils/npm.js');
+  const checksum = await extractLocalNpmTarballAsync(archive, {
+    cwd: output,
+    checksumAlgorithm: 'sha256',
+    filter: (entry) => entry !== 'package/excluded.txt',
+  });
+
+  assert.equal(checksum, createHash('sha256').update(await fs.readFile(archive)).digest('hex'));
+  assert.equal(await fs.readFile(path.join(output, '.gitignore'), 'utf8'), 'node_modules/\n');
+  assert.deepEqual(await fs.readdir(output), ['.gitignore']);
+});
+
 test('all locked PostCSS copies retain the reviewed security override', () => {
   const lock = require('../package-lock.json');
   const copies = Object.entries(lock.packages).filter(([name]) =>
