@@ -208,6 +208,11 @@ showing the proposal, then use the register to record decisions and permission e
 review manifests are in `.vercel/roboflow-review-library-2026-12-08/`. All 465 source copies passed
 format, dimensions and hash checks. Keep private photos and reviewer records out of Git.
 
+In that directory, `capture-similarity-review.json` covers 1,821 cached originals. It identifies one
+exact-byte group and 25 possible visual match groups involving December proposals. Review the
+possible matches against capture metadata before assigning a group. The scan used coarse image
+hashes and can miss crops, nearby video frames, and the 480 job photos outside the local cache.
+
 Training still requires independent review, source permissions, grouping related captures, and a
 held-out set of real photos from separate sites or captures. The assessment VLM also needs approved
 whole-scene findings.
