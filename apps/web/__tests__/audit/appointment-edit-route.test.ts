@@ -82,11 +82,12 @@ it('preserves the exact expected slot and explicit 90-minute interval', async ()
     p_changes: input,
   });
 });
-it.each(['40001', '23P01'])(
+it.each(['PT409', '40001', '23P01'])(
   'returns a readable conflict for %s',
   async (code) => {
     m.error = { code };
     await expect(call()).rejects.toMatchObject({ statusCode: 409 });
+    expect(m.rpc).toHaveBeenCalledTimes(1);
   }
 );
 it('rejects a nonexistent UK DST time before writing', async () => {

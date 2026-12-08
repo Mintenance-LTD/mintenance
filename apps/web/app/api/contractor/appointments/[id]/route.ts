@@ -183,7 +183,7 @@ export const PATCH = withApiHandler(
     });
     if (mutation.error?.code === '42501')
       throw new ForbiddenError('Appointment unavailable');
-    if (['23P01', '40001'].includes(mutation.error?.code ?? ''))
+    if (['PT409', '23P01', '40001'].includes(mutation.error?.code ?? ''))
       throw new ConflictError(
         'This visit changed or overlaps another appointment. Refresh and choose an available time.'
       );
