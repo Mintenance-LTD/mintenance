@@ -193,8 +193,15 @@ The drafts describe visible evidence. Human reviewers should resolve ambiguous p
 recessed mortar, flaking coatings, overlapping defect classes, and related or augmented images.
 Flag-only decisions require review before assigning a label or treating an image as a negative.
 
-The private checkpoint is `.vercel/roboflow-upload-state-2026-12-08.json`. Use its image IDs and
-the per-batch `.vercel/roboflow-resume-receipts-2026-12-08-*.json` to resume pending saves. The live
+Roboflow read-back verified all 1,119 records in the upload queue. The October backlog contained
+654 records (423 drafts with 461 boxes and 231 flag-only). December added 465 records (324 drafts
+with 342 boxes and 141 flag-only). There are zero pending saves or observed geometry conflicts.
+The drafts preserve existing job placement and status. Use the `ai-draft-2026-12-08`,
+`ai-triage-2026-12-08`, and `needs-human-review` image tags to find work for review. The annotation
+board's labelled count reflects workflow status and may differ from the number of saved drafts.
+
+The private checkpoint is `.vercel/roboflow-upload-state-2026-12-08.json`. Its image IDs and
+the per-batch `.vercel/roboflow-resume-receipts-2026-12-08-*.json` provide save evidence. The live
 job inventory and recovered IDs are in `.vercel/roboflow-job-inventory-2026-12-08.json` and
 `.vercel/roboflow-expansion-review-queue-2026-12-08.json`. All new proposals are kept in
 `.vercel/roboflow-local-proposals-2026-12-08-*.json`. The deduplicated October retry list is
