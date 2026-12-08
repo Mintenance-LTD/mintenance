@@ -1,6 +1,6 @@
 # Mint AI continuation and Roboflow annotation plan
 
-Updated 26 October 2026. Start here for AI/data work. Older rebuild and VLM v2 documents describe
+Updated 8 December 2026. Start here for AI/data work. Older rebuild and VLM v2 documents describe
 historical designs and experiments; they are not proof of the deployed configuration or readiness.
 
 Current migration and staged-release evidence, test results and exact continuation steps:
@@ -179,7 +179,40 @@ Do not start training from these drafts yet: independent annotation review, sour
 capture grouping and a clean held-out evaluation split remain unresolved. The main assessment VLM
 also needs approved whole-image assessment targets; detection boxes alone do not supply them.
 
-### Current pause checkpoint (26 October, 23:05 UTC)
+### Full-job review (8 December 2026)
+
+The Building Defect Detection 7 annotation job contains 2,301 distinct image IDs, reconciled with
+cursor pagination. The October saved queue and prior review records left a gap of 255 live IDs.
+Native annotation and tag checks recovered 12 earlier decisions from that gap, including three
+images with saved boxes and nine flag-only images. The December pass inspected the other 243 and
+the last 222 unique images from the October queue. Every ID in this job now has a recorded initial
+inspection or an existing annotation or triage decision.
+
+The 465 newly inspected images produced 342 draft boxes on 324 images and 141 flag-only decisions.
+The drafts describe visible evidence. Human reviewers should resolve ambiguous pipe condition,
+recessed mortar, flaking coatings, overlapping defect classes, and related or augmented images.
+Flag-only decisions require review before assigning a label or treating an image as a negative.
+
+The private checkpoint is `.vercel/roboflow-upload-state-2026-12-08.json`. Use its image IDs and
+the per-batch `.vercel/roboflow-resume-receipts-2026-12-08-*.json` to resume pending saves. The live
+job inventory and recovered IDs are in `.vercel/roboflow-job-inventory-2026-12-08.json` and
+`.vercel/roboflow-expansion-review-queue-2026-12-08.json`. All new proposals are kept in
+`.vercel/roboflow-local-proposals-2026-12-08-*.json`. The deduplicated October retry list is
+`.vercel/roboflow-october-retry-queue-2026-12-08.json`. Check saved geometry and tags by image ID.
+Preserve earlier geometry, and keep all draft saves outside the accepted Dataset.
+
+Open `training-data/annotation-review-2026-12-08/index.html` for the new calibration pack. It contains
+25 draft-labelled and 25 flag-only images, with 50 distinct image hashes. Review each photo before
+showing the proposal, then use the register to record decisions and permission evidence. See the
+[annotation review guide](ROBOFLOW_REVIEW_GUIDE.md) for the full workflow. The December local
+review manifests are in `.vercel/roboflow-review-library-2026-12-08/`. All 465 source copies passed
+format, dimensions and hash checks. Keep private photos and reviewer records out of Git.
+
+Training still requires independent review, source permissions, grouping related captures, and a
+held-out set of real photos from separate sites or captures. The assessment VLM also needs approved
+whole-scene findings.
+
+### Historical pause checkpoint (26 October, 23:05 UTC)
 
 Paused at the user's request. **No background uploader or retry is running.**
 The saved direct queue has **1,809 rows but only 1,566 unique image IDs**: 243 rows repeat earlier IDs.
@@ -234,9 +267,9 @@ permissions, capture grouping and separate VLM review, and records the public Un
 No external project was imported. The review-pack generator's four focused tests passed previously.
 Private images and populated review records stay out of Git.
 
-The backlog is unfinished. Before claiming complete coverage, reconcile a fresh full-job ID
-inventory against all prior passes and current proposals. Keep related crops, rotations and capture
-frames together for splitting; draft boxes do not supply full assessment targets.
+The December section above records the subsequent reconciliation and review. Keep related crops,
+rotations and capture frames together for splitting. Draft boxes do not supply full assessment
+targets.
 
 Export an existing Roboflow dataset version as **COCO JSON** and extract it locally. The audit
 recognizes `_annotations.coco.json` at the root or in `train`, `valid`, and `test`, with image
