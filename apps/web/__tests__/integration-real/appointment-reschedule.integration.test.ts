@@ -118,6 +118,17 @@ describe('visit rescheduling concurrency and client confirmation (local database
       p_changes: changes[winner],
     });
     expect(wrongActor.error?.code).toBe('42501');
+    const staleReschedule = await db.rpc('update_contractor_appointment', {
+      p_actor: contractor.id,
+      p_id: ids[winner],
+      p_changes: {
+        ...changes[winner],
+        startTime: '15:00',
+        endTime: '16:30',
+      },
+    });
+    expect(staleReschedule.status).toBe(409);
+    expect(staleReschedule.error?.code).toBe('PT409');
     const stale = await db.rpc('respond_to_visit', {
       p_actor: client.id,
       p_id: ids[winner],
@@ -126,7 +137,8 @@ describe('visit rescheduling concurrency and client confirmation (local database
       p_end: old[winner].end,
       p_response: 'confirmed',
     });
-    expect(stale.error?.code).toBe('40001');
+    expect(stale.status).toBe(409);
+    expect(stale.error?.code).toBe('PT409');
     const confirmed = await db.rpc('respond_to_visit', {
       p_actor: client.id,
       p_id: ids[winner],
