@@ -227,12 +227,12 @@ describe('Authentication API Routes', () => {
         cookieHeaders: new Headers(),
       });
 
-      // MFA check returns no mfa_enabled
+      // Login confirms the returned user's role against the security profile.
       mocks.serverSupabase.from.mockReturnValue({
         select: vi.fn(() => ({
           eq: vi.fn(() => ({
             single: vi.fn(() => ({
-              data: { mfa_enabled: false },
+              data: { mfa_enabled: false, role: mockUser.role },
               error: null,
             })),
           })),
