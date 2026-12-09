@@ -33,6 +33,7 @@ import { useRouter } from 'next/navigation';
 import { LogOut, Settings } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { getCsrfHeaders } from '@/lib/csrf-client';
+import { AccountHelpLink } from '@/components/support/AccountHelpLink';
 import { logger } from '@mintenance/shared';
 import { initials } from './dashboardHelpers';
 
@@ -160,6 +161,13 @@ export function MintEditorialSidebarUserMenu({
             <Settings size={14} strokeWidth={1.75} />
             Profile &amp; settings
           </Link>
+          <AccountHelpLink
+            className='item'
+            onClick={() => setOpen(false)}
+            role='menuitem'
+          >
+            Help and support
+          </AccountHelpLink>
           <div className='divider' />
           <button
             type='button'

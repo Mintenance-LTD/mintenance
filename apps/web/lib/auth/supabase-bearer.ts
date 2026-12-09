@@ -33,7 +33,7 @@ export async function verifySupabaseBearer(
     if (
       contextError ||
       !row ||
-      !['homeowner', 'contractor', 'admin'].includes(row.profile_role)
+      !['homeowner', 'contractor'].includes(row.profile_role)
     )
       return null;
     const sessionStart = Number(row.session_start_ms);

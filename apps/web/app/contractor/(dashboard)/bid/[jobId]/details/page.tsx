@@ -1,6 +1,7 @@
 import { resignJobStorageUrls } from '@/lib/api/job-storage';
 import type { Metadata } from 'next';
 import { getCurrentUserFromCookies } from '@/lib/auth';
+import { isMarketplaceContractor } from '@/lib/services/jobs/marketplace-privacy';
 import { serverSupabase } from '@/lib/api/supabaseServer';
 import { redirect, notFound } from 'next/navigation';
 import { canViewBidJob } from '@/lib/contractor/bid-details';
@@ -30,7 +31,7 @@ export default async function ContractorJobDetailsPage({
     .from('jobs')
     .select(
       `
-      id, title, description, budget, status, category, created_at,
+      id, title, description, budget, show_budget_to_contractors, status, category, created_at,
       homeowner_id, contractor_id, archived_at, requirements, photos,
       homeowner:homeowner_id (
         id,
@@ -67,11 +68,17 @@ export default async function ContractorJobDetailsPage({
 
   if (bidError) throw new Error('Unable to verify bid access');
   if (!canViewBidJob(job, Boolean(existingBid))) notFound();
+  const verified = await isMarketplaceContractor(user.id);
+  if (!existingBid && !verified) notFound();
 
   const photos = await resignJobStorageUrls(job.photos ?? [], user.id);
   return (
     <JobDetailsClient
-      job={{ ...job, photos }}
+      job={{
+        ...job,
+        budget: job.show_budget_to_contractors === false ? 0 : job.budget,
+        photos,
+      }}
       homeowner={
         (Array.isArray(job.homeowner) ? job.homeowner[0] : job.homeowner) ?? {
           id: job.homeowner_id,

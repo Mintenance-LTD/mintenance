@@ -61,6 +61,16 @@ export async function createToken(
   return generateJWT(user, secret, '1h');
 }
 
+/** Issue a staff session only after the server has verified the second factor. */
+export async function createAdminMfaAccessToken(
+  user: Pick<User, 'id' | 'email'>
+): Promise<string> {
+  return generateJWT(
+    { id: user.id, email: user.email, role: 'admin', adminMfa: true },
+    getConfig().getRequired('JWT_SECRET')
+  );
+}
+
 /**
  * Create token pair and store refresh token
  * Supports token family tracking for breach detection
@@ -79,6 +89,7 @@ export async function createTokenPair(
   sessionStart?: number,
   lastActivity?: number
 ): Promise<{ accessToken: string; refreshToken: string }> {
+  if (user.role === 'admin') throw new Error('Staff sessions require MFA');
   const secret = getConfig().getRequired('JWT_SECRET');
 
   // VULN-009: If sessionStart not provided, this is a new session (login)
@@ -281,6 +292,10 @@ export async function rotateTokens(
     });
     throw new Error('Token rotation failed: Invalid response from database');
   }
+
+  // A legacy refresh or role promotion must never create a staff session.
+  if (result.user_role === 'admin')
+    throw new Error('Staff sessions require MFA');
 
   // Create new token pair with user details and family tracking
   const user = {
@@ -501,7 +516,7 @@ export function getCurrentUserFromHeaders(
   }
 
   // Validate role is a valid user role
-  if (!['homeowner', 'contractor', 'admin'].includes(userRole)) {
+  if (!['homeowner', 'contractor'].includes(userRole)) {
     return null;
   }
 
@@ -593,10 +608,9 @@ export async function getCurrentUser(): Promise<User | null> {
   const { headers } = await import('next/headers');
   const headersList = await headers();
 
-  let userInfo = getCurrentUserFromHeaders(headersList);
-  if (!userInfo) {
-    userInfo = await getCurrentUserFromCookies();
-  }
+  const userInfo =
+    (await getCurrentUserFromCookies()) ??
+    getCurrentUserFromHeaders(headersList);
 
   if (!userInfo) {
     return null;
@@ -604,7 +618,7 @@ export async function getCurrentUser(): Promise<User | null> {
 
   try {
     const dbUser = await DatabaseManager.getUserById(userInfo.id);
-    if (dbUser) {
+    if (dbUser?.role === userInfo.role) {
       return dbUser;
     }
   } catch (error) {
@@ -672,14 +686,14 @@ export async function getCurrentUserFromBearerToken(
     }
 
     const role = profile.role;
-    if (!['homeowner', 'contractor', 'admin'].includes(role)) {
+    if (role !== 'homeowner' && role !== 'contractor') {
       return null;
     }
 
     return {
       id: user.id,
       email: user.email || '',
-      role: role as 'homeowner' | 'contractor' | 'admin',
+      role,
       first_name: profile?.first_name || user.user_metadata?.first_name || '',
       last_name: profile?.last_name || user.user_metadata?.last_name || '',
     };

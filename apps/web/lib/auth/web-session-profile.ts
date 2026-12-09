@@ -3,6 +3,7 @@ import { serverSupabase } from '@/lib/api/supabaseServer';
 
 /** Verify the current profile and durable cutoff for an already verified JWT. */
 export async function isLiveWebSession(payload: JWTPayload): Promise<boolean> {
+  if (payload.role === 'admin' && payload.adminMfa !== true) return false;
   if (!payload.sub || !Number.isSafeInteger(payload.iat) || payload.iat <= 0)
     return false;
   const startedAt = payload.sessionStart ?? payload.iat * 1000;

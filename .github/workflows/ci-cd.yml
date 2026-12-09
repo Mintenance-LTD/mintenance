@@ -372,6 +372,9 @@ jobs:
   build-production:
     name: Build Production Apps
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
     needs: [quality-checks, native-build-changes]
     # Disabled by default: use the manual Mobile Build Pipeline for store builds.
     if: vars.ENABLE_AUTOMATIC_STORE_BUILDS == 'true' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master') && github.event_name == 'push' && needs.native-build-changes.outputs.should-build == 'true'
@@ -418,19 +421,21 @@ jobs:
       - name: Build shared packages
         run: npm run build:packages
 
+      - name: Verify staging device results for production
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/ci/verify-native-release-evidence.cjs
+
       - name: Validate production Expo config
-        if: ${{ env.HAS_EXPO == 'true' }}
         run: node scripts/validate-eas-config.cjs production
 
       - name: Build production Android
-        if: ${{ env.HAS_EXPO == 'true' }}
         run: eas build --platform android --profile production --non-interactive
         working-directory: apps/mobile
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
 
       - name: Build production iOS
-        if: ${{ env.HAS_EXPO == 'true' }}
         run: eas build --platform ios --profile production --non-interactive
         working-directory: apps/mobile
         env:

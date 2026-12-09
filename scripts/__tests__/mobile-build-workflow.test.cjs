@@ -39,7 +39,9 @@ function execute(step, env = {}, stubEas = false) {
   const fileEnv = Object.fromEntries(Object.entries(files).map(([key, name]) =>
     [key, path.join(dir, name).replaceAll('\\', '/')]));
   const read = key => fs.existsSync(fileEnv[key]) ? fs.readFileSync(fileEnv[key], 'utf8') : '';
-  const stub = stubEas ? 'eas() { printf "%s\\0" "$@" > "$EAS_ARGS"; }\n' : '';
+  const stub = stubEas
+    ? 'eas() { printf "%s\\0" "$@" > "$EAS_ARGS"; echo \'[{"id":"fixture-build","status":"FINISHED","artifacts":{"buildUrl":"https://example.test/app"}}]\'; }\n'
+    : '';
   try {
     const result = spawnSync(process.env.BASH_PATH || 'bash', ['--noprofile', '--norc', '-eo', 'pipefail'], {
       input: stub + step.run,
@@ -98,14 +100,15 @@ for (const profile of profiles) {
     for (const { platform, build, summary } of consumers) {
       const result = execute(build, { PROFILE: selectedProfile }, true);
       assert.equal(result.status, 0, result.stderr);
+      assert.match(result.summary, /Completed EAS build: fixture-build/);
       assert.deepEqual(result.args.split('\0').slice(0, -1), [
-        'build', '--platform', platform, '--profile', profile, '--non-interactive', '--no-wait',
+        'build', '--platform', platform, '--profile', profile, '--non-interactive', '--wait', '--json',
       ]);
       const report = execute(summary, { PROFILE: selectedProfile });
       assert.equal(report.status, 0, report.stderr);
       assert.ok(report.summary.includes(`- Profile: ${profile}\n`));
       assert.ok(report.summary.includes(`- Platform: ${platform === 'ios' ? 'iOS' : 'Android'}\n`));
-      assert.ok(report.summary.includes('- Status: Submitted to EAS\n'));
+      assert.ok(report.summary.includes('- Status: Completed in EAS\n'));
     }
   });
 }

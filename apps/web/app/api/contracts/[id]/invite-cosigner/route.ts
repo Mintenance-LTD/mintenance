@@ -1,7 +1,7 @@
 /**
  * Primary homeowner invites a co-signer while the contract is draft or pending.
  * Database admission locks the parent contract against concurrent final signing.
- * Non-platform invitations are recorded only; email/token redemption is not implemented here.
+ * Co-signers accept the invitation from an existing Mintenance account.
  */
 
 import { NextResponse } from 'next/server';
@@ -67,13 +67,20 @@ export const POST = withApiHandler(
     }
 
     // Try to match email → existing profile; NULL user_id if not found.
-    const { data: existingProfile } = await serverSupabase
+    const { data: existingProfile, error: profileError } = await serverSupabase
       .from('profiles')
       .select('id, first_name, last_name')
       .eq('email', email)
+      .is('deleted_at', null)
       .maybeSingle();
 
-    const resolvedUserId = existingProfile?.id ?? null;
+    if (profileError)
+      throw new InternalServerError('Unable to check the co-signer account');
+    if (!existingProfile)
+      throw new BadRequestError(
+        'The co-signer needs an existing Mintenance account'
+      );
+    const resolvedUserId = existingProfile.id;
 
     // Don't allow inviting the primary homeowner themselves.
     if (resolvedUserId === user.id) {
@@ -91,7 +98,7 @@ export const POST = withApiHandler(
         invitation_token: invitationToken,
         role: 'second_homeowner',
       })
-      .select('id, user_id, invited_email, invitation_token')
+      .select('id, user_id, invited_email')
       .single();
 
     if (insertError) {
@@ -131,7 +138,7 @@ export const POST = withApiHandler(
     return NextResponse.json({
       success: true,
       signatory: inserted,
-      requires_email_invite: resolvedUserId === null,
+      requires_email_invite: false,
     });
   }
 );

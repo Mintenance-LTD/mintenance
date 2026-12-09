@@ -1,8 +1,9 @@
 import { getCurrentUserFromCookies } from '@/lib/auth';
+import { redirect } from 'next/navigation';
 import { SupportInbox } from '@/components/support/SupportInbox';
 export const metadata = { title: 'Customer support | Mintenance' };
 export default async function SupportPage() {
-  const user = await getCurrentUserFromCookies();
+  if (await getCurrentUserFromCookies()) redirect('/account/help');
   return (
     <main className='mx-auto max-w-5xl p-6 py-12'>
       <h1 className='text-3xl font-semibold mb-4'>Mintenance support</h1>
@@ -19,7 +20,7 @@ export default async function SupportPage() {
           Read the customer terms and cancellation information.
         </a>
       </p>
-      <SupportInbox signedIn={!!user && user.role !== 'admin'} />
+      <SupportInbox signedIn={false} />
     </main>
   );
 }

@@ -267,20 +267,6 @@ export const SkeletonShowcase: React.FC = () => {
           </code>{' '}
           for complete usage instructions and best practices.
         </p>
-        <div className='flex items-center justify-center gap-4'>
-          <a
-            href='https://github.com/yourusername/mintenance'
-            className='text-ck-blue-600 hover:text-ck-blue-700 font-medium'
-          >
-            View on GitHub →
-          </a>
-          <a
-            href='/docs/components/skeletons'
-            className='text-ck-blue-600 hover:text-ck-blue-700 font-medium'
-          >
-            Full Documentation →
-          </a>
-        </div>
       </div>
     </div>
   );

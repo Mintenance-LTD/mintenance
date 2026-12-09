@@ -1,6 +1,7 @@
 name: Mobile App Testing
 
 on:
+  workflow_dispatch:
   push:
     branches: [main, develop]
     paths:
@@ -241,11 +242,7 @@ jobs:
             }
           "
 
-  # Detox needs the STAGING Supabase/Stripe secrets, which don't exist in
-  # repo settings yet — and job-level `if:` cannot read the secrets context,
-  # so this tiny job exposes their presence as an output. Add
-  # EXPO_PUBLIC_SUPABASE_URL_STAGING / _ANON_KEY_STAGING /
-  # EXPO_PUBLIC_STRIPE_PUBLISHABLE_KEY_TEST and both e2e jobs re-activate.
+  # Report whether both device jobs have their staging API, Supabase, and Stripe test settings.
   e2e-secrets-gate:
     name: E2E secrets gate
     runs-on: ubuntu-latest
@@ -255,8 +252,12 @@ jobs:
       - id: chk
         env:
           STAGING_URL: ${{ secrets.EXPO_PUBLIC_SUPABASE_URL_STAGING }}
+          STAGING_KEY: ${{ secrets.EXPO_PUBLIC_SUPABASE_ANON_KEY_STAGING }}
+          STAGING_API: ${{ secrets.EXPO_PUBLIC_API_URL_STAGING }}
+          STRIPE_TEST_KEY: ${{ secrets.EXPO_PUBLIC_STRIPE_PUBLISHABLE_KEY_TEST }}
         run: |
-          if [ -n "$STAGING_URL" ]; then
+          if [ -n "$STAGING_URL" ] && [ -n "$STAGING_KEY" ] &&
+             [ -n "$STAGING_API" ] && [[ "$STRIPE_TEST_KEY" == pk_test_* ]]; then
             echo "has=true" >> $GITHUB_OUTPUT
           else
             echo "has=false" >> $GITHUB_OUTPUT
@@ -270,6 +271,13 @@ jobs:
     # Draft PRs run JavaScript tests without compiling native apps.
     if: (github.event_name != 'pull_request' || github.event.pull_request.draft == false) && needs.e2e-secrets-gate.outputs.has-staging == 'true' && (github.ref == 'refs/heads/main' || github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch')
     timeout-minutes: 60
+    env:
+      EXPO_PUBLIC_API_URL: ${{ secrets.EXPO_PUBLIC_API_URL_STAGING }}
+      EXPO_PUBLIC_API_BASE_URL: ${{ secrets.EXPO_PUBLIC_API_URL_STAGING }}
+      EXPO_PUBLIC_WEB_URL: ${{ secrets.EXPO_PUBLIC_API_URL_STAGING }}
+      EXPO_PUBLIC_SUPABASE_URL: ${{ secrets.EXPO_PUBLIC_SUPABASE_URL_STAGING }}
+      EXPO_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.EXPO_PUBLIC_SUPABASE_ANON_KEY_STAGING }}
+      EXPO_PUBLIC_STRIPE_PUBLISHABLE_KEY: ${{ secrets.EXPO_PUBLIC_STRIPE_PUBLISHABLE_KEY_TEST }}
     steps:
       - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5
       - uses: actions/setup-node@53b83947a5a98c8d113130e565377fae1a50d02f # v6
@@ -301,11 +309,9 @@ jobs:
           script: echo "AVD ready"
       - name: Build debug APK
         working-directory: apps/mobile
-        env:
-          EXPO_PUBLIC_SUPABASE_URL: ${{ secrets.EXPO_PUBLIC_SUPABASE_URL_STAGING }}
-          EXPO_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.EXPO_PUBLIC_SUPABASE_ANON_KEY_STAGING }}
-          EXPO_PUBLIC_STRIPE_PUBLISHABLE_KEY: ${{ secrets.EXPO_PUBLIC_STRIPE_PUBLISHABLE_KEY_TEST }}
-        run: npm run e2e:build:android
+        run: |
+          npx expo prebuild --no-install --platform android
+          npm run e2e:build:android
       - name: Run E2E tests
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0 (2026-07-27: old pin no longer resolves upstream)
         with:
@@ -330,6 +336,13 @@ jobs:
     # Draft PRs run JavaScript tests without compiling native apps.
     if: (github.event_name != 'pull_request' || github.event.pull_request.draft == false) && needs.e2e-secrets-gate.outputs.has-staging == 'true' && (github.ref == 'refs/heads/main' || github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch')
     timeout-minutes: 90
+    env:
+      EXPO_PUBLIC_API_URL: ${{ secrets.EXPO_PUBLIC_API_URL_STAGING }}
+      EXPO_PUBLIC_API_BASE_URL: ${{ secrets.EXPO_PUBLIC_API_URL_STAGING }}
+      EXPO_PUBLIC_WEB_URL: ${{ secrets.EXPO_PUBLIC_API_URL_STAGING }}
+      EXPO_PUBLIC_SUPABASE_URL: ${{ secrets.EXPO_PUBLIC_SUPABASE_URL_STAGING }}
+      EXPO_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.EXPO_PUBLIC_SUPABASE_ANON_KEY_STAGING }}
+      EXPO_PUBLIC_STRIPE_PUBLISHABLE_KEY: ${{ secrets.EXPO_PUBLIC_STRIPE_PUBLISHABLE_KEY_TEST }}
     steps:
       - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5
       - uses: actions/setup-node@53b83947a5a98c8d113130e565377fae1a50d02f # v6
@@ -344,14 +357,13 @@ jobs:
         with:
           path: apps/mobile/ios/Pods
           key: pods-${{ hashFiles('apps/mobile/ios/Podfile.lock') }}
+      - name: Generate iOS native project
+        working-directory: apps/mobile
+        run: npx expo prebuild --no-install --platform ios
       - run: pod install
         working-directory: apps/mobile/ios
       - name: Build iOS app
         working-directory: apps/mobile
-        env:
-          EXPO_PUBLIC_SUPABASE_URL: ${{ secrets.EXPO_PUBLIC_SUPABASE_URL_STAGING }}
-          EXPO_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.EXPO_PUBLIC_SUPABASE_ANON_KEY_STAGING }}
-          EXPO_PUBLIC_STRIPE_PUBLISHABLE_KEY: ${{ secrets.EXPO_PUBLIC_STRIPE_PUBLISHABLE_KEY_TEST }}
         run: npm run e2e:build:ios
       - run: npm run e2e:test:ios
         working-directory: apps/mobile
@@ -393,11 +405,16 @@ jobs:
     name: Quality Gate
     runs-on: ubuntu-latest
     needs: [unit-tests, integration-tests, service-tests, e2e-android, e2e-ios]
-    if: always() && github.event_name == 'pull_request'
+    if: always() && (github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch')
 
     steps:
       - name: Check test results
         run: |
+          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ] &&
+             { [ "${{ needs.e2e-android.result }}" != "success" ] || [ "${{ needs.e2e-ios.result }}" != "success" ]; }; then
+            echo "::error::Android and iOS staging device tests must both finish successfully."
+            exit 1
+          fi
           if [ "${{ needs.unit-tests.result }}" != "success" ] || \
              [ "${{ needs.integration-tests.result }}" != "success" ] || \
              [ "${{ needs.service-tests.result }}" != "success" ] || \

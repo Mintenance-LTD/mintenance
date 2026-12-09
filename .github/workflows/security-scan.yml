@@ -193,38 +193,30 @@ jobs:
 
   database-security-scan:
     runs-on: ubuntu-latest
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
-    
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: local-role-matrix-only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     steps:
-    - name: Checkout code
-      uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5
-
-    - name: Setup Supabase CLI
-      run: |
-        npm install -g supabase
-        supabase --version
-
-    - name: Run database security checks
-      run: |
-        # Check for sensitive data exposure
-        echo "Checking for sensitive data in migrations..."
-        find supabase/migrations -name "*.sql" -exec grep -l "password\|secret\|key\|token" {} \; || true
-        
-        # Check RLS policies
-        echo "Checking RLS policies..."
-        supabase db diff --schema public > db-diff.txt || true
-        
-        # Check for admin functions
-        echo "Checking admin functions..."
-        grep -r "SECURITY DEFINER" supabase/migrations/ || true
-
-    - name: Upload database security report
-      uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
-      with:
-        name: database-security-report
-        path: |
-          db-diff.txt
-        retention-days: 30
+      - name: Checkout code
+        uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5
+        with:
+          persist-credentials: false
+      - name: Check database permissions and visit migration contracts
+        env:
+          PGHOST: 127.0.0.1
+          PGUSER: postgres
+          PGPASSWORD: local-role-matrix-only
+        run: psql -X --dbname postgres --file scripts/ci/release-security-role-matrix.psql
 
   notify-security-team:
     runs-on: ubuntu-latest

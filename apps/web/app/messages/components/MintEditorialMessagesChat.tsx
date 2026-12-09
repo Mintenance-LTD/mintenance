@@ -1,5 +1,7 @@
 'use client';
 
+import { MessagePhotoInput } from './MessagePhotoInput';
+
 /**
  * Mint Editorial chat area — canonical layout from
  * design-system/project/redesign-v2/homeowner-screens.jsx lines 354-403.
@@ -19,7 +21,7 @@
 
 import React from 'react';
 import Image from 'next/image';
-import { Phone, Camera, Send, Shield, Loader2 } from 'lucide-react';
+import { Phone, Send, Shield, Loader2 } from 'lucide-react';
 
 interface Conversation {
   id: string;
@@ -52,6 +54,9 @@ interface Props {
   messageInput: string;
   onMessageInputChange: (value: string) => void;
   onSendMessage: () => void;
+  photoName?: string;
+  onPickPhoto?: (file: File) => void;
+  onRemovePhoto?: () => void;
   sending: boolean;
   isTyping?: boolean;
   /**
@@ -129,6 +134,9 @@ export function MintEditorialMessagesChat({
   messageInput,
   onMessageInputChange,
   onSendMessage,
+  photoName,
+  onPickPhoto,
+  onRemovePhoto,
   sending,
   isTyping = false,
   viewJobHref,
@@ -270,6 +278,16 @@ export function MintEditorialMessagesChat({
                       }}
                     >
                       <Shield size={11} strokeWidth={1.75} />
+                      {m.attachment_url && m.message_type === 'image' && (
+                        <a
+                          href={m.attachment_url}
+                          target='_blank'
+                          rel='noopener noreferrer'
+                          className='mb-2 block underline'
+                        >
+                          View photo
+                        </a>
+                      )}
                       {m.content}
                     </div>
                   );
@@ -363,16 +381,23 @@ export function MintEditorialMessagesChat({
           borderTop: '1px solid var(--me-line)',
         }}
       >
+        {photoName && (
+          <p className='mb-2 text-sm'>
+            {photoName}{' '}
+            <button
+              type='button'
+              disabled={sending}
+              onClick={onRemovePhoto}
+              className='underline'
+            >
+              Remove photo
+            </button>
+          </p>
+        )}
         <div className='row' style={{ gap: 8 }}>
-          <button
-            type='button'
-            className='btn btn-secondary btn-sm'
-            aria-label='Attach photo'
-            title='Attach photo (coming soon)'
-            disabled
-          >
-            <Camera size={14} strokeWidth={1.75} />
-          </button>
+          {onPickPhoto && (
+            <MessagePhotoInput onPick={onPickPhoto} disabled={sending} />
+          )}
           <input
             type='text'
             className='field'
@@ -391,7 +416,7 @@ export function MintEditorialMessagesChat({
             type='button'
             className='btn btn-primary btn-sm'
             onClick={onSendMessage}
-            disabled={!messageInput.trim() || sending}
+            disabled={(!messageInput.trim() && !photoName) || sending}
           >
             {sending ? (
               <Loader2 size={13} strokeWidth={1.75} className='animate-spin' />

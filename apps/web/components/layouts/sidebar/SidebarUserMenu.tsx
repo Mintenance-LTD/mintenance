@@ -1,5 +1,7 @@
 'use client';
 
+import { AccountHelpLink } from '@/components/support/AccountHelpLink';
+
 import React from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
@@ -77,14 +79,13 @@ export function SidebarUserMenu({
         >
           <Bell className='w-5 h-5' />
         </Link>
-        <Link
-          href='/help'
+        <AccountHelpLink
           className='text-slate-400 hover:text-white transition-colors focus:outline-none focus:ring-2 focus:ring-blue-500 rounded-lg p-1'
           aria-label='Help center'
           title='Help'
         >
           <HelpCircle className='w-5 h-5' />
-        </Link>
+        </AccountHelpLink>
         <Link
           href='/settings'
           className='text-slate-400 hover:text-white transition-colors focus:outline-none focus:ring-2 focus:ring-blue-500 rounded-lg p-1'

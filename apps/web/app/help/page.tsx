@@ -1,4 +1,6 @@
 import Link from 'next/link';
+import { redirect } from 'next/navigation';
+import { getCurrentUserFromCookies } from '@/lib/auth';
 import { ArrowUpRight, BookOpen, MessageCircle } from 'lucide-react';
 import { LandingNavigation } from '../components/landing/LandingNavigation';
 import { Footer2025 } from '../components/landing/Footer2025';
@@ -27,7 +29,8 @@ const topics = [
     'dispute',
   ],
 ];
-export default function Help() {
+export default async function Help() {
+  if (await getCurrentUserFromCookies()) redirect('/account/help');
   return (
     <>
       <LandingNavigation />

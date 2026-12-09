@@ -17,6 +17,7 @@
  *   - Admins
  */
 import { NextResponse } from 'next/server';
+import { isMarketplaceContractor } from '@/lib/services/jobs/marketplace-privacy';
 import { serverSupabase } from '@/lib/api/supabaseServer';
 import { withApiHandler } from '@/lib/api/with-api-handler';
 import { ForbiddenError, NotFoundError } from '@/lib/errors/api-error';
@@ -33,6 +34,7 @@ interface JobAccessRow {
   status: string | null;
   scheduled_start_date?: string | null;
   scheduled_end_date?: string | null;
+  archived_at?: string | null;
 }
 
 interface ContractRow {
@@ -71,7 +73,9 @@ export const GET = withApiHandler(
 
     const { data: job, error: jobError } = await serverSupabase
       .from('jobs')
-      .select('id, homeowner_id, payer_user_id, contractor_id, status, scheduled_start_date, scheduled_end_date')
+      .select(
+        'id, homeowner_id, payer_user_id, contractor_id, status, archived_at, scheduled_start_date, scheduled_end_date'
+      )
       .eq('id', jobId)
       .single();
 
@@ -85,8 +89,20 @@ export const GET = withApiHandler(
     const isAssignedContractor = row.contractor_id === user.id;
     const isContractorViewingOpenJob =
       user.role === 'contractor' &&
-      row.status === 'posted' &&
-      (row.contractor_id === null || row.contractor_id === undefined);
+      !row.contractor_id &&
+      !row.archived_at &&
+      (row.status === 'posted' || row.status === 'open') &&
+      (await isMarketplaceContractor(user.id));
+    if (isContractorViewingOpenJob) {
+      return NextResponse.json({
+        contractStatus: null,
+        escrowStatus: null,
+        hasReviewed: false,
+        buildingAssessment: null,
+        beforePhotoCount: 0,
+        afterPhotoCount: 0,
+      });
+    }
 
     if (
       !isHomeowner &&
@@ -237,13 +253,16 @@ export const GET = withApiHandler(
         : null,
       beforePhotoCount,
       afterPhotoCount,
-      ...(isAssignedContractor && user.role === 'contractor' ? {
-        contractorAction: actionRes.status === 'fulfilled'
-          ? actionRes.value?.get(jobId) ?? null
-          : { kind: 'blocked', label: 'Check job requirements' },
-        scheduledStartDate: row.scheduled_start_date ?? null,
-        scheduledEndDate: row.scheduled_end_date ?? null,
-      } : {}),
+      ...(isAssignedContractor && user.role === 'contractor'
+        ? {
+            contractorAction:
+              actionRes.status === 'fulfilled'
+                ? (actionRes.value?.get(jobId) ?? null)
+                : { kind: 'blocked', label: 'Check job requirements' },
+            scheduledStartDate: row.scheduled_start_date ?? null,
+            scheduledEndDate: row.scheduled_end_date ?? null,
+          }
+        : {}),
     });
   }
 );

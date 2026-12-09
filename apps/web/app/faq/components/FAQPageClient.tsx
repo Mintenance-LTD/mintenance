@@ -3,7 +3,10 @@
 import { useState, useEffect } from 'react';
 
 import Link from 'next/link';
-import { CONTRACTOR_PLAN_FEES, PAYMENT_RELEASE_TIMING } from '@/lib/marketing/public-journey';
+import {
+  CONTRACTOR_PLAN_FEES,
+  PAYMENT_RELEASE_TIMING,
+} from '@/lib/marketing/public-journey';
 import {
   Search,
   HelpCircle,
@@ -47,13 +50,16 @@ interface FAQ {
   category: string;
 }
 
-export default function FAQPageClient() {
+export default function FAQPageClient({
+  embedded = false,
+}: { embedded?: boolean } = {}) {
   const [searchQuery, setSearchQuery] = useState('');
   useEffect(() => {
     setSearchQuery(new URLSearchParams(window.location.search).get('q') ?? '');
   }, []);
 
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
+  const supportHref = embedded ? '#support-cases' : '/contact';
 
   const categories = [
     {
@@ -122,8 +128,7 @@ export default function FAQPageClient() {
     {
       id: '4',
       question: 'How does payment protection work?',
-      answer:
-        `Both parties sign the agreement, then the homeowner funds the job before work starts. Review completion and its evidence before approving. ${PAYMENT_RELEASE_TIMING}`,
+      answer: `Both parties sign the agreement, then the homeowner funds the job before work starts. Review completion and its evidence before approving. ${PAYMENT_RELEASE_TIMING}`,
       category: 'payments',
     },
     {
@@ -136,15 +141,13 @@ export default function FAQPageClient() {
     {
       id: '6',
       question: 'What are your service fees?',
-      answer:
-        `Homeowners can post jobs free after creating an account. Contractors can start free on Basic. Paid plans are optional, and there are no per-lead fees. ${CONTRACTOR_PLAN_FEES}`,
+      answer: `Homeowners can post jobs free after creating an account. Contractors can start free on Basic. Paid plans are optional, and there are no per-lead fees. ${CONTRACTOR_PLAN_FEES}`,
       category: 'payments',
     },
     {
       id: '7',
       question: 'How long does it take to receive payment as a contractor?',
-      answer:
-        PAYMENT_RELEASE_TIMING,
+      answer: PAYMENT_RELEASE_TIMING,
       category: 'payments',
     },
     {
@@ -261,51 +264,56 @@ export default function FAQPageClient() {
   return (
     <div
       data-theme='mint-editorial'
-      className='min-h-screen'
+      className={embedded ? undefined : 'min-h-screen'}
       style={{
         background: 'var(--me-bg)',
         fontFamily: 'var(--me-font-body)',
       }}
     >
-      {/* Header */}
-      <MotionDiv
-        initial='hidden'
-        animate='visible'
-        variants={fadeIn}
-        style={{
-          background:
-            'linear-gradient(170deg, var(--me-brand-2) 0%, var(--me-brand) 100%)',
-          color: 'var(--me-on-brand)',
-        }}
-      >
-        <div className='max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16 text-center'>
-          <MotionDiv variants={fadeIn} className='mb-6'>
-            <HelpCircle className='w-16 h-16 mx-auto mb-4' />
-          </MotionDiv>
-          <MotionH1
-            variants={fadeIn}
-            className='mb-4'
-            style={{
-              fontFamily: 'var(--me-font-display)',
-              fontWeight: 500,
-              fontSize: 'clamp(36px, 5vw, 52px)',
-              lineHeight: 1.05,
-              letterSpacing: '-0.02em',
-            }}
-          >
-            Frequently Asked Questions
-          </MotionH1>
-          <MotionP
-            variants={fadeIn}
-            className='max-w-2xl mx-auto'
-            style={{ fontSize: 20, opacity: 0.9, lineHeight: 1.55 }}
-          >
-            Find answers to common questions about using Mintenance
-          </MotionP>
-        </div>
-      </MotionDiv>
+      {!embedded && (
+        <MotionDiv
+          initial='hidden'
+          animate='visible'
+          variants={fadeIn}
+          style={{
+            background:
+              'linear-gradient(170deg, var(--me-brand-2) 0%, var(--me-brand) 100%)',
+            color: 'var(--me-on-brand)',
+          }}
+        >
+          <div className='max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16 text-center'>
+            <MotionDiv variants={fadeIn} className='mb-6'>
+              <HelpCircle className='w-16 h-16 mx-auto mb-4' />
+            </MotionDiv>
+            <MotionH1
+              variants={fadeIn}
+              className='mb-4'
+              style={{
+                fontFamily: 'var(--me-font-display)',
+                fontWeight: 500,
+                fontSize: 'clamp(36px, 5vw, 52px)',
+                lineHeight: 1.05,
+                letterSpacing: '-0.02em',
+              }}
+            >
+              Frequently Asked Questions
+            </MotionH1>
+            <MotionP
+              variants={fadeIn}
+              className='max-w-2xl mx-auto'
+              style={{ fontSize: 20, opacity: 0.9, lineHeight: 1.55 }}
+            >
+              Find answers to common questions about using Mintenance
+            </MotionP>
+          </div>
+        </MotionDiv>
+      )}
 
-      <div className='max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12'>
+      <div
+        className={
+          embedded ? 'py-6' : 'max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12'
+        }
+      >
         {/* Search */}
         <MotionDiv
           initial='hidden'
@@ -324,6 +332,7 @@ export default function FAQPageClient() {
               onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
                 setSearchQuery(e.target.value)
               }
+              aria-label='Search frequently asked questions'
               placeholder='Search for answers...'
               className='w-full pl-14 pr-4 py-4 text-lg'
               style={{
@@ -414,8 +423,12 @@ export default function FAQPageClient() {
                       {faq.answer}
                       {faq.id === '15' && (
                         <span className='mt-2 flex flex-wrap gap-4'>
-                          <a className='underline' href='tel:999'>Call 999 in an emergency</a>
-                          <Link className='underline' href='/contact'>Contact Mintenance support</Link>
+                          <a className='underline' href='tel:999'>
+                            Call 999 in an emergency
+                          </a>
+                          <Link className='underline' href={supportHref}>
+                            Contact Mintenance support
+                          </Link>
                         </span>
                       )}
                     </p>
@@ -476,69 +489,70 @@ export default function FAQPageClient() {
           )}
         </div>
 
-        {/* Still Need Help */}
-        <MotionDiv
-          initial='hidden'
-          animate='visible'
-          variants={fadeIn}
-          className='mt-16 p-12 text-center'
-          style={{
-            background:
-              'linear-gradient(170deg, var(--me-brand-2) 0%, var(--me-brand) 100%)',
-            borderRadius: 'var(--me-radius-card)',
-            boxShadow: 'var(--me-shadow-pop)',
-            color: 'var(--me-on-brand)',
-          }}
-        >
-          <MessageCircle className='w-16 h-16 mx-auto mb-4' />
-          <h2
-            className='mb-4'
+        {!embedded && (
+          <MotionDiv
+            initial='hidden'
+            animate='visible'
+            variants={fadeIn}
+            className='mt-16 p-12 text-center'
             style={{
-              fontFamily: 'var(--me-font-display)',
-              fontWeight: 500,
-              fontSize: 'clamp(28px, 3.5vw, 36px)',
-              letterSpacing: '-0.02em',
+              background:
+                'linear-gradient(170deg, var(--me-brand-2) 0%, var(--me-brand) 100%)',
+              borderRadius: 'var(--me-radius-card)',
+              boxShadow: 'var(--me-shadow-pop)',
+              color: 'var(--me-on-brand)',
             }}
           >
-            Still Need Help?
-          </h2>
-          <p
-            className='mb-8 max-w-2xl mx-auto'
-            style={{ fontSize: 20, opacity: 0.9, lineHeight: 1.55 }}
-          >
-            Can't find the answer you're looking for? Our support team is here
-            to help.
-          </p>
-          <div className='flex flex-col sm:flex-row gap-4 justify-center'>
-            <Link
-              href='/contact'
-              className='font-semibold text-lg text-center transition-colors'
+            <MessageCircle className='w-16 h-16 mx-auto mb-4' />
+            <h2
+              className='mb-4'
               style={{
-                padding: '16px 32px',
-                background: 'var(--me-surface)',
-                color: 'var(--me-brand)',
-                borderRadius: 'var(--me-radius-btn)',
-                textDecoration: 'none',
+                fontFamily: 'var(--me-font-display)',
+                fontWeight: 500,
+                fontSize: 'clamp(28px, 3.5vw, 36px)',
+                letterSpacing: '-0.02em',
               }}
             >
-              Contact Support
-            </Link>
-            <Link
-              href='/contact'
-              className='font-semibold text-lg text-center transition-colors'
-              style={{
-                padding: '16px 32px',
-                background: 'rgba(255,255,255,0.1)',
-                border: '2px solid var(--me-on-brand)',
-                color: 'var(--me-on-brand)',
-                borderRadius: 'var(--me-radius-btn)',
-                textDecoration: 'none',
-              }}
+              Still Need Help?
+            </h2>
+            <p
+              className='mb-8 max-w-2xl mx-auto'
+              style={{ fontSize: 20, opacity: 0.9, lineHeight: 1.55 }}
             >
-              Contact support
-            </Link>
-          </div>
-        </MotionDiv>
+              Can't find the answer you're looking for? Our support team is here
+              to help.
+            </p>
+            <div className='flex flex-col sm:flex-row gap-4 justify-center'>
+              <Link
+                href='/contact'
+                className='font-semibold text-lg text-center transition-colors'
+                style={{
+                  padding: '16px 32px',
+                  background: 'var(--me-surface)',
+                  color: 'var(--me-brand)',
+                  borderRadius: 'var(--me-radius-btn)',
+                  textDecoration: 'none',
+                }}
+              >
+                Contact Support
+              </Link>
+              <Link
+                href='/contact'
+                className='font-semibold text-lg text-center transition-colors'
+                style={{
+                  padding: '16px 32px',
+                  background: 'rgba(255,255,255,0.1)',
+                  border: '2px solid var(--me-on-brand)',
+                  color: 'var(--me-on-brand)',
+                  borderRadius: 'var(--me-radius-btn)',
+                  textDecoration: 'none',
+                }}
+              >
+                Contact support
+              </Link>
+            </div>
+          </MotionDiv>
+        )}
       </div>
     </div>
   );

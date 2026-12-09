@@ -1,0 +1,115 @@
+\set ON_ERROR_STOP on
+BEGIN;
+CREATE ROLE anon;
+CREATE ROLE authenticated;
+CREATE ROLE service_role BYPASSRLS;
+CREATE SCHEMA auth;
+CREATE SCHEMA storage;
+CREATE FUNCTION auth.jwt() RETURNS jsonb LANGUAGE sql STABLE AS
+$$ SELECT coalesce(nullif(current_setting('request.jwt.claims', true), '')::jsonb, '{}'::jsonb) $$;
+CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS
+$$ SELECT (auth.jwt()->>'sub')::uuid $$;
+GRANT USAGE ON SCHEMA auth TO authenticated;
+
+CREATE TABLE auth.sessions (id uuid, user_id uuid, created_at timestamptz, refreshed_at timestamp, not_after timestamptz);
+CREATE TABLE public.profiles (id uuid PRIMARY KEY, role text, first_name text, last_name text, deleted_at timestamptz, tokens_revoked_at timestamptz);
+CREATE TABLE public.jobs (id integer PRIMARY KEY, homeowner_id uuid, payer_user_id uuid, contractor_id uuid, status text, budget integer, location text);
+CREATE TABLE public.messages (id integer PRIMARY KEY, content text NOT NULL, attachment_url text);
+CREATE TABLE public.appointments (id uuid PRIMARY KEY, client_id uuid, contractor_id uuid, status text, appointment_date date, start_time time, end_time time);
+CREATE TABLE storage.buckets (id text PRIMARY KEY, public boolean NOT NULL);
+INSERT INTO storage.buckets VALUES ('job-attachments',false),('property-documents',false),('contractor-documents',false),('assessment-photos',false),('tenant-report-photos',false);
+CREATE FUNCTION public.can_attach_message_file(text,uuid,uuid) RETURNS boolean LANGUAGE sql AS $$SELECT false$$;
+REVOKE ALL ON FUNCTION public.can_attach_message_file(text,uuid,uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.can_attach_message_file(text,uuid,uuid) TO service_role;
+
+CREATE FUNCTION public.is_admin(check_user_id uuid) RETURNS boolean LANGUAGE sql AS $$SELECT false$$;
+ALTER TABLE public.jobs ENABLE ROW LEVEL SECURITY;
+CREATE POLICY "rls_merged_select_49214f8cf3e9df480f55df7fd5ba0ed1" ON public.jobs FOR SELECT TO authenticated USING (true);
+CREATE POLICY jobs_update_policy ON public.jobs FOR UPDATE TO authenticated USING (true);
+GRANT SELECT ON public.jobs TO authenticated;
+GRANT UPDATE ON public.jobs TO anon;
+GRANT UPDATE (budget, location) ON public.jobs TO authenticated;
+ALTER TABLE public.messages ADD CONSTRAINT messages_content_length CHECK (length(content) BETWEEN 1 AND 2000);
+ALTER TABLE public.messages ADD CONSTRAINT messages_content_length_check CHECK (length(content) BETWEEN 1 AND 2000);
+ALTER TABLE public.messages ENABLE ROW LEVEL SECURITY;
+CREATE POLICY messages_insert_policy ON public.messages FOR INSERT TO authenticated WITH CHECK (true);
+GRANT INSERT (content, attachment_url) ON public.messages TO authenticated;
+GRANT SELECT, INSERT ON public.messages TO service_role;
+GRANT SELECT, UPDATE ON public.jobs TO service_role;
+
+\ir ../../supabase/migrations/20261209002640_terminal_visit_rpc_conflicts.sql
+\ir ../../supabase/migrations/20261209021500_private_marketplace_jobs_and_staff_sessions.sql
+\ir ../../supabase/migrations/20261209021600_authoritative_chat_messages.sql
+\ir ../../supabase/migrations/20261209021700_release_security_status.sql
+
+INSERT INTO public.profiles(id,role) VALUES
+ ('00000000-0000-4000-8000-000000000001','homeowner'),
+ ('00000000-0000-4000-8000-000000000002','homeowner'),
+ ('00000000-0000-4000-8000-000000000003','contractor'),
+ ('00000000-0000-4000-8000-000000000004','contractor'),
+ ('00000000-0000-4000-8000-000000000005','admin'),
+ ('00000000-0000-4000-8000-000000000006','homeowner');
+INSERT INTO public.jobs VALUES
+ (1,'00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000002',NULL,'posted',100,'synthetic address'),
+ (2,'00000000-0000-4000-8000-000000000001',NULL,'00000000-0000-4000-8000-000000000003','assigned',200,'synthetic address');
+INSERT INTO auth.sessions(id,user_id,created_at) VALUES
+ ('00000000-0000-4000-8000-000000000103','00000000-0000-4000-8000-000000000003',now()),
+ ('00000000-0000-4000-8000-000000000105','00000000-0000-4000-8000-000000000005',now());
+
+SET LOCAL ROLE authenticated;
+DO $$
+DECLARE fixture record;
+BEGIN
+  FOR fixture IN SELECT * FROM (VALUES
+    ('owner','1','aal1',2), ('designated payer','2','aal1',1),
+    ('assigned contractor','3','aal1',1), ('unassigned contractor','4','aal1',0),
+    ('staff password session','5','aal1',0), ('staff second factor','5','aal2',2),
+    ('unrelated customer or tenant','6','aal1',0)
+  ) AS cases(label, suffix, assurance, expected) LOOP
+    PERFORM set_config('request.jwt.claims', jsonb_build_object(
+      'sub', '00000000-0000-4000-8000-00000000000' || fixture.suffix, 'aal', fixture.assurance
+    )::text, true);
+    IF (SELECT count(*) FROM public.jobs) <> fixture.expected THEN
+      RAISE EXCEPTION 'Unexpected job visibility for %', fixture.label;
+    END IF;
+  END LOOP;
+
+  IF has_column_privilege('public.jobs','budget','UPDATE') OR
+     has_column_privilege('public.jobs','location','UPDATE') OR
+     has_column_privilege('public.messages','content','INSERT') THEN
+    RAISE EXCEPTION 'Unsafe direct client write';
+  END IF;
+END;
+$$;
+RESET ROLE;
+
+DO $$
+BEGIN
+  IF EXISTS (SELECT FROM public.verified_mobile_session_context(
+    '00000000-0000-4000-8000-000000000005','00000000-0000-4000-8000-000000000105',extract(epoch from now())::bigint
+  )) THEN RAISE EXCEPTION 'Provider session grants staff authority'; END IF;
+  IF NOT EXISTS (SELECT FROM public.verified_mobile_session_context(
+    '00000000-0000-4000-8000-000000000003','00000000-0000-4000-8000-000000000103',extract(epoch from now())::bigint
+  )) THEN RAISE EXCEPTION 'Contractor provider session rejected'; END IF;
+  IF public.release_security_status() <> '{
+    "jobs_rls":true,"job_updates":true,"message_inserts":true,
+    "private_storage":true,"private_rpc":true,"visit_conflicts":true
+  }'::jsonb THEN RAISE EXCEPTION 'Database security preflight failed: %', public.release_security_status(); END IF;
+END;
+$$;
+
+SET LOCAL ROLE service_role;
+INSERT INTO public.messages VALUES (1,'','synthetic attachment'),(2,'caption','synthetic attachment'),(3,'text',NULL);
+DO $$
+BEGIN
+  BEGIN
+    INSERT INTO public.messages VALUES (4,'',NULL);
+    RAISE EXCEPTION 'Empty message was accepted';
+  EXCEPTION WHEN check_violation THEN NULL;
+  END;
+END;
+$$;
+UPDATE public.jobs SET budget = 150 WHERE id = 1;
+RESET ROLE;
+SELECT 'Release security role matrix passed' AS result;
+ROLLBACK;

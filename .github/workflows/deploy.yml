@@ -35,7 +35,14 @@ jobs:
         timeout-minutes: 10
 
       - name: Test release guard
-        run: node --test scripts/check-release-migrations.test.cjs scripts/vercel-build.test.cjs
+        run: node --test scripts/check-release-migrations.test.cjs scripts/vercel-build.test.cjs scripts/ci/verify-hosted-auth.test.cjs
+
+      - name: Verify production Auth password protection
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          SUPABASE_AUTH_CONFIG_TOKEN: ${{ secrets.SUPABASE_AUTH_CONFIG_TOKEN }}
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+        run: node scripts/ci/verify-hosted-auth.cjs
 
       # No secret-presence condition: missing credentials must block main.
       # Apply reviewed, backwards-compatible migrations separately before release.

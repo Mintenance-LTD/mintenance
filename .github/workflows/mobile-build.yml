@@ -61,6 +61,9 @@ jobs:
     name: Pre-Build Validation
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
 
     outputs:
       should-build: ${{ steps.check-changes.outputs.should-build }}
@@ -117,6 +120,12 @@ jobs:
             *) echo "::error::Invalid build profile" >&2; exit 1 ;;
           esac
           printf 'profile=%s\n' "$PROFILE" >> "$GITHUB_OUTPUT"
+
+      - name: Verify staging device results for production
+        if: steps.determine-profile.outputs.profile == 'production'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/ci/verify-native-release-evidence.cjs
 
       - name: Install dependencies
         # This CPU-only runner needs bundled ONNX, not optional Linux CUDA binaries.
@@ -217,29 +226,15 @@ jobs:
             internal|development|staging|production) ;;
             *) echo "::error::Invalid build profile" >&2; exit 1 ;;
           esac
-          eas build --platform android --profile "$PROFILE" --non-interactive --no-wait
+          build_json=$(eas build --platform android --profile "$PROFILE" --non-interactive --wait --json)
+          build_id=$(jq -er '[.[] | select(.status == "FINISHED" and .artifacts.buildUrl)][0].id' <<<"$build_json")
+          printf 'Completed EAS build: %s\n' "$build_id" >> "$GITHUB_STEP_SUMMARY"
         env:
           PROFILE: ${{ needs.pre-build-checks.outputs.build-profile }}
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
           EXPO_PUBLIC_SUPABASE_URL: ${{ secrets.EXPO_PUBLIC_SUPABASE_URL }}
           EXPO_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.EXPO_PUBLIC_SUPABASE_ANON_KEY }}
           EXPO_PUBLIC_STRIPE_PUBLISHABLE_KEY: ${{ secrets.EXPO_PUBLIC_STRIPE_PUBLISHABLE_KEY }}
-
-      - name: Wait for build completion
-        working-directory: apps/mobile
-        run: |
-          echo "Build submitted to EAS. Check status at:"
-          echo "https://expo.dev/accounts/$(cat package.json | grep -o '"name": "[^"]*' | cut -d'"' -f4)/projects/mintenance/builds"
-
-      - name: Get build URL
-        id: build-url
-        working-directory: apps/mobile
-        env:
-          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
-        run: |
-          BUILD_URL=$(eas build:list --platform android --limit 1 --json | jq -r '.[0].artifacts.buildUrl')
-          echo "build-url=$BUILD_URL" >> $GITHUB_OUTPUT
-        continue-on-error: true
 
       - name: Post build summary
         env:
@@ -249,7 +244,7 @@ jobs:
           echo "" >> "$GITHUB_STEP_SUMMARY"
           printf -- '- Profile: %s\n' "$PROFILE" >> "$GITHUB_STEP_SUMMARY"
           echo "- Platform: Android" >> "$GITHUB_STEP_SUMMARY"
-          echo "- Status: Submitted to EAS" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Status: Completed in EAS" >> "$GITHUB_STEP_SUMMARY"
           echo "" >> "$GITHUB_STEP_SUMMARY"
           echo "[View build status on EAS](https://expo.dev)" >> "$GITHUB_STEP_SUMMARY"
 
@@ -288,7 +283,7 @@ jobs:
       - name: Build shared packages
         run: npm run build:packages
 
-      - name: Preflight and submit isolated Android APK
+      - name: Build and verify isolated Android APK
         working-directory: apps/mobile
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
@@ -309,9 +304,9 @@ jobs:
           unset SANDBOX_PUBLISHABLE_KEY
           eas env:exec preview "node ../../scripts/validate-eas-config.cjs agency-qa-android" --non-interactive
           build_json=$(eas env:exec preview \
-            "eas build --platform android --profile agency-qa-android --non-interactive --no-wait --json" \
+            "eas build --platform android --profile agency-qa-android --non-interactive --wait --json" \
             --non-interactive)
-          build_id=$(jq -er '.[0].id' <<<"$build_json")
+          build_id=$(jq -er '[.[] | select(.status == "FINISHED" and .artifacts.buildUrl)][0].id' <<<"$build_json")
           printf 'EAS build: https://expo.dev/accounts/mintenance-ltd/projects/mintenance-android-staging/builds/%s\n' "$build_id" | tee -a "$GITHUB_STEP_SUMMARY"
 
   # ============================================================
@@ -367,7 +362,9 @@ jobs:
             internal|development|staging|production) ;;
             *) echo "::error::Invalid build profile" >&2; exit 1 ;;
           esac
-          eas build --platform ios --profile "$PROFILE" --non-interactive --no-wait
+          build_json=$(eas build --platform ios --profile "$PROFILE" --non-interactive --wait --json)
+          build_id=$(jq -er '[.[] | select(.status == "FINISHED" and .artifacts.buildUrl)][0].id' <<<"$build_json")
+          printf 'Completed EAS build: %s\n' "$build_id" >> "$GITHUB_STEP_SUMMARY"
         env:
           PROFILE: ${{ needs.pre-build-checks.outputs.build-profile }}
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
@@ -383,7 +380,7 @@ jobs:
           echo "" >> "$GITHUB_STEP_SUMMARY"
           printf -- '- Profile: %s\n' "$PROFILE" >> "$GITHUB_STEP_SUMMARY"
           echo "- Platform: iOS" >> "$GITHUB_STEP_SUMMARY"
-          echo "- Status: Submitted to EAS" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Status: Completed in EAS" >> "$GITHUB_STEP_SUMMARY"
 
   # ============================================================
   # POST-BUILD VERIFICATION
@@ -401,11 +398,11 @@ jobs:
           echo "" >> $GITHUB_STEP_SUMMARY
 
           if [ "${{ needs.build-android.result }}" = "success" ]; then
-            echo "✅ Android build submitted successfully" >> $GITHUB_STEP_SUMMARY
+            echo "✅ Android build completed successfully" >> $GITHUB_STEP_SUMMARY
           fi
 
           if [ "${{ needs.build-ios.result }}" = "success" ]; then
-            echo "✅ iOS build submitted successfully" >> $GITHUB_STEP_SUMMARY
+            echo "✅ iOS build completed successfully" >> $GITHUB_STEP_SUMMARY
           fi
 
           echo "" >> $GITHUB_STEP_SUMMARY

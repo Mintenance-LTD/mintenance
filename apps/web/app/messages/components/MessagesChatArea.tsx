@@ -1,5 +1,7 @@
 'use client';
 
+import { MessagePhotoInput } from './MessagePhotoInput';
+
 import React from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
@@ -41,6 +43,9 @@ interface MessagesChatAreaProps {
   messageInput: string;
   onMessageInputChange: (value: string) => void;
   onSendMessage: () => void;
+  photoName?: string;
+  onPickPhoto?: (file: File) => void;
+  onRemovePhoto?: () => void;
   sending: boolean;
   isTyping?: boolean;
 }
@@ -76,6 +81,9 @@ export function MessagesChatArea({
   messageInput,
   onMessageInputChange,
   onSendMessage,
+  photoName,
+  onPickPhoto,
+  onRemovePhoto,
   sending,
   isTyping = false,
 }: MessagesChatAreaProps) {
@@ -173,7 +181,9 @@ export function MessagesChatArea({
                 <div
                   className={`max-w-md ${isCurrentUser ? 'ml-auto' : 'mr-auto'}`}
                 >
-                  {message.message_type === 'file' && message.attachment_url ? (
+                  {(message.message_type === 'file' ||
+                    message.message_type === 'image') &&
+                  message.attachment_url ? (
                     <div
                       className={`px-4 py-3 rounded-2xl ${
                         isCurrentUser
@@ -340,15 +350,23 @@ export function MessagesChatArea({
 
       {/* Input Bar */}
       <div className='p-4 border-t border-gray-200 bg-white'>
-        {/* Audit follow-up (2026-04-29): the disabled "Attachments —
-            coming soon" paperclip used to live here. Better to hide
-            an unbuilt feature than to tease it with a `disabled`
-            button that does nothing. The mobile messaging surface
-            already supports image attachments (via
-            `MessageSender.attachmentUrl`); when the web equivalent
-            ships, drop the button back in here and wire it to the
-            same `/api/messages/threads/:id/messages` route. */}
+        {photoName && (
+          <p className='mb-2 text-sm'>
+            {photoName}{' '}
+            <button
+              type='button'
+              disabled={sending}
+              onClick={onRemovePhoto}
+              className='underline'
+            >
+              Remove photo
+            </button>
+          </p>
+        )}
         <div className='flex items-center gap-3'>
+          {onPickPhoto && (
+            <MessagePhotoInput onPick={onPickPhoto} disabled={sending} />
+          )}
           <input
             type='text'
             placeholder='Type a message...'
@@ -362,7 +380,7 @@ export function MessagesChatArea({
 
           <button
             onClick={onSendMessage}
-            disabled={!messageInput.trim() || sending}
+            disabled={(!messageInput.trim() && !photoName) || sending}
             className='p-2.5 bg-teal-600 text-white rounded-lg hover:bg-teal-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed'
           >
             {sending ? (

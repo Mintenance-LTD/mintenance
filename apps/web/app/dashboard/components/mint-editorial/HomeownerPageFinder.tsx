@@ -12,7 +12,7 @@ const pages = [
   ['Messages', '/messages'],
   ['Schedule', '/scheduling'],
   ['Settings', '/settings'],
-  ['Help', '/help'],
+  ['Help', '/account/help?from=%2Fdashboard'],
 ];
 export function HomeownerPageFinder() {
   const [query, setQuery] = useState('');

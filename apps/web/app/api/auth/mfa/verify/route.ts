@@ -1,7 +1,11 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { MFAService } from '@/lib/mfa/mfa-service';
-import { createTokenPair, createAuthCookieHeaders } from '@/lib/auth';
+import {
+  createTokenPair,
+  createAuthCookieHeaders,
+  createAdminMfaAccessToken,
+} from '@/lib/auth';
 import { rateLimiter } from '@/lib/rate-limiter';
 import { DatabaseManager } from '@/lib/database';
 import { logger } from '@mintenance/shared';
@@ -122,14 +126,20 @@ export const POST = withApiHandler(
       return NextResponse.json({ error: 'User not found' }, { status: 404 });
     }
 
-    const { accessToken, refreshToken } = await createTokenPair(
-      { id: user.id, email: user.email, role: user.role },
-      { userAgent },
-      ipAddress
-    );
+    const isAdmin = user.role === 'admin';
+    const { accessToken, refreshToken } = isAdmin
+      ? {
+          accessToken: await createAdminMfaAccessToken(user),
+          refreshToken: undefined,
+        }
+      : await createTokenPair(
+          { id: user.id, email: user.email, role: user.role },
+          { userAgent },
+          ipAddress
+        );
 
     let trustedDeviceToken: string | undefined;
-    if (rememberDevice) {
+    if (rememberDevice && !isAdmin) {
       const trustedDevice = await MFAService.createTrustedDevice(
         userId,
         'Web Browser',
