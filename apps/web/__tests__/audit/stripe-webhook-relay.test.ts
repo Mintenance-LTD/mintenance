@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import Stripe from 'stripe';
-import { createRelay, UPSTREAM, MAX_BODY_BYTES } from '../../../../supabase/functions/stripe-webhook-relay/handler';
+import { createRelay, createStagingRelay, UPSTREAM, MAX_BODY_BYTES } from '../../../../supabase/functions/stripe-webhook-relay/handler';
 
 const stripe = new Stripe('sk_test_verification_only');
 const secret = 'whsec_relay_unit_test_only';
@@ -17,6 +17,38 @@ function setup(overrides: Partial<Parameters<typeof createRelay>[0]> = {}) {
     verify: (body, signature, key) => stripe.webhooks.constructEventAsync(body, signature, key, 300), ...overrides });
   return { handler, fetch };
 }
+
+describe('Stripe sandbox relay', () => {
+  const stage = 'https://pzothyoipifjwnypzcuv.supabase.co';
+  const body = JSON.stringify({ id: 'evt_test', type: 'audit.test', livemode: false });
+  function staging(project = stage) {
+    const fetch = vi.fn(async (_url: string, _options: RequestInit) => json({ received: true }));
+    const handler = createStagingRelay(project, {
+      signingSecret: secret, bypassSecret: bypass, fetch,
+      verify: (raw, sig, key) => stripe.webhooks.constructEventAsync(raw, sig, key, 300),
+    });
+    return { handler, fetch };
+  }
+  it('only delivers authentic sandbox events to the fixed QA alias', async () => {
+    const { handler, fetch } = staging();
+    expect((await handler(request(body))).status).toBe(200);
+    expect(fetch.mock.calls[0][0]).toBe('https://mintenance-native-qa-mintenance.vercel.app/api/webhooks/stripe');
+    expect(fetch.mock.calls[0][1].redirect).toBe('manual');
+    expect(new TextDecoder().decode(fetch.mock.calls[0][1].body as Uint8Array)).toBe(body);
+  });
+  it('rejects live, missing-mode, expired and incorrectly signed requests', async () => {
+    const { handler, fetch } = staging();
+    for (const req of [request(), request('{"id":"evt","type":"audit"}'), request(body, sign(body, 1)), request(body, sign())]) {
+      expect((await handler(req)).status).toBe(400);
+    }
+    expect(fetch).not.toHaveBeenCalled();
+  });
+  it('fails closed outside the staging project', async () => {
+    const { handler, fetch } = staging('https://other.supabase.co');
+    expect((await handler(request(body))).status).toBe(503);
+    expect(fetch).not.toHaveBeenCalled();
+  });
+});
 
 describe('Stripe public relay', () => {
   it('forwards authentic live raw bytes only to the fixed URL with private server credentials', async () => {

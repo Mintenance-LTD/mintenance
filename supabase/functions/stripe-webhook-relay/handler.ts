@@ -45,6 +45,22 @@ const reply = (status: number, message: string) => new Response(
 
 /** No database/API key access, URL parameters, caller headers, or credential logging. */
 export function createRelay(deps: Dependencies) {
+  return receiver(deps, true);
+}
+
+// Only the staging entrypoint can select the test receiver. Never infer the
+// destination from request data or allow an arbitrary forwarding URL.
+export function createStagingRelay(projectUrl: string, deps: Dependencies) {
+  if (projectUrl !== 'https://pzothyoipifjwnypzcuv.supabase.co') {
+    return async (_request: Request) => reply(503, 'Receiver not configured');
+  }
+  return receiver(deps, false);
+}
+
+function receiver(deps: Dependencies, live: boolean) {
+  const destination = live
+    ? UPSTREAM
+    : 'https://mintenance-native-qa-mintenance.vercel.app/api/webhooks/stripe';
   return async (request: Request): Promise<Response> => {
     if (request.method !== 'POST') return reply(405, 'Method not allowed');
     if (!deps.signingSecret.startsWith('whsec_') || !deps.bypassSecret) {
@@ -72,11 +88,11 @@ export function createRelay(deps: Dependencies) {
         return reply(error instanceof BodyTooLarge ? 413 : 400, 'Invalid payload or signature');
       }
       if (abort.signal.aborted) return reply(504, 'Receiver timeout');
-      if (event.livemode !== true || typeof event.id !== 'string' || typeof event.type !== 'string') {
-        return reply(400, 'Expected live Stripe event');
+      if (event.livemode !== live || typeof event.id !== 'string' || typeof event.type !== 'string') {
+        return reply(400, live ? 'Expected live Stripe event' : 'Expected test Stripe event');
       }
       try {
-        const response = await deps.fetch(UPSTREAM, {
+        const response = await deps.fetch(destination, {
           method: 'POST', redirect: 'manual', signal: abort.signal,
           headers: {
             'content-type': 'application/json',
