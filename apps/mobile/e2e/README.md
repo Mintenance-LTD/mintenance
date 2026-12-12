@@ -11,4 +11,6 @@ Supply the following values to the Detox test process through the CI secret stor
 
 Keep these values out of Expo public variables, the source tree and build artifacts. The workflows inject them only when running Detox. Each helper rejects missing fixture values before typing any credentials. A successful build by itself does not certify sign-in.
 
+Android builds compile `expo-task-manager` from the locked source. Its 14.0.9 prebuilt archive places `BuildConfig.class` under `taskManager` but declares `taskmanager`. R8 rejects that mismatch when building the instrumentation APK on Linux. Review the Android autolinking override at the next Expo upgrade and remove it once the prebuilt archive passes release instrumentation with minification enabled.
+
 The staging builds require the four public settings checked by the workflow. The native jobs use their embedded bundles with OTA updates disabled. The Android test runner targets the attached CI emulator and the iOS runner uses the installed simulator selected by UDID. Run **Mobile App Testing** on the intended release revision and require both device jobs to pass. Separately verify signing, installation, upgrades and physical-device integrations.
