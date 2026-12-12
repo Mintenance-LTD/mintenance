@@ -257,6 +257,7 @@ const LoginScreen: React.FC<Props> = ({ navigation, route }) => {
                 <Text style={styles.fieldLabel}>{String(auth.password())}</Text>
                 <TouchableOpacity
                   style={styles.forgotPasswordLink}
+                  testID='forgot-password-link'
                   onPress={() => {
                     haptics.buttonPress();
                     navigation.navigate('ForgotPassword');
@@ -329,6 +330,7 @@ const LoginScreen: React.FC<Props> = ({ navigation, route }) => {
                   loading ? String(t('auth.loggingIn')) : String(auth.login())
                 }
                 onPress={handleLogin}
+                testID='login-submit'
                 disabled={loading}
                 loading={loading}
                 accessibilityLabel={

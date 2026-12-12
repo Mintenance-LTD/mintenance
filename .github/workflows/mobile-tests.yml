@@ -352,7 +352,7 @@ jobs:
           arch: x86_64
           profile: pixel_7 # was pixel_8 — id no longer in the runner SDK device list (2026-07-27)
           disable-animations: true
-          script: cd apps/mobile && npx detox test -C ./e2e/detox.ci.cjs -c android.att.release
+          script: cd apps/mobile && node e2e/with-fixtures.cjs npx detox test -C ./e2e/detox.ci.cjs -c android.att.release
       - name: Upload artifacts
         if: always()
         uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
@@ -407,7 +407,7 @@ jobs:
       - name: Build iOS app
         working-directory: apps/mobile
         run: npx detox build -C ./e2e/detox.ci.cjs -c ios.sim.release
-      - run: npx detox test -C ./e2e/detox.ci.cjs -c ios.sim.release
+      - run: node e2e/with-fixtures.cjs npx detox test -C ./e2e/detox.ci.cjs -c ios.sim.release
         env:
           MOBILE_E2E_HOMEOWNER_EMAIL: ${{ secrets.MOBILE_E2E_HOMEOWNER_EMAIL }}
           MOBILE_E2E_HOMEOWNER_PASSWORD: ${{ secrets.MOBILE_E2E_HOMEOWNER_PASSWORD }}

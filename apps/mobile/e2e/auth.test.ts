@@ -1,15 +1,12 @@
-import { loginAsHomeowner, loginAsContractor } from './helpers';
+import { loginAsHomeowner, loginAsContractor, openLogin } from './helpers';
 
-describe('Authentication', () => {
-  beforeAll(async () => {
-    await device.launchApp({ newInstance: true });
-  });
-
+describe('Public authentication', () => {
   beforeEach(async () => {
-    await device.reloadReactNative();
+    await device.launchApp({ newInstance: true, delete: true });
+    await openLogin();
   });
 
-  it('should show the login screen on fresh launch', async () => {
+  it('opens sign in from the launch screen', async () => {
     await expect(element(by.id('login-screen'))).toBeVisible();
     await expect(element(by.id('email-input'))).toBeVisible();
     await expect(element(by.id('password-input'))).toBeVisible();
@@ -20,16 +17,25 @@ describe('Authentication', () => {
     await element(by.id('password-input')).typeText('badpassword');
     await element(by.id('password-input')).tapReturnKey();
 
-    try {
-      await element(by.text('Sign In')).tap();
-    } catch {
-      await element(by.text('Log In')).tap();
-    }
+    await element(by.id('login-submit')).tap();
 
     // Should show an error banner
     await waitFor(element(by.id('login-error-banner')))
       .toBeVisible()
       .withTimeout(10000);
+  });
+
+  it('opens the password reset screen', async () => {
+    await element(by.id('forgot-password-link')).tap();
+    await waitFor(element(by.text('Reset Password')))
+      .toBeVisible()
+      .withTimeout(5000);
+  });
+});
+
+describe('Account authentication', () => {
+  beforeEach(async () => {
+    await device.launchApp({ newInstance: true, delete: true });
   });
 
   it('should login as homeowner successfully', async () => {
@@ -41,21 +47,5 @@ describe('Authentication', () => {
   it('should login as contractor successfully', async () => {
     await loginAsContractor();
     await expect(element(by.id('home-screen'))).toBeVisible();
-  });
-
-  it('should navigate to forgot password screen', async () => {
-    await waitFor(element(by.id('login-screen')))
-      .toBeVisible()
-      .withTimeout(5000);
-
-    try {
-      await element(by.text('Forgot Password?')).tap();
-    } catch {
-      await element(by.text('Forgot password?')).tap();
-    }
-
-    await waitFor(element(by.text('Reset Password')))
-      .toBeVisible()
-      .withTimeout(5000);
   });
 });

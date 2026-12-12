@@ -286,7 +286,7 @@ jobs:
           # NOTE: the runner executes each script LINE in a separate shell —
           # a bare `cd` on its own line does not persist (2026-07-28: npm ran
           # at the repo root and died on "Missing script: e2e:build:android").
-          script: cd apps/mobile && npx detox test -C ./e2e/detox.ci.cjs -c android.att.release e2e/auth.test.ts e2e/navigation.test.ts
+          script: cd apps/mobile && node e2e/with-fixtures.cjs npx detox test -C ./e2e/detox.ci.cjs -c android.att.release e2e/auth.test.ts e2e/navigation.test.ts
 
       - name: Skip (no mobile changes)
         if: steps.filter.outputs.mobile != 'true'

@@ -5,6 +5,15 @@
  * so individual test files stay concise and readable.
  */
 
+export async function openLogin() {
+  const signIn = element(by.label('Sign in to an existing account'));
+  await waitFor(signIn).toBeVisible().withTimeout(20000);
+  await signIn.tap();
+  await waitFor(element(by.id('login-screen')))
+    .toBeVisible()
+    .withTimeout(10000);
+}
+
 // These fixtures belong to the Detox test process, never the Expo bundle.
 // Fail before entering credentials if a staging role has not been provisioned.
 async function loginAs(role: 'HOMEOWNER' | 'CONTRACTOR') {
@@ -21,9 +30,7 @@ async function loginAs(role: 'HOMEOWNER' | 'CONTRACTOR') {
     throw new Error(`Missing staging fixture for ${role}. See e2e/README.md.`);
   }
 
-  await waitFor(element(by.id('login-screen')))
-    .toBeVisible()
-    .withTimeout(10000);
+  await openLogin();
 
   await element(by.id('email-input')).clearText();
   await element(by.id('email-input')).typeText(email);
@@ -34,13 +41,7 @@ async function loginAs(role: 'HOMEOWNER' | 'CONTRACTOR') {
   // Dismiss keyboard before tapping login
   await element(by.id('password-input')).tapReturnKey();
 
-  // Tap the login button — look for the button by text since testID may vary
-  try {
-    await element(by.text('Sign In')).tap();
-  } catch {
-    // Fallback: some variants use "Log In"
-    await element(by.text('Log In')).tap();
-  }
+  await element(by.id('login-submit')).tap();
 
   // Wait for the home screen to appear (indicates successful login)
   await waitFor(element(by.id('home-screen')))

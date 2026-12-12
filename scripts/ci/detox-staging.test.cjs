@@ -6,6 +6,34 @@ const fs = require('node:fs');
 const { AndroidConfig } = require('@expo/config-plugins');
 const yaml = require('js-yaml');
 const { prepareAndroid } = require('../../apps/mobile/e2e/prepare-android.cjs');
+const { runAcceptance } = require('../../apps/mobile/e2e/with-fixtures.cjs');
+
+test('public diagnostics cannot turn a missing signed-in suite green', (t) => {
+  t.mock.method(console, 'error', () => {});
+  const run = t.mock.fn(() => ({ status: 0 }));
+  const args = ['npx', 'detox', 'test'];
+  const fixtures = {
+    MOBILE_E2E_HOMEOWNER_EMAIL: 'homeowner@example.test',
+    MOBILE_E2E_HOMEOWNER_PASSWORD: 'fixture',
+    MOBILE_E2E_CONTRACTOR_EMAIL: 'contractor@example.test',
+    MOBILE_E2E_CONTRACTOR_PASSWORD: 'fixture',
+  };
+  assert.equal(
+    runAcceptance(args, { ...fixtures, MOBILE_E2E_HOMEOWNER_EMAIL: '' }, run),
+    1
+  );
+  assert.ok(
+    run.mock.calls[0].arguments[1].includes(
+      '--testNamePattern=Public authentication'
+    )
+  );
+  assert.equal(runAcceptance(args, fixtures, run), 0);
+  assert.deepEqual(run.mock.calls[1].arguments[1], ['detox', 'test']);
+  assert.equal(
+    runAcceptance(args, fixtures, () => ({ status: 2 })),
+    2
+  );
+});
 
 test('both device jobs select embedded staging builds with the same relay', () => {
   const workflow = yaml.load(
