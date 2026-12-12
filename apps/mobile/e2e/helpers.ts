@@ -76,20 +76,38 @@ async function finishFirstLaunch(role: 'HOMEOWNER' | 'CONTRACTOR') {
     by.label(role === 'HOMEOWNER' ? 'Post a job' : 'Find jobs')
   );
   const deadline = Date.now() + 45000;
+  let transitionRetries = 0;
   let settled = false;
   let dismissed = 0;
   while (Date.now() < deadline && dismissed < 15) {
-    if (await visibleWithin(defer, 900)) {
-      await defer.tap();
-    } else if (await visibleWithin(declineBiometrics, 400)) {
-      await declineBiometrics.tap();
-    } else {
+    const prompt = (await visibleWithin(defer, 900))
+      ? defer
+      : (await visibleWithin(declineBiometrics, 400))
+        ? declineBiometrics
+        : null;
+    if (!prompt) {
       const ready = await visibleWithin(roleAction, 750);
       if (settled && ready) break;
       settled = ready;
       continue;
     }
     settled = false;
+    try {
+      await prompt.tap();
+    } catch (error) {
+      // During presentation UIKit can paint a button before it can receive
+      // touches. Re-evaluate the visible prompt instead of tapping a coordinate.
+      if (
+        device.getPlatform() !== 'ios' ||
+        !String(error).includes('View is not hittable at its visible point') ||
+        transitionRetries >= 4
+      )
+        throw error;
+      transitionRetries++;
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      continue;
+    }
+    transitionRetries = 0;
     dismissed++;
     // Let the dismissed native modal leave before looking for the next
     // deferral. Consecutive steps can share exactly the same label.

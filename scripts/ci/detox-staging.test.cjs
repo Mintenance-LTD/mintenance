@@ -57,6 +57,7 @@ test('a fresh session defers optional prompts and requires the right dashboard',
   const match = (value) => value;
   const state = { prompts: [], roleAction: 'Post a job' };
   const selected = [];
+  let tapFailure = null;
   const visible = (value) => {
     const next = state.prompts[0];
     if (value instanceof RegExp) return next && value.test(next);
@@ -69,7 +70,7 @@ test('a fresh session defers optional prompts and requires the right dashboard',
     ].includes(value);
   };
   const globals = {
-    device: { getPlatform: () => 'android' },
+    device: { getPlatform: () => 'ios', disableSynchronization() {} },
     by: { id: match, text: match, label: match },
     element: (value) => ({
       value,
@@ -79,6 +80,11 @@ test('a fresh session defers optional prompts and requires the right dashboard',
       tap() {
         assert.ok(visible(value));
         if (value instanceof RegExp || value === 'Not Now') {
+          if (tapFailure) {
+            const message = tapFailure;
+            tapFailure = null;
+            throw new Error(message);
+          }
           selected.push(state.prompts.shift());
         }
       },
@@ -123,10 +129,16 @@ test('a fresh session defers optional prompts and requires the right dashboard',
     'Explore the app first',
   ];
   state.prompts = [...prompts];
+  tapFailure = 'View is not hittable at its visible point';
   await loginAsHomeowner();
   assert.deepEqual(selected, prompts);
   await loginAsHomeowner();
   assert.deepEqual(selected, prompts);
+  state.prompts = ['Not now'];
+  tapFailure = 'Unrelated error';
+  await assert.rejects(loginAsHomeowner(), /Unrelated error/);
+  assert.deepEqual(state.prompts, ['Not now']);
+  state.prompts = [];
   let clock = 0;
   t.mock.method(Date, 'now', () => (clock += 10000));
   state.roleAction = 'Find jobs';
