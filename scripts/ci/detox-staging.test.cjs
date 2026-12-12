@@ -1,0 +1,91 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const path = require('node:path');
+const os = require('node:os');
+const fs = require('node:fs');
+const { AndroidConfig } = require('@expo/config-plugins');
+const yaml = require('js-yaml');
+const { prepareAndroid } = require('../../apps/mobile/e2e/prepare-android.cjs');
+
+test('both device jobs select embedded staging builds with the same relay', () => {
+  const workflow = yaml.load(
+    fs.readFileSync(
+      path.join(__dirname, '../../.github/workflows/mobile-tests.yml'),
+      'utf8'
+    )
+  );
+  for (const platform of ['android', 'ios']) {
+    const { env, steps } = workflow.jobs['e2e-' + platform];
+    assert.equal(env.MINTENANCE_AGENCY_DEVICE_QA, '1');
+    assert.equal(env.EXPO_PUBLIC_ENVIRONMENT, 'staging');
+    assert.equal(env.EXPO_PUBLIC_USE_MOCK, 'false');
+    assert.equal(
+      env.EXPO_PUBLIC_MOBILE_API_GATEWAY_URL,
+      env.EXPO_PUBLIC_SUPABASE_URL + '/functions/v1/mobile-api-relay'
+    );
+    assert.match(
+      env.EXPO_PUBLIC_STRIPE_PUBLISHABLE_KEY,
+      /PUBLISHABLE_KEY_TEST/
+    );
+    const commands = steps
+      .map((step) => step.run || step.with?.script || '')
+      .join('\n');
+    for (const action of ['build', 'test']) {
+      const config =
+        platform === 'android' ? 'android.att.release' : 'ios.sim.release';
+      assert.ok(
+        commands.includes(
+          'detox ' + action + ' -C ./e2e/detox.ci.cjs -c ' + config
+        )
+      );
+    }
+  }
+});
+
+test('instruments the Expo-generated namespace exactly once and keeps non-local cleartext blocked', (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'detox-fixture-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const xml = path.join(root, 'app/src/main/res/xml');
+  fs.mkdirSync(xml, { recursive: true });
+  const policy = path.join(xml, 'network_security_config.xml');
+  fs.copyFileSync(
+    path.join(
+      __dirname,
+      '../../apps/mobile/plugins/android-security/xml/network_security_config.xml'
+    ),
+    policy
+  );
+  const app = path.join(root, 'app/build.gradle');
+  const input =
+    'android {\n    namespace "com.helloworld"\n    defaultConfig { }\n}';
+  const configure = (name) =>
+    AndroidConfig.Package.setPackageInBuildGradle(
+      { android: { package: name } },
+      input
+    );
+  fs.writeFileSync(app, configure('com.other.app'));
+  assert.throws(() => prepareAndroid(root), /freshly generated/);
+  fs.writeFileSync(app, configure('com.mintenance.app'));
+  prepareAndroid(root);
+  assert.match(
+    fs.readFileSync(app, 'utf8'),
+    /testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"/
+  );
+  assert.ok(
+    fs.existsSync(
+      path.join(
+        root,
+        'app/src/androidTest/java/com/mintenance/app/DetoxTest.java'
+      )
+    )
+  );
+  const configured = fs.readFileSync(policy, 'utf8');
+  assert.match(configured, /base-config cleartextTrafficPermitted="false"/);
+  assert.deepEqual(
+    [...configured.matchAll(/<domain>(.*?)<\/domain>/g)].map(
+      (match) => match[1]
+    ),
+    ['localhost', '127.0.0.1']
+  );
+  assert.throws(() => prepareAndroid(root), /freshly generated/);
+});

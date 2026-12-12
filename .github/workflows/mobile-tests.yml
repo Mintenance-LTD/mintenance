@@ -62,6 +62,9 @@ jobs:
       - name: Mobile navigation targets resolve
         run: npx tsx scripts/check-mobile-nav-targets.ts
 
+      - name: Validate isolated Detox instrumentation
+        run: node --test scripts/ci/detox-staging.test.cjs
+
       - name: Run mobile unit tests
         working-directory: apps/mobile
         run: |

@@ -14,7 +14,7 @@ function prepareAndroid(root) {
   const build = fs.readFileSync(gradle, 'utf8');
   const policy = fs.readFileSync(security, 'utf8');
   if (
-    !build.includes('namespace "com.mintenance.app"') ||
+    !/^\s*namespace\s+(['"])com\.mintenance\.app\1\s*$/m.test(build) ||
     !build.includes('defaultConfig {') ||
     build.includes('testInstrumentationRunner') ||
     !policy.includes('</network-security-config>')

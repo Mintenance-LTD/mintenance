@@ -152,13 +152,13 @@ describe('visit rescheduling concurrency and client confirmation (local database
     // A lost success response can cause a retry. It must not notify twice.
     const retry = await db.rpc('respond_to_visit', confirmation);
     expect(retry.error).toBeNull();
-    const saved = await db
+    const afterRetry = await db
       .from('appointments')
       .select('client_response, start_time, end_time')
       .eq('id', ids[winner])
       .single();
-    expect(saved.error).toBeNull();
-    expect(saved.data).toMatchObject({
+    expect(afterRetry.error).toBeNull();
+    expect(afterRetry.data).toMatchObject({
       client_response: 'confirmed',
       start_time: '11:00:00',
       end_time: '12:30:00',
