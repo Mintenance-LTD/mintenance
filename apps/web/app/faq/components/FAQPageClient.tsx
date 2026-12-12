@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from 'react';
 
+import { PageHead } from '@/components/marketing/Sections';
 import Link from 'next/link';
 import {
   CONTRACTOR_PLAN_FEES,
@@ -16,12 +17,7 @@ import {
   Shield,
   MessageCircle,
 } from 'lucide-react';
-import {
-  MotionButton,
-  MotionDiv,
-  MotionH1,
-  MotionP,
-} from '@/components/ui/MotionDiv';
+import { MotionButton, MotionDiv } from '@/components/ui/MotionDiv';
 import { AccordionItem } from '@/components/ui/AccordionItem';
 
 // Animation variants
@@ -106,7 +102,7 @@ export default function FAQPageClient({
       id: '1',
       question: 'How do I create an account?',
       answer:
-        'Creating an account is simple! Click the "Sign Up" button in the top right corner, choose whether you\'re a homeowner or contractor, fill in your details, and verify your email address. For contractors, you\'ll need to provide additional information such as certifications and insurance details.',
+        'Select “Get started” and choose “Hire trades” or “Work on jobs”. Enter your details and verify your email address. Contractors also provide business details, qualifications and insurance information for review.',
       category: 'getting-started',
     },
     {
@@ -252,8 +248,8 @@ export default function FAQPageClient({
   const filteredFAQs = faqs.filter((faq) => {
     const matchesSearch =
       searchQuery === '' ||
-      faq.question.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      faq.answer.toLowerCase().includes(searchQuery.toLowerCase());
+      faq.question.toLowerCase().includes(searchQuery.trim().toLowerCase()) ||
+      faq.answer.toLowerCase().includes(searchQuery.trim().toLowerCase());
 
     const matchesCategory =
       selectedCategory === 'all' || faq.category === selectedCategory;
@@ -271,42 +267,12 @@ export default function FAQPageClient({
       }}
     >
       {!embedded && (
-        <MotionDiv
-          initial='hidden'
-          animate='visible'
-          variants={fadeIn}
-          style={{
-            background:
-              'linear-gradient(170deg, var(--me-brand-2) 0%, var(--me-brand) 100%)',
-            color: 'var(--me-on-brand)',
-          }}
-        >
-          <div className='max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16 text-center'>
-            <MotionDiv variants={fadeIn} className='mb-6'>
-              <HelpCircle className='w-16 h-16 mx-auto mb-4' />
-            </MotionDiv>
-            <MotionH1
-              variants={fadeIn}
-              className='mb-4'
-              style={{
-                fontFamily: 'var(--me-font-display)',
-                fontWeight: 500,
-                fontSize: 'clamp(36px, 5vw, 52px)',
-                lineHeight: 1.05,
-                letterSpacing: '-0.02em',
-              }}
-            >
-              Frequently Asked Questions
-            </MotionH1>
-            <MotionP
-              variants={fadeIn}
-              className='max-w-2xl mx-auto'
-              style={{ fontSize: 20, opacity: 0.9, lineHeight: 1.55 }}
-            >
-              Find answers to common questions about using Mintenance
-            </MotionP>
-          </div>
-        </MotionDiv>
+        <PageHead
+          eyebrow='FAQs'
+          title='What would you like to know?'
+          description='Find answers about hiring, contractor accounts, payments and reporting a problem.'
+          photo='street'
+        />
       )}
 
       <div
@@ -316,7 +282,7 @@ export default function FAQPageClient({
       >
         {/* Search */}
         <MotionDiv
-          initial='hidden'
+          initial={false}
           animate='visible'
           variants={fadeIn}
           className='max-w-2xl mx-auto mb-12'
@@ -349,7 +315,7 @@ export default function FAQPageClient({
         {/* Categories */}
         <MotionDiv
           variants={staggerContainer}
-          initial='hidden'
+          initial={false}
           animate='visible'
           className='grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4 mb-12'
         >
@@ -360,6 +326,7 @@ export default function FAQPageClient({
               <MotionButton
                 key={category.id}
                 variants={staggerItem}
+                aria-pressed={isSelected}
                 onClick={() => setSelectedCategory(category.id)}
                 className='p-4 transition-all'
                 style={{
@@ -491,7 +458,7 @@ export default function FAQPageClient({
 
         {!embedded && (
           <MotionDiv
-            initial='hidden'
+            initial={false}
             animate='visible'
             variants={fadeIn}
             className='mt-16 p-12 text-center'

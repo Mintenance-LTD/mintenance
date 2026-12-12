@@ -1,18 +1,20 @@
+import { useSearchParams } from 'next/navigation';
+import { PageHead } from '@/components/marketing/Sections';
 export default function ContactHero() {
-  return (
-    <header className='max-w-6xl mx-auto px-6 pt-16 pb-8'>
-      <p className='text-sm uppercase tracking-[.18em] font-semibold text-[#347968]'>
-        Here to help
-      </p>
-      <h1 className='max-w-3xl mt-5 font-semibold text-[#1b342b]'>
-        Let’s get it
-        <br />
-        sorted together.
-      </h1>
-      <p className='max-w-xl mt-6 text-lg text-[#53675d]'>
-        A question about a job, your account, or a payment? Send us the details
-        so we can help with the next step.
-      </p>
-    </header>
+  const agency = useSearchParams().get('category') === 'agency-demo';
+  return agency ? (
+    <PageHead
+      photo='agency'
+      eyebrow='Agency demo'
+      title='Show us how you manage repairs.'
+      description='Tell us about your portfolio and the tasks you’d like to explore. We’ll get in touch to arrange a walkthrough.'
+    />
+  ) : (
+    <PageHead
+      photo='visit'
+      eyebrow='Contact us'
+      title='How can we help?'
+      description='Tell us about your job, account or payment so we can help with the next step.'
+    />
   );
 }

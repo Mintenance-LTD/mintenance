@@ -3,16 +3,10 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
-import { Mail } from 'lucide-react';
+import s from './footer.module.css';
+import { ArrowRight } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { useCSRF } from '@/lib/hooks/useCSRF';
-
-/**
- * Landing footer — Direction A · Mint Editorial.
- * Source of truth: redesign-v2/landing.html footer (link columns +
- * newsletter + socials). Dark `--me-ink` panel; the newsletter
- * submit logic (CSRF + /api/newsletter) is preserved verbatim.
- */
 
 const navigation = {
   homeowners: [
@@ -23,6 +17,7 @@ const navigation = {
     { name: 'Mint AI', href: '/try-mint-ai' },
   ],
   contractors: [
+    { name: 'Find contractors', href: '/contractors' },
     { name: 'Join as a pro', href: '/for-contractors' },
     { name: 'See the job map', href: '/for-contractors#demo-local-work' },
     { name: 'Business tools demo', href: '/for-contractors#demo-business' },
@@ -31,6 +26,7 @@ const navigation = {
   ],
   company: [
     { name: 'About us', href: '/about' },
+    { name: 'Agency demo', href: '/contact?category=agency-demo' },
     { name: 'For letting agents', href: '/for-letting-agents' },
     { name: 'Blog', href: '/blog' },
     { name: 'Contact', href: '/contact' },
@@ -40,8 +36,7 @@ const navigation = {
     { name: 'FAQs', href: '/faq' },
     { name: 'Safety', href: '/safety' },
     { name: 'Agreements explained', href: '/how-it-works#demo-agreements' },
-    { name: 'Terms', href: '/terms' },
-    { name: 'Privacy', href: '/privacy' },
+    { name: 'Video tours', href: '/learn' },
   ],
 };
 
@@ -118,30 +113,16 @@ const socialLinks = [
 
 const COLUMNS: { heading: string; links: { name: string; href: string }[] }[] =
   [
-    { heading: 'For homeowners', links: navigation.homeowners },
-    { heading: 'For tradespeople', links: navigation.contractors },
+    { heading: 'Homeowners', links: navigation.homeowners },
+    { heading: 'Contractors', links: navigation.contractors },
     { heading: 'Company', links: navigation.company },
     { heading: 'Support', links: navigation.support },
   ];
 
-const LIGHT = 'rgba(255,255,255,0.72)';
-const LIGHT_DIM = 'rgba(255,255,255,0.5)';
-
-function LeafMark() {
-  return (
-    <Image
-      src='/assets/logo-mark.png'
-      alt='Mintenance'
-      width={22}
-      height={22}
-      style={{ display: 'block', objectFit: 'contain' }}
-    />
-  );
-}
-
 export function Footer2025() {
   const [email, setEmail] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [subscribed, setSubscribed] = useState(false);
   const [emailError, setEmailError] = useState('');
   const { getCsrfHeaders } = useCSRF();
 
@@ -173,7 +154,7 @@ export function Footer2025() {
         throw new Error(data.error || 'Failed to subscribe');
       }
 
-      toast.success('Successfully subscribed to newsletter!');
+      setSubscribed(true);
       setEmail('');
     } catch (error) {
       const errorMsg =
@@ -188,297 +169,99 @@ export function Footer2025() {
   };
 
   return (
-    <footer
-      data-theme='mint-editorial'
-      role='contentinfo'
-      style={{
-        background: 'var(--me-ink)',
-        color: LIGHT,
-        fontFamily: 'var(--me-font-body)',
-      }}
-    >
-      <div
-        style={{
-          maxWidth: 1280,
-          margin: '0 auto',
-          padding: '64px 32px 40px',
-        }}
-      >
-        <div
-          style={{
-            display: 'grid',
-            gridTemplateColumns: 'minmax(280px, 1.6fr) repeat(4, 1fr)',
-            gap: 40,
-          }}
-          className='footer-grid'
-        >
-          {/* Brand + newsletter */}
-          <div>
-            <Link
-              href='/'
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 10,
-                marginBottom: 14,
-                textDecoration: 'none',
-                color: 'var(--me-on-brand)',
-              }}
-            >
-              <span
-                style={{
-                  width: 34,
-                  height: 34,
-                  borderRadius: 9,
-                  background: 'var(--me-surface)',
-                  display: 'grid',
-                  placeItems: 'center',
-                }}
-              >
-                <LeafMark />
-              </span>
-              <span
-                style={{
-                  fontFamily: 'var(--me-font-display)',
-                  fontSize: 22,
-                  letterSpacing: '-0.02em',
-                }}
-              >
-                Mintenance
-              </span>
+    <footer className={s.footer} data-theme='mint-editorial'>
+      <div className={s.wrap}>
+        <div className={s.top}>
+          <div className={s.identity}>
+            <Link href='/' className={s.logo}>
+              <Image
+                width={34}
+                height={34}
+                alt=''
+                src='/assets/logo-mark.png'
+                unoptimized
+              />
+              Mintenance
             </Link>
-            <p
-              style={{
-                fontSize: 14,
-                lineHeight: 1.6,
-                maxWidth: 320,
-                margin: '0 0 20px',
-              }}
-            >
-              Hire local tradespeople with fair prices, escrow-protected
-              payments, every job in one place.
+            <p>
+              Property care for UK homeowners, letting agents and contractors.
             </p>
-
-            <section aria-labelledby='newsletter-heading'>
-              <h4
-                id='newsletter-heading'
-                style={{
-                  color: 'var(--me-on-brand)',
-                  fontSize: 13,
-                  fontWeight: 600,
-                  margin: '0 0 10px',
-                }}
-              >
-                Get occasional updates
-              </h4>
-              <form
-                onSubmit={handleNewsletterSubmit}
-                style={{ display: 'flex', gap: 8, maxWidth: 360 }}
-              >
-                <div style={{ flex: 1 }}>
-                  <label htmlFor='newsletter-email' className='sr-only'>
-                    Email address for newsletter subscription
-                  </label>
-                  <div style={{ position: 'relative' }}>
-                    <Mail
-                      className='w-4 h-4'
-                      aria-hidden='true'
-                      style={{
-                        position: 'absolute',
-                        left: 11,
-                        top: '50%',
-                        transform: 'translateY(-50%)',
-                        color: LIGHT_DIM,
-                      }}
-                    />
-                    <input
-                      type='email'
-                      id='newsletter-email'
-                      value={email}
-                      onChange={(e) => {
-                        setEmail(e.target.value);
-                        setEmailError('');
-                      }}
-                      placeholder='Your email'
-                      className='placeholder:text-white/80'
-                      required
-                      disabled={isSubmitting}
-                      aria-invalid={!!emailError}
-                      aria-describedby={
-                        emailError ? 'newsletter-error' : undefined
-                      }
-                      style={{
-                        width: '100%',
-                        padding: '10px 12px 10px 34px',
-                        borderRadius: 'var(--me-radius-input)',
-                        background: 'rgba(255,255,255,0.06)',
-                        border: '1px solid rgba(255,255,255,0.14)',
-                        color: 'var(--me-on-brand)',
-                        fontSize: 14,
-                        outline: 'none',
-                      }}
-                    />
-                  </div>
-                  {emailError && (
-                    <p
-                      id='newsletter-error'
-                      role='alert'
-                      style={{
-                        color: 'var(--me-warn-bg)',
-                        fontSize: 12,
-                        margin: '6px 0 0',
-                      }}
-                    >
-                      {emailError}
-                    </p>
-                  )}
-                </div>
+            <form onSubmit={handleNewsletterSubmit}>
+              <label htmlFor='newsletter-email'>Get occasional updates</label>
+              <div className={s.field}>
+                <input
+                  type='email'
+                  id='newsletter-email'
+                  autoComplete='email'
+                  placeholder='Email address'
+                  required
+                  value={email}
+                  onChange={(e) => {
+                    setSubscribed(false);
+                    setEmail(e.target.value);
+                    setEmailError('');
+                  }}
+                  disabled={isSubmitting}
+                  aria-invalid={!!emailError}
+                  aria-describedby={emailError ? 'newsletter-error' : undefined}
+                />
                 <button
                   type='submit'
+                  aria-label={
+                    isSubmitting ? 'Subscribing' : 'Subscribe to newsletter'
+                  }
                   disabled={isSubmitting}
-                  style={{
-                    padding: '10px 16px',
-                    borderRadius: 'var(--me-radius-btn)',
-                    background: 'var(--me-brand)',
-                    color: 'var(--me-on-brand)',
-                    fontSize: 13,
-                    fontWeight: 600,
-                    border: 0,
-                    cursor: isSubmitting ? 'not-allowed' : 'pointer',
-                    opacity: isSubmitting ? 0.6 : 1,
-                    whiteSpace: 'nowrap',
-                  }}
                 >
-                  {isSubmitting ? 'Subscribing…' : 'Subscribe'}
+                  <ArrowRight size={18} aria-hidden />
                 </button>
-              </form>
-            </section>
+              </div>
+              {subscribed && (
+                <p role='status'>You’re on the list. Thank you!</p>
+              )}
+              {emailError && (
+                <p id='newsletter-error' role='alert'>
+                  {emailError}
+                </p>
+              )}
+            </form>
           </div>
-
-          {/* Link columns */}
-          {COLUMNS.map((col) => (
-            <nav key={col.heading} aria-label={col.heading}>
-              <h3
-                style={{
-                  color: 'var(--me-on-brand)',
-                  fontSize: 13,
-                  fontWeight: 600,
-                  margin: '0 0 14px',
-                }}
-              >
-                {col.heading}
-              </h3>
-              <ul
-                style={{
-                  listStyle: 'none',
-                  padding: 0,
-                  margin: 0,
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: 10,
-                }}
-              >
-                {col.links.map((item) => (
-                  <li key={item.name}>
-                    <Link
-                      href={item.href}
-                      style={{
-                        color: LIGHT,
-                        fontSize: 14,
-                        textDecoration: 'none',
-                      }}
-                    >
-                      {item.name}
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            </nav>
+          {COLUMNS.map(({ heading, links }) => (
+            <div key={heading} className={s.column}>
+              <h2>{heading}</h2>
+              {links.map(({ href, name }) => {
+                const FooterLink = href.includes('#demo-') ? 'a' : Link;
+                return (
+                  <FooterLink key={href} href={href}>
+                    {name}
+                  </FooterLink>
+                );
+              })}
+            </div>
           ))}
         </div>
-
-        {/* Divider */}
-        <div
-          style={{
-            borderTop: '1px solid rgba(255,255,255,0.10)',
-            margin: '40px 0 24px',
-          }}
-        />
-
-        {/* Bottom row */}
-        <div
-          style={{
-            display: 'flex',
-            flexWrap: 'wrap',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: 16,
-          }}
-        >
-          <p style={{ fontSize: 13, color: LIGHT_DIM, margin: 0 }}>
-            © {new Date().getFullYear()} Mintenance. All rights reserved.
-          </p>
-
-          <div style={{ display: 'flex', gap: 10 }}>
-            {socialLinks.map((social) => {
-              const Icon = social.icon;
-              return (
-                <a
-                  key={social.name}
-                  href={social.href}
-                  target='_blank'
-                  rel='noopener noreferrer'
-                  aria-label={`Follow us on ${social.name}`}
-                  style={{
-                    width: 34,
-                    height: 34,
-                    borderRadius: 9999,
-                    background: 'rgba(255,255,255,0.06)',
-                    border: '1px solid rgba(255,255,255,0.12)',
-                    display: 'grid',
-                    placeItems: 'center',
-                    color: LIGHT,
-                  }}
-                >
-                  <Icon className='w-4 h-4' aria-hidden='true' />
-                </a>
-              );
-            })}
+        <div className={s.base}>
+          <span>© {new Date().getFullYear()} Mintenance</span>
+          <div>
+            <Link href='/terms'>Terms</Link>
+            <Link href='/privacy'>Privacy</Link>
+            <Link href='/cookies'>Cookies</Link>
+            <Link href='/accessibility'>Accessibility</Link>
           </div>
-
-          <div style={{ display: 'flex', gap: 18 }}>
-            {[
-              { name: 'Terms', href: '/terms' },
-              { name: 'Privacy', href: '/privacy' },
-              { name: 'Cookies', href: '/cookies' },
-            ].map((l) => (
-              <Link
-                key={l.name}
-                href={l.href}
-                style={{
-                  fontSize: 13,
-                  color: LIGHT_DIM,
-                  textDecoration: 'none',
-                }}
+          <div>
+            {socialLinks.map(({ icon: Icon, name, href }) => (
+              <a
+                href={href}
+                key={name}
+                aria-label={'Follow us on ' + name}
+                rel='noopener noreferrer'
+                target='_blank'
               >
-                {l.name}
-              </Link>
+                <Icon width={18} height={18} aria-hidden />
+              </a>
             ))}
           </div>
         </div>
       </div>
-
-      {/* Responsive: stack the footer grid on narrow viewports. */}
-      <style>{`
-        @media (max-width: 899px) {
-          .footer-grid {
-            grid-template-columns: 1fr 1fr !important;
-          }
-        }
-        @media (max-width: 559px) {
-          .footer-grid { grid-template-columns: 1fr !important; }
-        }
-      `}</style>
     </footer>
   );
 }

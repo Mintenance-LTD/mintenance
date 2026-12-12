@@ -1,5 +1,7 @@
 'use client';
 
+import styles from './plans.module.css';
+import { PageHead } from '@/components/marketing/Sections';
 import React, { useState } from 'react';
 import Link from 'next/link';
 import { AGENCY_DEMO_PATH } from '@/lib/marketing/public-journey';
@@ -10,12 +12,7 @@ import {
 } from '@mintenance/shared';
 import { Check, X, Shield, HelpCircle } from 'lucide-react';
 import toast from 'react-hot-toast';
-import {
-  MotionButton,
-  MotionDiv,
-  MotionH1,
-  MotionP,
-} from '@/components/ui/MotionDiv';
+import { MotionButton, MotionDiv } from '@/components/ui/MotionDiv';
 import { useRouter } from 'next/navigation';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useCSRF } from '@/lib/hooks/useCSRF';
@@ -24,11 +21,6 @@ import {
   getContractorPlans,
   PRICING_FAQS,
 } from './pricing-plans';
-
-const fadeIn = {
-  hidden: { opacity: 0, y: 20 },
-  visible: { opacity: 1, y: 0 },
-};
 
 const staggerContainer = {
   hidden: { opacity: 0 },
@@ -68,13 +60,17 @@ export function PricingClient({
   const handleSelectPlan = async (planId: string) => {
     if (userType === 'homeowner') {
       if (planId === 'free') {
-        toast('Homeowner free plan is ready. Sign up to get started.');
-        router.push('/register?role=homeowner');
+        if (user?.role === 'homeowner') router.push('/dashboard');
+        else if (user)
+          toast.error(
+            'Homeowner plans are only available to homeowner accounts'
+          );
+        else router.push('/register?role=homeowner');
         return;
       }
 
       if (!user) {
-        router.push('/login?redirect=/pricing?role=homeowner');
+        router.push('/login?redirect=%2Fpricing%23plans');
         return;
       }
 
@@ -132,21 +128,25 @@ export function PricingClient({
 
     // For contractors - handle subscription
     if (!user) {
-      // Redirect to login with return URL
-      router.push(`/login?redirect=/pricing`);
+      if (planId === 'basic') {
+        router.push('/register?role=contractor');
+        return;
+      }
+      router.push(
+        `/login?redirect=${encodeURIComponent('/pricing?audience=contractor#plans')}`
+      );
       return;
     }
 
     // Check if user is a contractor
     if (user.role !== 'contractor') {
       toast.error('Subscriptions are only available for contractors');
-      router.push('/register?role=contractor');
       return;
     }
 
-    // Handle free plan
-    if (planId === 'free') {
-      toast("You're on the free plan! Upgrade anytime for more features.");
+    // Basic is a free account tier. Changes to an existing subscription
+    // belong in plan management, never the paid checkout flow.
+    if (planId === 'basic') {
       router.push('/contractor/subscription');
       return;
     }
@@ -187,7 +187,9 @@ export function PricingClient({
         // Handle errors
         if (response.status === 401) {
           toast.error('Please log in to continue');
-          router.push(`/login?redirect=/pricing`);
+          router.push(
+            `/login?redirect=${encodeURIComponent('/pricing?audience=contractor#plans')}`
+          );
         } else if (response.status === 403) {
           toast.error('Access denied. Please verify your account.');
         } else {
@@ -212,185 +214,64 @@ export function PricingClient({
         color: 'var(--me-ink)',
       }}
     >
-      {/* Hero Section */}
-      <MotionDiv
-        initial='hidden'
-        animate='visible'
-        variants={fadeIn}
-        style={{
-          background: '#203d32',
-          color: 'var(--me-on-brand)',
-        }}
+      <PageHead
+        eyebrow='Plans and pricing'
+        title={
+          userType === 'homeowner'
+            ? 'One home or a whole portfolio.'
+            : 'Choose a plan for your trade.'
+        }
+        description={
+          userType === 'homeowner'
+            ? 'Compare tools for homeowners, landlords and letting agents.'
+            : 'Start on Basic with no monthly cost. Compare platform fees and business tools as you grow.'
+        }
+        photo={userType === 'homeowner' ? 'street' : 'trade'}
       >
-        <div className='max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-20'>
-          <div className='text-center'>
-            <MotionH1
-              initial={{ opacity: 0, y: 30 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: 0.2 }}
-              className='text-4xl md:text-6xl mb-6'
-              style={{
-                fontFamily: 'var(--me-font-display)',
-                fontWeight: 500,
-                letterSpacing: '-0.02em',
-              }}
+        <div className={styles.switches}>
+          <div role='group' aria-label='Choose plans'>
+            <button
+              type='button'
+              aria-pressed={userType === 'homeowner'}
+              onClick={() => setUserType('homeowner')}
             >
-              Room for every home.
-            </MotionH1>
-            <MotionP
-              initial={{ opacity: 0, y: 30 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: 0.3 }}
-              className='text-xl md:text-2xl max-w-3xl mx-auto mb-8'
-              style={{ color: 'var(--me-brand-soft)' }}
+              Homeowner
+            </button>
+            <button
+              type='button'
+              aria-pressed={userType === 'contractor'}
+              onClick={() => setUserType('contractor')}
             >
-              Start with the essentials. Choose more tools when you need them.
-            </MotionP>
-
-            {userType === 'homeowner' && (
-              <p
-                className='text-sm md:text-base max-w-3xl mx-auto mb-8'
-                style={{ color: 'var(--me-brand-soft)' }}
-              >
-                For homeowners and letting agencies. Find the plan that fits
-                your portfolio.
-              </p>
-            )}
-            {userType === 'homeowner' && user?.role === 'homeowner' && (
-              <div className='mb-8'>
-                <button
-                  onClick={() => router.push('/homeowner/subscription')}
-                  className='px-4 py-2 text-sm font-medium'
-                  style={{
-                    borderRadius: 'var(--me-radius-btn)',
-                    border: '1px solid rgba(255, 255, 255, 0.4)',
-                    background: 'rgba(255, 255, 255, 0.1)',
-                    color: 'var(--me-on-brand)',
-                  }}
-                >
-                  Manage Current Subscription
-                </button>
-              </div>
-            )}
-
-            {/* User Type Toggle */}
-            <MotionDiv
-              initial={{ opacity: 0, y: 30 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: 0.4 }}
-              className='inline-flex w-full max-w-sm p-2 mb-8'
-              style={{
-                background: 'rgba(255, 255, 255, 0.2)',
-                borderRadius: 'var(--me-radius-card)',
-              }}
-            >
-              <button
-                onClick={() => setUserType('homeowner')}
-                className='flex-1 px-3 sm:px-8 py-3 font-semibold transition-all'
-                style={{
-                  borderRadius: 'var(--me-radius-btn)',
-                  background:
-                    userType === 'homeowner'
-                      ? 'var(--me-surface)'
-                      : 'transparent',
-                  color:
-                    userType === 'homeowner'
-                      ? 'var(--me-brand)'
-                      : 'var(--me-on-brand)',
-                  boxShadow:
-                    userType === 'homeowner' ? 'var(--me-shadow-pop)' : 'none',
-                }}
-              >
-                Homeowner
-              </button>
-              <button
-                onClick={() => setUserType('contractor')}
-                className='flex-1 px-3 sm:px-8 py-3 font-semibold transition-all'
-                style={{
-                  borderRadius: 'var(--me-radius-btn)',
-                  background:
-                    userType === 'contractor'
-                      ? 'var(--me-surface)'
-                      : 'transparent',
-                  color:
-                    userType === 'contractor'
-                      ? 'var(--me-brand)'
-                      : 'var(--me-on-brand)',
-                  boxShadow:
-                    userType === 'contractor' ? 'var(--me-shadow-pop)' : 'none',
-                }}
-              >
-                Contractor
-              </button>
-            </MotionDiv>
-
-            {/* Annual/Monthly Toggle */}
-            {(userType === 'contractor' || userType === 'homeowner') && (
-              <MotionDiv
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                className='flex items-center justify-center gap-4'
-              >
-                <span
-                  className='font-medium'
-                  style={{
-                    color: !isAnnual
-                      ? 'var(--me-on-brand)'
-                      : 'var(--me-brand-soft)',
-                  }}
-                >
-                  Monthly
-                </span>
-                <button
-                  type='button'
-                  role='switch'
-                  aria-label='Annual billing'
-                  aria-checked={isAnnual}
-                  onClick={() => setIsAnnual(!isAnnual)}
-                  className='relative inline-flex h-8 w-16 items-center rounded-full'
-                  style={{ background: 'rgba(255, 255, 255, 0.2)' }}
-                >
-                  <span
-                    className={`inline-block h-6 w-6 transform rounded-full transition ${
-                      isAnnual ? 'translate-x-9' : 'translate-x-1'
-                    }`}
-                    style={{ background: 'var(--me-surface)' }}
-                  />
-                </button>
-                <span
-                  className='font-medium'
-                  style={{
-                    color: isAnnual
-                      ? 'var(--me-on-brand)'
-                      : 'var(--me-brand-soft)',
-                  }}
-                >
-                  Annual
-                </span>
-                {isAnnual && (
-                  <span
-                    className='px-3 py-1 rounded-full text-sm font-semibold'
-                    style={{
-                      background: 'var(--me-ok-bg)',
-                      color: 'var(--me-ok-fg)',
-                    }}
-                  >
-                    Save 17%
-                  </span>
-                )}
-              </MotionDiv>
-            )}
+              Contractor
+            </button>
           </div>
+          <label>
+            Monthly{' '}
+            <button
+              type='button'
+              role='switch'
+              aria-label='Annual billing'
+              aria-checked={isAnnual}
+              onClick={() => setIsAnnual(!isAnnual)}
+            >
+              <span />
+            </button>{' '}
+            Annual
+          </label>
         </div>
-      </MotionDiv>
-
+        {userType === 'homeowner' && user?.role === 'homeowner' && (
+          <Link className={styles.manage} href='/homeowner/subscription'>
+            Manage current subscription
+          </Link>
+        )}
+      </PageHead>
       {/* Pricing Cards */}
       <div className='max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16'>
         <MotionDiv
           key={userType}
           variants={staggerContainer}
-          initial='hidden'
-          whileInView='visible'
+          initial={false}
+          animate='visible'
           viewport={{ once: true }}
           id='plans'
           className={`scroll-mt-24 grid grid-cols-1 ${
@@ -404,9 +285,10 @@ export function PricingClient({
             return (
               <MotionDiv
                 key={plan.id}
+                id={`plan-${plan.id}`}
                 variants={staggerItem}
                 whileHover={{ y: -8 }}
-                className='relative p-8 transition-all'
+                className='relative scroll-mt-28 p-8 transition-all'
                 style={{
                   background: 'var(--me-surface)',
                   borderRadius: 'var(--me-radius-card)',

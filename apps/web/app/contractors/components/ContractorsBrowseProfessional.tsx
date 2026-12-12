@@ -1,4 +1,5 @@
 'use client';
+import { PageHead } from '@/components/marketing/Sections';
 
 import React, { useState, useMemo, useCallback, useId } from 'react';
 import {
@@ -11,9 +12,6 @@ import {
   List,
   ChevronDown,
   CheckCircle2,
-  Award,
-  BadgeCheck,
-  FileCheck,
 } from 'lucide-react';
 import {
   ContractorGridCard,
@@ -224,134 +222,62 @@ export function ContractorsBrowseProfessional({
   ].filter(Boolean).length;
 
   return (
-    <div data-theme='mint-editorial' className='min-h-screen bg-[#f3f7f4]'>
-      {/* Professional Hero Section */}
-      <section className='bg-[#203d32] text-white relative overflow-hidden'>
-        {/* Background Pattern */}
-        <div className='absolute inset-0 opacity-10'>
-          <div
-            className='absolute inset-0'
-            style={{
-              backgroundImage:
-                'radial-gradient(circle at 20% 50%, rgba(20, 184, 166, 0.2) 0%, transparent 50%), radial-gradient(circle at 80% 80%, rgba(251, 191, 36, 0.2) 0%, transparent 50%)',
-            }}
-          />
-        </div>
-
-        <div className='relative max-w-7xl mx-auto px-6 py-16'>
-          <div className='max-w-3xl'>
-            <div className='flex items-center gap-2 mb-4'>
-              <Award className='w-6 h-6 text-amber-400' />
-              <span className='text-amber-400 font-semibold text-sm tracking-wide uppercase'>
-                Premium Professionals
-              </span>
-            </div>
-
-            <h1 className='text-5xl font-bold mb-4 leading-tight'>
-              Find Your Perfect
-              <span className='block text-[#b8dccc]'>Contractor Match</span>
-            </h1>
-
-            <p className='text-xl text-gray-300 mb-8'>
-              {totalCount.toLocaleString()} local professionals on the
-              Mintenance platform — escrow-protected from posting to payout.
-            </p>
-
-            {/* Hero Search Bar */}
-            <div className='bg-white rounded-2xl shadow-2xl p-2 flex items-center gap-2'>
-              <div className='min-w-0 flex-1 flex items-center gap-3 px-2 sm:px-4'>
-                <Search className='w-5 h-5 text-gray-400' />
-                <input
-                  type='text'
-                  aria-label='Search contractors'
-                  placeholder='Search by name, skill, or location...'
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  className='min-w-0 w-full flex-1 py-3 text-gray-900 placeholder-gray-400 focus:outline-none text-base'
-                />
-                {searchQuery && (
-                  <button
-                    aria-label='Clear contractor search'
-                    onClick={() => setSearchQuery('')}
-                    className='p-1 hover:bg-gray-100 rounded-full transition-colors'
-                  >
-                    <X className='w-4 h-4 text-gray-500' />
-                  </button>
-                )}
-              </div>
+    <main
+      id='main-content'
+      data-theme='mint-editorial'
+      className='min-h-screen bg-[#f3f7f4]'
+    >
+      <PageHead
+        photo='trade'
+        eyebrow='Contractor directory'
+        title='Find the right trade.'
+        description={
+          totalCount > 0
+            ? 'Explore featured profiles from our network of ' +
+              totalCount.toLocaleString('en-GB') +
+              ' contractors. Search by name, location or skill.'
+            : 'Search by name, location or skill to find a contractor for your repair.'
+        }
+      >
+        <form
+          role='search'
+          onSubmit={(event) => {
+            event.preventDefault();
+            document
+              .getElementById('contractor-results')
+              ?.scrollIntoView({ block: 'start' });
+          }}
+          className='mt-7 bg-white border border-[#d8e2da] rounded-2xl p-2 flex items-center gap-2'
+        >
+          <div className='min-w-0 flex-1 flex items-center gap-3 px-2 sm:px-4'>
+            <Search className='w-5 h-5 text-gray-400' />
+            <input
+              type='text'
+              aria-label='Search contractors'
+              placeholder='Search by name, skill, or location...'
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className='min-w-0 w-full flex-1 py-3 text-gray-900 placeholder-gray-400 focus:outline-none text-base'
+            />
+            {searchQuery && (
               <button
                 type='button'
-                onClick={() =>
-                  document
-                    .getElementById('contractor-results')
-                    ?.scrollIntoView({ behavior: 'auto', block: 'start' })
-                }
-                className='px-4 sm:px-6 py-3 bg-[#2f6f5f] text-white rounded-xl font-semibold hover:from-teal-700 hover:to-emerald-700 transition-all duration-200 shadow-lg hover:shadow-xl'
+                aria-label='Clear contractor search'
+                onClick={() => setSearchQuery('')}
+                className='p-1 hover:bg-gray-100 rounded-full transition-colors'
               >
-                Search
+                <X className='w-4 h-4 text-gray-500' />
               </button>
-            </div>
-
-            {/* Safeguards row — replaces three fabricated trust badges
-                (Verified Professionals / Insured & Licensed / Background
-                Checked). Each item below maps to a real platform behaviour. */}
-            <div className='flex flex-wrap items-center gap-3 mt-6'>
-              <div className='flex items-center gap-2 px-4 py-2 bg-white/10 backdrop-blur-sm rounded-full border border-white/20 hover:bg-white/20 transition-all duration-300'>
-                <Shield className='w-4 h-4 text-teal-400' />
-                <span className='text-sm font-semibold text-white'>
-                  Reviewed at onboarding
-                </span>
-              </div>
-              <div className='flex items-center gap-2 px-4 py-2 bg-white/10 backdrop-blur-sm rounded-full border border-white/20 hover:bg-white/20 transition-all duration-300'>
-                <BadgeCheck className='w-4 h-4 text-teal-400' />
-                <span className='text-sm font-semibold text-white'>
-                  Escrow-protected payments
-                </span>
-              </div>
-              <div className='flex items-center gap-2 px-4 py-2 bg-white/10 backdrop-blur-sm rounded-full border border-white/20 hover:bg-white/20 transition-all duration-300'>
-                <FileCheck className='w-4 h-4 text-teal-400' />
-                <span className='text-sm font-semibold text-white'>
-                  Photo proof before & after
-                </span>
-              </div>
-            </div>
-
-            {/* Platform stats. Previously displayed 50,000+ jobs, 4.8 rating
-                and 98% satisfaction — all fabricated metrics. Now only the
-                live contractor count is shown (totalCount comes from the DB
-                query), alongside three factual descriptors. */}
-            <div className='grid grid-cols-2 md:grid-cols-4 gap-6 mt-8'>
-              <div className='text-center'>
-                <div className='text-3xl font-bold text-teal-400'>
-                  {totalCount.toLocaleString()}
-                </div>
-                <div className='text-sm text-gray-400 mt-1'>
-                  Professionals on platform
-                </div>
-              </div>
-              <div className='text-center'>
-                <div className='text-3xl font-bold text-teal-400'>Manual</div>
-                <div className='text-sm text-gray-400 mt-1'>
-                  Onboarding review
-                </div>
-              </div>
-              <div className='text-center'>
-                <div className='text-3xl font-bold text-teal-400'>Escrow</div>
-                <div className='text-sm text-gray-400 mt-1'>
-                  Payment protection
-                </div>
-              </div>
-              <div className='text-center'>
-                <div className='text-3xl font-bold text-teal-400'>GBP</div>
-                <div className='text-sm text-gray-400 mt-1'>
-                  UK-based · GBP only
-                </div>
-              </div>
-            </div>
+            )}
           </div>
-        </div>
-      </section>
-
+          <button
+            type='submit'
+            className='px-4 sm:px-6 py-3 bg-[#2f6f5f] text-white rounded-xl font-semibold hover:from-teal-700 hover:to-emerald-700 transition-all duration-200 shadow-lg hover:shadow-xl'
+          >
+            Search
+          </button>
+        </form>
+      </PageHead>
       {/* Main Content */}
       <div className='max-w-7xl mx-auto px-6 py-8'>
         <div className='flex gap-8'>
@@ -743,6 +669,6 @@ export function ContractorsBrowseProfessional({
 
       {/* CTA Section */}
       <CTASection />
-    </div>
+    </main>
   );
 }

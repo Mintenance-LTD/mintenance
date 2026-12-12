@@ -1,3 +1,4 @@
+import { PageHead } from '@/components/marketing/Sections';
 import { Metadata } from 'next';
 import Link from 'next/link';
 import { Shield, CheckCircle, AlertTriangle, Users } from 'lucide-react';
@@ -42,38 +43,13 @@ export default function SafetyPage() {
             fontFamily: 'var(--me-font-body)',
           }}
         >
+          <PageHead
+            title='Hire and work with confidence.'
+            eyebrow='Trust and safety'
+            description='Understand the checks, payment process and support available when a job needs attention.'
+            photo='visit'
+          />
           <div className='max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16'>
-            <div className='text-center mb-12'>
-              <Shield
-                className='w-16 h-16 mx-auto mb-4'
-                style={{ color: 'var(--me-brand)' }}
-              />
-              <h1
-                className='mb-4'
-                style={{
-                  fontFamily: 'var(--me-font-display)',
-                  fontWeight: 500,
-                  fontSize: 'clamp(36px, 4.5vw, 48px)',
-                  lineHeight: 1.05,
-                  letterSpacing: '-0.02em',
-                  color: 'var(--me-ink)',
-                }}
-              >
-                Trust & Safety
-              </h1>
-              <p
-                className='max-w-3xl mx-auto'
-                style={{
-                  fontSize: 20,
-                  color: 'var(--me-ink-2)',
-                  lineHeight: 1.55,
-                }}
-              >
-                Your safety and security are our top priorities. Learn how we
-                protect you on the platform.
-              </p>
-            </div>
-
             <div className='grid md:grid-cols-2 gap-8 mb-12'>
               <div style={cardStyle}>
                 <CheckCircle

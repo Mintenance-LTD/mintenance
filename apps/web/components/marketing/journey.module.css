@@ -1,0 +1,43 @@
+.journey {
+  background: white;
+  scroll-margin-top: 78px;
+}
+.tabs {
+  padding-top: 50px;
+  width: min(88%, 1360px);
+  margin-inline: auto;
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.tabs button {
+  background: white;
+  cursor: pointer;
+  border-radius: 28px;
+  padding: 13px 22px;
+  color: #204d3f;
+  border: 1px solid #c6ddd1;
+  font: 550 16px/1.4 var(--me-font-body);
+}
+.tabs button[aria-pressed='true'] {
+  background: #185a46;
+  color: #fff;
+  border-color: transparent;
+}
+.tabs button:hover {
+  box-shadow: 0 0 0 2px #8abdaa;
+}
+.tabs + div > section {
+  padding-top: 40px;
+}
+@media (max-width: 620px) {
+  .tabs {
+    width: calc(100% - 32px);
+    gap: 6px;
+  }
+  .tabs button {
+    font-size: 13px;
+    padding: 12px 9px;
+    flex: auto;
+  }
+}

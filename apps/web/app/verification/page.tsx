@@ -1,3 +1,4 @@
+import { PageHead } from '@/components/marketing/Sections';
 import Link from 'next/link';
 import {
   Shield,
@@ -141,42 +142,13 @@ export default function VerificationPage() {
             fontFamily: 'var(--me-font-body)',
           }}
         >
+          <PageHead
+            title='What we check before a contractor bids.'
+            eyebrow='Contractor verification'
+            description='Learn what to submit for review and which qualifications to check for a particular job.'
+            photo='trade'
+          />
           <div className='max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-16'>
-            <div className='text-center mb-12'>
-              <div
-                className='inline-flex p-4 mb-6'
-                style={{
-                  borderRadius: 'var(--me-radius-card)',
-                  background: 'var(--me-brand-soft)',
-                }}
-              >
-                <Shield
-                  className='w-12 h-12'
-                  style={{ color: 'var(--me-brand)' }}
-                  aria-hidden='true'
-                />
-              </div>
-              <h1
-                className='mb-4'
-                style={{
-                  fontFamily: 'var(--me-font-display)',
-                  fontWeight: 500,
-                  fontSize: 'clamp(32px, 4.5vw, 44px)',
-                  letterSpacing: '-0.02em',
-                  color: 'var(--me-ink)',
-                }}
-              >
-                Contractor Verification
-              </h1>
-              <p
-                className='text-lg max-w-2xl mx-auto'
-                style={{ color: 'var(--me-ink-2)' }}
-              >
-                We verify contractor business details so homeowners can hire
-                with confidence. Below we explain why we do it and how it works.
-              </p>
-            </div>
-
             <section
               className='p-8 mb-10'
               style={{

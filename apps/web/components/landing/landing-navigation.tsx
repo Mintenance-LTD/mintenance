@@ -1,281 +1,188 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
+import { usePathname } from 'next/navigation';
+import { useEffect, useRef, useState } from 'react';
+import {
+  ArrowUpRight,
+  BookOpen,
+  Building2,
+  ChevronDown,
+  CircleHelp,
+  HardHat,
+  House,
+  Menu,
+  PlayCircle,
+  ShieldCheck,
+  X,
+} from 'lucide-react';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
+import s from './navigation.module.css';
 
-/**
- * Landing top navigation — Direction A · Mint Editorial.
- * Source of truth: redesign-v2/landing.html `.nav-fixed`.
- *
- * Self-contained: manages its own mobile menu state + escape-key
- * handler. Scoped under `data-theme="mint-editorial"` so the
- * `--me-*` tokens resolve.
- */
-
-const NAV_LINKS = [
-  { href: '/how-it-works', label: 'How it works' },
-  { href: '/for-homeowners', label: 'For homeowners' },
-  {
-    href: '/for-contractors',
-    label: 'For tradespeople',
-  },
-  { href: '/for-letting-agents', label: 'For letting agents' },
-  { href: '/how-it-works#watch-demo', label: 'Watch demos' },
+const audience = [
+  { href: '/for-homeowners', label: 'Homeowners', icon: House },
+  { href: '/for-letting-agents', label: 'Letting agents', icon: Building2 },
+  { href: '/for-contractors', label: 'Contractors', icon: HardHat },
 ];
-
-function LeafMark({ size = 22 }: { size?: number }) {
-  return (
-    <Image
-      src='/assets/logo-mark.png'
-      alt='Mintenance'
-      width={size}
-      height={size}
-      priority
-      style={{ display: 'block', objectFit: 'contain' }}
-    />
-  );
-}
+const resources = [
+  { href: '/how-it-works#watch-demo', label: 'Watch demos', icon: PlayCircle },
+  { href: '/resources', label: 'Guides and resources', icon: BookOpen },
+  { href: '/verification', label: 'Contractor checks', icon: ShieldCheck },
+  { href: '/help', label: 'Help centre', icon: CircleHelp },
+];
+const links = [
+  { label: 'Who it’s for', items: audience },
+  { label: 'How it works', href: '/how-it-works' },
+  { label: 'Pricing', href: '/pricing' },
+  { label: 'Resources', items: resources },
+  { label: 'Contact', href: '/contact' },
+];
 
 export function LandingNavigation() {
   const { user, loading } = useCurrentUser();
-  const accountHref = user
-    ? user.role === 'contractor'
+  const path = usePathname();
+  const accountHref =
+    user?.role === 'contractor'
       ? '/contractor/dashboard-enhanced'
-      : user.role === 'admin'
-        ? '/admin/dashboard'
-        : '/dashboard'
-    : '/login';
-  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
-
+      : user?.role === 'admin'
+        ? '/admin'
+        : user
+          ? '/dashboard'
+          : '/login';
+  const [open, setOpen] = useState('');
+  const [mobile, setMobile] = useState(false);
+  const nav = useRef<HTMLElement>(null);
+  const toggle = useRef<HTMLButtonElement>(null);
+  function close() {
+    setOpen('');
+    setMobile(false);
+  }
   useEffect(() => {
-    const handleEscape = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && isMobileMenuOpen) {
-        setIsMobileMenuOpen(false);
+    close();
+  }, [path]);
+  useEffect(() => {
+    if (!open && !mobile) return;
+    function outside(event: Event) {
+      if (!nav.current?.contains(event.target as Node)) close();
+    }
+    function escape(event: KeyboardEvent) {
+      if (event.key !== 'Escape') return;
+      if (open) {
+        nav.current
+          ?.querySelector<HTMLButtonElement>(
+            'button[aria-expanded="true"][data-disclosure]'
+          )
+          ?.focus();
+        setOpen('');
+      } else {
+        close();
+        toggle.current?.focus();
       }
+    }
+    document.addEventListener('pointerdown', outside);
+    document.addEventListener('focusin', outside);
+    document.addEventListener('keydown', escape);
+    return () => {
+      document.removeEventListener('pointerdown', outside);
+      document.removeEventListener('focusin', outside);
+      document.removeEventListener('keydown', escape);
     };
-    document.addEventListener('keydown', handleEscape);
-    return () => document.removeEventListener('keydown', handleEscape);
-  }, [isMobileMenuOpen]);
-
-  const linkStyle: React.CSSProperties = {
-    color: 'var(--me-ink-2)',
-    textDecoration: 'none',
-    fontSize: 14,
-    fontWeight: 500,
-  };
-
+  }, [open, mobile]);
   return (
     <nav
-      aria-label='Main navigation'
-      className='public-site-navigation'
+      ref={nav}
       data-theme='mint-editorial'
-      style={{
-        position: 'sticky',
-        top: 0,
-        zIndex: 50,
-        background: 'color-mix(in srgb, var(--me-bg) 88%, transparent)',
-        backdropFilter: 'blur(10px)',
-        borderBottom: '1px solid var(--me-line)',
-        fontFamily: 'var(--me-font-body)',
-      }}
+      aria-label='Main navigation'
+      className={s.nav}
     >
-      <div
-        style={{
-          maxWidth: 1280,
-          margin: '0 auto',
-          padding: '14px 32px',
-          display: 'flex',
-          alignItems: 'center',
-          gap: 40,
-        }}
-      >
-        {/* Logo */}
-        <Link
-          href='/'
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: 10,
-            textDecoration: 'none',
-            color: 'var(--me-ink)',
-          }}
-        >
-          <span
-            style={{
-              width: 32,
-              height: 32,
-              borderRadius: 9,
-              background: 'var(--me-surface)',
-              border: '1px solid var(--me-line)',
-              display: 'grid',
-              placeItems: 'center',
-            }}
-          >
-            <LeafMark />
-          </span>
-          <span
-            style={{
-              fontFamily: 'var(--me-font-display)',
-              fontSize: 22,
-              letterSpacing: '-0.02em',
-            }}
-          >
-            Mintenance
-          </span>
+      <div className={s.bar}>
+        <Link href='/' className={s.brand} onClick={close}>
+          <Image
+            alt=''
+            src='/assets/logo-mark.png'
+            width={36}
+            height={36}
+            unoptimized
+          />
+          Mintenance
         </Link>
-
-        {/* Desktop links */}
-        <div
-          className='landing-nav-links'
-          style={{ display: 'flex', gap: 28, flex: 1 }}
-        >
-          {NAV_LINKS.map((link) => (
-            <Link key={link.href} href={link.href} style={linkStyle}>
-              {link.label}
-            </Link>
-          ))}
-        </div>
-
-        {/* Desktop CTAs */}
-        <div
-          className='landing-nav-cta'
-          style={{ display: 'flex', gap: 8, alignItems: 'center' }}
-        >
-          <Link
-            href={accountHref}
-            style={{
-              padding: '8px 14px',
-              borderRadius: 'var(--me-radius-btn)',
-              fontSize: 13,
-              fontWeight: 600,
-              color: 'var(--me-ink-2)',
-              textDecoration: 'none',
-            }}
-          >
-            {loading ? 'Account' : user ? 'Dashboard' : 'Sign in'}
-          </Link>
-          <Link
-            href='/register'
-            style={{
-              padding: '8px 16px',
-              borderRadius: 'var(--me-radius-btn)',
-              background: 'var(--me-brand)',
-              color: 'var(--me-on-brand)',
-              fontSize: 13,
-              fontWeight: 600,
-              textDecoration: 'none',
-              boxShadow: 'var(--me-shadow-btn)',
-            }}
-          >
-            Get started
-          </Link>
-        </div>
-
-        {/* Mobile menu button */}
         <button
           type='button'
-          className='landing-nav-burger'
-          aria-label='Toggle navigation menu'
-          aria-expanded={isMobileMenuOpen}
-          aria-controls='public-mobile-menu'
-          onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
-          style={{
-            display: 'none',
-            padding: 8,
-            borderRadius: 8,
-            background: 'transparent',
-            border: 0,
-            cursor: 'pointer',
-            color: 'var(--me-ink-2)',
+          ref={toggle}
+          aria-controls='public-pages'
+          aria-expanded={mobile}
+          aria-label={mobile ? 'Close menu' : 'Open menu'}
+          className={s.toggle}
+          onClick={() => {
+            setMobile(!mobile);
+            setOpen('');
           }}
         >
-          <svg
-            width='24'
-            height='24'
-            fill='none'
-            stroke='currentColor'
-            viewBox='0 0 24 24'
-            aria-hidden='true'
-          >
-            <path
-              strokeLinecap='round'
-              strokeLinejoin='round'
-              strokeWidth={2}
-              d={
-                isMobileMenuOpen
-                  ? 'M6 18L18 6M6 6l12 12'
-                  : 'M4 6h16M4 12h16M4 18h16'
-              }
-            />
-          </svg>
+          {mobile ? <X /> : <Menu />}
         </button>
-      </div>
-
-      {/* Mobile menu */}
-      {isMobileMenuOpen && (
-        <div
-          id='public-mobile-menu'
-          className='landing-nav-mobile'
-          style={{
-            borderTop: '1px solid var(--me-line)',
-            background: 'var(--me-surface)',
-            padding: '12px 32px 20px',
-          }}
-        >
-          {NAV_LINKS.map((link) => (
-            <Link
-              key={link.href}
-              href={link.href}
-              onClick={() => setIsMobileMenuOpen(false)}
-              style={{
-                ...linkStyle,
-                display: 'block',
-                padding: '10px 0',
-              }}
-            >
-              {link.label}
+        <div id='public-pages' className={s.links} data-expanded={mobile}>
+          {links.map(({ label, items, href }, index) =>
+            items ? (
+              <div key={label} className={s.group}>
+                <button
+                  type='button'
+                  data-disclosure
+                  aria-controls={'links-' + index}
+                  aria-expanded={open === label}
+                  onClick={() => setOpen(open === label ? '' : label)}
+                >
+                  {label}
+                  <ChevronDown size={15} aria-hidden />
+                </button>
+                <div
+                  id={'links-' + index}
+                  className={s.panel}
+                  hidden={open !== label}
+                >
+                  {items.map(({ href, label, icon: Icon }) => (
+                    <Link
+                      key={href}
+                      href={href}
+                      onClick={close}
+                      aria-current={path === href ? 'page' : undefined}
+                    >
+                      <Icon size={20} aria-hidden />
+                      {label}
+                    </Link>
+                  ))}
+                </div>
+              </div>
+            ) : (
+              <Link
+                key={label}
+                href={href}
+                onClick={close}
+                aria-current={path === href ? 'page' : undefined}
+              >
+                {label}
+              </Link>
+            )
+          )}
+          {!user && (
+            <Link href='/register' onClick={close} className={s.mobileStart}>
+              Get started <ArrowUpRight size={17} aria-hidden />
             </Link>
-          ))}
-          <Link
-            href={accountHref}
-            onClick={() => setIsMobileMenuOpen(false)}
-            style={{ ...linkStyle, display: 'block', padding: '12px 0' }}
-          >
-            {loading ? 'Account' : user ? 'Dashboard' : 'Sign in'}
-          </Link>
-          <Link
-            href='/register'
-            onClick={() => setIsMobileMenuOpen(false)}
-            style={{
-              display: 'block',
-              textAlign: 'center',
-              marginTop: 10,
-              padding: '12px 16px',
-              borderRadius: 'var(--me-radius-btn)',
-              background: 'var(--me-brand)',
-              color: 'var(--me-on-brand)',
-              fontSize: 14,
-              fontWeight: 600,
-              textDecoration: 'none',
-            }}
-          >
-            Get started
-          </Link>
+          )}
         </div>
-      )}
-
-      {/* Responsive: collapse desktop links/CTAs into the burger menu
-          below 900px. */}
-      <style>{`
-        .public-site-navigation :is(a, button):focus-visible { outline: 3px solid var(--me-brand); outline-offset: 4px; }
-        @media (max-width: 899px) {
-          .landing-nav-links,
-          .landing-nav-cta { display: none !important; }
-          .landing-nav-burger { display: block !important; margin-left: auto; }
-        }
-      `}</style>
+        <div className={s.actions}>
+          {!loading && (
+            <Link href={accountHref} onClick={close}>
+              {user ? 'Dashboard' : 'Sign in'}
+            </Link>
+          )}
+          {!user && (
+            <Link href='/register' onClick={close} className={s.start}>
+              Get started <ArrowUpRight size={17} aria-hidden />
+            </Link>
+          )}
+        </div>
+      </div>
     </nav>
   );
 }

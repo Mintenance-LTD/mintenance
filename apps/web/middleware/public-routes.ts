@@ -133,7 +133,13 @@ export function isPublicRoute(pathname: string): boolean {
   if (pathname === '/maintenance/report-access') return true;
   // The shell exposes no report data; the API requires a private receipt.
   if (/^\/maintenance\/reports\/[0-9a-f-]{36}$/i.test(pathname)) return true;
-  if (pathname === '/') return true;
+  // Exact matches for the accessibility statement and captioned public demos.
+  if (
+    pathname === '/' ||
+    pathname === '/accessibility' ||
+    pathname === '/learn'
+  )
+    return true;
   if (
     pathname === '/api/support/contact' ||
     pathname === '/legal/customer-terms-2026-11-03.txt'

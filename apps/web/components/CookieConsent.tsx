@@ -221,10 +221,10 @@ export default function CookieConsent() {
         className='fixed bottom-0 left-0 right-0 z-50 max-h-[100dvh] overflow-y-auto bg-white border-t-2 border-gray-200 shadow-2xl'
         onKeyDown={handleKeyDown}
       >
-        <div className='max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6'>
+        <div className='max-w-7xl mx-auto px-5 sm:px-6 lg:px-8 py-5'>
           {!showSettings ? (
             /* ---- Simple Banner View ---- */
-            <div className='flex flex-col md:flex-row items-start md:items-center justify-between gap-4'>
+            <div className='flex flex-col lg:flex-row items-start lg:items-center justify-between gap-4'>
               <div className='flex-1'>
                 <h2 className='text-lg font-semibold text-primary-900 mb-2'>
                   We Use Cookies
@@ -233,19 +233,18 @@ export default function CookieConsent() {
                   id='cookie-consent-description'
                   className='text-sm text-gray-600'
                 >
-                  We use cookies to improve your experience on our site, analyse
-                  traffic, and personalise content. Essential cookies are always
-                  enabled. You can customise your preferences or accept all
-                  cookies.{' '}
+                  Essential cookies keep Mintenance working. Choose whether to
+                  allow optional cookies for analytics, preferences and
+                  marketing.{' '}
                   <Link
                     href='/cookies'
                     className='text-emerald-800 hover:underline font-medium'
                   >
-                    Learn more in our Cookie Policy
+                    Cookie policy
                   </Link>
                 </p>
               </div>
-              <div className='flex flex-col sm:flex-row gap-3 w-full md:w-auto'>
+              <div className='flex flex-col sm:flex-row gap-3 w-full lg:w-auto'>
                 <button
                   ref={firstFocusableRef}
                   onClick={() => setShowSettings(true)}
