@@ -206,7 +206,9 @@ export function DetailsStep({
                       }}
                     />
                   </div>
-                  <div style={{ flex: 1, minWidth: 0 }}>
+                  <div
+                    style={{ flex: 1, minWidth: 0, overflowWrap: 'anywhere' }}
+                  >
                     <h3
                       style={{
                         margin: 0,
@@ -222,9 +224,7 @@ export function DetailsStep({
                         margin: '2px 0 0',
                         fontSize: 13,
                         color: 'var(--me-ink-2)',
-                        overflow: 'hidden',
-                        textOverflow: 'ellipsis',
-                        whiteSpace: 'nowrap',
+                        overflowWrap: 'anywhere',
                       }}
                     >
                       {property.address}

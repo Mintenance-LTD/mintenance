@@ -205,10 +205,6 @@ export function MintEditorialJobDetail({
       text: property?.address || job.location || 'Location not set',
     },
     {
-      Icon: Calendar,
-      text: formatPosted(job.created_at),
-    },
-    {
       Icon: Wrench,
       text: job.category || 'General',
     },

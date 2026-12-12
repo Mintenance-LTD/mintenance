@@ -3,29 +3,21 @@
 import React, { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { motion, AnimatePresence } from 'framer-motion';
-import {
-  Eye,
-  Send,
-  Edit,
-  Download,
-  Trash2,
-  CheckCircle,
-  MoreVertical,
-} from 'lucide-react';
+import { Eye, Send, Edit, Download, Trash2, MoreVertical } from 'lucide-react';
 import { Invoice, InvoiceAction } from './types';
 
 // Action Menu Component - lighter styling
 export const ActionMenu = ({
   invoice,
   onSend,
-  onMarkPaid,
+  onEdit,
   onRemind,
   onDelete,
   onDownloadPDF,
 }: {
   invoice: Invoice;
   onSend: (id: string) => void;
-  onMarkPaid: (id: string) => void;
+  onEdit: (id: string) => void;
   onRemind: (id: string) => void;
   onDelete: (id: string) => void;
   onDownloadPDF: (id: string) => void;
@@ -47,7 +39,7 @@ export const ActionMenu = ({
         {
           icon: Edit,
           label: 'Edit Invoice',
-          href: `/invoices/${invoice.id}/edit`,
+          action: () => onEdit(invoice.id),
         },
         {
           icon: Send,
@@ -60,18 +52,11 @@ export const ActionMenu = ({
       invoice.status === 'overdue' ||
       invoice.status === 'partial'
     ) {
-      baseActions.unshift(
-        {
-          icon: CheckCircle,
-          label: 'Mark as Paid',
-          action: () => onMarkPaid(invoice.id),
-        },
-        {
-          icon: Send,
-          label: 'Send Reminder',
-          action: () => onRemind(invoice.id),
-        }
-      );
+      baseActions.unshift({
+        icon: Send,
+        label: 'Send Reminder',
+        action: () => onRemind(invoice.id),
+      });
     }
 
     if (invoice.status !== 'paid') {
@@ -84,11 +69,13 @@ export const ActionMenu = ({
     }
 
     return baseActions;
-  }, [invoice, onSend, onMarkPaid, onRemind, onDelete, onDownloadPDF]);
+  }, [invoice, onSend, onEdit, onRemind, onDelete, onDownloadPDF]);
 
   return (
     <div className='relative'>
       <button
+        aria-label={'Actions for ' + invoice.invoice_number}
+        aria-expanded={isOpen}
         onClick={() => setIsOpen(!isOpen)}
         className='p-2 rounded-lg hover:bg-gray-100 transition-colors'
       >

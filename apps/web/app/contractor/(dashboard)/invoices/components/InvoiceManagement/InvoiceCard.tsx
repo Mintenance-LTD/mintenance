@@ -9,7 +9,6 @@ import {
   Send,
   Edit,
   Download,
-  CheckCircle,
   AlertCircle,
   Clock,
 } from 'lucide-react';
@@ -27,14 +26,14 @@ import { ActionMenu } from './ActionMenu';
 export const InvoiceCard = ({
   invoice,
   onSend,
-  onMarkPaid,
+  onEdit,
   onRemind,
   onDelete,
   onDownloadPDF,
 }: {
   invoice: Invoice;
   onSend: (id: string) => void;
-  onMarkPaid: (id: string) => void;
+  onEdit: (id: string) => void;
   onRemind: (id: string) => void;
   onDelete: (id: string) => void;
   onDownloadPDF: (id: string) => void;
@@ -84,7 +83,7 @@ export const InvoiceCard = ({
           <ActionMenu
             invoice={invoice}
             onSend={onSend}
-            onMarkPaid={onMarkPaid}
+            onEdit={onEdit}
             onRemind={onRemind}
             onDelete={onDelete}
             onDownloadPDF={onDownloadPDF}
@@ -139,21 +138,13 @@ export const InvoiceCard = ({
           <div className='flex items-center gap-2'>
             {isDraft && (
               <>
-                {/* Audit follow-up (2026-04-29): the web route
-                    `/invoices/[id]/edit` doesn't exist; invoice
-                    editing is mobile-only via the
-                    `CreateInvoiceScreen` editor mode (it accepts an
-                    `invoiceId` route param to enter edit mode). Web
-                    "Edit" now opens the read view (`[invoiceId]`,
-                    note the param name) so the click does something
-                    instead of 404'ing — re-link to the dedicated
-                    edit page once it ships. */}
-                <Link href={`/invoices/${invoice.id}`}>
-                  <button className='px-4 py-2.5 rounded-lg border border-gray-300 text-gray-700 font-medium hover:bg-gray-50 transition-all text-sm'>
-                    <Edit className='w-4 h-4 inline mr-1.5' />
-                    Edit
-                  </button>
-                </Link>
+                <button
+                  onClick={() => onEdit(invoice.id)}
+                  className='px-4 py-2.5 rounded-lg border border-gray-300 text-gray-700 font-medium hover:bg-gray-50 transition-all text-sm'
+                >
+                  <Edit className='w-4 h-4 inline mr-1.5' />
+                  Edit
+                </button>
                 <button
                   onClick={() => onSend(invoice.id)}
                   className='px-5 py-2.5 rounded-lg bg-teal-600 text-white font-medium hover:bg-teal-700 transition-all text-sm'
@@ -173,13 +164,6 @@ export const InvoiceCard = ({
                   <Send className='w-4 h-4 inline mr-1.5' />
                   Remind
                 </button>
-                <button
-                  onClick={() => onMarkPaid(invoice.id)}
-                  className='px-5 py-2.5 rounded-lg bg-green-600 text-white font-medium hover:bg-green-700 transition-all text-sm'
-                >
-                  <CheckCircle className='w-4 h-4 inline mr-1.5' />
-                  Mark Paid
-                </button>
               </>
             )}
 
@@ -191,13 +175,6 @@ export const InvoiceCard = ({
                 >
                   <AlertCircle className='w-4 h-4 inline mr-1.5' />
                   Send Reminder
-                </button>
-                <button
-                  onClick={() => onMarkPaid(invoice.id)}
-                  className='px-4 py-2.5 rounded-lg border border-green-300 text-green-700 font-medium hover:bg-green-50 transition-all text-sm'
-                >
-                  <CheckCircle className='w-4 h-4 inline mr-1.5' />
-                  Mark Paid
                 </button>
               </>
             )}
