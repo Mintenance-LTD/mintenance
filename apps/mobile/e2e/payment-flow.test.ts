@@ -1,17 +1,14 @@
-/**
- * Payment Flow E2E Tests
- *
- * Covers the payment lifecycle screens accessible to homeowners:
- *  - Payment screen rendering and payment method selection
- *  - Add Payment Method form (card / bank account)
- *  - Payment History list with filter chips and stats
- *  - Escrow Dashboard with summary cards and records
- *
- * These screens live under the Profile > Account stack and the
- * Jobs stack (PaymentScreen when paying for a job).
- */
+// Use synthetic accounts with no saved methods, payment records or escrow.
+// Verify native PaymentSheet initialization without presenting or confirming a payment.
 import { expect } from 'detox';
-import { loginAsHomeowner, loginAsContractor, navigateToTab, tapText, waitForText } from './helpers';
+import {
+  backToProfile,
+  loginAsHomeowner,
+  loginAsContractor,
+  navigateToTab,
+  openMenuItem,
+  openPaymentHistory,
+} from './helpers';
 
 describe('Payment Flow - Homeowner', () => {
   beforeAll(async () => {
@@ -19,186 +16,90 @@ describe('Payment Flow - Homeowner', () => {
     await loginAsHomeowner();
   });
 
-  // ---------------------------------------------------------------------------
-  // Payment History
-  // ---------------------------------------------------------------------------
-  describe('Payment History', () => {
-    beforeAll(async () => {
-      await navigateToTab('Profile');
+  describe('Payment history', () => {
+    it('opens history from Profile via Settings', async () => {
+      await openPaymentHistory();
     });
-
-    it('should navigate to Payment History from Profile', async () => {
-      // The Profile screen has a "Payment History" menu item
-      await tapText('Payment History', 'Payments');
-
-      await waitFor(
-        element(by.text('Payment History')),
-      )
+    it('offers filters for all payment states', async () => {
+      for (const label of ['All', 'Completed', 'Pending', 'Refunded']) {
+        await expect(element(by.text(label))).toBeVisible();
+      }
+    });
+    it('reports that this staging account has no payments', async () => {
+      await expect(element(by.text('No payments yet'))).toBeVisible();
+    });
+    it('changes the active filter and restores All', async () => {
+      for (const filter of ['pending', 'completed', 'refunded', 'all']) {
+        await element(by.id('payment-filter-' + filter)).tap();
+        await expect(
+          element(by.id('payment-filter-' + filter + '-selected'))
+        ).toBeVisible();
+      }
+    });
+    it('returns to the profile via Settings', async () => {
+      await element(by.id('payment-history-back')).tap();
+      await waitFor(element(by.id('settings-scroll')))
         .toBeVisible()
         .withTimeout(10000);
-    });
-
-    it('should display filter chips (All, Completed, Pending, Refunded)', async () => {
-      await expect(element(by.text('All'))).toBeVisible();
-      await expect(element(by.text('Completed'))).toBeVisible();
-      await expect(element(by.text('Pending'))).toBeVisible();
-      await expect(element(by.text('Refunded'))).toBeVisible();
-    });
-
-    it('should show empty state or payment cards', async () => {
-      // Either the empty state or at least one payment card should be visible
-      const hasEmptyState = await waitForText('No Payments Yet', 3000);
-      if (hasEmptyState) {
-        await expect(element(by.text('No Payments Yet'))).toBeVisible();
-      } else {
-        // If there are payments, at least the stats row should render
-        await waitFor(element(by.text('PAID')))
-          .toBeVisible()
-          .withTimeout(5000);
-      }
-    });
-
-    it('should filter payments when tapping a filter chip', async () => {
-      await element(by.text('Pending')).tap();
-      // Brief wait for filter to apply
-      await new Promise((r) => setTimeout(r, 500));
-
-      // Verify the chip is active by tapping back to All
-      await element(by.text('All')).tap();
-      await new Promise((r) => setTimeout(r, 500));
-    });
-
-    it('should navigate back from Payment History', async () => {
-      // Tap the back button (accessibility label "Go back" or arrow icon)
-      try {
-        await element(by.label('Go back')).tap();
-      } catch {
-        await element(by.label('Show back')).tap();
-      }
-
-      await waitFor(element(by.text(/^(?:Profile|Settings)$/)))
-        .toBeVisible()
-        .withTimeout(5000);
+      await backToProfile();
     });
   });
 
-  // ---------------------------------------------------------------------------
-  // Add Payment Method
-  // ---------------------------------------------------------------------------
-  describe('Add Payment Method', () => {
-    beforeAll(async () => {
-      await navigateToTab('Profile');
-    });
-
-    it('should navigate to Add Payment Method screen', async () => {
-      // Navigate through Payment Methods or direct menu item
-      try {
-        await tapText('Payment Methods', 'Manage Payments');
-      } catch {
-        // Some layouts place it under Account
-        await tapText('Account', 'Account Settings');
-        await tapText('Payment Methods', 'Manage Payments');
-      }
-
-      // Tap "Add" or "+" to open add payment method
-      try {
-        await tapText('Add Payment Method', 'Add');
-      } catch {
-        // May already be on the add screen if no methods exist
-      }
-
-      await waitFor(element(by.text('Add Payment Method')))
+  describe('Add payment method', () => {
+    it('opens the saved cards screen', async () => {
+      await openMenuItem('profile-scroll', 'Payment Methods');
+      await waitFor(element(by.text('Your Cards')))
         .toBeVisible()
         .withTimeout(10000);
     });
-
-    it('should display payment type selector (Card, PayPal, Bank)', async () => {
-      await expect(element(by.text('Credit/Debit Card'))).toBeVisible();
-      // PayPal may show "Soon" badge
-      await expect(element(by.text('PayPal'))).toBeVisible();
-      await expect(element(by.text('Bank Account'))).toBeVisible();
+    it('shows the empty state after the card lookup succeeds', async () => {
+      await waitFor(element(by.text('No cards saved yet')))
+        .toBeVisible()
+        .withTimeout(15000);
     });
-
-    it('should show card form by default with Card Details label', async () => {
-      await expect(element(by.text('Card Details'))).toBeVisible();
+    it('opens payment setup', async () => {
+      await element(by.text('Add New Card')).tap();
+      await waitFor(element(by.text('Add payment method')))
+        .toBeVisible()
+        .withTimeout(10000);
     });
-
-    it('should show security information', async () => {
+    it('explains where bank details go', async () => {
       await expect(
-        element(by.text('Your information is secure')),
+        element(by.text(/^Card or UK Direct Debit .+stay with Stripe.+/))
       ).toBeVisible();
     });
-
-    it('should switch to bank account form when Bank Account is tapped', async () => {
-      await element(by.text('Bank Account')).tap();
-      await new Promise((r) => setTimeout(r, 300));
-
-      await expect(element(by.text('Account Holder Name'))).toBeVisible();
-      await expect(element(by.text('Sort Code'))).toBeVisible();
-      await expect(element(by.text('Account Number'))).toBeVisible();
+    it('waits for Stripe to initialize the native sheet', async () => {
+      await waitFor(element(by.label('Continue')))
+        .toBeVisible()
+        .withTimeout(30000);
     });
-
-    it('should show PayPal coming soon state', async () => {
-      await element(by.text('PayPal')).tap();
-      await new Promise((r) => setTimeout(r, 300));
-
-      await expect(element(by.text('PayPal is coming soon'))).toBeVisible();
-    });
-
-    it('should navigate back from Add Payment Method', async () => {
-      try {
-        await element(by.label('Go back')).tap();
-      } catch {
-        await element(by.label('Go Back')).tap();
-      }
-
-      // Wait for previous screen to appear
-      await new Promise((r) => setTimeout(r, 500));
-    });
-  });
-
-  // ---------------------------------------------------------------------------
-  // Escrow Dashboard
-  // ---------------------------------------------------------------------------
-  describe('Escrow Dashboard', () => {
-    beforeAll(async () => {
-      await navigateToTab('Profile');
-    });
-
-    it('should navigate to Escrow Dashboard from Profile', async () => {
-      await tapText('Escrow Dashboard', 'Escrow');
-
-      await waitFor(element(by.text('Escrow Dashboard')))
+    it('can return without saving a payment method', async () => {
+      await element(by.label('Go back')).tap();
+      await waitFor(element(by.text('No cards saved yet')))
         .toBeVisible()
         .withTimeout(10000);
     });
-
-    it('should display summary cards or empty state', async () => {
-      const hasEmpty = await waitForText('No Escrow Records', 3000);
-
-      if (hasEmpty) {
-        await expect(element(by.text('No Escrow Records'))).toBeVisible();
-        await expect(
-          element(by.text('Escrow transactions will appear here once payments are made.')),
-        ).toBeVisible();
-      } else {
-        // Summary cards: Held, Pending, Released
-        await expect(element(by.text('Held'))).toBeVisible();
-        await expect(element(by.text('Pending'))).toBeVisible();
-        await expect(element(by.text('Released'))).toBeVisible();
-      }
+    it('goes back to the homeowner profile', async () => {
+      await backToProfile();
     });
+  });
 
-    it('should navigate back from Escrow Dashboard', async () => {
-      try {
-        await element(by.label('Go back')).tap();
-      } catch {
-        await element(by.label('Go Back')).tap();
-      }
-
-      await waitFor(element(by.text(/^(?:Profile|Settings)$/)))
+  describe('Escrow Dashboard', () => {
+    it('opens homeowner escrow from the profile', async () => {
+      await openMenuItem('profile-scroll', 'Escrow Dashboard');
+      await waitFor(
+        element(by.text('Money you have set aside for your contractors.'))
+      )
         .toBeVisible()
-        .withTimeout(5000);
+        .withTimeout(15000);
+    });
+    it('shows the held balance summary', async () => {
+      await expect(
+        element(by.text('No confirmed funds currently held.'))
+      ).toBeVisible();
+    });
+    it('returns to the profile', async () => {
+      await backToProfile();
     });
   });
 });
@@ -208,38 +109,19 @@ describe('Payment Flow - Contractor Escrow View', () => {
     await device.launchApp({ newInstance: true, delete: true });
     await loginAsContractor();
   });
-
-  it('should navigate to Profile tab', async () => {
-    await navigateToTab('Profile');
-    await waitFor(element(by.text(/^(?:Profile|Settings)$/)))
-      .toBeVisible()
-      .withTimeout(10000);
+  it('opens the contractor business hub', async () => {
+    await navigateToTab('Business');
   });
-
-  it('should access Escrow Dashboard as contractor', async () => {
-    const found = await waitForText('Escrow Dashboard', 3000);
-    if (!found) {
-      // May be labelled differently for contractors
-      await tapText('Escrow', 'Payments');
-    } else {
-      await element(by.text('Escrow Dashboard')).tap();
-    }
-
-    await waitFor(element(by.text('Escrow Dashboard')))
+  it('shows contractor-specific escrow from Business', async () => {
+    await openMenuItem('business-scroll', 'Escrow: Held payments');
+    await waitFor(element(by.text('Money customers have set aside for you.')))
       .toBeVisible()
-      .withTimeout(10000);
+      .withTimeout(15000);
   });
-
-  it('should show contractor-relevant escrow records or empty state', async () => {
-    const hasEmpty = await waitForText('No Escrow Records', 3000);
-
-    if (hasEmpty) {
-      await expect(element(by.text('No Escrow Records'))).toBeVisible();
-    } else {
-      // At least the summary should be visible
-      await waitFor(element(by.text('Held')))
-        .toBeVisible()
-        .withTimeout(5000);
-    }
+  it('shows the undisputed balance summary', async () => {
+    await expect(element(by.text('Held · not disputed'))).toBeVisible();
+    await expect(
+      element(by.text('No confirmed funds currently held.'))
+    ).toBeVisible();
   });
 });

@@ -8,6 +8,7 @@ import {
 } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { useStripe } from '@stripe/stripe-react-native';
+import { ScreenHeader } from '../../components/shared/ScreenHeader';
 import { Button } from '../../components/ui/Button';
 import { mobileApiClient } from '../../utils/mobileApiClient';
 import { logger } from '../../utils/logger';
@@ -118,8 +119,11 @@ const AddPaymentMethodScreen: React.FC = () => {
 
   return (
     <SafeAreaView style={styles.container}>
+      <ScreenHeader
+        title='Add payment method'
+        onBackPress={() => navigation.goBack()}
+      />
       <View style={styles.content}>
-        <Text style={styles.title}>Add payment method</Text>
         <Text style={styles.subtitle}>
           Card or UK Direct Debit (BACS). Your bank details stay with Stripe —
           Mintenance never sees or stores them.
@@ -160,12 +164,6 @@ const styles = StyleSheet.create({
     flex: 1,
     padding: 16,
     gap: 16,
-  },
-  title: {
-    fontFamily: me.font.display,
-    fontSize: 24,
-    color: me.ink,
-    letterSpacing: me.displayTracking,
   },
   subtitle: {
     fontSize: 14,

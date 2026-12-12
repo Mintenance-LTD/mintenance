@@ -403,6 +403,7 @@ const JobsScreen: React.FC = () => {
         testID='jobs-screen'
       >
         <FlatList
+          testID='jobs-list'
           data={filteredJobs}
           initialNumToRender={4}
           maxToRenderPerBatch={4}

@@ -219,6 +219,7 @@ export const SettingsHubScreen: React.FC = () => {
       </View>
 
       <ScrollView
+        testID='settings-scroll'
         style={styles.scrollView}
         contentContainerStyle={styles.content}
       >

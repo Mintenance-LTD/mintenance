@@ -1,5 +1,13 @@
 import { expect } from 'detox';
-import { loginAsHomeowner, loginAsContractor, navigateToTab, waitForText } from './helpers';
+import {
+  backToProfile,
+  expectAssignedJob,
+  loginAsHomeowner,
+  loginAsContractor,
+  navigateToTab,
+  openMenuItem,
+  openPaymentHistory,
+} from './helpers';
 
 describe('Tab Navigation', () => {
   beforeAll(async () => {
@@ -7,55 +15,31 @@ describe('Tab Navigation', () => {
     await loginAsHomeowner();
   });
 
-  it('should cycle through all bottom tabs without crashing', async () => {
-    const tabs = ['Home', 'Discover', 'Jobs', 'Messages', 'Profile'];
-
-    for (const tab of tabs) {
+  it('renders each homeowner tab', async () => {
+    for (const tab of ['Home', 'Jobs', 'Messages', 'Profile'] as const) {
       await navigateToTab(tab);
-      // Just verify the app hasn't crashed by checking any element is visible
-      await waitFor(element(by.type('RCTView')))
-        .toBeVisible()
-        .withTimeout(5000);
+    }
+  });
+
+  it('returns to Home from each tab', async () => {
+    for (const tab of ['Profile', 'Messages', 'Jobs'] as const) {
+      await navigateToTab(tab);
+      await navigateToTab('Home');
     }
   });
 
-  it('should return to Home tab from any tab', async () => {
-    await navigateToTab('Profile');
-    await navigateToTab('Home');
-    await expect(element(by.id('home-screen'))).toBeVisible();
-  });
-
-  it('should handle rapid tab switching without crashing', async () => {
-    const rapidTabs = [
-      'Jobs',
-      'Home',
-      'Messages',
-      'Profile',
-      'Discover',
-      'Home',
-      'Jobs',
-      'Messages',
-    ];
-
-    for (const tab of rapidTabs) {
-      await navigateToTab(tab);
+  it('handles rapid tab switching', async () => {
+    for (const tab of ['Jobs', 'Home', 'Messages', 'Profile', 'Jobs', 'Home']) {
+      await element(by.label(tab + ' tab')).tap();
     }
-
-    // App should still be responsive after rapid switches
-    await expect(element(by.type('RCTView'))).toBeVisible();
-  });
-
-  it('should navigate to Add tab and open service request modal', async () => {
-    await navigateToTab('Add');
-
-    await waitFor(
-      element(by.text(/^(?:New Job|Service Request)$/)),
-    )
+    await waitFor(element(by.id('home-screen')))
       .toBeVisible()
       .withTimeout(10000);
+  });
 
-    // Navigate away from the modal
-    await navigateToTab('Home');
+  it('opens the quick job modal', async () => {
+    await navigateToTab('Add');
+    await expect(element(by.label('Search and create job'))).toBeVisible();
   });
 });
 
@@ -65,83 +49,37 @@ describe('Profile Sub-Screen Navigation', () => {
     await loginAsHomeowner();
   });
 
-  it('should navigate to Profile tab', async () => {
+  it('opens the profile', async () => {
     await navigateToTab('Profile');
-    await waitFor(element(by.text(/^(?:Profile|Settings)$/)))
-      .toBeVisible()
-      .withTimeout(10000);
   });
 
-  it('should navigate to Payment History and back', async () => {
-    const hasPaymentHistory = await waitForText('Payment History', 3000);
-    if (!hasPaymentHistory) {
-      // Try "Payments" as alternative label
-      const hasPayments = await waitForText('Payments', 2000);
-      if (!hasPayments) return;
-      await element(by.text('Payments')).tap();
-    } else {
-      await element(by.text('Payment History')).tap();
-    }
-
-    await waitFor(element(by.text('Payment History')))
+  it('navigates to payment history through Settings and back', async () => {
+    await openPaymentHistory();
+    await element(by.id('payment-history-back')).tap();
+    await waitFor(element(by.id('settings-scroll')))
       .toBeVisible()
       .withTimeout(10000);
-
-    // Navigate back
-    try {
-      await element(by.label('Go back')).tap();
-    } catch {
-      await device.pressBack();
-    }
-
-    await waitFor(element(by.text(/^(?:Profile|Settings)$/)))
-      .toBeVisible()
-      .withTimeout(5000);
+    await backToProfile();
   });
 
-  it('should navigate to Escrow Dashboard and back', async () => {
-    const hasEscrow = await waitForText('Escrow Dashboard', 3000);
-    if (!hasEscrow) {
-      const hasEscrowAlt = await waitForText('Escrow', 2000);
-      if (!hasEscrowAlt) return;
-      await element(by.text('Escrow')).tap();
-    } else {
-      await element(by.text('Escrow Dashboard')).tap();
-    }
+  it('navigates to escrow and back', async () => {
+    await openMenuItem('profile-scroll', 'Escrow Dashboard');
+    await waitFor(
+      element(by.text('Money you have set aside for your contractors.'))
+    )
+      .toBeVisible()
+      .withTimeout(15000);
+    await backToProfile();
+  });
 
-    await waitFor(element(by.text('Escrow Dashboard')))
+  it('returns to Home from a nested screen', async () => {
+    await openPaymentHistory();
+    await element(by.id('payment-history-back')).tap();
+    await waitFor(element(by.id('settings-scroll')))
       .toBeVisible()
       .withTimeout(10000);
-
-    try {
-      await element(by.label('Go back')).tap();
-    } catch {
-      await device.pressBack();
-    }
-
-    await waitFor(element(by.text(/^(?:Profile|Settings)$/)))
-      .toBeVisible()
-      .withTimeout(5000);
-  });
-
-  it('should navigate back to Home from deep Profile screen', async () => {
-    // Navigate into a sub-screen, then all the way back to Home
-    const hasPaymentHistory = await waitForText('Payment History', 3000);
-    if (hasPaymentHistory) {
-      await element(by.text('Payment History')).tap();
-      await waitFor(element(by.text('Payment History')))
-        .toBeVisible()
-        .withTimeout(5000);
-
-      try {
-        await element(by.label('Go back')).tap();
-      } catch {
-        await device.pressBack();
-      }
-    }
-
+    await backToProfile();
     await navigateToTab('Home');
-    await expect(element(by.id('home-screen'))).toBeVisible();
   });
 });
 
@@ -151,56 +89,39 @@ describe('Contractor Tab Navigation', () => {
     await loginAsContractor();
   });
 
-  it('should cycle through contractor tabs without crashing', async () => {
-    // Contractor may have different tab layout
-    const tabs = ['Home', 'Jobs', 'Messages', 'Profile'];
-
-    for (const tab of tabs) {
-      try {
-        await navigateToTab(tab);
-        await waitFor(element(by.type('RCTView')))
-          .toBeVisible()
-          .withTimeout(5000);
-      } catch {
-        // Some tabs may not exist for contractor; continue
-      }
+  it('renders the contractor tabs, including Business', async () => {
+    for (const tab of [
+      'Home',
+      'Jobs',
+      'Messages',
+      'Profile',
+      'Business',
+    ] as const) {
+      await navigateToTab(tab);
     }
   });
 
-  it('should show contractor-specific content on Jobs tab', async () => {
+  it('shows the assigned job and opens the work map', async () => {
     await navigateToTab('Jobs');
+    await expectAssignedJob();
+    await navigateToTab('Find');
+    await expect(element(by.text('Find work on the map'))).toBeVisible();
+  });
 
-    // Contractors see "Available Jobs" or "Jobs" header
-    await waitFor(
-      element(by.text(/^(?:Jobs|Available Jobs)$/)),
-    )
+  it('opens Documents from Business and returns', async () => {
+    await navigateToTab('Business');
+    await openMenuItem('business-scroll', 'Documents: Files & certs');
+    await waitFor(element(by.text('Documents')))
+      .toBeVisible()
+      .withTimeout(10000);
+    await element(by.label('Go back')).tap();
+    await waitFor(element(by.id('business-scroll')))
       .toBeVisible()
       .withTimeout(10000);
   });
 
-  it('should navigate to contractor Profile sub-screens', async () => {
+  it('returns to Home from the contractor profile', async () => {
     await navigateToTab('Profile');
-
-    await waitFor(element(by.text(/^(?:Profile|Settings)$/)))
-      .toBeVisible()
-      .withTimeout(10000);
-
-    // Contractors should have access to Documents screen
-    const hasDocs = await waitForText('Documents', 3000);
-    if (hasDocs) {
-      await element(by.text('Documents')).tap();
-      await new Promise((r) => setTimeout(r, 500));
-
-      try {
-        await element(by.label('Go back')).tap();
-      } catch {
-        await device.pressBack();
-      }
-    }
-  });
-
-  it('should return to Home from contractor profile', async () => {
     await navigateToTab('Home');
-    await expect(element(by.id('home-screen'))).toBeVisible();
   });
 });

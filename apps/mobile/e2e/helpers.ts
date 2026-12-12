@@ -46,7 +46,12 @@ async function loginAs(role: 'HOMEOWNER' | 'CONTRACTOR') {
   // Wait for the home screen to appear (indicates successful login)
   await waitFor(element(by.id('home-screen')))
     .toBeVisible()
-    .withTimeout(15000);
+    .withTimeout(30000);
+  await waitFor(
+    element(by.label(role === 'HOMEOWNER' ? 'Post a job' : 'Find jobs'))
+  )
+    .toBeVisible()
+    .withTimeout(10000);
 }
 
 /**
@@ -63,13 +68,57 @@ export async function loginAsContractor() {
   await loginAs('CONTRACTOR');
 }
 
-/**
- * Navigate to a bottom tab by its testID or label.
- */
-export async function navigateToTab(tabLabel: string) {
-  await element(by.text(tabLabel)).tap();
-  // Brief pause for navigation animation
-  await new Promise((r) => setTimeout(r, 500));
+const tabs = {
+  Home: ['Home tab', by.id('home-screen')],
+  Jobs: ['Jobs tab', by.id('jobs-screen')],
+  Messages: ['Messages tab', by.label('Search conversations')],
+  Profile: ['Profile tab', by.id('profile-scroll')],
+  Business: ['Business tools tab', by.id('business-scroll')],
+  Find: ['Find jobs', by.label('Open filters')],
+  Add: ['Post a job', by.text('What maintenance do you need?')],
+} as const;
+
+export async function navigateToTab(tab: keyof typeof tabs) {
+  const [label, destination] = tabs[tab];
+  await element(by.label(label)).tap();
+  await waitFor(element(destination)).toBeVisible().withTimeout(15000);
+}
+
+export async function expectAssignedJob() {
+  const job = element(by.label(/^\[QA\] Staging kitchen tap repair(,.*)?$/));
+  await waitFor(job).toExist().withTimeout(15000);
+  await waitFor(job)
+    .toBeVisible()
+    .whileElement(by.id('jobs-list'))
+    .scroll(140, 'down');
+}
+
+export async function openMenuItem(
+  list: 'profile-scroll' | 'settings-scroll' | 'business-scroll',
+  label: string
+) {
+  const scroll = by.id(list);
+  await waitFor(element(scroll)).toBeVisible().withTimeout(10000);
+  await element(scroll).scrollTo('top');
+  const item = element(by.label(label));
+  await waitFor(item).toBeVisible().whileElement(scroll).scroll(150, 'down');
+  await item.tap();
+}
+
+export async function openPaymentHistory() {
+  await navigateToTab('Profile');
+  await openMenuItem('profile-scroll', 'Settings');
+  await openMenuItem('settings-scroll', 'Payment History');
+  await waitFor(element(by.text('Payment history')))
+    .toBeVisible()
+    .withTimeout(10000);
+}
+
+export async function backToProfile() {
+  await element(by.label('Go back')).tap();
+  await waitFor(element(by.id('profile-scroll')))
+    .toBeVisible()
+    .withTimeout(10000);
 }
 
 /**
@@ -104,16 +153,4 @@ export async function waitForText(
   } catch {
     return false;
   }
-}
-
-/**
- * Navigate to Profile tab and then into a sub-screen by tapping a menu item.
- */
-export async function navigateToProfileSubScreen(menuItemText: string) {
-  await navigateToTab('Profile');
-  await waitFor(element(by.text(/^(?:Profile|Settings)$/)))
-    .toBeVisible()
-    .withTimeout(10000);
-  await element(by.text(menuItemText)).tap();
-  await new Promise((r) => setTimeout(r, 500));
 }
