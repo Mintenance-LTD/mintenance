@@ -55,6 +55,8 @@ function prepareAndroid(root) {
     androidTestImplementation "com.wix:detox:${version}"
     androidTestImplementation "androidx.test:rules:1.7.0"
     androidTestImplementation "androidx.test.ext:junit:1.3.0"
+    // AndroidX Test ViewCapture needs SuspendToFutureAdapter during R8.
+    androidTestImplementation "androidx.concurrent:concurrent-futures-ktx:1.3.0"
     implementation "androidx.appcompat:appcompat:1.7.1"
 }\n`
   );

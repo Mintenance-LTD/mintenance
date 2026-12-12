@@ -139,6 +139,13 @@ test('instruments the Expo-generated namespace exactly once and keeps non-local 
     /testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"/
   );
   assert.ok(
+    fs
+      .readFileSync(app, 'utf8')
+      .includes(
+        'androidTestImplementation "androidx.concurrent:concurrent-futures-ktx:1.3.0"'
+      )
+  );
+  assert.ok(
     fs.existsSync(
       path.join(
         root,
