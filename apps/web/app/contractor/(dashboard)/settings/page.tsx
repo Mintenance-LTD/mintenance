@@ -48,6 +48,7 @@ export default function ContractorSettingsPage() {
     setPasswordData,
     paymentMethods,
     loadingPaymentMethods,
+    paymentMethodsError,
     showAddDialog,
     setShowAddDialog,
     removingId,
@@ -231,6 +232,8 @@ export default function ContractorSettingsPage() {
               <PaymentsSection
                 paymentMethods={paymentMethods}
                 loadingPaymentMethods={loadingPaymentMethods}
+                paymentMethodsError={paymentMethodsError}
+                onRetry={loadPaymentMethods}
                 showAddDialog={showAddDialog}
                 removingId={removingId}
                 settingDefaultId={settingDefaultId}
