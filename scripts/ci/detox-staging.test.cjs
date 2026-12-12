@@ -14,8 +14,27 @@ test('both device jobs select embedded staging builds with the same relay', () =
       'utf8'
     )
   );
-  for (const platform of ['android', 'ios']) {
-    const { env, steps } = workflow.jobs['e2e-' + platform];
+  const ci = yaml.load(
+    fs.readFileSync(
+      path.join(__dirname, '../../.github/workflows/ci-cd.yml'),
+      'utf8'
+    )
+  );
+  for (const [platform, job] of [
+    ['android', workflow.jobs['e2e-android']],
+    ['android', ci.jobs['mobile-pr-smoke']],
+    ['ios', workflow.jobs['e2e-ios']],
+  ]) {
+    const { env, steps } = job;
+    if (platform === 'android') {
+      const java = steps.find((step) =>
+        step.uses?.startsWith('actions/setup-java@')
+      );
+      assert.equal(java?.with['java-version'], '17');
+      assert.ok(
+        steps.some((step) => step.run?.includes('node e2e/prepare-android.cjs'))
+      );
+    }
     assert.equal(env.MINTENANCE_AGENCY_DEVICE_QA, '1');
     assert.equal(env.EXPO_PUBLIC_ENVIRONMENT, 'staging');
     assert.equal(env.EXPO_PUBLIC_USE_MOCK, 'false');

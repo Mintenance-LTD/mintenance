@@ -195,11 +195,23 @@ jobs:
     needs: quality-checks
     # Draft review must not compile a native Detox binary.
     if: github.event_name == 'pull_request' && github.event.pull_request.draft == false
-    timeout-minutes: 30
-    # Detox needs the STAGING app env to build; those secrets don't exist
-    # yet, so the smoke steps self-skip until they're added (same gating as
-    # the Detox jobs in mobile-tests.yml).
+    timeout-minutes: 60
+    # Forks do not have access to the staging client settings.
     env:
+      MINTENANCE_AGENCY_DEVICE_QA: '1'
+      EXPO_PUBLIC_ENVIRONMENT: staging
+      EXPO_PUBLIC_USE_MOCK: 'false'
+      EXPO_PUBLIC_ENABLE_CRASH_REPORTING: 'false'
+      EXPO_PUBLIC_ENABLE_ANALYTICS: 'false'
+      EXPO_PUBLIC_ENABLE_PUSH_NOTIFICATIONS: 'false'
+      SENTRY_DISABLE_AUTO_UPLOAD: 'true'
+      EXPO_PUBLIC_MOBILE_API_GATEWAY_URL: ${{ secrets.EXPO_PUBLIC_SUPABASE_URL_STAGING }}/functions/v1/mobile-api-relay
+      EXPO_PUBLIC_WEB_URL: ${{ secrets.EXPO_PUBLIC_API_URL_STAGING }}
+      EXPO_PUBLIC_API_BASE_URL: ${{ secrets.EXPO_PUBLIC_API_URL_STAGING }}
+      EXPO_PUBLIC_API_URL: ${{ secrets.EXPO_PUBLIC_API_URL_STAGING }}
+      EXPO_PUBLIC_SUPABASE_URL: ${{ secrets.EXPO_PUBLIC_SUPABASE_URL_STAGING }}
+      EXPO_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.EXPO_PUBLIC_SUPABASE_ANON_KEY_STAGING }}
+      EXPO_PUBLIC_STRIPE_PUBLISHABLE_KEY: ${{ secrets.EXPO_PUBLIC_STRIPE_PUBLISHABLE_KEY_TEST }}
       HAS_STAGING: ${{ secrets.EXPO_PUBLIC_SUPABASE_URL_STAGING != '' && secrets.EXPO_PUBLIC_SUPABASE_ANON_KEY_STAGING != '' && secrets.EXPO_PUBLIC_API_URL_STAGING != '' && secrets.EXPO_PUBLIC_STRIPE_PUBLISHABLE_KEY_TEST != '' }}
 
     steps:
@@ -249,15 +261,18 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
 
+      - name: Build the Android staging app and instrumentation
+        if: steps.filter.outputs.mobile == 'true' && env.HAS_STAGING == 'true'
+        run: |
+          npm run build:packages
+          cd apps/mobile
+          npx expo prebuild --no-install --platform android
+          node e2e/prepare-android.cjs
+          npx detox build -C ./e2e/detox.ci.cjs -c android.att.release
+
       - name: Run Detox smoke tests (auth + navigation only)
         if: steps.filter.outputs.mobile == 'true' && env.HAS_STAGING == 'true'
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0 (2026-07-27: old pin no longer resolves upstream)
-        env:
-          EXPO_PUBLIC_API_BASE_URL: ${{ secrets.EXPO_PUBLIC_API_URL_STAGING }}
-          EXPO_PUBLIC_API_URL: ${{ secrets.EXPO_PUBLIC_API_URL_STAGING }}
-          EXPO_PUBLIC_SUPABASE_URL: ${{ secrets.EXPO_PUBLIC_SUPABASE_URL_STAGING }}
-          EXPO_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.EXPO_PUBLIC_SUPABASE_ANON_KEY_STAGING }}
-          EXPO_PUBLIC_STRIPE_PUBLISHABLE_KEY: ${{ secrets.EXPO_PUBLIC_STRIPE_PUBLISHABLE_KEY_TEST }}
         with:
           api-level: 34
           arch: x86_64
@@ -266,7 +281,7 @@ jobs:
           # NOTE: the runner executes each script LINE in a separate shell —
           # a bare `cd` on its own line does not persist (2026-07-28: npm ran
           # at the repo root and died on "Missing script: e2e:build:android").
-          script: cd apps/mobile && npm run e2e:build:android && npx detox test --configuration android.emu.debug --testNamePattern="auth|navigation"
+          script: cd apps/mobile && npx detox test -C ./e2e/detox.ci.cjs -c android.att.release e2e/auth.test.ts e2e/navigation.test.ts
 
       - name: Skip (no mobile changes)
         if: steps.filter.outputs.mobile != 'true'

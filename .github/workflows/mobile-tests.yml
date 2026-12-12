@@ -304,6 +304,11 @@ jobs:
           cache: 'npm'
       - run: npm ci --ignore-scripts=false
       - run: npm run build:packages
+      - name: Pin the Android toolchain for the Expo Gradle wrapper
+        uses: actions/setup-java@c5195efecf7bdfc987ee8bae7a71cb8b11521c00 # v4
+        with:
+          distribution: temurin
+          java-version: '17'
       - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3.2.2 (2026-07-27: old pin no longer resolves upstream)
         with:
           # The action defaults to the retired "tools" SDK package.
