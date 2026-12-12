@@ -62,8 +62,8 @@ export function SpendingChart({ data, height = 300 }: SpendingChartProps) {
             borderRadius: '8px',
             padding: '12px',
           }}
-          formatter={(value: number) => [
-            `£${value.toLocaleString()}`,
+          formatter={(value) => [
+            typeof value === 'number' ? `£${value.toLocaleString()}` : '—',
             'Job budget',
           ]}
           labelStyle={{

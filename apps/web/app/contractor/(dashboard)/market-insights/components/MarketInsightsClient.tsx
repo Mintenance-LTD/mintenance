@@ -295,8 +295,8 @@ export function MarketInsightsClient({ insights }: MarketInsightsClientProps) {
               tickFormatter={(value) => `£${value}`}
             />
             <Tooltip
-              formatter={(value: number) => [
-                `£${value.toLocaleString()}`,
+              formatter={(value) => [
+                typeof value === 'number' ? `£${value.toLocaleString()}` : '—',
                 'Average Price',
               ]}
               contentStyle={{
@@ -370,7 +370,8 @@ export function MarketInsightsClient({ insights }: MarketInsightsClientProps) {
               tickFormatter={(value) => `${value}%`}
             />
             <Tooltip
-              formatter={(value: number, name: string) => {
+              formatter={(value, name) => {
+                if (value == null) return ['—', name];
                 if (name === 'predictedDemand')
                   return [`${value}%`, 'Predicted Demand'];
                 if (name === 'confidence') return [`${value}%`, 'Confidence'];
@@ -425,7 +426,8 @@ export function MarketInsightsClient({ insights }: MarketInsightsClientProps) {
               tickFormatter={(value) => `${value}%`}
             />
             <Tooltip
-              formatter={(value: number, name: string) => {
+              formatter={(value, name) => {
+                if (value == null) return ['—', name];
                 if (name === 'demandScore')
                   return [`${value}%`, 'Demand Score'];
                 return [value, name];
