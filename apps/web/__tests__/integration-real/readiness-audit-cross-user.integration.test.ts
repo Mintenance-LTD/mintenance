@@ -5,6 +5,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import {
   createAnonClient,
   createAuthenticatedClient,
+  verifyTestFactor,
   createServiceClient,
   isLocalSupabaseAvailable,
 } from '../../test/integration/supabase-test-client';
@@ -112,7 +113,15 @@ describe('cross-user data isolation (real DB)', () => {
       .eq('id', messageJob.id);
     if (assignedMessageJob.error)
       throw new Error(assignedMessageJob.error.message);
-    const { data: message, error: messageError } = await homeownerBClient
+    // Seed through the service after proving direct inserts are denied.
+    const direct = await homeownerBClient.from('messages').insert({
+      job_id: messageJob.id,
+      sender_id: homeownerB.id,
+      receiver_id: contractorB.id,
+      content: 'itest_direct_insert',
+    });
+    expect(direct.error?.code).toBe('42501');
+    const { data: message, error: messageError } = await createServiceClient()
       .from('messages')
       .insert({
         job_id: messageJob.id,
@@ -232,7 +241,7 @@ describe('cross-user data isolation (real DB)', () => {
     expect(forgedInsert.error).not.toBeNull();
   });
 
-  it('isolates private jobs and keeps marketplace visibility contractor-only', async () => {
+  it('keeps raw jobs private until assignment and blocks direct edits', async () => {
     const homeownerRead = await homeownerAClient
       .from('jobs')
       .select('id')
@@ -266,7 +275,8 @@ describe('cross-user data isolation (real DB)', () => {
       .select('id')
       .eq('id', jobB.id)
       .maybeSingle();
-    expect(contractorMarketplaceRead.data?.id).toBe(jobB.id);
+    expect(contractorMarketplaceRead.error).toBeNull();
+    expect(contractorMarketplaceRead.data).toBeNull();
 
     const contractorWrite = await contractorAClient
       .from('jobs')
@@ -316,10 +326,7 @@ describe('cross-user data isolation (real DB)', () => {
       .update({ title: 'itest_assigned_contractor_update' })
       .eq('id', jobA.id)
       .select('id');
-    expect(
-      assignedContractorWrite.error === null &&
-        (assignedContractorWrite.data?.length ?? 0) > 0
-    ).toBe(true);
+    expect(assignedContractorWrite.error?.code).toBe('42501');
 
     const otherContractorWrite = await contractorBClient
       .from('jobs')
@@ -402,6 +409,7 @@ describe('cross-user data isolation (real DB)', () => {
       .maybeSingle();
     expect(reportRead.data).toBeNull();
 
+    await verifyTestFactor(adminClient);
     const adminToken = await adminClient
       .from('anonymous_report_tokens')
       .select('id')

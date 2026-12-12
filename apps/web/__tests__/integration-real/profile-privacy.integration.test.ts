@@ -8,6 +8,7 @@ import {
 import {
   createAnonClient,
   createAuthenticatedClient,
+  verifyTestFactor,
   createServiceClient,
 } from '../../test/integration/supabase-test-client';
 
@@ -60,7 +61,15 @@ describe('profile privacy through the real Data API', () => {
     expect(list.error).toBeNull();
     expect(list.data?.map((row) => row.id)).toEqual([users[1].id]);
   });
-  it('preserves owner and administrator contact reads', async () => {
+  it('preserves owner reads and requires MFA for staff contact reads', async () => {
+    const before = await admin
+      .from('profiles')
+      .select('email')
+      .eq('id', owner.id)
+      .maybeSingle();
+    expect(before.error).toBeNull();
+    expect(before.data).toBeNull();
+    await verifyTestFactor(admin);
     for (const client of [ownerClient, admin]) {
       const read = await client
         .from('profiles')

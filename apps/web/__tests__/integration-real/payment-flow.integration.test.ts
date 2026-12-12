@@ -15,7 +15,7 @@
  *
  * Policy (from 20260206009000_core_rls_policies.sql):
  *   payments.SELECT allowed when:
- *     payer_id = auth.uid() OR payee_id = auth.uid() OR (auth.uid() is admin)
+ *     payer_id = auth.uid() OR payee_id = auth.uid() OR (admin with MFA)
  *   All INSERT/UPDATE/DELETE are service-role only.
  *
  * Status constraint (canonical schema): pending, processing, completed,
@@ -27,6 +27,7 @@ import {
   createServiceClient,
   createAnonClient,
   createAuthenticatedClient,
+  verifyTestFactor,
   isLocalSupabaseAvailable,
 } from '../../test/integration/supabase-test-client';
 import {
@@ -127,7 +128,15 @@ describe('payments RLS + state machine (real DB)', () => {
     expect(data?.id).toBe(payment.id);
   });
 
-  it('admin user CAN read any payment (admin policy)', async () => {
+  it('requires staff MFA to read an unrelated payment', async () => {
+    const before = await adminClient
+      .from('payments')
+      .select('id')
+      .eq('id', payment.id)
+      .maybeSingle();
+    expect(before.error).toBeNull();
+    expect(before.data).toBeNull();
+    await verifyTestFactor(adminClient);
     const { data, error } = await adminClient
       .from('payments')
       .select('id')

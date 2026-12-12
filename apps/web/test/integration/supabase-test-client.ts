@@ -18,7 +18,24 @@
  * match the keys printed by `supabase start`.
  */
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
+import { TOTP } from 'otpauth';
 import { localTestUrl } from './local-test-url';
+
+/** Enrol a disposable local user and let GoTrue issue its own AAL2 session. */
+export async function verifyTestFactor(client: SupabaseClient): Promise<void> {
+  const { data, error } = await client.auth.mfa.enroll({ factorType: 'totp' });
+  if (error) throw error;
+  const code = new TOTP({ secret: data.totp.secret }).generate();
+  const challenge = await client.auth.mfa.challengeAndVerify({
+    factorId: data.id,
+    code,
+  });
+  if (challenge.error) throw challenge.error;
+  const assurance = await client.auth.mfa.getAuthenticatorAssuranceLevel();
+  if (assurance.data?.currentLevel !== 'aal2') {
+    throw new Error('Local staff session did not reach AAL2');
+  }
+}
 
 // These are the well-known, non-secret keys emitted by `supabase start` for
 // local development. They are NOT production keys and grant access only to
