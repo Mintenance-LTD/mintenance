@@ -149,10 +149,13 @@ test('instruments the Expo-generated namespace exactly once and keeps non-local 
   const configured = fs.readFileSync(policy, 'utf8');
   assert.match(configured, /base-config cleartextTrafficPermitted="false"/);
   assert.deepEqual(
-    [...configured.matchAll(/<domain>(.*?)<\/domain>/g)].map(
-      (match) => match[1]
+    [...configured.matchAll(/<domain\b[^>]*>[^<]+<\/domain>/g)].map(
+      (match) => match[0]
     ),
-    ['localhost', '127.0.0.1']
+    [
+      '<domain includeSubdomains="false">localhost</domain>',
+      '<domain includeSubdomains="false">127.0.0.1</domain>',
+    ]
   );
   assert.throws(() => prepareAndroid(root), /freshly generated/);
 });

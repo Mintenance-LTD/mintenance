@@ -63,8 +63,8 @@ function prepareAndroid(root) {
     policy.replace(
       '</network-security-config>',
       `  <domain-config cleartextTrafficPermitted="true">
-    <domain>localhost</domain>
-    <domain>127.0.0.1</domain>
+    <domain includeSubdomains="false">localhost</domain>
+    <domain includeSubdomains="false">127.0.0.1</domain>
   </domain-config>
 </network-security-config>`
     )
