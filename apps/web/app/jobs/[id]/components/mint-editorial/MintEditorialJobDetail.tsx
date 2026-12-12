@@ -271,15 +271,18 @@ export function MintEditorialJobDetail({
 
   return (
     <>
-      {/* Back link */}
-      <Link
-        href={backToJobsHref}
-        className='btn btn-ghost btn-sm'
-        style={{ marginBottom: 14 }}
-      >
-        <ArrowLeft size={14} strokeWidth={1.75} /> My jobs
-      </Link>
+      <div className='flex flex-wrap items-center justify-between gap-3 mb-4'>
+        <Link href={backToJobsHref} className='btn btn-ghost btn-sm'>
+          <ArrowLeft size={14} strokeWidth={1.75} /> My jobs
+        </Link>
 
+        <Link
+          className='btn btn-secondary btn-sm'
+          href={`/jobs/${job.id}/amendments`}
+        >
+          Quote amendments
+        </Link>
+      </div>
       {/* Hero strip — left: status/title/meta, right: Mint AI summary */}
       <div
         className='me-job-hero'
@@ -344,7 +347,7 @@ export function MintEditorialJobDetail({
             <div style={{ fontSize: 12, fontWeight: 600 }}>Job summary</div>
           </div>
           <p className='t-body' style={{ fontSize: 12, lineHeight: 1.55 }}>
-            {aiSummary}
+            {hasDispute ? nextStep.body : aiSummary}
           </p>
         </div>
       </div>
@@ -352,6 +355,7 @@ export function MintEditorialJobDetail({
       {/* Tabs */}
       <div
         role='tablist'
+        aria-label='Job details'
         style={{
           display: 'flex',
           gap: 22,
@@ -370,6 +374,8 @@ export function MintEditorialJobDetail({
               aria-selected={on}
               onClick={() => setTab(t.id)}
               style={{
+                flex: '0 0 auto',
+                minWidth: 'max-content',
                 padding: '10px 2px',
                 fontSize: 13,
                 fontWeight: 600,

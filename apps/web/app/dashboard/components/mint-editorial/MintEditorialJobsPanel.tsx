@@ -51,6 +51,9 @@ function statusBadge(status: string, bidsCount: number) {
   if (s === 'posted' || s === 'pending') {
     return <span className='badge badge-warn'>Awaiting bids</span>;
   }
+  if (s === 'disputed') {
+    return <span className='badge badge-warn'>Dispute under review</span>;
+  }
   if (s === 'assigned') {
     return (
       <span className='badge badge-info'>Assigned — work not started</span>
@@ -72,15 +75,17 @@ function statusBadge(status: string, bidsCount: number) {
 function ProjectCard({ job }: { job: ActiveJob }) {
   const status = job.status.toLowerCase();
   const action =
-    (status === 'posted' || status === 'pending') && job.bidsCount > 0
-      ? 'Compare bids'
-      : status === 'assigned'
-        ? 'Review upcoming work'
-        : status === 'in_progress'
-          ? 'Track progress'
-          : status === 'completed'
-            ? 'Review completed work'
-            : 'View details';
+    status === 'disputed'
+      ? 'Review dispute'
+      : (status === 'posted' || status === 'pending') && job.bidsCount > 0
+        ? 'Compare bids'
+        : status === 'assigned'
+          ? 'Review upcoming work'
+          : status === 'in_progress'
+            ? 'Track progress'
+            : status === 'completed'
+              ? 'Review completed work'
+              : 'View details';
   // Only show the badge when real escrow rows exist for this job
   // (page.tsx sums payments.status='in_escrow' into job.escrowAmount).
   // Previously this was a job.budget proxy that lied when escrow was
@@ -132,7 +137,12 @@ export function MintEditorialJobsPanel({
 }: {
   activeJobs: ActiveJob[];
 }) {
-  const visible = activeJobs.slice(0, 4);
+  const visible = [...activeJobs]
+    .sort(
+      (a, b) =>
+        Number(b.status === 'disputed') - Number(a.status === 'disputed')
+    )
+    .slice(0, 4);
 
   if (visible.length === 0) {
     return (

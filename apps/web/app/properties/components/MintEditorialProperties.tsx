@@ -118,6 +118,7 @@ function PropertyCard({ p }: { p: PropertyStats }) {
           <div style={{ flex: 1 }} />
           <Link
             href={`/properties/${p.id}`}
+            aria-label={`Open ${p.property_name || p.address || 'property'}`}
             className='btn btn-secondary btn-sm'
           >
             Open <ArrowRight size={13} strokeWidth={1.75} />

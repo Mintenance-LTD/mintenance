@@ -180,8 +180,11 @@ function NeedsYouCard({
       </h2>
       {resolved.length === 0 ? (
         <p className='t-body'>
-          No new bids or quotes here. Check tenant reports and the work queue
-          for other outstanding work.
+          No new bids or quotes.{' '}
+          <Link className='underline' href='/jobs?view=attention'>
+            Check jobs that need attention
+          </Link>
+          .
         </p>
       ) : (
         <div className='col' style={{ gap: 12 }}>

@@ -358,12 +358,6 @@ export default async function JobDetailPage2025({
     return (
       <>
         <PropertyEntryUnavailableNotice unavailable={entrySecretUnavailable} />
-        <Link
-          className='block p-4 underline'
-          href={`/jobs/${job.id}/amendments`}
-        >
-          Quote amendments
-        </Link>
         <MintEditorialJobDetailView
           backToJobsHref={backToJobsHref}
           job={{

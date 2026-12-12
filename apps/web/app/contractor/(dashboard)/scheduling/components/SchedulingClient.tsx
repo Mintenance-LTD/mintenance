@@ -384,7 +384,7 @@ export function SchedulingClient(_props: SchedulingClientProps) {
             shell-level .me-legacy-fit boundary. */}
         {isMintEditorial ? (
           <div
-            className='between'
+            className='flex flex-col items-start gap-4 sm:flex-row sm:justify-between'
             style={{ alignItems: 'flex-start', marginBottom: 24 }}
           >
             <div className='col' style={{ gap: 4 }}>
@@ -396,7 +396,7 @@ export function SchedulingClient(_props: SchedulingClientProps) {
             </div>
             <button
               type='button'
-              className='btn btn-primary btn-sm'
+              className='btn btn-primary btn-sm shrink-0'
               onClick={handleNewAppointment}
             >
               <Plus size={14} strokeWidth={1.75} />

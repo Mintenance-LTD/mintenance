@@ -79,7 +79,11 @@ export function PaymentsStatsCards({
         <div className='kpi'>
           <div className='label'>Disputed · held</div>
           <div className='num'>{formatMoney(disputedAmount, 'GBP')}</div>
-          <p className='sub'>Release paused for case review</p>
+          <p className='sub'>
+            {disputedAmount > 0
+              ? 'Release paused for case review'
+              : 'No disputed balance in this view'}
+          </p>
         </div>
         <div className='kpi'>
           <div className='label'>Released</div>

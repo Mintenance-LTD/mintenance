@@ -343,7 +343,7 @@ export function InvoiceManagementClient({
       </div>
 
       {/* Filter Tabs */}
-      <div className='flex gap-3 mb-6 overflow-x-auto pb-2 scrollbar-hide'>
+      <div className='flex flex-wrap gap-3 mb-6 pb-2'>
         {FILTERS.map((filter) => {
           const isActive = filter.id === selectedFilter;
           const count =
@@ -356,6 +356,7 @@ export function InvoiceManagementClient({
               <button
                 key={filter.id}
                 onClick={() => setSelectedFilter(filter.id)}
+                aria-pressed={isActive}
                 className={isActive ? 'chip on' : 'chip'}
               >
                 {filter.label}

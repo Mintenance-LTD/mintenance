@@ -87,7 +87,7 @@ export function DailyRundownBanner() {
   if (loading || !visible || !data) return null;
 
   const { stats, greeting, highlights } = data;
-  const hasActivity = stats.pendingBids > 0 || stats.activeJobs > 0 ||
+  const hasActivity = stats.pendingBids > 0 || stats.activeJobs > 0 || stats.assignedJobs > 0 ||
     stats.acceptedToday > 0 || stats.unreadMessages > 0;
 
   return (
@@ -153,8 +153,8 @@ export function DailyRundownBanner() {
                 />
                 <StatChip
                   icon={<PoundSterling className="w-4 h-4" />}
-                  label="Earned Today"
-                  value={`£${(stats.todayEarnings / 100).toFixed(0)}`}
+                  label="Net released today"
+                  value={`£${(stats.todayEarnings / 100).toFixed(2)}`}
                   color="emerald"
                   isText
                 />

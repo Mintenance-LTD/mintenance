@@ -37,7 +37,7 @@ export const GET = withApiHandler({}, async (_request, { user }) => {
   const quoteRequestsResponse = { count: 0 };
   await syncPropertyInvitationNotifications(user);
   const notificationsResponse =
-    user.role === 'homeowner'
+    user.role === 'homeowner' || user.role === 'contractor'
       ? { count: await fetchWebUnreadCount(user.id), error: null }
       : await serverSupabase
           .from('notifications')

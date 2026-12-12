@@ -96,9 +96,9 @@ export function DetailsStep({
       data-testid='step-1-details'
     >
       <div>
-        <h2 className='t-h2' style={{ marginBottom: 4 }}>
+        <h1 className='t-h2' style={{ marginBottom: 4 }}>
           What do you need done?
-        </h2>
+        </h1>
         <p className='t-body' style={{ margin: 0 }}>
           Tell us about your project
         </p>
