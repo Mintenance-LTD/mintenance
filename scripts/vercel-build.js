@@ -17,6 +17,10 @@ function run(cmd, opts = {}) {
 
 console.log('=== Mintenance Build ===');
 console.log(`Node.js ${process.version}`);
+// Git deployments run independently of the GitHub production preflight.
+if (process.env.VERCEL_ENV === 'production') {
+  run('node scripts/ci/verify-hosted-auth.cjs');
+}
 // npm ci deliberately disables lifecycle scripts via .npmrc. Apply the
 // reviewed dependency mitigations explicitly before any package or app build.
 console.log('=== Applying verified dependency security patches ===');

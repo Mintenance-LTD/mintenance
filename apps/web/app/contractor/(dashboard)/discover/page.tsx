@@ -1,5 +1,10 @@
 import { getCurrentUserFromCookies } from '@/lib/auth';
 import { redirect } from 'next/navigation';
+import {
+  hasMarketplaceVerification,
+  marketplaceArea,
+  marketplaceCoordinate,
+} from '@/lib/services/jobs/marketplace-privacy';
 import { serverSupabase } from '@/lib/api/supabaseServer';
 import { ContractorDiscoverClient } from './components/ContractorDiscoverClient';
 import { resignJobStorageUrls } from '@/lib/api/job-storage';
@@ -67,7 +72,9 @@ export default async function ContractorDiscoverPage2025() {
       .eq('contractor_id', user.id),
     serverSupabase
       .from('profiles')
-      .select('city, address, postcode, latitude, longitude')
+      .select(
+        'city, address, postcode, latitude, longitude, verification_status, admin_verified'
+      )
       .eq('id', user.id)
       .single(),
     serverSupabase
@@ -78,6 +85,10 @@ export default async function ContractorDiscoverPage2025() {
       .eq('contractor_id', user.id)
       .eq('is_active', true),
   ]);
+
+  if (!hasMarketplaceVerification(contractorProfileResponse.data)) {
+    redirect('/contractor/verification');
+  }
 
   const contractorSkills =
     contractorSkillsResponse.data?.map((s) => s.skill_name) || [];
@@ -117,7 +128,6 @@ export default async function ContractorDiscoverPage2025() {
   const contractorLat = toNum(contractorLocation?.latitude);
   const contractorLng = toNum(contractorLocation?.longitude);
   let geoJobIds: string[] | null = null;
-  const geoDistanceById = new Map<string, number | null>();
   if (contractorLat !== null && contractorLng !== null) {
     const { data: geoRows, error: geoError } = await serverSupabase.rpc(
       'find_jobs_near_point',
@@ -134,9 +144,6 @@ export default async function ContractorDiscoverPage2025() {
         distance_km: number | string | null;
       }>;
       geoJobIds = rows.map((r) => r.job_id);
-      for (const r of rows) {
-        geoDistanceById.set(r.job_id, toNum(r.distance_km));
-      }
     } else {
       logger.warn(
         '[DISCOVER] find_jobs_near_point unavailable — newest-50 fallback',
@@ -159,6 +166,8 @@ export default async function ContractorDiscoverPage2025() {
       homeowner_id,
       contractor_id,
       location,
+      postcode,
+      show_budget_to_contractors,
       category,
       priority,
       photos,
@@ -178,7 +187,8 @@ export default async function ContractorDiscoverPage2025() {
     `
     )
     .in('status', ['posted'])
-    .is('contractor_id', null);
+    .is('contractor_id', null)
+    .is('archived_at', null);
 
   if (geoJobIds !== null && geoJobIds.length > 0) {
     jobsQuery = jobsQuery.in('id', geoJobIds);
@@ -231,28 +241,30 @@ export default async function ContractorDiscoverPage2025() {
       const bidCount =
         (job.bids as { count: number }[] | null)?.[0]?.count ?? 0;
 
+      const area = marketplaceArea(job.postcode);
       return {
-        ...job,
+        id: job.id,
+        title: job.title,
+        description: job.description,
+        budget: job.show_budget_to_contractors === false ? 0 : job.budget,
+        status: job.status,
+        created_at: job.created_at,
         category: job.category || null,
         priority: job.priority || null,
+        latitude: marketplaceCoordinate(job.latitude),
+        longitude: marketplaceCoordinate(job.longitude),
         photos: resolvedPhotos,
         bidCount,
         homeowner: homeownerResponse.data
           ? {
-              ...homeownerResponse.data,
+              first_name: homeownerResponse.data.first_name,
+              last_name: '',
+              profile_image_url: null,
               rating: homeownerResponse.data.rating || null,
             }
           : null,
-        property: job.location
-          ? {
-              address: job.location,
-              postcode:
-                job.location.match(
-                  /[A-Z]{1,2}[0-9][A-Z0-9]? ?[0-9][A-Z]{2}/gi
-                )?.[0] || '',
-            }
-          : null,
-        serverDistanceKm: geoDistanceById.get(job.id) ?? null,
+        property: area ? { address: area, postcode: area } : null,
+        serverDistanceKm: null,
       };
     })
   );

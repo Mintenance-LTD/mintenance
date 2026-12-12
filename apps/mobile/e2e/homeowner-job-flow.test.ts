@@ -1,8 +1,10 @@
-import { loginAsHomeowner, navigateToTab } from './helpers';
+import { expect } from 'detox';
+import { freshInstall } from './fresh-install';
+import { expectAssignedJob, loginAsHomeowner, navigateToTab } from './helpers';
 
 describe('Homeowner Job Flow', () => {
   beforeAll(async () => {
-    await device.launchApp({ newInstance: true });
+    await freshInstall();
     await loginAsHomeowner();
   });
 
@@ -10,54 +12,33 @@ describe('Homeowner Job Flow', () => {
     await expect(element(by.id('home-screen'))).toBeVisible();
   });
 
-  it('should navigate to Jobs tab', async () => {
+  it('shows the assigned job on the Jobs tab', async () => {
     await navigateToTab('Jobs');
-    // Wait for jobs list to appear
-    await waitFor(element(by.text('My Jobs')).or(element(by.text('Jobs'))))
-      .toBeVisible()
-      .withTimeout(10000);
+    await expectAssignedJob();
   });
 
-  it('should open the create job flow', async () => {
-    // Tap the "+" / Add tab which triggers the ServiceRequest modal
-    await navigateToTab('Add');
-
-    // Should see the service request / job creation form
-    await waitFor(
-      element(by.text('New Job').or(element(by.text('Service Request')))),
-    )
-      .toBeVisible()
-      .withTimeout(10000);
-  });
-
-  it('should navigate to Messages tab', async () => {
-    // Go back to messages
+  it('opens the conversation list', async () => {
     await navigateToTab('Messages');
-
-    await waitFor(element(by.text('Messages')))
-      .toBeVisible()
-      .withTimeout(10000);
+    await expect(element(by.text('Conversations'))).toBeVisible();
   });
 
-  it('should navigate to Profile tab', async () => {
+  it('shows the homeowner profile', async () => {
     await navigateToTab('Profile');
-
-    await waitFor(element(by.text('Profile').or(element(by.text('Settings')))))
-      .toBeVisible()
-      .withTimeout(10000);
+    await expect(element(by.text('Homeowner'))).toBeVisible();
   });
 
-  it('should navigate to Discover tab and see contractors', async () => {
-    await navigateToTab('Discover');
+  it('offers the posting action instead of contractor-only tools', async () => {
+    await navigateToTab('Home');
+    await expect(element(by.label('Post a job'))).toBeVisible();
+    await expect(element(by.label('Business tools tab'))).not.toExist();
+    await expect(element(by.label('Find jobs'))).not.toExist();
+  });
 
-    await waitFor(
-      element(
-        by
-          .text('Find Contractors')
-          .or(element(by.text('Discover'))),
-      ),
-    )
-      .toBeVisible()
-      .withTimeout(10000);
+  it('opens the quick job form with location, time and category', async () => {
+    await navigateToTab('Add');
+    for (const segment of ['Where', 'When', 'What']) {
+      await expect(element(by.text(segment))).toBeVisible();
+    }
+    await expect(element(by.label('Search and create job'))).toBeVisible();
   });
 });

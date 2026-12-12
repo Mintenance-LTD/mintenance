@@ -1,6 +1,7 @@
 'use client';
 
 import React, { FormEvent, useMemo, useState, useEffect } from 'react';
+import styles from './quote-form.module.css';
 import { getCsrfHeaders } from '@/lib/csrf-client';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { theme } from '@/lib/theme';
@@ -175,6 +176,11 @@ export function CreateQuoteClient() {
     setValidDays(30);
   };
 
+  const feedbackRef = React.useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (feedback) feedbackRef.current?.focus();
+  }, [feedback]);
+
   const performSubmit = async (status: 'draft' | 'review') => {
     if (isSubmitting) return;
     if (!reviewComplete) {
@@ -255,7 +261,21 @@ export function CreateQuoteClient() {
     }
   };
 
+  const clientEmailInput = React.useRef<HTMLInputElement>(null);
   const handleSaveDraft = async () => {
+    const emailField = clientEmailInput.current;
+    if (emailField?.validity.typeMismatch) {
+      emailField.focus();
+      emailField.reportValidity();
+      return;
+    }
+    if (validDays < 1 || validDays > 365 || !Number.isInteger(validDays)) {
+      setFeedback({
+        tone: 'error',
+        message: 'Choose a validity period of 1 to 365 whole days.',
+      });
+      return;
+    }
     await performSubmit('draft');
   };
 
@@ -265,7 +285,8 @@ export function CreateQuoteClient() {
     if (!reviewComplete) {
       setFeedback({
         tone: 'error',
-        message: 'Fill in the highlighted fields before sending your quote.',
+        message:
+          'Add project and client details and a positive quote total before saving.',
       });
       return;
     }
@@ -294,7 +315,7 @@ export function CreateQuoteClient() {
         <>
           <Card.Dashboard
             title='Quote progress'
-            subtitle='Complete each step to send a polished proposal.'
+            subtitle='Complete the details, then save your draft for review.'
           >
             <ProgressBar
               value={progressValue}
@@ -361,25 +382,28 @@ export function CreateQuoteClient() {
       />
 
       {feedback && (
-        <NotificationBanner
-          tone={feedback.tone}
-          message={feedback.message}
-          onDismiss={() => setFeedback(null)}
-          action={
-            feedback.tone === 'success' ? (
-              <Button
-                variant='ghost'
-                size='sm'
-                onClick={() => router.push('/contractor/quotes')}
-              >
-                Go to quotes
-              </Button>
-            ) : undefined
-          }
-        />
+        <div ref={feedbackRef} tabIndex={-1} style={{ scrollMarginTop: 96 }}>
+          <NotificationBanner
+            tone={feedback.tone}
+            message={feedback.message}
+            onDismiss={() => setFeedback(null)}
+            action={
+              feedback.tone === 'success' ? (
+                <Button
+                  variant='ghost'
+                  size='sm'
+                  onClick={() => router.push('/contractor/quotes')}
+                >
+                  Go to quotes
+                </Button>
+              ) : undefined
+            }
+          />
+        </div>
       )}
 
       <form
+        className={styles.form}
         onSubmit={handleSendQuote}
         style={{
           display: 'flex',
@@ -399,7 +423,7 @@ export function CreateQuoteClient() {
             }}
           >
             <Input
-              label='Project title *'
+              label='Project title'
               value={projectTitle}
               onChange={(e) => setProjectTitle(e.target.value)}
               placeholder='Kitchen renovation for the Smith family'
@@ -421,14 +445,15 @@ export function CreateQuoteClient() {
         >
           <div style={{ display: 'grid', gap: theme.spacing[4] }}>
             <Input
-              label='Client name *'
+              label='Client name'
               value={clientName}
               onChange={(e) => setClientName(e.target.value)}
               placeholder='Alex Smith'
               required
             />
             <Input
-              label='Client email *'
+              ref={clientEmailInput}
+              label='Client email'
               type='email'
               value={clientEmail}
               onChange={(e) => setClientEmail(e.target.value)}
@@ -457,9 +482,9 @@ export function CreateQuoteClient() {
           >
             {/* Table Header */}
             <div
+              className={styles.head}
+              aria-hidden='true'
               style={{
-                display: 'grid',
-                gridTemplateColumns: '2fr 120px 120px 120px 40px',
                 gap: theme.spacing[3],
                 padding: `${theme.spacing[2]} ${theme.spacing[3]}`,
                 backgroundColor: theme.colors.backgroundSecondary,
@@ -480,9 +505,8 @@ export function CreateQuoteClient() {
             {lineItems.map((item, index) => (
               <div
                 key={`line-item-${index}`}
+                className={styles.row}
                 style={{
-                  display: 'grid',
-                  gridTemplateColumns: '2fr 120px 120px 120px 40px',
                   gap: theme.spacing[3],
                   alignItems: 'center',
                   padding: theme.spacing[3],
@@ -491,44 +515,60 @@ export function CreateQuoteClient() {
                   border: `1px solid ${theme.colors.border}`,
                 }}
               >
-                <Input
-                  aria-label={`Line ${index + 1} description`}
-                  value={item.description}
-                  onChange={(e) =>
-                    handleUpdateLineItem(index, 'description', e.target.value)
-                  }
-                  placeholder='e.g., Fitted cabinets and installation'
-                  required
-                />
-                <Input
-                  type='number'
-                  aria-label={`Line ${index + 1} quantity`}
-                  value={item.quantity.toString()}
-                  onChange={(e) =>
-                    handleUpdateLineItem(
-                      index,
-                      'quantity',
-                      Number(e.target.value) || 0
-                    )
-                  }
-                  min='0'
-                  required
-                />
-                <Input
-                  type='number'
-                  aria-label={`Line ${index + 1} unit price`}
-                  value={item.unit_price.toString()}
-                  onChange={(e) =>
-                    handleUpdateLineItem(
-                      index,
-                      'unit_price',
-                      Number(e.target.value) || 0
-                    )
-                  }
-                  min='0'
-                  step='0.01'
-                  required
-                />
+                <div>
+                  <span aria-hidden='true' className={styles.fieldName}>
+                    Description
+                  </span>
+                  <Input
+                    aria-label={`Line ${index + 1} description`}
+                    value={item.description}
+                    onChange={(e) =>
+                      handleUpdateLineItem(index, 'description', e.target.value)
+                    }
+                    placeholder='e.g., Fitted cabinets and installation'
+                    required
+                  />
+                </div>
+                <div>
+                  <span aria-hidden='true' className={styles.fieldName}>
+                    Quantity
+                  </span>
+                  <Input
+                    type='number'
+                    aria-label={`Line ${index + 1} quantity`}
+                    value={item.quantity.toString()}
+                    onChange={(e) =>
+                      handleUpdateLineItem(
+                        index,
+                        'quantity',
+                        Number(e.target.value) || 0
+                      )
+                    }
+                    min='0'
+                    step='any'
+                    required
+                  />
+                </div>
+                <div>
+                  <span aria-hidden='true' className={styles.fieldName}>
+                    Rate (£)
+                  </span>
+                  <Input
+                    type='number'
+                    aria-label={`Line ${index + 1} unit price`}
+                    value={item.unit_price.toString()}
+                    onChange={(e) =>
+                      handleUpdateLineItem(
+                        index,
+                        'unit_price',
+                        Number(e.target.value) || 0
+                      )
+                    }
+                    min='0'
+                    step='0.01'
+                    required
+                  />
+                </div>
                 <div
                   style={{
                     fontSize: theme.typography.fontSize.base,
@@ -536,6 +576,7 @@ export function CreateQuoteClient() {
                     color: theme.colors.textPrimary,
                   }}
                 >
+                  <span className={styles.fieldName}>Amount</span>
                   {formatCurrency(item.quantity * item.unit_price)}
                 </div>
                 {lineItems.length > 1 && (
@@ -544,6 +585,7 @@ export function CreateQuoteClient() {
                     variant='ghost'
                     size='sm'
                     onClick={() => handleRemoveLineItem(index)}
+                    aria-label={`Remove line ${index + 1}`}
                     style={{ padding: theme.spacing[1], minWidth: 'auto' }}
                     leftIcon={<Trash2 className='h-4 w-4 text-red-600' />}
                   >
@@ -683,6 +725,7 @@ export function CreateQuoteClient() {
           style={{
             display: 'flex',
             gap: theme.spacing[3],
+            flexWrap: 'wrap',
             justifyContent: 'flex-end',
           }}
         >

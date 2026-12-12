@@ -62,7 +62,12 @@ export async function handleSupabaseAuth(
       .select('role, deleted_at')
       .eq('id', user.id)
       .single();
-    if (profileError || !profileData?.role || profileData.deleted_at)
+    if (
+      profileError ||
+      !profileData ||
+      profileData.deleted_at ||
+      (profileData.role !== 'homeowner' && profileData.role !== 'contractor')
+    )
       return redirectToLogin(request);
 
     const requestHeaders = new Headers(request.headers);

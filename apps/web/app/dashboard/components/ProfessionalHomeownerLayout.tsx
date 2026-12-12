@@ -1,4 +1,6 @@
 'use client';
+
+import { AccountHelpLink } from '@/components/support/AccountHelpLink';
 import { PropertyViewSwitcher } from '@/components/properties/PropertyViewSwitcher';
 
 import React, {
@@ -371,13 +373,12 @@ export function ProfessionalHomeownerLayout({
                     >
                       <Settings className='w-4 h-4' /> Settings
                     </Link>
-                    <Link
-                      href='/help'
+                    <AccountHelpLink
                       className='flex items-center gap-3 px-4 py-2 text-sm text-gray-700 hover:bg-gray-100'
                       onClick={() => setShowUserMenu(false)}
                     >
                       <HelpCircle className='w-4 h-4' /> Help Centre
-                    </Link>
+                    </AccountHelpLink>
                     <div className='border-t border-gray-200 my-2' />
                     <button
                       onClick={handleLogout}
@@ -487,13 +488,12 @@ export function ProfessionalHomeownerLayout({
                         >
                           <Settings className='w-4 h-4' /> Settings
                         </Link>
-                        <Link
-                          href='/help'
+                        <AccountHelpLink
                           className='flex items-center gap-3 px-4 py-2 text-sm text-gray-700 hover:bg-teal-50 hover:text-teal-700'
                           onClick={() => setShowHeaderUserMenu(false)}
                         >
                           <HelpCircle className='w-4 h-4' /> Help Centre
-                        </Link>
+                        </AccountHelpLink>
                       </div>
                       <div className='border-t border-gray-100 pt-2'>
                         <button

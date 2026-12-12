@@ -104,7 +104,9 @@ test('aggregate gates still execute when draft native jobs are skipped', () => {
   ]) {
     assert.equal(
       workflow(file).jobs[job].if,
-      "always() && github.event_name == 'pull_request'"
+      file === 'mobile-tests.yml'
+        ? "always() && (github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch')"
+        : "always() && github.event_name == 'pull_request'"
     );
     assert.ok(
       workflow(file).on.pull_request.types.includes('ready_for_review')

@@ -1,3 +1,4 @@
+import { PageHead } from '@/components/marketing/Sections';
 import Link from 'next/link';
 import { ArrowUpRight } from 'lucide-react';
 import { guides } from './guides';
@@ -12,28 +13,20 @@ export default function Blog() {
   return (
     <>
       <LandingNavigation />
-      <main
-        id='main-content'
-        className='bg-[#f2f7f3] text-[#1b342b] px-6 py-16'
-      >
-        <div className='max-w-6xl mx-auto'>
-          <p className='text-sm font-semibold tracking-[.18em] uppercase text-[#347968]'>
-            The Mintenance guide
-          </p>
-          <h1 className='max-w-3xl mt-5 font-semibold'>
-            Good homes start with
-            <br />
-            informed decisions.
-          </h1>
-          <p className='mt-6 mb-12 max-w-xl text-lg text-[#53675d]'>
-            Practical reading for the moments before, during, and after a job.
-          </p>
+      <main id='main-content' className='bg-white text-[#1b342b]'>
+        <PageHead
+          photo='visit'
+          eyebrow='The Mintenance guide'
+          title='Plan your next repair.'
+          description='Practical advice on comparing proposals, agreements and checking the finished work.'
+        />
+        <div className='max-w-6xl mx-auto px-6 py-16'>
           <div className='grid md:grid-cols-2 gap-6'>
             {guides.map((g, i) => (
               <Link
                 key={g.slug}
                 href={'/blog/' + g.slug}
-                className='group rounded-3xl bg-white border border-[#d7e4dc] p-8 sm:p-10 hover:shadow-lg transition'
+                className='group rounded-3xl bg-[#f3f7f4] border border-[#d7e4dc] p-8 sm:p-10 hover:shadow-md hover:border-[#629c80] transition'
               >
                 <div className='flex justify-between items-center mb-12'>
                   <span className='text-sm font-semibold text-[#347968]'>

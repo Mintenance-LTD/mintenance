@@ -151,11 +151,18 @@ it('saves a complete draft using the API field names, validity date and CSRF hea
     screen.getByPlaceholderText('e.g., Fitted cabinets and installation'),
     { target: { value: 'Repair' } }
   );
-  const amount = screen
-    .getAllByRole('spinbutton')
-    .find((input) => (input as HTMLInputElement).value === '0')!;
+  const amount = screen.getByRole('spinbutton', { name: 'Line 1 unit price' });
   fireEvent.change(amount, { target: { value: '2' } });
-  fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
+  const email = screen.getByPlaceholderText('alex@example.com');
+  const saveDraft = screen.getByRole('button', { name: 'Save draft' });
+  fireEvent.change(email, { target: { value: 'missing-domain' } });
+  fireEvent.click(saveDraft);
+  expect(email).toHaveFocus();
+  expect(
+    mocks.fetch.mock.calls.some(([url]) => url === '/api/contractor/quotes')
+  ).toBe(false);
+  fireEvent.change(email, { target: { value: 'qa@example.test' } });
+  fireEvent.click(saveDraft);
   await screen.findByText(/Quote saved as draft/);
   const calls = mocks.fetch.mock.calls.filter(
     ([url]) => url === '/api/contractor/quotes'

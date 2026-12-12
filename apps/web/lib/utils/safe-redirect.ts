@@ -63,6 +63,7 @@ export function isAllowedRedirect(url: string | null | undefined): boolean {
       return true;
     if (
       [
+        '/account/help',
         '/register/invitation',
         '/properties/invitations',
         '/properties',

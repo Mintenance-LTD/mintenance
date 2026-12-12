@@ -1,6 +1,7 @@
 'use client';
 
 import { CreditCard, Plus, Trash2 } from 'lucide-react';
+import Link from 'next/link';
 import {
   Dialog,
   DialogContent,
@@ -31,6 +32,8 @@ interface PaymentMethod {
 interface PaymentsSectionProps {
   paymentMethods: PaymentMethod[];
   loadingPaymentMethods: boolean;
+  paymentMethodsError: boolean;
+  onRetry: () => void;
   showAddDialog: boolean;
   removingId: string | null;
   settingDefaultId: string | null;
@@ -47,6 +50,8 @@ function formatExpiry(month: number, year: number) {
 export function PaymentsSection({
   paymentMethods,
   loadingPaymentMethods,
+  paymentMethodsError,
+  onRetry,
   showAddDialog,
   removingId,
   settingDefaultId,
@@ -58,15 +63,36 @@ export function PaymentsSection({
   return (
     <div className='space-y-6'>
       <div className='bg-white rounded-xl border border-gray-200 p-6'>
-        <h2 className='text-2xl font-semibold text-gray-900 mb-2'>Payments</h2>
+        <h2 className='text-2xl font-semibold text-gray-900 mb-2'>Payouts</h2>
+        <p className='text-sm text-gray-600 mb-4'>
+          Manage the bank account where you receive earnings from jobs.
+        </p>
+        <Link
+          href='/contractor/payouts/onboarding'
+          className='font-medium text-teal-800 underline'
+        >
+          Manage payouts with Stripe
+        </Link>
+      </div>
+      <div className='bg-white rounded-xl border border-gray-200 p-6'>
+        <h2 className='text-2xl font-semibold text-gray-900 mb-2'>
+          Billing cards
+        </h2>
         <p className='text-sm text-gray-600 mb-6'>
-          Manage your payment methods
+          Manage the cards you use to pay for services on Mintenance.
         </p>
 
         <div className='space-y-4 mb-6'>
           {loadingPaymentMethods ? (
             <div className='text-center py-8 text-gray-600'>
               Loading payment methods...
+            </div>
+          ) : paymentMethodsError ? (
+            <div role='alert'>
+              We couldn’t load your billing cards.{' '}
+              <button type='button' className='underline' onClick={onRetry}>
+                Try again
+              </button>
             </div>
           ) : paymentMethods.length === 0 ? (
             <div className='text-center py-8 text-gray-500'>

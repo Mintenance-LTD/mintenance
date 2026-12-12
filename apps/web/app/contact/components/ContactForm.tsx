@@ -6,7 +6,7 @@ import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { Send, MessageSquare } from 'lucide-react';
 import toast from 'react-hot-toast';
-import { MotionButton, MotionDiv } from '@/components/ui/MotionDiv';
+import { MotionButton } from '@/components/ui/MotionDiv';
 import {
   FormField,
   ValidatedInput,
@@ -265,11 +265,7 @@ export default function ContactForm() {
 
   return (
     <div className='max-w-2xl mx-auto mb-16'>
-      <MotionDiv
-        initial={{ opacity: 0, y: 20 }}
-        whileInView={{ opacity: 1, y: 0 }}
-        viewport={{ once: true }}
-        transition={{ delay: 0.2 }}
+      <div
         className='p-8 md:p-10'
         style={{
           background: 'var(--me-surface)',
@@ -558,7 +554,7 @@ export default function ContactForm() {
             )}
           </MotionButton>
         </form>
-      </MotionDiv>
+      </div>
     </div>
   );
 }

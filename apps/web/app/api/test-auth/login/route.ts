@@ -27,6 +27,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createServerClient } from '@supabase/ssr';
 import { authManager } from '@/lib/auth-manager';
+import { createAdminMfaAccessToken, createAuthCookieHeaders } from '@/lib/auth';
 
 // @supabase/ssr / signInWithPassword need Node APIs, not the edge runtime.
 export const runtime = 'nodejs';
@@ -114,13 +115,23 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   // /login — the 2026-07-28 CI run failed all storageState projects this way.
   // Reuse the production login path rather than duplicating token minting.
   const appLogin = await authManager.login({ email, password }, false);
-  if (!appLogin.success || !appLogin.cookieHeaders) {
+  if (!appLogin.success || !appLogin.user) {
     return NextResponse.json(
       { error: appLogin.error ?? 'App session mint failed' },
       { status: 401 }
     );
   }
-  appLogin.cookieHeaders.forEach((value: string, key: string) => {
+  let headers = appLogin.cookieHeaders;
+  if (appLogin.user.role === 'admin') {
+    // The fixture can model a verified staff session on the disposable local stack.
+    if (new URL(supabaseUrl).origin !== 'http://127.0.0.1:56321')
+      return notFound();
+    headers = createAuthCookieHeaders(
+      await createAdminMfaAccessToken(appLogin.user)
+    );
+  }
+  if (!headers) return notFound();
+  headers.forEach((value: string, key: string) => {
     response.headers.append(key, value);
   });
 

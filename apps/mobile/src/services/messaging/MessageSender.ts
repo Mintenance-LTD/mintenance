@@ -62,9 +62,12 @@ export async function sendMessage(
     const response = await mobileApiClient.post<{ message: Message }>(
       `/api/messages/threads/${jobId}/messages`,
       {
-        content: safeMessageText,
+        content: safeMessageText || undefined,
         receiverId,
-        messageType: messageType as string,
+        messageType:
+          messageType === 'image' || messageType === 'file'
+            ? messageType
+            : 'text',
         attachments: attachmentUrl ? [attachmentUrl] : undefined,
       }
     );

@@ -10,17 +10,19 @@ export const metadata: Metadata = {
     'Create, send, and track invoices for your maintenance jobs. Manage outstanding payments and billing.',
 };
 
-// 2026-04-30 audit P0-5: previously read from a `contractor_invoices`
-// table that doesn't exist in the live schema (`invoices` is the
-// canonical table that the API + mobile already use). The earlier
-// `client_name` column it tried to project doesn't exist either —
-// invoices store client info on related rows (clients/jobs) rather
-// than denormalised onto the invoice row.
+import type { Invoice } from './components/InvoiceManagement/types';
+
 type InvoiceRow = {
   id: string;
   invoice_number: string;
   total_amount: number | string | null;
-  status: 'draft' | 'sent' | 'overdue' | 'paid';
+  status: Invoice['status'];
+  client_name?: string | null;
+  client_email?: string | null;
+  tax_rate?: number | null;
+  title?: string | null;
+  line_items?: Invoice['line_items'];
+  paid_amount?: number | null;
   due_date: string;
   created_at: string;
   updated_at?: string | null;
@@ -39,16 +41,16 @@ export default async function InvoiceManagementPage() {
     redirect('/login');
   }
 
-  const { data: invoiceRows } = await serverSupabase
+  const { data: invoiceRows, error } = await serverSupabase
     .from('invoices')
     .select(
-      'id, invoice_number, total_amount, status, due_date, created_at, updated_at, job_id, client_id'
+      'id, invoice_number, total_amount, status, due_date, created_at, updated_at, job_id, client_id, client_name, client_email, title, tax_rate, line_items, paid_amount, issue_date'
     )
     .eq('contractor_id', user.id)
     .order('created_at', { ascending: false });
 
-  // Resolve a display name per invoice. Prefer the linked client's name,
-  // fall back to the job title so contractors don't see a blank column.
+  if (error) throw new Error('Unable to load invoices');
+  // Older invoices may only have a reference to a job or client.
   const rows = (invoiceRows || []) as InvoiceRow[];
   const clientIds = Array.from(
     new Set(rows.map((r) => r.client_id).filter((v): v is string => !!v))
@@ -62,6 +64,7 @@ export default async function InvoiceManagementPage() {
     const { data: clients } = await serverSupabase
       .from('contractor_clients')
       .select('id, first_name, last_name, company_name')
+      .eq('contractor_id', user.id)
       .in('id', clientIds);
     for (const c of (clients ?? []) as {
       id: string;
@@ -81,6 +84,7 @@ export default async function InvoiceManagementPage() {
     const { data: jobsData } = await serverSupabase
       .from('jobs')
       .select('id, title')
+      .eq('contractor_id', user.id)
       .in('id', jobIds);
     for (const j of (jobsData ?? []) as {
       id: string;
@@ -92,7 +96,10 @@ export default async function InvoiceManagementPage() {
 
   const invoices = rows.map((invoice) => ({
     ...invoice,
+    paid_amount: Number(invoice.paid_amount ?? 0),
+    client_email: invoice.client_email ?? undefined,
     client_name:
+      invoice.client_name?.trim() ||
       (invoice.client_id && clientLookup[invoice.client_id]) ||
       (invoice.job_id && jobLookup[invoice.job_id]) ||
       'Client',

@@ -96,7 +96,8 @@ export function useContractorSettingsData() {
   }
 
   const [paymentMethods, setPaymentMethods] = useState<PaymentMethod[]>([]);
-  const [loadingPaymentMethods, setLoadingPaymentMethods] = useState(false);
+  const [loadingPaymentMethods, setLoadingPaymentMethods] = useState(true);
+  const [paymentMethodsError, setPaymentMethodsError] = useState(false);
   const [showAddDialog, setShowAddDialog] = useState(false);
   const [removingId, setRemovingId] = useState<string | null>(null);
   const [settingDefaultId, setSettingDefaultId] = useState<string | null>(null);
@@ -124,14 +125,16 @@ export function useContractorSettingsData() {
   const loadPaymentMethods = React.useCallback(async () => {
     try {
       setLoadingPaymentMethods(true);
+      setPaymentMethodsError(false);
       const response = await fetch('/api/payments/methods');
       if (!response.ok) throw new Error('Failed to load payment methods');
       const data = await response.json();
-      setPaymentMethods(data.paymentMethods || []);
-    } catch (err) {
-      toast.error(
-        err instanceof Error ? err.message : 'Failed to load payment methods'
-      );
+      if (!Array.isArray(data.paymentMethods))
+        throw new Error('Invalid payment methods');
+      setPaymentMethods(data.paymentMethods);
+    } catch {
+      setPaymentMethods([]);
+      setPaymentMethodsError(true);
     } finally {
       setLoadingPaymentMethods(false);
     }
@@ -435,6 +438,7 @@ export function useContractorSettingsData() {
     setPasswordData,
     paymentMethods,
     loadingPaymentMethods,
+    paymentMethodsError,
     showAddDialog,
     setShowAddDialog,
     removingId,

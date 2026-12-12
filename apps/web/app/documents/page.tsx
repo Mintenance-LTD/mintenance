@@ -8,7 +8,6 @@ import {
   CreditCard,
   Search,
   AlertCircle,
-  Loader2,
   FolderOpen,
   ArrowUpDown,
   XCircle,
@@ -217,6 +216,40 @@ function PaperworkHub() {
   // makes them visually distinct.
   const handleReviewNow = () => updateFilters({ tab: 'all', sort: 'newest' });
 
+  if (loading || error) {
+    return (
+      <section className='mx-auto max-w-6xl p-4' aria-busy={loading}>
+        <h1 className='mb-4 text-2xl font-semibold'>Documents</h1>
+        {loading ? (
+          <div role='status'>
+            <p>Loading job paperwork…</p>
+            <div
+              aria-hidden='true'
+              className='mt-4 grid grid-cols-2 gap-4 sm:grid-cols-4'
+            >
+              {[1, 2, 3, 4].map((key) => (
+                <div
+                  key={key}
+                  className='h-24 rounded-xl bg-slate-100 motion-safe:animate-pulse'
+                />
+              ))}
+            </div>
+          </div>
+        ) : (
+          <div role='alert'>
+            <p>We couldn’t load your documents.</p>
+            <button
+              type='button'
+              className='mt-3 rounded-lg bg-teal-800 px-4 py-2 text-white'
+              onClick={fetchDocuments}
+            >
+              Try again
+            </button>
+          </div>
+        )}
+      </section>
+    );
+  }
   return (
     <div className='max-w-6xl mx-auto'>
       {/* ─── Page Header ─────────────────────────────────── */}
@@ -407,23 +440,7 @@ function PaperworkHub() {
 
           {/* ─── Document List ─────────────────────────────── */}
           <div className='divide-y divide-gray-100'>
-            {loading ? (
-              <div className='flex items-center justify-center py-20'>
-                <Loader2 className='h-6 w-6 animate-spin text-indigo-500 mr-3' />
-                <span className='text-gray-500'>Loading documents...</span>
-              </div>
-            ) : error ? (
-              <div className='flex flex-col items-center justify-center py-20 text-red-500'>
-                <AlertCircle className='h-8 w-8 mb-3' />
-                <p className='text-sm'>{error}</p>
-                <button
-                  onClick={fetchDocuments}
-                  className='mt-3 text-sm text-indigo-600 hover:underline'
-                >
-                  Try again
-                </button>
-              </div>
-            ) : filteredDocs.length === 0 ? (
+            {filteredDocs.length === 0 ? (
               <div className='flex flex-col items-center justify-center py-20'>
                 <div className='w-16 h-16 rounded-2xl bg-gray-100 flex items-center justify-center mb-4'>
                   <FolderOpen className='h-8 w-8 text-gray-400' />

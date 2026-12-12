@@ -1,5 +1,7 @@
 'use client';
 
+import { AccountHelpLink } from '@/components/support/AccountHelpLink';
+
 import { appointmentLocalTime } from '@/lib/utils/appointment-local-time';
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
@@ -260,13 +262,12 @@ export function SchedulingClient2025({ events }: SchedulingClient2025Props) {
           <p className='t-body' style={{ fontSize: 13, marginTop: 6 }}>
             Our team is here to assist you with scheduling and appointments.
           </p>
-          <Link
-            href='/help'
+          <AccountHelpLink
             className='btn btn-primary btn-sm'
             style={{ marginTop: 12 }}
           >
             <User size={13} strokeWidth={1.75} /> Contact support
-          </Link>
+          </AccountHelpLink>
         </div>
       </div>
     </div>
@@ -379,13 +380,10 @@ export function SchedulingClient2025({ events }: SchedulingClient2025Props) {
           <p className='text-sm text-gray-600 mb-4'>
             Our team is here to assist you with scheduling and appointments.
           </p>
-          <Link
-            href='/help'
-            className='w-full px-4 py-2 bg-teal-600 text-white rounded-lg font-medium hover:bg-teal-700 transition-colors flex items-center justify-center gap-2'
-          >
+          <AccountHelpLink className='w-full px-4 py-2 bg-teal-600 text-white rounded-lg font-medium hover:bg-teal-700 transition-colors flex items-center justify-center gap-2'>
             <User className='w-4 h-4' />
             Contact Support
-          </Link>
+          </AccountHelpLink>
         </div>
       </div>
     </div>

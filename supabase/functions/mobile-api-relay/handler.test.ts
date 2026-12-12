@@ -29,8 +29,9 @@ function fixture(overrides: Partial<RelayDependencies> = {}) {
   return { handler, calls, verifications: () => verifications };
 }
 
-test('MFA settings routes reach the server with the approved user bearer token', async () => {
+test('MFA and signup reconciliation require the approved user bearer token', async () => {
   for (const [method, path] of [
+    ['POST', '/api/auth/post-signup-reconciliation'],
     ['GET', '/api/auth/mfa/status'],
     ['POST', '/api/auth/mfa/enroll/totp'],
     ['POST', '/api/auth/mfa/verify-enrollment'],
@@ -46,8 +47,10 @@ test('MFA settings routes reach the server with the approved user bearer token',
   }
 });
 
-test('MFA allowlist does not open other auth routes, methods or nested paths', async () => {
+test('account allowlist does not open other auth routes, methods or nested paths', async () => {
   for (const [method, path] of [
+    ['GET', '/api/auth/post-signup-reconciliation'],
+    ['POST', '/api/auth/post-signup-reconciliation/extra'],
     ['POST', '/api/auth/mfa/status'],
     ['GET', '/api/auth/mfa/disable'],
     ['DELETE', '/api/auth/mfa/enroll/totp'],

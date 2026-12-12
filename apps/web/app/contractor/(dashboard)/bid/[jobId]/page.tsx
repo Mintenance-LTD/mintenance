@@ -1,6 +1,10 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { getCurrentUserFromCookies } from '@/lib/auth';
+import {
+  isMarketplaceContractor,
+  marketplaceArea,
+} from '@/lib/services/jobs/marketplace-privacy';
 import { serverSupabase } from '@/lib/api/supabaseServer';
 import { BidSubmissionClient2025 } from './components/BidSubmissionClient2025';
 import { redirect, notFound } from 'next/navigation';
@@ -40,13 +44,9 @@ export default async function BidSubmissionPage2025({
     .from('jobs')
     .select(
       `
-      *,
-      homeowner:homeowner_id (
-        first_name,
-        last_name,
-        email,
-        profile_image_url
-      )
+      id, title, description, budget, show_budget_to_contractors, status, category,
+      created_at, postcode, photos, contractor_id, homeowner_id, payer_user_id, archived_at,
+      homeowner:homeowner_id (first_name)
     `
     )
     .eq('id', resolvedParams.jobId)
@@ -104,8 +104,10 @@ export default async function BidSubmissionPage2025({
     .maybeSingle();
   if (bidError) throw new Error('Could not load your bid.');
   if (!canViewBidJob(job, Boolean(existingBid))) notFound();
+  const verified = await isMarketplaceContractor(user.id);
+  if (!existingBid && !verified) notFound();
 
-  const canBid = canViewBidJob(job, false);
+  const canBid = verified && canViewBidJob(job, false);
   const recordRequested = (await searchParams)?.view === 'record';
   const canEdit = canBid && existingBid?.status === 'pending';
   const canSubmitAgain = canBid && existingBid?.status === 'withdrawn';
@@ -204,8 +206,11 @@ export default async function BidSubmissionPage2025({
           id: job.id,
           title: job.title,
           description: job.description,
-          budget: job.budget?.toString(),
-          location: job.location,
+          budget:
+            job.show_budget_to_contractors === false
+              ? undefined
+              : job.budget?.toString(),
+          location: marketplaceArea(job.postcode),
           category: job.category,
           createdAt: job.created_at,
           photos: job.photos || [],

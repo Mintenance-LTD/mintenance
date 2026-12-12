@@ -122,6 +122,21 @@ function MessagesPageContent() {
     selectedConversation?.id
   );
   const [sending, setSending] = useState(false);
+  const [photoDraft, setPhotoDraft] = useState<{
+    threadId: string;
+    file: File;
+    url?: string;
+  } | null>(null);
+  const photo =
+    photoDraft?.threadId === selectedConversation?.id ? photoDraft : null;
+  const attachmentProps = {
+    photoName: photo?.file.name,
+    onPickPhoto: (file: File) => {
+      if (selectedConversation)
+        setPhotoDraft({ threadId: selectedConversation.id, file });
+    },
+    onRemovePhoto: () => setPhotoDraft(null),
+  };
 
   const { isOtherTyping, broadcastTyping } = useTypingIndicator({
     channelId: selectedConversation?.id ?? null,
@@ -191,7 +206,12 @@ function MessagesPageContent() {
   });
 
   const handleSendMessage = async () => {
-    if (!messageInput.trim() || !selectedConversation || !user || sending)
+    if (
+      (!messageInput.trim() && !photo) ||
+      !selectedConversation ||
+      !user ||
+      sending
+    )
       return;
 
     if (!csrfToken) {
@@ -201,6 +221,24 @@ function MessagesPageContent() {
 
     setSending(true);
     try {
+      let attachmentUrl = photo?.url;
+      if (photo && !attachmentUrl) {
+        const form = new FormData();
+        form.set('file', photo.file);
+        const upload = await fetch('/api/upload', {
+          method: 'POST',
+          headers: { 'x-csrf-token': csrfToken },
+          body: form,
+        });
+        if (!upload.ok) throw new Error('Photo upload failed');
+        const result = await upload.json();
+        if (typeof result.url !== 'string')
+          throw new Error('Photo upload failed');
+        attachmentUrl = result.url;
+        setPhotoDraft((current) =>
+          current === photo ? { ...photo, url: result.url } : current
+        );
+      }
       const response = await fetch(
         `/api/messages/threads/${selectedConversation.id}/messages`,
         {
@@ -210,8 +248,9 @@ function MessagesPageContent() {
             'x-csrf-token': csrfToken,
           },
           body: JSON.stringify({
-            content: messageInput.trim(),
-            messageType: 'text',
+            content: messageInput.trim() || undefined,
+            messageType: attachmentUrl ? 'image' : 'text',
+            attachments: attachmentUrl ? [attachmentUrl] : undefined,
           }),
         }
       );
@@ -228,7 +267,8 @@ function MessagesPageContent() {
         id: data.message?.id || Date.now().toString(),
         sender_id: user.id,
         content: messageInput.trim(),
-        message_type: 'text',
+        message_type: attachmentUrl ? 'image' : 'text',
+        attachment_url: data.message?.attachmentUrl || attachmentUrl,
         created_at: new Date().toISOString(),
         read: false,
       };
@@ -258,6 +298,10 @@ function MessagesPageContent() {
       );
 
       setMessageInput((current) => (current === messageInput ? '' : current));
+      if (photo)
+        setPhotoDraft((current) =>
+          current?.file === photo.file ? null : current
+        );
     } catch {
       toast.error('Failed to send message');
     } finally {
@@ -342,6 +386,7 @@ function MessagesPageContent() {
                 broadcastTyping();
               }}
               onSendMessage={handleSendMessage}
+              {...attachmentProps}
               sending={sending}
               isTyping={isOtherTyping}
             />
@@ -415,6 +460,7 @@ function MessagesPageContent() {
                   broadcastTyping();
                 }}
                 onSendMessage={handleSendMessage}
+                {...attachmentProps}
                 sending={sending}
                 isTyping={isOtherTyping}
               />

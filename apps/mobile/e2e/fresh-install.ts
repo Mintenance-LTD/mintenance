@@ -1,0 +1,72 @@
+import { execFileSync } from 'node:child_process';
+
+export function focusedPackage(windows: string): string {
+  // Never publish raw window titles, view hierarchies or user input to CI.
+  return (
+    windows.match(/mCurrentFocus=Window\{[^}\r\n]*?\s([\w.]+)\//)?.[1] ??
+    'unknown'
+  );
+}
+
+export function reportAndroidFocus() {
+  if (
+    process.env.GITHUB_ACTIONS !== 'true' ||
+    process.env.RUNNER_ENVIRONMENT !== 'github-hosted' ||
+    process.env.EXPO_PUBLIC_ENVIRONMENT !== 'staging' ||
+    device.getPlatform() !== 'android' ||
+    !/^emulator-\d+$/.test(device.id)
+  )
+    return;
+  try {
+    const windows = execFileSync(
+      'adb',
+      ['-s', device.id, 'shell', 'dumpsys', 'window', 'windows'],
+      {
+        encoding: 'utf8',
+        timeout: 5000,
+        stdio: 'pipe',
+      }
+    );
+    console.info('Android foreground package:', focusedPackage(windows));
+  } catch {
+    console.info('Android foreground package unavailable');
+  }
+}
+
+// Expo SecureStore sessions can survive an iOS app reinstall. Limit the
+// keychain reset to this workflow's disposable, GitHub-hosted simulator.
+export function isHostedQASimulator(
+  id: string,
+  env: NodeJS.ProcessEnv
+): boolean {
+  return (
+    env.GITHUB_ACTIONS === 'true' &&
+    env.RUNNER_ENVIRONMENT === 'github-hosted' &&
+    env.RUNNER_OS === 'macOS' &&
+    env.MINTENANCE_AGENCY_DEVICE_QA === '1' &&
+    env.EXPO_PUBLIC_ENVIRONMENT === 'staging' &&
+    /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id) &&
+    id === env.DETOX_IOS_UDID
+  );
+}
+
+export async function freshInstall(permissions?: {
+  camera: 'YES' | 'NO';
+  photos: 'YES' | 'NO';
+}) {
+  if (
+    device.getPlatform() === 'ios' &&
+    isHostedQASimulator(device.id, process.env)
+  ) {
+    await device.terminateApp();
+    execFileSync('applesimutils', ['--byId', device.id, '--clearKeychain'], {
+      timeout: 20000,
+      stdio: 'pipe',
+    });
+  }
+  await device.launchApp({
+    newInstance: true,
+    delete: true,
+    ...(permissions ? { permissions } : {}),
+  });
+}

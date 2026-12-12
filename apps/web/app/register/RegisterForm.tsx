@@ -176,9 +176,9 @@ export function RegisterForm() {
           </span>
         </Link>
 
-        <h2 id='register-heading' className='t-h1' style={{ marginBottom: 4 }}>
+        <h1 id='register-heading' className='t-h1' style={{ marginBottom: 4 }}>
           Create your account
-        </h2>
+        </h1>
         <p
           className='t-body'
           style={{ marginBottom: 22, color: 'var(--me-ink-2)' }}

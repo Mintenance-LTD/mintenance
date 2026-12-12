@@ -1,3 +1,6 @@
+import { recordedContractorPayout } from '@/lib/contractor/financial-summary';
+import { appointmentLocalTime } from '@/lib/utils/appointment-local-time';
+import { ukDateTimeToISO } from '@/lib/scheduling/uk-date-time';
 import { NextResponse } from 'next/server';
 import { serverSupabase } from '@/lib/api/supabaseServer';
 import { withApiHandler } from '@/lib/api/with-api-handler';
@@ -6,9 +9,9 @@ export const GET = withApiHandler(
   { roles: ['contractor'] },
   async (_req, { user }) => {
     const supabase = serverSupabase;
-    const todayStart = new Date();
-    todayStart.setHours(0, 0, 0, 0);
-    const todayISO = todayStart.toISOString();
+    const now = new Date();
+    const today = appointmentLocalTime(now);
+    const todayISO = ukDateTimeToISO(`${today.date}T00:00`);
 
     const [
       bidsResult,
@@ -26,10 +29,10 @@ export const GET = withApiHandler(
         .limit(200),
       supabase
         .from('jobs')
-        .select('id, title, status, created_at, updated_at')
+        .select('status')
         .eq('contractor_id', user.id)
-        .in('status', ['assigned', 'in_progress'])
-        .limit(100),
+        .is('archived_at', null)
+        .in('status', ['assigned', 'in_progress', 'disputed']),
       supabase
         .from('messages')
         .select('id, created_at', { count: 'exact', head: true })
@@ -54,11 +57,11 @@ export const GET = withApiHandler(
         // Released escrows land in terminal status 'completed' (the release
         // paths write 'completed', not 'released'); 'released' only appears on
         // the admin refund-review path. Match both so earnings aren't £0.
-        .select('amount')
+        .select('amount, contractor_payout, platform_fee')
         .eq('payee_id', user.id)
         .in('status', ['released', 'completed'])
-        .gte('updated_at', todayISO)
-        .limit(100),
+        .gte('released_at', todayISO)
+        .lte('released_at', now.toISOString()),
     ]);
 
     const bids = bidsResult.data || [];
@@ -69,22 +72,26 @@ export const GET = withApiHandler(
     const rejectedToday = bids.filter(
       (b) => b.status === 'rejected' && b.updated_at >= todayISO
     );
+    if (jobsResult.error) throw jobsResult.error;
     const jobs = jobsResult.data || [];
     const activeJobs = jobs.filter((j) => j.status === 'in_progress');
     const assignedJobs = jobs.filter((j) => j.status === 'assigned');
+    const disputedJobs = jobs.filter((j) => j.status === 'disputed');
+    if (earningsResult.error) throw earningsResult.error;
+    // The rundown wire format uses pence. Escrow amounts are stored in pounds.
     const todayEarnings = (earningsResult.data || []).reduce(
-      (sum, e) => sum + (e.amount || 0),
+      (sum, e) => sum + Math.round(recordedContractorPayout(e) * 100),
       0
     );
 
     const rundown = {
-      date: new Date().toISOString().split('T')[0],
-      greeting: getGreeting(),
+      date: today.date,
+      greeting: getGreeting(Number(today.time.slice(0, 2))),
       stats: {
         pendingBids: pendingBids.length,
         acceptedToday: acceptedToday.length,
         rejectedToday: rejectedToday.length,
-        activeJobs: activeJobs.length,
+        activeJobs: activeJobs.length + disputedJobs.length,
         assignedJobs: assignedJobs.length,
         unreadMessages: messagesResult.count || 0,
         unreadNotifications: notificationsResult.count || 0,
@@ -95,6 +102,7 @@ export const GET = withApiHandler(
         acceptedToday,
         assignedJobs,
         activeJobs,
+        disputedJobs,
         pendingBids,
         unreadMessages: messagesResult.count || 0,
         newReviews: reviewsResult.data || [],
@@ -107,8 +115,7 @@ export const GET = withApiHandler(
   }
 );
 
-function getGreeting(): string {
-  const hour = new Date().getHours();
+function getGreeting(hour: number): string {
   if (hour < 12) return 'Good morning';
   if (hour < 17) return 'Good afternoon';
   return 'Good evening';
@@ -116,8 +123,9 @@ function getGreeting(): string {
 
 interface HighlightInput {
   acceptedToday: Array<{ amount: number; jobs: unknown }>;
-  assignedJobs: Array<{ id: string; title: string }>;
-  activeJobs: Array<{ id: string; title: string }>;
+  assignedJobs: Array<{ status: string }>;
+  activeJobs: Array<{ status: string }>;
+  disputedJobs: Array<{ status: string }>;
   pendingBids: Array<{ id: string }>;
   unreadMessages: number;
   newReviews: Array<{ rating: number; comment: string }>;
@@ -130,6 +138,10 @@ function buildHighlights(data: HighlightInput): string[] {
   if (data.acceptedToday.length > 0)
     highlights.push(
       `${data.acceptedToday.length} bid${data.acceptedToday.length > 1 ? 's' : ''} accepted today`
+    );
+  if (data.disputedJobs.length > 0)
+    highlights.push(
+      `${data.disputedJobs.length} job${data.disputedJobs.length === 1 ? '' : 's'} under dispute`
     );
   if (data.assignedJobs.length > 0)
     highlights.push(
@@ -155,7 +167,7 @@ function buildHighlights(data: HighlightInput): string[] {
   }
   if (data.todayEarnings > 0)
     highlights.push(
-      `£${(data.todayEarnings / 100).toFixed(2)} released to your account today`
+      `£${(data.todayEarnings / 100).toFixed(2)} net released today`
     );
   if (highlights.length === 0)
     highlights.push('No new updates yet today. Check back later!');

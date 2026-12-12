@@ -105,6 +105,10 @@ it('lists the public audience pages and omits unimplemented directories and help
   ])
     expect(paths).not.toContain(path);
   expect(isPublicRoute('/for-letting-agents')).toBe(true);
+  for (const path of ['/accessibility', '/learn']) {
+    expect(isPublicRoute(path)).toBe(true);
+    expect(isPublicRoute(path + '/private')).toBe(false);
+  }
   expect(isPublicRoute('/opengraph-image')).toBe(true);
   expect(isPublicRoute('/api/landlord/reports/job-draft')).toBe(false);
   expect(isRetiredContractorDirectoryPath('/contractors/plumber')).toBe(true);

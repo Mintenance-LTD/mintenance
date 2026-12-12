@@ -1,3 +1,4 @@
+import styles from './page-layout.module.css';
 import React from 'react';
 import { theme } from '@/lib/theme';
 
@@ -39,6 +40,7 @@ export function PageLayout({
   // Two-column layout with sidebar
   return (
     <div
+      className={styles.shell}
       style={{
         maxWidth,
         margin: '0 auto',
@@ -46,12 +48,14 @@ export function PageLayout({
       }}
     >
       <div
-        style={{
-          display: 'grid',
-          gridTemplateColumns: `minmax(280px, ${sidebarWidth}) 1fr`,
-          gap,
-          alignItems: 'start',
-        }}
+        className={styles.grid}
+        style={
+          {
+            '--sidebar-width': sidebarWidth,
+            gap,
+            alignItems: 'start',
+          } as React.CSSProperties
+        }
       >
         {/* Sidebar */}
         <div

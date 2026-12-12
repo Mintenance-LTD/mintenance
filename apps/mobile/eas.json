@@ -106,9 +106,6 @@
     },
     "agency-qa-ios-simulator": {
       "extends": "agency-qa-android",
-      "env": {
-        "MINTENANCE_ANDROID_STAGING_PROJECT": "0"
-      },
       "ios": {
         "simulator": true
       }

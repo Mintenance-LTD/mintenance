@@ -1,8 +1,10 @@
-import { loginAsContractor, navigateToTab, tapText, waitForText } from './helpers';
+import { expect } from 'detox';
+import { freshInstall } from './fresh-install';
+import { expectAssignedJob, loginAsContractor, navigateToTab, tapText, waitForText } from './helpers';
 
 describe('Contractor Flow', () => {
   beforeAll(async () => {
-    await device.launchApp({ newInstance: true });
+    await freshInstall();
     await loginAsContractor();
   });
 
@@ -10,36 +12,26 @@ describe('Contractor Flow', () => {
     await expect(element(by.id('home-screen'))).toBeVisible();
   });
 
-  it('should navigate to Jobs tab and see available jobs', async () => {
+  it('shows the assigned job on the Jobs tab', async () => {
     await navigateToTab('Jobs');
-
-    await waitFor(
-      element(by.text('Jobs').or(element(by.text('Available Jobs')))),
-    )
-      .toBeVisible()
-      .withTimeout(10000);
+    await expectAssignedJob();
   });
 
-  it('should navigate to Messages tab', async () => {
+  it('opens the conversation list', async () => {
     await navigateToTab('Messages');
-
-    await waitFor(element(by.text('Messages')))
-      .toBeVisible()
-      .withTimeout(10000);
+    await expect(element(by.text('Conversations'))).toBeVisible();
   });
 
-  it('should navigate to Profile tab and see contractor settings', async () => {
+  it('shows the contractor profile and its business tools', async () => {
     await navigateToTab('Profile');
-
-    await waitFor(element(by.text('Profile').or(element(by.text('Settings')))))
-      .toBeVisible()
-      .withTimeout(10000);
+    await expect(element(by.label('Business tools tab'))).toBeVisible();
+    await expect(element(by.label('Post a job'))).not.toExist();
   });
 });
 
 describe('Contractor Bid Submission', () => {
   beforeAll(async () => {
-    await device.launchApp({ newInstance: true });
+    await freshInstall();
     await loginAsContractor();
   });
 
@@ -47,7 +39,7 @@ describe('Contractor Bid Submission', () => {
     await navigateToTab('Jobs');
 
     await waitFor(
-      element(by.text('Jobs').or(element(by.text('Available Jobs')))),
+      element(by.text(/^(?:Jobs|Available Jobs)$/)),
     )
       .toBeVisible()
       .withTimeout(10000);

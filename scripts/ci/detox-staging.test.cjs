@@ -1,0 +1,374 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const path = require('node:path');
+const os = require('node:os');
+const fs = require('node:fs');
+const { AndroidConfig } = require('@expo/config-plugins');
+const yaml = require('js-yaml');
+const { prepareAndroid } = require('../../apps/mobile/e2e/prepare-android.cjs');
+const { runAcceptance } = require('../../apps/mobile/e2e/with-fixtures.cjs');
+
+test('Node can load every Detox suite with the real Jest transform before building devices', () => {
+  // Collect test definitions only. Never run the device actions outside Detox.
+  // Use roots + a relative regex because absolute Jest globs omit hidden worktrees.
+  const mobile = path.resolve(__dirname, '../../apps/mobile');
+  const e2e = path.join(mobile, 'e2e');
+  const { transform } = require('../../apps/mobile/e2e/jest.config.js');
+  const config = {
+    rootDir: mobile,
+    roots: ['<rootDir>/e2e'],
+    testRegex: '[.]test[.](ts|js)$',
+    transform,
+    testEnvironment: 'node',
+  };
+  const output = require('node:child_process').execFileSync(
+    process.execPath,
+    [
+      require.resolve('jest/bin/jest'),
+      '--config',
+      JSON.stringify(config),
+      '--runInBand',
+      '--no-cache',
+      '--testNamePattern=(?!)',
+      '--json',
+      '--silent',
+    ],
+    {
+      cwd: mobile,
+      timeout: 60000,
+      env: {
+        ...process.env,
+        NODE_ENV: 'test',
+        EXPO_PUBLIC_ENVIRONMENT: 'staging',
+      },
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+    }
+  );
+  const result = JSON.parse(output);
+  const expected = fs
+    .readdirSync(e2e)
+    .filter((file) => /\.test\.(ts|js)$/.test(file));
+  assert.ok(expected.length > 0);
+  assert.equal(result.numFailedTestSuites, 0);
+  assert.equal(result.numTotalTestSuites, expected.length);
+  assert.ok(result.numTotalTests > 0);
+});
+
+test('focus diagnostics only report the foreground package', () => {
+  const { require: loadTs } = require('tsx/cjs/api');
+  const { focusedPackage } = loadTs(
+    '../../apps/mobile/e2e/fresh-install.ts',
+    __filename
+  );
+  assert.equal(
+    focusedPackage(
+      'mCurrentFocus=Window{ab12 u0 com.example.test/.MainActivity private}'
+    ),
+    'com.example.test'
+  );
+  assert.equal(
+    focusedPackage('mCurrentFocus=null\n  private.app/.Main'),
+    'unknown'
+  );
+});
+
+test('keychain isolation is restricted to the selected hosted QA simulator', () => {
+  const { require: loadTs } = require('tsx/cjs/api');
+  const { isHostedQASimulator } = loadTs(
+    '../../apps/mobile/e2e/fresh-install.ts',
+    __filename
+  );
+  const id = '11111111-2222-3333-4444-555555555555';
+  const env = {
+    GITHUB_ACTIONS: 'true',
+    RUNNER_ENVIRONMENT: 'github-hosted',
+    RUNNER_OS: 'macOS',
+    MINTENANCE_AGENCY_DEVICE_QA: '1',
+    EXPO_PUBLIC_ENVIRONMENT: 'staging',
+    DETOX_IOS_UDID: id,
+  };
+  assert.equal(isHostedQASimulator(id, env), true);
+  for (const key of Object.keys(env)) {
+    assert.equal(isHostedQASimulator(id, { ...env, [key]: 'other' }), false);
+  }
+  assert.equal(
+    isHostedQASimulator('booted', { ...env, DETOX_IOS_UDID: 'booted' }),
+    false
+  );
+});
+
+test('a fresh session defers optional prompts and requires the right dashboard', async (t) => {
+  // Model the visible surface for each step without using a device or network.
+  const { require: loadTs } = require('tsx/cjs/api');
+  const match = (value) => value;
+  const state = { prompts: [], roleAction: 'Post a job' };
+  const selected = [];
+  let tapFailure = null;
+  const visible = (value) => {
+    const next = state.prompts[0];
+    if (value instanceof RegExp) return next && value.test(next);
+    if (value === 'Not Now') return next === value;
+    if (value === 'home-screen' || value === state.roleAction) return !next;
+    return [
+      'Sign in to an existing account',
+      'login-screen',
+      'login-submit',
+    ].includes(value);
+  };
+  const globals = {
+    device: { getPlatform: () => 'ios', disableSynchronization() {} },
+    by: { id: match, text: match, label: match },
+    element: (value) => ({
+      value,
+      clearText() {},
+      typeText() {},
+      tapReturnKey() {},
+      tap() {
+        assert.ok(visible(value));
+        if (value instanceof RegExp || value === 'Not Now') {
+          if (tapFailure) {
+            const message = tapFailure;
+            tapFailure = null;
+            throw new Error(message);
+          }
+          selected.push(state.prompts.shift());
+        }
+      },
+    }),
+    waitFor: ({ value }) => ({
+      toBeVisible: () => ({
+        withTimeout() {
+          if (!visible(value)) throw new Error('Not visible: ' + value);
+        },
+      }),
+    }),
+  };
+  for (const [key, value] of Object.entries(globals)) {
+    const original = Object.getOwnPropertyDescriptor(global, key);
+    global[key] = value;
+    t.after(() =>
+      original
+        ? Object.defineProperty(global, key, original)
+        : delete global[key]
+    );
+  }
+  const { loginAsHomeowner } = loadTs(
+    '../../apps/mobile/e2e/helpers.ts',
+    __filename
+  );
+  const originalEnv = process.env;
+  process.env = {
+    ...originalEnv,
+    MOBILE_E2E_HOMEOWNER_EMAIL: 'synthetic@example.test',
+    MOBILE_E2E_HOMEOWNER_PASSWORD: 'synthetic',
+  };
+  t.after(() => {
+    process.env = originalEnv;
+  });
+  t.mock.method(console, 'info', () => {});
+  const prompts = [
+    'Skip onboarding',
+    'Skip for now',
+    'Not now',
+    'Not Now',
+    'Skip setup for now',
+    'Explore the app first',
+  ];
+  state.prompts = [...prompts];
+  tapFailure = 'View is not hittable at its visible point';
+  await loginAsHomeowner();
+  assert.deepEqual(selected, prompts);
+  await loginAsHomeowner();
+  assert.deepEqual(selected, prompts);
+  state.prompts = ['Not now'];
+  tapFailure = 'Unrelated error';
+  await assert.rejects(loginAsHomeowner(), /Unrelated error/);
+  assert.deepEqual(state.prompts, ['Not now']);
+  state.prompts = [];
+  let clock = 0;
+  t.mock.method(Date, 'now', () => (clock += 10000));
+  state.roleAction = 'Find jobs';
+  await assert.rejects(loginAsHomeowner(), /Not visible: Post a job/);
+  state.prompts = ['Enable'];
+  await assert.rejects(loginAsHomeowner(), /Not visible: home-screen/);
+  assert.deepEqual(selected, prompts);
+});
+
+test('public diagnostics cannot turn a missing signed-in suite green', (t) => {
+  t.mock.method(console, 'error', () => {});
+  const run = t.mock.fn(() => ({ status: 0 }));
+  const args = ['npx', 'detox', 'test'];
+  const fixtures = {
+    MOBILE_E2E_HOMEOWNER_EMAIL: 'homeowner@example.test',
+    MOBILE_E2E_HOMEOWNER_PASSWORD: 'fixture',
+    MOBILE_E2E_CONTRACTOR_EMAIL: 'contractor@example.test',
+    MOBILE_E2E_CONTRACTOR_PASSWORD: 'fixture',
+  };
+  assert.equal(
+    runAcceptance(args, { ...fixtures, MOBILE_E2E_HOMEOWNER_EMAIL: '' }, run),
+    1
+  );
+  assert.ok(
+    run.mock.calls[0].arguments[1].includes(
+      '--testNamePattern=Public authentication'
+    )
+  );
+  assert.equal(runAcceptance(args, fixtures, run), 0);
+  assert.deepEqual(run.mock.calls[1].arguments[1], ['detox', 'test']);
+  assert.equal(
+    runAcceptance(args, fixtures, () => ({ status: 2 })),
+    2
+  );
+});
+
+test('both device jobs select embedded staging builds with the same relay', () => {
+  const workflow = yaml.load(
+    fs.readFileSync(
+      path.join(__dirname, '../../.github/workflows/mobile-tests.yml'),
+      'utf8'
+    )
+  );
+  const ci = yaml.load(
+    fs.readFileSync(
+      path.join(__dirname, '../../.github/workflows/ci-cd.yml'),
+      'utf8'
+    )
+  );
+  for (const [platform, job] of [
+    ['android', workflow.jobs['e2e-android']],
+    ['android', ci.jobs['mobile-pr-smoke']],
+    ['ios', workflow.jobs['e2e-ios']],
+  ]) {
+    const { env, steps } = job;
+    for (const role of ['HOMEOWNER', 'CONTRACTOR']) {
+      for (const field of ['EMAIL', 'PASSWORD']) {
+        const key = 'MOBILE_E2E_' + role + '_' + field;
+        assert.equal(env[key], undefined);
+        const consumers = steps.filter((step) => step.env?.[key]);
+        assert.equal(consumers.length, 1);
+        const stage = consumers[0];
+        assert.match(stage.run || stage.with?.script, /detox test /);
+        assert.equal(stage.env[key], '${{ secrets.' + key + ' }}');
+      }
+    }
+    if (platform === 'android') {
+      const emulator = steps.find((step) =>
+        step.uses?.startsWith('reactivecircus/android-emulator-runner@')
+      );
+      assert.equal(emulator.with['force-avd-creation'], true);
+      assert.match(emulator.with.script, /adb -e shell svc power stayon true/);
+      assert.ok(
+        !steps.some((step) => step.with?.path?.includes('.android\/avd'))
+      );
+      const java = steps.find((step) =>
+        step.uses?.startsWith('actions/setup-java@')
+      );
+      assert.equal(java?.with['java-version'], '17');
+      assert.ok(
+        steps.some((step) => step.run?.includes('node e2e/prepare-android.cjs'))
+      );
+    }
+    assert.equal(env.MINTENANCE_AGENCY_DEVICE_QA, '1');
+    assert.equal(env.EXPO_PUBLIC_ENVIRONMENT, 'staging');
+    assert.equal(env.EXPO_PUBLIC_USE_MOCK, 'false');
+    assert.equal(
+      env.EXPO_PUBLIC_MOBILE_API_GATEWAY_URL,
+      env.EXPO_PUBLIC_SUPABASE_URL + '/functions/v1/mobile-api-relay'
+    );
+    assert.match(
+      env.EXPO_PUBLIC_STRIPE_PUBLISHABLE_KEY,
+      /PUBLISHABLE_KEY_TEST/
+    );
+    const commands = steps
+      .map((step) => step.run || step.with?.script || '')
+      .join('\n');
+    for (const action of ['build', 'test']) {
+      const config =
+        platform === 'android' ? 'android.att.release' : 'ios.sim.release';
+      assert.ok(
+        commands.includes(
+          'detox ' + action + ' -C ./e2e/detox.ci.cjs -c ' + config
+        )
+      );
+    }
+  }
+});
+
+test('Detox builds only the app and its release instrumentation', () => {
+  const config = fs.readFileSync(
+    path.join(__dirname, '../../apps/mobile/e2e/detox.ci.cjs'),
+    'utf8'
+  );
+  assert.match(
+    config,
+    /gradlew :app:assembleRelease :app:assembleReleaseAndroidTest -DtestBuildType=release/
+  );
+  assert.match(config, /androidTest\/release\/app-release-androidTest\.apk/);
+});
+
+test('instruments the Expo-generated namespace exactly once and keeps non-local cleartext blocked', (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'detox-fixture-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const xml = path.join(root, 'app/src/main/res/xml');
+  fs.mkdirSync(xml, { recursive: true });
+  const policy = path.join(xml, 'network_security_config.xml');
+  fs.copyFileSync(
+    path.join(
+      __dirname,
+      '../../apps/mobile/plugins/android-security/xml/network_security_config.xml'
+    ),
+    policy
+  );
+  const app = path.join(root, 'app/build.gradle');
+  const properties = path.join(root, 'gradle.properties');
+  fs.writeFileSync(
+    properties,
+    'org.gradle.jvmargs=-Xmx2048m -XX:MaxMetaspaceSize=512m -Dfile.encoding=UTF-8\n'
+  );
+  const input =
+    'android {\n    namespace "com.helloworld"\n    defaultConfig { }\n}';
+  const configure = (name) =>
+    AndroidConfig.Package.setPackageInBuildGradle(
+      { android: { package: name } },
+      input
+    );
+  fs.writeFileSync(app, configure('com.other.app'));
+  assert.throws(() => prepareAndroid(root), /freshly generated/);
+  fs.writeFileSync(app, configure('com.mintenance.app'));
+  prepareAndroid(root);
+  assert.match(
+    fs.readFileSync(properties, 'utf8'),
+    /-Xmx3072m -XX:MaxMetaspaceSize=1536m -Dfile.encoding=UTF-8/
+  );
+  assert.match(
+    fs.readFileSync(app, 'utf8'),
+    /testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"/
+  );
+  const gradle = fs.readFileSync(app, 'utf8');
+  assert.match(
+    gradle,
+    /^\s*implementation "androidx\.concurrent:concurrent-futures-ktx:1\.2\.0"$/m
+  );
+  assert.match(gradle, /release\.proguardFile .*proguard-rules-app\.pro/);
+  assert.ok(
+    fs.existsSync(
+      path.join(
+        root,
+        'app/src/androidTest/java/com/mintenance/app/DetoxTest.java'
+      )
+    )
+  );
+  const configured = fs.readFileSync(policy, 'utf8');
+  assert.match(configured, /base-config cleartextTrafficPermitted="false"/);
+  assert.deepEqual(
+    [...configured.matchAll(/<domain\b[^>]*>[^<]+<\/domain>/g)].map(
+      (match) => match[0]
+    ),
+    [
+      '<domain includeSubdomains="false">localhost</domain>',
+      '<domain includeSubdomains="false">127.0.0.1</domain>',
+    ]
+  );
+  assert.throws(() => prepareAndroid(root), /freshly generated/);
+});

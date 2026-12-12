@@ -214,7 +214,7 @@ export default function ContractorFinancePage2025() {
             + button polish. */}
         {isMintEditorial ? (
           <div
-            className='between'
+            className='flex flex-col items-start gap-4 sm:flex-row sm:justify-between'
             style={{ padding: '20px 0 12px', alignItems: 'flex-start' }}
           >
             <div className='col' style={{ gap: 4 }}>
@@ -229,7 +229,7 @@ export default function ContractorFinancePage2025() {
                 from completed jobs.
               </p>
             </div>
-            <div className='row' style={{ gap: 8 }}>
+            <div className='row flex-wrap' style={{ gap: 8 }}>
               <button
                 type='button'
                 className='btn btn-secondary btn-sm'
@@ -240,7 +240,7 @@ export default function ContractorFinancePage2025() {
               </button>
               <button
                 type='button'
-                className='btn btn-primary btn-sm'
+                className='btn btn-primary btn-sm shrink-0'
                 onClick={handlePayoutSettings}
               >
                 <Settings size={14} strokeWidth={1.75} />

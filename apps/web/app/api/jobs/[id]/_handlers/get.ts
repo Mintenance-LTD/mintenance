@@ -5,6 +5,12 @@ import { readPropertyEntrySecret } from '@/lib/services/property-entry-secret';
 import { ForbiddenError, NotFoundError } from '@/lib/errors/api-error';
 import { resignJobStorageUrls } from '@/lib/api/job-storage';
 import { canRevealKeySafeCode } from '@/lib/services/jobs/key-safe-reveal';
+import {
+  isMarketplaceContractor,
+  marketplaceArea,
+  marketplaceCoordinate,
+} from '@/lib/services/jobs/marketplace-privacy';
+import { PropertyTeamService } from '@/lib/services/property-team/PropertyTeamService';
 
 export async function handleGet(
   request: NextRequest,
@@ -40,7 +46,7 @@ export async function handleGet(
       // both fell through silently — a homeowner who'd already approved the
       // work saw "Review Work" again, and the auto-release timer-aware copy
       // never appeared.
-      'id, title, description, status, homeowner_id, payer_user_id, contractor_id, category, budget, budget_min, budget_max, urgency, location, city, postcode, latitude, longitude, start_date, end_date, scheduled_start_date, scheduled_end_date, flexible_timeline, access_info, requirements, property_id, completed_at, completion_confirmed_at, completion_confirmed_by_homeowner, created_at, updated_at'
+      'id, title, description, status, homeowner_id, payer_user_id, contractor_id, category, budget, budget_min, budget_max, show_budget_to_contractors, urgency, archived_at, location, city, postcode, latitude, longitude, start_date, end_date, scheduled_start_date, scheduled_end_date, flexible_timeline, access_info, requirements, property_id, completed_at, completion_confirmed_at, completion_confirmed_by_homeowner, created_at, updated_at'
     )
     .eq('id', id)
     .single();
@@ -63,31 +69,74 @@ export async function handleGet(
   }
 
   const row = data as Record<string, unknown>;
-  // Audit re-review (2026-04-29): contractors used to be locked
-  // out of unassigned posted jobs entirely, which broke the bid
-  // flow — they could see the job in the discover-map list but
-  // got 403 on the detail screen they need to evaluate before
-  // bidding. Now allow:
-  //   1. The homeowner who posted it.
-  //   2. The contractor currently assigned to it.
-  //   3. Any contractor when the job is still in `posted` status
-  //      and unassigned. Lets them open the detail screen and
-  //      submit a bid.
-  // Admins still come through the layout-level role gate.
+  // Determine private access before loading any contacts or lifecycle data.
   const isHomeowner = row.homeowner_id === user.id;
   const isDesignatedPayer = row.payer_user_id === user.id;
   const isAssignedContractor = row.contractor_id === user.id;
-  const isContractorViewingOpenJob =
-    user.role === 'contractor' &&
-    (row.status === 'posted' || row.status === 'open') &&
-    (row.contractor_id === null || row.contractor_id === undefined);
-  if (
+  const isPropertyManager =
+    user.role === 'homeowner' &&
     !isHomeowner &&
     !isDesignatedPayer &&
-    !isAssignedContractor &&
-    !isContractorViewingOpenJob &&
-    user.role !== 'admin'
+    typeof row.property_id === 'string' &&
+    (
+      await PropertyTeamService.authorize(
+        user.id,
+        row.property_id,
+        'create_job'
+      )
+    ).authorized;
+  const hasPrivateAccess =
+    isHomeowner ||
+    isDesignatedPayer ||
+    isAssignedContractor ||
+    isPropertyManager ||
+    user.role === 'admin';
+  if (
+    !hasPrivateAccess &&
+    user.role === 'contractor' &&
+    !row.archived_at &&
+    (row.status === 'posted' || row.status === 'open') &&
+    !row.contractor_id &&
+    (await isMarketplaceContractor(user.id))
   ) {
+    const { data: attachments } = await userDb
+      .from('job_attachments')
+      .select('file_url')
+      .eq('job_id', id)
+      .eq('file_type', 'image');
+    const photos = await resignJobStorageUrls(
+      (attachments ?? []).map((item) => item.file_url),
+      user.id
+    );
+    const area = marketplaceArea(row.postcode);
+    const showBudget = row.show_budget_to_contractors !== false;
+    return NextResponse.json({
+      job: {
+        id: row.id,
+        title: row.title,
+        description: row.description ?? '',
+        category: row.category,
+        status: row.status,
+        urgency: row.urgency,
+        budget: showBudget ? Number(row.budget ?? 0) : 0,
+        budget_min: showBudget ? row.budget_min : null,
+        budget_max: showBudget ? row.budget_max : null,
+        location: area,
+        postcode: area,
+        latitude: marketplaceCoordinate(row.latitude),
+        longitude: marketplaceCoordinate(row.longitude),
+        images: photos,
+        photos,
+        homeowner_id: row.homeowner_id,
+        contractor_id: null,
+        created_at: row.created_at,
+        updated_at: row.updated_at,
+        createdAt: row.created_at,
+        updatedAt: row.updated_at,
+      },
+    });
+  }
+  if (!hasPrivateAccess) {
     logger.warn('Unauthorized job access attempt', {
       service: 'jobs',
       userId: user.id,

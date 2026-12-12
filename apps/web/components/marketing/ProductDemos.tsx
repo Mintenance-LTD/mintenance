@@ -26,7 +26,11 @@ export function ProductDemos({
     };
     followHash();
     window.addEventListener('hashchange', followHash);
-    return () => window.removeEventListener('hashchange', followHash);
+    window.addEventListener('popstate', followHash);
+    return () => {
+      window.removeEventListener('hashchange', followHash);
+      window.removeEventListener('popstate', followHash);
+    };
   }, [audience]);
 
   useEffect(() => {
@@ -49,11 +53,11 @@ export function ProductDemos({
     >
       <div className='product-demos__inner'>
         <header className='product-demos__heading'>
-          <p className='product-demos__eyebrow'>A closer look</p>
-          <h2 id={headingId}>See what your next step looks like.</h2>
+          <p className='product-demos__eyebrow'>App walkthroughs</p>
+          <h2 id={headingId}>See Mintenance in action.</h2>
           <p>
-            Short tours of Mintenance, with captions you can follow without
-            sound. Choose a feature to explore.
+            Choose a short tour. Follow along with captions or read the steps
+            below the video.
           </p>
         </header>
         <div className='product-demos__layout'>

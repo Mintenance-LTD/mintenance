@@ -98,17 +98,18 @@ async function checkRelease({
   if (!env.SUPABASE_SERVICE_ROLE_KEY)
     throw new Error('Missing release database credential');
   const required = requiredMigrations(root);
+  const headers = {
+    apikey: env.SUPABASE_SERVICE_ROLE_KEY,
+    Authorization: 'Bearer ' + env.SUPABASE_SERVICE_ROLE_KEY,
+    'Content-Type': 'application/json',
+  };
   const response = await request(
     new URL('/rest/v1/rpc/release_migration_status', url),
     {
       method: 'POST',
       redirect: 'error',
       signal: AbortSignal.timeout(15000),
-      headers: {
-        apikey: env.SUPABASE_SERVICE_ROLE_KEY,
-        Authorization: 'Bearer ' + env.SUPABASE_SERVICE_ROLE_KEY,
-        'Content-Type': 'application/json',
-      },
+      headers,
       body: '{}',
     }
   );
@@ -116,12 +117,45 @@ async function checkRelease({
     throw new Error(
       'Migration preflight unavailable (HTTP ' + response.status + ')'
     );
-  return {
-    checked: verifyApplied(required, await response.json()),
-    target: expected,
-  };
+  const checked = verifyApplied(required, await response.json());
+  const security = await request(
+    new URL('/rest/v1/rpc/release_security_status', url),
+    {
+      method: 'POST',
+      redirect: 'error',
+      signal: AbortSignal.timeout(15000),
+      headers,
+      body: '{}',
+    }
+  );
+  if (!security.ok)
+    throw new Error(
+      'Database security preflight unavailable (HTTP ' + security.status + ')'
+    );
+  verifySecurity(await security.json());
+  return { checked, target: expected };
 }
-module.exports = { checkRelease, requiredMigrations, verifyApplied, digest };
+function verifySecurity(status) {
+  const checks = [
+    'jobs_rls',
+    'job_updates',
+    'message_inserts',
+    'private_storage',
+    'private_rpc',
+    'visit_conflicts',
+  ];
+  const failed = checks.filter((name) => status?.[name] !== true);
+  if (failed.length)
+    throw new Error('Database security checks failed: ' + failed.join(', '));
+}
+
+module.exports = {
+  checkRelease,
+  requiredMigrations,
+  verifyApplied,
+  verifySecurity,
+  digest,
+};
 if (require.main === module)
   checkRelease()
     .then((result) => {

@@ -252,7 +252,11 @@ const ProfileScreen: React.FC = () => {
         padding={{ mobile: 0, tablet: 16, desktop: 24 }}
         style={{ flex: 1 }}
       >
-        <ScrollView style={styles.content} showsVerticalScrollIndicator={false}>
+        <ScrollView
+          testID='profile-scroll'
+          style={styles.content}
+          showsVerticalScrollIndicator={false}
+        >
           <FadeIn duration={400}>
             <ProfileHeader
               user={user}

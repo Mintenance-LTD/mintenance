@@ -20,6 +20,7 @@ export interface JobRow {
   budget: number | string | null;
   budget_min: number | null;
   budget_max: number | null;
+  show_budget_to_contractors?: boolean | null;
   latitude: number | null;
   longitude: number | null;
   created_at: string | null;

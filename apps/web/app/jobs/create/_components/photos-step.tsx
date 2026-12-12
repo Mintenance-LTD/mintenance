@@ -28,9 +28,9 @@ export function PhotosStep({
       data-testid='step-2-photos'
     >
       <div>
-        <h2 className='t-h2' style={{ marginBottom: 4 }}>
+        <h1 className='t-h2' style={{ marginBottom: 4 }}>
           Add photos of your project
-        </h2>
+        </h1>
         <p className='t-body' style={{ margin: 0 }}>
           Add at least one photo to help contractors understand the work.
         </p>

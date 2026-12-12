@@ -139,27 +139,41 @@ export const PaymentHistoryScreen: React.FC<Props> = ({ navigation }) => {
     setRefreshing(false);
   }, [refetch]);
 
-  if (isLoading) return <LoadingSpinner message='Loading payment history…' />;
-  if (error)
+  const backBar = (
+    <View style={styles.topNav}>
+      <TouchableOpacity
+        testID='payment-history-back'
+        style={styles.backBtn}
+        onPress={() => navigation.goBack()}
+        accessibilityRole='button'
+        accessibilityLabel='Go back'
+        hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+      >
+        <Ionicons name='arrow-back' size={20} color={me.ink} />
+      </TouchableOpacity>
+    </View>
+  );
+
+  if (isLoading || error) {
     return (
-      <ErrorView message='Failed to load payment history' onRetry={refetch} />
+      <SafeAreaView style={styles.container}>
+        {backBar}
+        {isLoading ? (
+          <LoadingSpinner message='Loading payment history…' />
+        ) : (
+          <ErrorView
+            message='Failed to load payment history'
+            onRetry={refetch}
+          />
+        )}
+      </SafeAreaView>
     );
+  }
 
   return (
     <SafeAreaView style={styles.container}>
       <StatusBar barStyle='dark-content' backgroundColor={me.bg} />
-
-      <View style={styles.topNav}>
-        <TouchableOpacity
-          style={styles.backBtn}
-          onPress={() => navigation.goBack()}
-          accessibilityRole='button'
-          accessibilityLabel='Go back'
-          hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-        >
-          <Ionicons name='arrow-back' size={20} color={me.ink} />
-        </TouchableOpacity>
-      </View>
+      {backBar}
 
       <View style={styles.screenHeader}>
         <Text style={styles.eyebrow}>Payments</Text>
@@ -223,6 +237,11 @@ export const PaymentHistoryScreen: React.FC<Props> = ({ navigation }) => {
           (f) => (
             <TouchableOpacity
               key={f}
+              testID={
+                filter === f
+                  ? `payment-filter-${f}-selected`
+                  : `payment-filter-${f}`
+              }
               style={[
                 styles.filterChip,
                 filter === f && styles.filterChipActive,
