@@ -224,10 +224,10 @@ export default function ContractorVerificationPage() {
         </section>
       )}
       <p className='mb-4 text-sm'>
-        Account review:{' '}
-        {user?.admin_verified ? 'Admin reviewed' : 'No admin approval recorded'}
-        . The progress below measures documents uploaded and reviewed in this
-        centre; it does not measure account approval or guarantee workmanship.
+        {!review && (
+          <>Account review: {user?.admin_verified == null ? 'Status unavailable' : user.admin_verified ? 'Admin reviewed' : 'No admin approval recorded'}.{' '}</>
+        )}
+        Progress tracks document uploads and reviews. It does not measure account approval or guarantee workmanship.
       </p>
       {/* Hero Header — canonical .t-h1 + brand-soft icon tile + mint
           progress bar when Mint Editorial is on. */}
