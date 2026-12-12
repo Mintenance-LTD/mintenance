@@ -1,14 +1,7 @@
 name: Publish Packages to GitHub Packages
 
 on:
-  # Trigger on push to main branch when package files change
-  push:
-    branches: [main]
-    paths:
-      - 'packages/**'
-      - '.github/workflows/publish-packages.yml'
-
-  # Allow manual triggering
+  # Publish only on an explicit release request, never on branch integration.
   workflow_dispatch:
     inputs:
       package:
