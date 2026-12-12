@@ -24,13 +24,19 @@ jobs:
       - name: Install pinned EAS client
         run: npm ci --prefix tools/eas-cli --ignore-scripts --engine-strict --no-audit --no-fund
       - name: Locate internal staging artifact
-        working-directory: apps/mobile
         env:
-          MINTENANCE_ANDROID_STAGING_PROJECT: '1'
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
         run: |
           umask 077
-          ../../tools/eas-cli/node_modules/.bin/eas build:view cddafd92-d89f-4e38-96dd-c6ddd711e921 --json > "$RUNNER_TEMP/build.json"
+          # Reading an existing build only needs the staging project identifier.
+          mkdir .qa-build-reader
+          cd .qa-build-reader
+          echo '{}' > package.json
+          echo '{"expo":{"name":"Mintenance Staging","slug":"mintenance-android-staging","owner":"mintenance-ltd","extra":{"eas":{"projectId":"65a2e789-0cf7-4dad-b435-fc128a8e4cdc"}}}}' > app.json
+          ../tools/eas-cli/node_modules/.bin/eas build:view cddafd92-d89f-4e38-96dd-c6ddd711e921 --json > "$RUNNER_TEMP/build.json" || {
+            grep -Eo 'Unauthorized|Forbidden|not authenticated|Invalid access token|not authorized|not found|permission denied|not logged in|Invalid token' "$RUNNER_TEMP/build.json" || true
+            exit 1
+          }
       - name: Verify signed QA artifact and enable emulator
         run: |
           url=$(jq -er '.artifacts.buildUrl | select(startswith("https://expo.dev/"))' "$RUNNER_TEMP/build.json")
