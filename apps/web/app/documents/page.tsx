@@ -219,7 +219,7 @@ function PaperworkHub() {
   if (loading || error) {
     return (
       <section className='mx-auto max-w-6xl p-4' aria-busy={loading}>
-        <h1 className='mb-4 text-2xl font-semibold'>Documents</h1>
+        <h1 className='mb-4 text-2xl font-semibold'>Job paperwork</h1>
         {loading ? (
           <div role='status'>
             <p>Loading job paperwork…</p>

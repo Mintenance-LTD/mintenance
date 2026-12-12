@@ -40,10 +40,10 @@ it('keeps draft data after errors and never sends the invoice during creation', 
   fireEvent.click(screen.getByText('Add item'));
   fireEvent.click(screen.getByLabelText('Remove item 2'));
   expect(screen.getByText('£30.00')).toBeInTheDocument();
-  fireEvent.click(screen.getByText('Save draft'));
+  fireEvent.submit(screen.getByRole('form'));
   expect(await screen.findByRole('alert')).toBeInTheDocument();
   expect(onSaved).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByText('Save draft'));
+  fireEvent.submit(screen.getByRole('form'));
   await waitFor(() => expect(onSaved).toHaveBeenCalledWith(invoice));
   expect(post).toHaveBeenCalledTimes(2);
   for (const [path, options] of post.mock.calls) {
@@ -107,7 +107,7 @@ it('saves corrections on the same draft without sending or creating a second inv
   fireEvent.change(screen.getByLabelText('Client name'), {
     target: { value: 'Corrected' },
   });
-  fireEvent.click(screen.getByText('Save draft'));
+  fireEvent.submit(screen.getByRole('form'));
   await waitFor(() => expect(onSaved).toHaveBeenCalledWith(draft));
   const [path, options] = patch.mock.calls[0];
   expect(path).toBe('/api/contractor/invoices?id=draft-1');

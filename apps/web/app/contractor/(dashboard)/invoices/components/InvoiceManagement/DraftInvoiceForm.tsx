@@ -73,6 +73,16 @@ export function DraftInvoiceForm({
       setError('Enter a client name, title and a description for every item.');
       return;
     }
+    if (
+      lines.some((line) =>
+        [line.quantity, line.price].some(
+          (value) => !/^(?:\d+\.?\d{0,2}|\.\d{1,2})$/.test(value)
+        )
+      )
+    ) {
+      setError('Use up to two decimal places for quantities and prices.');
+      return;
+    }
     if (subtotal <= 0) {
       setError('Add at least one item with a price above £0.');
       return;
@@ -191,7 +201,7 @@ export function DraftInvoiceForm({
                   className={input}
                   required
                   type='number'
-                  step='0.01'
+                  step='any'
                   min='0.01'
                   max='99999'
                   value={line.quantity}
@@ -204,7 +214,7 @@ export function DraftInvoiceForm({
                   className={input}
                   required
                   type='number'
-                  step='0.01'
+                  step='any'
                   min='0'
                   max='999999.99'
                   value={line.price}
