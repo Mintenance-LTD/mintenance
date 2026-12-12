@@ -8,6 +8,53 @@ const yaml = require('js-yaml');
 const { prepareAndroid } = require('../../apps/mobile/e2e/prepare-android.cjs');
 const { runAcceptance } = require('../../apps/mobile/e2e/with-fixtures.cjs');
 
+test('Node can load every Detox suite with the real Jest transform before building devices', () => {
+  // Collect test definitions only. Never run the device actions outside Detox.
+  // Use roots + a relative regex because absolute Jest globs omit hidden worktrees.
+  const mobile = path.resolve(__dirname, '../../apps/mobile');
+  const e2e = path.join(mobile, 'e2e');
+  const { transform } = require('../../apps/mobile/e2e/jest.config.js');
+  const config = {
+    rootDir: mobile,
+    roots: ['<rootDir>/e2e'],
+    testRegex: '[.]test[.](ts|js)$',
+    transform,
+    testEnvironment: 'node',
+  };
+  const output = require('node:child_process').execFileSync(
+    process.execPath,
+    [
+      require.resolve('jest/bin/jest'),
+      '--config',
+      JSON.stringify(config),
+      '--runInBand',
+      '--no-cache',
+      '--testNamePattern=(?!)',
+      '--json',
+      '--silent',
+    ],
+    {
+      cwd: mobile,
+      timeout: 60000,
+      env: {
+        ...process.env,
+        NODE_ENV: 'test',
+        EXPO_PUBLIC_ENVIRONMENT: 'staging',
+      },
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+    }
+  );
+  const result = JSON.parse(output);
+  const expected = fs
+    .readdirSync(e2e)
+    .filter((file) => /\.test\.(ts|js)$/.test(file));
+  assert.ok(expected.length > 0);
+  assert.equal(result.numFailedTestSuites, 0);
+  assert.equal(result.numTotalTestSuites, expected.length);
+  assert.ok(result.numTotalTests > 0);
+});
+
 test('focus diagnostics only report the foreground package', () => {
   const { require: loadTs } = require('tsx/cjs/api');
   const { focusedPackage } = loadTs(

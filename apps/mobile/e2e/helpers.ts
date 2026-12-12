@@ -150,13 +150,13 @@ export async function loginAsContractor() {
 }
 
 const tabs = {
-  Home: ['Home tab', by.id('home-screen')],
-  Jobs: ['Jobs tab', by.id('jobs-screen')],
-  Messages: ['Messages tab', by.label('Search conversations')],
-  Profile: ['Profile tab', by.id('profile-scroll')],
-  Business: ['Business tools tab', by.id('business-scroll')],
-  Find: ['Find jobs', by.label('Open filters')],
-  Add: ['Post a job', by.text('What maintenance do you need?')],
+  Home: ['Home tab', () => by.id('home-screen')],
+  Jobs: ['Jobs tab', () => by.id('jobs-screen')],
+  Messages: ['Messages tab', () => by.label('Search conversations')],
+  Profile: ['Profile tab', () => by.id('profile-scroll')],
+  Business: ['Business tools tab', () => by.id('business-scroll')],
+  Find: ['Find jobs', () => by.label('Open filters')],
+  Add: ['Post a job', () => by.text('What maintenance do you need?')],
 } as const;
 
 export async function navigateToTab(tab: keyof typeof tabs) {
@@ -165,7 +165,7 @@ export async function navigateToTab(tab: keyof typeof tabs) {
     .toBeVisible()
     .withTimeout(10000);
   await element(by.label(label)).tap();
-  await waitFor(element(destination)).toBeVisible().withTimeout(15000);
+  await waitFor(element(destination())).toBeVisible().withTimeout(15000);
 }
 
 export async function expectAssignedJob() {

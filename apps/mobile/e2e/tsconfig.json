@@ -1,6 +1,7 @@
 {
   "compilerOptions": {
     "noEmit": true,
+    "isolatedModules": true,
     "target": "ES2022",
     "module": "CommonJS",
     "moduleResolution": "node",
