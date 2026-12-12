@@ -102,6 +102,13 @@ export function InvoiceManagementClient({
           const data = await res.json();
           throw new Error(data.error || 'Failed to update invoice');
         }
+        const result = await res.json();
+        if (result.emailSent === false) {
+          toast.error(
+            'Invoice updated, but the email failed. Use Remind to retry.'
+          );
+          return false;
+        }
         return true;
       } catch (error) {
         setInvoices(previous);
@@ -148,7 +155,8 @@ export function InvoiceManagementClient({
         credentials: 'include',
         body: JSON.stringify({ reminder: true }),
       });
-      if (!res.ok) throw new Error('Failed to send reminder');
+      if (!res.ok || (await res.json()).emailSent !== true)
+        throw new Error('Failed to send reminder');
       toast.success('Payment reminder sent');
     } catch {
       toast.error('Failed to send reminder');
@@ -284,28 +292,48 @@ export function InvoiceManagementClient({
     });
   }, [invoices, selectedFilter, searchQuery]);
 
+  if (draft)
+    return (
+      <div className='mx-auto max-w-3xl'>
+        <InvoicesHeader />{' '}
+        <DraftInvoiceForm
+          initial={draft === 'new' ? undefined : draft}
+          onCancel={() => setDraft(null)}
+          onSaved={(invoice) => {
+            setInvoices((prev) => [
+              invoice,
+              ...prev.filter((row) => row.id !== invoice.id),
+            ]);
+            setDraft(null);
+            setSelectedFilter('draft');
+            setSearchQuery('');
+            toast.success('Draft saved. No email sent.');
+          }}
+        />
+      </div>
+    );
   return (
     <div className='min-h-screen'>
       <InvoicesHeader />
       {/* Stats Dashboard */}
-      <div className='grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8'>
+      <div className='grid grid-cols-2 lg:grid-cols-4 gap-3 mb-5'>
         <StatCard
           title='Revenue from invoices'
           value={formatCurrency(enhancedStats.totalRevenue)}
           icon={PoundSterling}
         />
         <StatCard
-          title='Pending Amount'
+          title='Outstanding'
           value={formatCurrency(enhancedStats.pendingAmount)}
           icon={Clock}
         />
         <StatCard
-          title='Overdue Amount'
+          title='Overdue'
           value={formatCurrency(enhancedStats.overdueAmount)}
           icon={AlertCircle}
         />
         <StatCard
-          title='Paid This Month'
+          title='Paid this month'
           value={formatCurrency(enhancedStats.paidThisMonth)}
           icon={CheckCircle}
         />
@@ -333,7 +361,7 @@ export function InvoiceManagementClient({
               <input
                 type='text'
                 aria-label='Search invoices'
-                placeholder='Search by invoice #, client name, or email...'
+                placeholder='Invoice number, name or email'
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 className={
@@ -346,16 +374,14 @@ export function InvoiceManagementClient({
             </div>
           </div>
 
-          {!draft && (
-            <button
-              type='button'
-              className='inline-flex items-center justify-center gap-2 rounded-lg bg-teal-800 px-4 py-3 font-semibold text-white hover:bg-teal-900'
-              onClick={() => setDraft('new')}
-            >
-              <Plus size={18} aria-hidden='true' />
-              Create invoice
-            </button>
-          )}
+          <button
+            type='button'
+            className='inline-flex items-center justify-center gap-2 rounded-lg bg-teal-800 px-4 py-3 font-semibold text-white hover:bg-teal-900'
+            onClick={() => setDraft('new')}
+          >
+            <Plus size={18} aria-hidden='true' />
+            Create invoice
+          </button>
         </div>
       </div>
 
@@ -423,58 +449,40 @@ export function InvoiceManagementClient({
         })}
       </div>
 
-      {draft && (
-        <DraftInvoiceForm
-          initial={draft === 'new' ? undefined : draft}
-          onCancel={() => setDraft(null)}
-          onSaved={(invoice) => {
-            setInvoices((prev) => [
-              invoice,
-              ...prev.filter((row) => row.id !== invoice.id),
-            ]);
-            setDraft(null);
-            setSelectedFilter('draft');
-            setSearchQuery('');
-            toast.success('Draft saved. No email sent.');
-          }}
-        />
-      )}
       {/* Invoice List */}
-      {!draft && (
-        <AnimatePresence mode='wait'>
-          {isLoading ? (
-            <div className='space-y-4'>
-              {[1, 2, 3].map((i) => (
-                <InvoiceCardSkeleton key={i} />
-              ))}
-            </div>
-          ) : filteredInvoices.length === 0 ? (
-            <EmptyState
-              searching={Boolean(searchQuery.trim())}
-              onClear={() => setSearchQuery('')}
-              filter={
-                selectedFilter === 'all'
-                  ? 'all'
-                  : STATUS_CONFIG[selectedFilter]?.label || selectedFilter
-              }
-            />
-          ) : (
-            <motion.div layout className='space-y-4'>
-              {filteredInvoices.map((invoice) => (
-                <InvoiceCard
-                  key={invoice.id}
-                  invoice={invoice}
-                  onSend={handleSend}
-                  onEdit={() => setDraft(invoice)}
-                  onRemind={handleRemind}
-                  onDelete={handleDelete}
-                  onDownloadPDF={handleDownloadPDF}
-                />
-              ))}
-            </motion.div>
-          )}
-        </AnimatePresence>
-      )}
+      <AnimatePresence mode='wait'>
+        {isLoading ? (
+          <div className='space-y-4'>
+            {[1, 2, 3].map((i) => (
+              <InvoiceCardSkeleton key={i} />
+            ))}
+          </div>
+        ) : filteredInvoices.length === 0 ? (
+          <EmptyState
+            searching={Boolean(searchQuery.trim())}
+            onClear={() => setSearchQuery('')}
+            filter={
+              selectedFilter === 'all'
+                ? 'all'
+                : STATUS_CONFIG[selectedFilter]?.label || selectedFilter
+            }
+          />
+        ) : (
+          <motion.div layout className='space-y-4'>
+            {filteredInvoices.map((invoice) => (
+              <InvoiceCard
+                key={invoice.id}
+                invoice={invoice}
+                onSend={handleSend}
+                onEdit={() => setDraft(invoice)}
+                onRemind={handleRemind}
+                onDelete={handleDelete}
+                onDownloadPDF={handleDownloadPDF}
+              />
+            ))}
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* Summary Footer */}
       {filteredInvoices.length > 0 && (

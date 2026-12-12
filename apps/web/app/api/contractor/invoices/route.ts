@@ -95,35 +95,37 @@ async function notifyHomeownerOfInvoice(
 async function sendInvoiceEmail(
   invoice: Record<string, unknown>,
   contractor: Record<string, unknown>
-): Promise<void> {
+): Promise<boolean> {
   const clientEmail = invoice.client_email as string;
   if (!clientEmail) {
     logger.warn('No client email on invoice, skipping email send', {
       invoiceId: invoice.id,
     });
-    return;
+    return false;
   }
 
-  const baseUrl = process.env.NEXT_PUBLIC_APP_URL || 'https://mintenance.com';
+  const baseUrl =
+    process.env.NEXT_PUBLIC_APP_URL || 'https://www.mintenance.co.uk';
   const contractorName =
     ((contractor as Record<string, unknown>).full_name as string) ||
     ((contractor as Record<string, unknown>).name as string) ||
     'Your contractor';
 
-  await EmailService.sendInvoiceNotificationEmail(clientEmail, {
-    clientName: (invoice.client_name as string) || 'there',
-    contractorName,
-    invoiceNumber: invoice.invoice_number as string,
-    title: (invoice.title as string) || 'Services rendered',
-    totalAmount: invoice.total_amount as number,
-    dueDate: invoice.due_date as string,
-    viewUrl: `${baseUrl}/invoices/${invoice.id as string}`,
-  });
-
-  logger.info('Invoice email sent', {
-    invoiceId: invoice.id,
+  const emailSent = await EmailService.sendInvoiceNotificationEmail(
     clientEmail,
-  });
+    {
+      clientName: (invoice.client_name as string) || 'there',
+      contractorName,
+      invoiceNumber: invoice.invoice_number as string,
+      title: (invoice.title as string) || 'Services rendered',
+      totalAmount: invoice.total_amount as number,
+      dueDate: invoice.due_date as string,
+      viewUrl: `${baseUrl}/invoices/${invoice.id as string}`,
+    }
+  );
+
+  if (emailSent) logger.info('Invoice email sent', { invoiceId: invoice.id });
+  return emailSent;
 }
 
 /**
@@ -510,9 +512,11 @@ export const PATCH = withApiHandler(
       throw new InternalServerError('Failed to update invoice');
     }
 
+    let emailSent: boolean | undefined;
     if ((isSendTransition || isReminderRequest) && invoice) {
+      emailSent = false;
       try {
-        await sendInvoiceEmail(invoice, user);
+        emailSent = await sendInvoiceEmail(invoice, user);
         await notifyHomeownerOfInvoice(invoice);
       } catch (sendErr) {
         logger.error(
@@ -522,12 +526,15 @@ export const PATCH = withApiHandler(
       }
     }
 
-    const message = isReminderRequest
-      ? 'Reminder sent'
-      : isSendTransition
-        ? 'Invoice sent successfully'
-        : 'Invoice updated successfully';
-    return NextResponse.json({ success: true, invoice, message });
+    const message =
+      emailSent === false
+        ? 'Invoice updated but email delivery failed'
+        : isReminderRequest
+          ? 'Reminder sent'
+          : isSendTransition
+            ? 'Invoice sent successfully'
+            : 'Invoice updated successfully';
+    return NextResponse.json({ success: true, invoice, message, emailSent });
   }
 );
 

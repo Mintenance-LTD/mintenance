@@ -55,15 +55,15 @@ export const InvoiceCard = ({
       <div className='p-6'>
         {/* Header Row */}
         <div className='flex items-start justify-between mb-4'>
-          <div className='flex items-start gap-4'>
+          <div className='flex min-w-0 items-start gap-3'>
             {/* Client Avatar */}
             <div className='w-12 h-12 rounded-xl bg-gradient-to-br from-teal-100 to-emerald-100 flex items-center justify-center text-teal-700 font-semibold text-sm'>
               {getInitials(invoice.client_name)}
             </div>
 
             {/* Invoice Info */}
-            <div>
-              <div className='flex items-center gap-2 mb-1'>
+            <div className='min-w-0 [overflow-wrap:anywhere]'>
+              <div className='flex flex-wrap items-center gap-2 mb-1'>
                 <h3 className='text-lg font-semibold text-gray-900'>
                   #{invoice.invoice_number}
                 </h3>
@@ -94,7 +94,7 @@ export const InvoiceCard = ({
         <div className='h-px bg-gray-200 my-4' />
 
         {/* Amount and Dates Row */}
-        <div className='flex items-end justify-between'>
+        <div className='flex flex-wrap gap-4 items-end justify-between'>
           <div className='space-y-3'>
             {/* Amount */}
             <div>
@@ -112,7 +112,7 @@ export const InvoiceCard = ({
             </div>
 
             {/* Dates */}
-            <div className='flex items-center gap-6 text-sm'>
+            <div className='flex flex-wrap items-center gap-3 text-sm'>
               {invoice.issue_date && (
                 <div className='flex items-center gap-2 text-gray-600'>
                   <Calendar className='w-4 h-4' />
