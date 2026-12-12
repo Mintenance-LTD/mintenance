@@ -1,8 +1,9 @@
+import { expect } from 'detox';
 import { loginAsHomeowner, loginAsContractor, navigateToTab, waitForText } from './helpers';
 
 describe('Tab Navigation', () => {
   beforeAll(async () => {
-    await device.launchApp({ newInstance: true });
+    await device.launchApp({ newInstance: true, delete: true });
     await loginAsHomeowner();
   });
 
@@ -48,7 +49,7 @@ describe('Tab Navigation', () => {
     await navigateToTab('Add');
 
     await waitFor(
-      element(by.text('New Job').or(element(by.text('Service Request')))),
+      element(by.text(/^(?:New Job|Service Request)$/)),
     )
       .toBeVisible()
       .withTimeout(10000);
@@ -60,13 +61,13 @@ describe('Tab Navigation', () => {
 
 describe('Profile Sub-Screen Navigation', () => {
   beforeAll(async () => {
-    await device.launchApp({ newInstance: true });
+    await device.launchApp({ newInstance: true, delete: true });
     await loginAsHomeowner();
   });
 
   it('should navigate to Profile tab', async () => {
     await navigateToTab('Profile');
-    await waitFor(element(by.text('Profile').or(element(by.text('Settings')))))
+    await waitFor(element(by.text(/^(?:Profile|Settings)$/)))
       .toBeVisible()
       .withTimeout(10000);
   });
@@ -93,7 +94,7 @@ describe('Profile Sub-Screen Navigation', () => {
       await device.pressBack();
     }
 
-    await waitFor(element(by.text('Profile').or(element(by.text('Settings')))))
+    await waitFor(element(by.text(/^(?:Profile|Settings)$/)))
       .toBeVisible()
       .withTimeout(5000);
   });
@@ -118,7 +119,7 @@ describe('Profile Sub-Screen Navigation', () => {
       await device.pressBack();
     }
 
-    await waitFor(element(by.text('Profile').or(element(by.text('Settings')))))
+    await waitFor(element(by.text(/^(?:Profile|Settings)$/)))
       .toBeVisible()
       .withTimeout(5000);
   });
@@ -146,7 +147,7 @@ describe('Profile Sub-Screen Navigation', () => {
 
 describe('Contractor Tab Navigation', () => {
   beforeAll(async () => {
-    await device.launchApp({ newInstance: true });
+    await device.launchApp({ newInstance: true, delete: true });
     await loginAsContractor();
   });
 
@@ -171,7 +172,7 @@ describe('Contractor Tab Navigation', () => {
 
     // Contractors see "Available Jobs" or "Jobs" header
     await waitFor(
-      element(by.text('Jobs').or(element(by.text('Available Jobs')))),
+      element(by.text(/^(?:Jobs|Available Jobs)$/)),
     )
       .toBeVisible()
       .withTimeout(10000);
@@ -180,7 +181,7 @@ describe('Contractor Tab Navigation', () => {
   it('should navigate to contractor Profile sub-screens', async () => {
     await navigateToTab('Profile');
 
-    await waitFor(element(by.text('Profile').or(element(by.text('Settings')))))
+    await waitFor(element(by.text(/^(?:Profile|Settings)$/)))
       .toBeVisible()
       .withTimeout(10000);
 

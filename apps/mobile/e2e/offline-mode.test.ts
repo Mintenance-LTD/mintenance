@@ -14,12 +14,13 @@
  * may still report "online". For full offline testing, use device airplane
  * mode on physical devices.
  */
+import { expect } from 'detox';
 import { loginAsHomeowner, loginAsContractor, navigateToTab, waitForText } from './helpers';
 
 describe('Offline Mode - Network Disconnection', () => {
   beforeAll(async () => {
     // Launch with network enabled first to login
-    await device.launchApp({ newInstance: true });
+    await device.launchApp({ newInstance: true, delete: true });
     await loginAsHomeowner();
   });
 
@@ -69,7 +70,7 @@ describe('Offline Mode - Network Disconnection', () => {
   it('should show cached jobs list while offline', async () => {
     await navigateToTab('Jobs');
 
-    await waitFor(element(by.text('My Jobs').or(element(by.text('Jobs')))))
+    await waitFor(element(by.text(/^(?:My Jobs|Jobs)$/)))
       .toBeVisible()
       .withTimeout(10000);
 
@@ -121,7 +122,7 @@ describe('Offline Mode - Network Disconnection', () => {
 
 describe('Offline Mode - Queued Actions', () => {
   beforeAll(async () => {
-    await device.launchApp({ newInstance: true });
+    await device.launchApp({ newInstance: true, delete: true });
     await loginAsHomeowner();
   });
 
@@ -134,7 +135,7 @@ describe('Offline Mode - Queued Actions', () => {
     await navigateToTab('Add');
 
     await waitFor(
-      element(by.text('New Job').or(element(by.text('Service Request')))),
+      element(by.text(/^(?:New Job|Service Request)$/)),
     )
       .toBeVisible()
       .withTimeout(10000);
@@ -162,7 +163,7 @@ describe('Offline Mode - Queued Actions', () => {
 
 describe('Offline Mode - Sync Status Component', () => {
   beforeAll(async () => {
-    await device.launchApp({ newInstance: true });
+    await device.launchApp({ newInstance: true, delete: true });
     await loginAsContractor();
   });
 
@@ -229,11 +230,11 @@ describe('Offline Mode - Sync Status Component', () => {
 describe('Offline Mode - Data Persistence', () => {
   it('should persist job data across app restart in offline mode', async () => {
     // Login and browse jobs online first
-    await device.launchApp({ newInstance: true });
+    await device.launchApp({ newInstance: true, delete: true });
     await loginAsHomeowner();
 
     await navigateToTab('Jobs');
-    await waitFor(element(by.text('My Jobs').or(element(by.text('Jobs')))))
+    await waitFor(element(by.text(/^(?:My Jobs|Jobs)$/)))
       .toBeVisible()
       .withTimeout(10000);
 

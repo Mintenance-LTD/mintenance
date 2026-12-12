@@ -12,6 +12,7 @@
  * prompts are triggered. Full camera integration is best tested on a
  * physical device via Maestro or manual QA.
  */
+import { expect } from 'detox';
 import {
   loginAsContractor,
   loginAsHomeowner,
@@ -24,6 +25,7 @@ describe('Photo Upload - Contractor Before Photos', () => {
   beforeAll(async () => {
     await device.launchApp({
       newInstance: true,
+      delete: true,
       permissions: { camera: 'YES', photos: 'YES' },
     });
     await loginAsContractor();
@@ -33,7 +35,7 @@ describe('Photo Upload - Contractor Before Photos', () => {
     await navigateToTab('Jobs');
 
     await waitFor(
-      element(by.text('Jobs').or(element(by.text('Available Jobs')))),
+      element(by.text(/^(?:Jobs|Available Jobs)$/)),
     )
       .toBeVisible()
       .withTimeout(10000);
@@ -45,7 +47,7 @@ describe('Photo Upload - Contractor Before Photos', () => {
     try {
       // Look for a job that shows "Upload Before Photos" or "Start Job"
       await waitFor(
-        element(by.text('Upload Before Photos').or(element(by.text('Start Job')))),
+        element(by.text(/^(?:Upload Before Photos|Start Job)$/)),
       )
         .toBeVisible()
         .withTimeout(5000);
@@ -146,6 +148,7 @@ describe('Photo Upload - Contractor After Photos', () => {
   beforeAll(async () => {
     await device.launchApp({
       newInstance: true,
+      delete: true,
       permissions: { camera: 'YES', photos: 'YES' },
     });
     await loginAsContractor();
@@ -155,7 +158,7 @@ describe('Photo Upload - Contractor After Photos', () => {
     await navigateToTab('Jobs');
 
     await waitFor(
-      element(by.text('Jobs').or(element(by.text('Available Jobs')))),
+      element(by.text(/^(?:Jobs|Available Jobs)$/)),
     )
       .toBeVisible()
       .withTimeout(10000);
@@ -165,11 +168,7 @@ describe('Photo Upload - Contractor After Photos', () => {
     // Look for a job that is in_progress (requires after photos to complete)
     try {
       await waitFor(
-        element(
-          by
-            .text('Upload After Photos')
-            .or(element(by.text('Complete Job'))),
-        ),
+        element(by.text(/^(?:Upload After Photos|Complete Job)$/)),
       )
         .toBeVisible()
         .withTimeout(5000);
@@ -220,14 +219,14 @@ describe('Photo Upload - Contractor After Photos', () => {
 
 describe('Photo Review - Homeowner', () => {
   beforeAll(async () => {
-    await device.launchApp({ newInstance: true });
+    await device.launchApp({ newInstance: true, delete: true });
     await loginAsHomeowner();
   });
 
   it('should navigate to Jobs tab and find a completed job', async () => {
     await navigateToTab('Jobs');
 
-    await waitFor(element(by.text('My Jobs').or(element(by.text('Jobs')))))
+    await waitFor(element(by.text(/^(?:My Jobs|Jobs)$/)))
       .toBeVisible()
       .withTimeout(10000);
   });
@@ -236,11 +235,7 @@ describe('Photo Review - Homeowner', () => {
     // Look for a completed job that requires photo review
     try {
       await waitFor(
-        element(
-          by
-            .text('Review Work')
-            .or(element(by.text('Review Photos'))),
-        ),
+        element(by.text(/^(?:Review Work|Review Photos)$/)),
       )
         .toBeVisible()
         .withTimeout(5000);
@@ -337,6 +332,7 @@ describe('Camera Permission Handling', () => {
   it('should prompt for camera permission on first camera tap (denied)', async () => {
     await device.launchApp({
       newInstance: true,
+      delete: true,
       permissions: { camera: 'NO', photos: 'NO' },
     });
     await loginAsContractor();
@@ -353,6 +349,7 @@ describe('Camera Permission Handling', () => {
   it('should grant camera permission and show camera (granted)', async () => {
     await device.launchApp({
       newInstance: true,
+      delete: true,
       permissions: { camera: 'YES', photos: 'YES' },
     });
     await loginAsContractor();

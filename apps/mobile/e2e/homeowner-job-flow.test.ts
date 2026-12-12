@@ -1,8 +1,9 @@
+import { expect } from 'detox';
 import { loginAsHomeowner, navigateToTab } from './helpers';
 
 describe('Homeowner Job Flow', () => {
   beforeAll(async () => {
-    await device.launchApp({ newInstance: true });
+    await device.launchApp({ newInstance: true, delete: true });
     await loginAsHomeowner();
   });
 
@@ -13,7 +14,7 @@ describe('Homeowner Job Flow', () => {
   it('should navigate to Jobs tab', async () => {
     await navigateToTab('Jobs');
     // Wait for jobs list to appear
-    await waitFor(element(by.text('My Jobs')).or(element(by.text('Jobs'))))
+    await waitFor(element(by.text(/^(?:My Jobs|Jobs)$/)))
       .toBeVisible()
       .withTimeout(10000);
   });
@@ -24,7 +25,7 @@ describe('Homeowner Job Flow', () => {
 
     // Should see the service request / job creation form
     await waitFor(
-      element(by.text('New Job').or(element(by.text('Service Request')))),
+      element(by.text(/^(?:New Job|Service Request)$/)),
     )
       .toBeVisible()
       .withTimeout(10000);
@@ -42,7 +43,7 @@ describe('Homeowner Job Flow', () => {
   it('should navigate to Profile tab', async () => {
     await navigateToTab('Profile');
 
-    await waitFor(element(by.text('Profile').or(element(by.text('Settings')))))
+    await waitFor(element(by.text(/^(?:Profile|Settings)$/)))
       .toBeVisible()
       .withTimeout(10000);
   });
@@ -51,11 +52,7 @@ describe('Homeowner Job Flow', () => {
     await navigateToTab('Discover');
 
     await waitFor(
-      element(
-        by
-          .text('Find Contractors')
-          .or(element(by.text('Discover'))),
-      ),
+      element(by.text(/^(?:Find Contractors|Discover)$/)),
     )
       .toBeVisible()
       .withTimeout(10000);

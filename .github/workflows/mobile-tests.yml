@@ -65,6 +65,9 @@ jobs:
       - name: Validate isolated Detox instrumentation
         run: node --test scripts/ci/detox-staging.test.cjs
 
+      - name: Type-check device tests against the installed Detox API
+        run: npx tsc --project apps/mobile/e2e/tsconfig.json
+
       - name: Run mobile unit tests
         working-directory: apps/mobile
         run: |

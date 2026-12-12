@@ -10,11 +10,12 @@
  * These screens live under the Profile > Account stack and the
  * Jobs stack (PaymentScreen when paying for a job).
  */
+import { expect } from 'detox';
 import { loginAsHomeowner, loginAsContractor, navigateToTab, tapText, waitForText } from './helpers';
 
 describe('Payment Flow - Homeowner', () => {
   beforeAll(async () => {
-    await device.launchApp({ newInstance: true });
+    await device.launchApp({ newInstance: true, delete: true });
     await loginAsHomeowner();
   });
 
@@ -75,7 +76,7 @@ describe('Payment Flow - Homeowner', () => {
         await element(by.label('Show back')).tap();
       }
 
-      await waitFor(element(by.text('Profile').or(element(by.text('Settings')))))
+      await waitFor(element(by.text(/^(?:Profile|Settings)$/)))
         .toBeVisible()
         .withTimeout(5000);
     });
@@ -195,7 +196,7 @@ describe('Payment Flow - Homeowner', () => {
         await element(by.label('Go Back')).tap();
       }
 
-      await waitFor(element(by.text('Profile').or(element(by.text('Settings')))))
+      await waitFor(element(by.text(/^(?:Profile|Settings)$/)))
         .toBeVisible()
         .withTimeout(5000);
     });
@@ -204,13 +205,13 @@ describe('Payment Flow - Homeowner', () => {
 
 describe('Payment Flow - Contractor Escrow View', () => {
   beforeAll(async () => {
-    await device.launchApp({ newInstance: true });
+    await device.launchApp({ newInstance: true, delete: true });
     await loginAsContractor();
   });
 
   it('should navigate to Profile tab', async () => {
     await navigateToTab('Profile');
-    await waitFor(element(by.text('Profile').or(element(by.text('Settings')))))
+    await waitFor(element(by.text(/^(?:Profile|Settings)$/)))
       .toBeVisible()
       .withTimeout(10000);
   });

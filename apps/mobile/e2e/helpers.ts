@@ -111,7 +111,7 @@ export async function waitForText(
  */
 export async function navigateToProfileSubScreen(menuItemText: string) {
   await navigateToTab('Profile');
-  await waitFor(element(by.text('Profile').or(element(by.text('Settings')))))
+  await waitFor(element(by.text(/^(?:Profile|Settings)$/)))
     .toBeVisible()
     .withTimeout(10000);
   await element(by.text(menuItemText)).tap();

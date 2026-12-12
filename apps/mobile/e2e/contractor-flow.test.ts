@@ -1,8 +1,9 @@
+import { expect } from 'detox';
 import { loginAsContractor, navigateToTab, tapText, waitForText } from './helpers';
 
 describe('Contractor Flow', () => {
   beforeAll(async () => {
-    await device.launchApp({ newInstance: true });
+    await device.launchApp({ newInstance: true, delete: true });
     await loginAsContractor();
   });
 
@@ -14,7 +15,7 @@ describe('Contractor Flow', () => {
     await navigateToTab('Jobs');
 
     await waitFor(
-      element(by.text('Jobs').or(element(by.text('Available Jobs')))),
+      element(by.text(/^(?:Jobs|Available Jobs)$/)),
     )
       .toBeVisible()
       .withTimeout(10000);
@@ -31,7 +32,7 @@ describe('Contractor Flow', () => {
   it('should navigate to Profile tab and see contractor settings', async () => {
     await navigateToTab('Profile');
 
-    await waitFor(element(by.text('Profile').or(element(by.text('Settings')))))
+    await waitFor(element(by.text(/^(?:Profile|Settings)$/)))
       .toBeVisible()
       .withTimeout(10000);
   });
@@ -39,7 +40,7 @@ describe('Contractor Flow', () => {
 
 describe('Contractor Bid Submission', () => {
   beforeAll(async () => {
-    await device.launchApp({ newInstance: true });
+    await device.launchApp({ newInstance: true, delete: true });
     await loginAsContractor();
   });
 
@@ -47,7 +48,7 @@ describe('Contractor Bid Submission', () => {
     await navigateToTab('Jobs');
 
     await waitFor(
-      element(by.text('Jobs').or(element(by.text('Available Jobs')))),
+      element(by.text(/^(?:Jobs|Available Jobs)$/)),
     )
       .toBeVisible()
       .withTimeout(10000);

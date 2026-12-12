@@ -1,3 +1,4 @@
+import { expect } from 'detox';
 import { loginAsHomeowner, loginAsContractor, openLogin } from './helpers';
 
 describe('Public authentication', () => {
@@ -40,7 +41,7 @@ describe('Public authentication', () => {
 describe('Account authentication', () => {
   beforeEach(async () => {
     await device.launchApp({ newInstance: true, delete: true });
-  });
+  }, 180000);
 
   it('should login as homeowner successfully', async () => {
     await loginAsHomeowner();
