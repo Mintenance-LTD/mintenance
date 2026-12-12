@@ -4,7 +4,7 @@ import { establishSessionInContext, TEST_USERS } from './helpers/auth';
 test('public help remains available to visitors', async ({ page }) => {
   await page.goto('/help');
   await expect(
-    page.getByRole('heading', { name: 'A little guidance.' })
+    page.getByRole('heading', { name: 'How can we help?', exact: true })
   ).toBeVisible();
   await expect(page).toHaveURL(/\/help$/);
 });
@@ -59,5 +59,5 @@ test('staff Help opens the admin inbox', async ({ page }) => {
   expect(await establishSessionInContext(page, TEST_USERS.admin)).toBe(true);
   await page.goto('/help');
   await expect(page).toHaveURL(/\/admin\/support$/);
-  await expect(page).toHaveTitle(/Customer service/);
+  await expect(page).toHaveTitle(/Support inbox \| Mintenance admin/);
 });
