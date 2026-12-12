@@ -73,7 +73,8 @@ export default defineConfig({
     // Unauthenticated tests (auth flows, public pages)
     {
       name: 'unauthenticated',
-      testMatch: /auth-flow\.spec\.ts|account-help\.spec\.ts/,
+      testMatch:
+        /auth-flow\.spec\.ts|account-help\.spec\.ts|contractor-billing\.spec\.ts/,
       use: { ...devices['Desktop Chrome'] },
     },
 

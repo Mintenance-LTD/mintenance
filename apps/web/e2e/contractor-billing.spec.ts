@@ -7,6 +7,11 @@ test('contractor can reach payouts and recover from a billing error', async ({
   expect(await establishSessionInContext(page, TEST_USERS.contractor)).toBe(
     true
   );
+  const reject = page.getByRole('button', {
+    name: 'Reject Non-Essential',
+    exact: true,
+  });
+  await page.addLocatorHandler(reject, () => reject.click());
   let available = false;
   await page.route('**/api/payments/methods', (route) =>
     route.fulfill(
