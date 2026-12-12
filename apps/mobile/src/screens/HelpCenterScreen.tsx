@@ -5,8 +5,6 @@ import {
   StyleSheet,
   ScrollView,
   TouchableOpacity,
-  Linking,
-  Alert,
 } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
@@ -15,7 +13,6 @@ import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Button } from '../components/ui/Button';
 import { Input } from '../components/ui/Input';
-import { HELP_LINKS } from '../config/links';
 import { me } from '../design-system/mint-editorial';
 import { CustomerSupport } from '../components/CustomerSupport';
 
@@ -25,8 +22,6 @@ const QUICK_ACTION_STYLES: Record<
 > = {
   contact: { iconColor: '#3B82F6', iconBg: '#DBEAFE' },
   chat: { iconColor: '#8B5CF6', iconBg: '#EDE9FE' },
-  call: { iconColor: me.brand, iconBg: me.brandSoft },
-  email: { iconColor: me.accent, iconBg: me.warnBg },
 };
 
 const RESOURCE_STYLES: Record<string, { iconColor: string; iconBg: string }> = {
@@ -101,43 +96,7 @@ const HelpCenterScreen: React.FC = () => {
       icon: 'chatbubbles',
       action: () => setSupportOpen(true),
     },
-    {
-      id: 'call',
-      title: 'Call Us',
-      // 2026-05-22 audit F4: removed US placeholder "1-800-MINT-HELP"
-      // / tel:+18006468435 — Mintenance is a UK-only product
-      // (mintenance.co.uk) and shipping a US vanity number was false
-      // contact data. Phone support isn't live yet; route this tile
-      // to the same "coming soon" pattern as Live Chat so users
-      // aren't misled into trying a dead number.
-      description: 'Phone support coming soon',
-      icon: 'call',
-      action: () => handlePhoneCall(),
-    },
-    {
-      id: 'email',
-      title: 'Email Support',
-      description: 'admin@mintenance.co.uk',
-      icon: 'mail',
-      action: () => handleEmailSupport(),
-    },
   ];
-
-  const handlePhoneCall = () => {
-    // Audit F4: previous `tel:+18006468435` (US 1-800 number) was a
-    // placeholder on a UK-only product. Until a real UK support
-    // number is wired in, surface the same coming-soon UX as Live
-    // Chat so the tap doesn't deep-link the user into dialling a
-    // dead number.
-    Alert.alert(
-      'Call Us',
-      'Phone support is coming soon. Please use email support in the meantime.'
-    );
-  };
-
-  const handleEmailSupport = () => {
-    Linking.openURL('mailto:admin@mintenance.co.uk?subject=Support Request');
-  };
 
   const toggleFaq = (id: string) => {
     setExpandedFaq(expandedFaq === id ? null : id);
@@ -153,31 +112,9 @@ const HelpCenterScreen: React.FC = () => {
   // marketing URL. The in-app LearningCardsScreen (R3 #20 — 60-second
   // how-to library) had been built but was never wired up. Switched to
   // an in-app navigation so the catalogue is actually reachable.
-  type ResourceItem = {
-    icon: 'book' | 'play-circle' | 'globe' | 'people';
-    label: string;
-  } & (
-    | { url: string; route?: never }
-    | { route: 'LearningCards'; url?: never }
-  );
-  const resources: ResourceItem[] = [
-    { icon: 'book', label: 'User Guide', url: HELP_LINKS.userGuide },
-    {
-      icon: 'play-circle',
-      label: 'Video Tutorials',
-      route: 'LearningCards',
-    },
-    {
-      icon: 'globe',
-      label: 'Knowledge Base',
-      url: HELP_LINKS.knowledgeBase,
-    },
-    {
-      icon: 'people',
-      label: 'Community Forum',
-      url: HELP_LINKS.community,
-    },
-  ];
+  const resources = [
+    { icon: 'play-circle', label: 'Video tutorials' },
+  ] as const;
 
   return (
     <View style={styles.container}>
@@ -315,11 +252,7 @@ const HelpCenterScreen: React.FC = () => {
                   styles.resourceItem,
                   idx < resources.length - 1 && styles.resourceItemBorder,
                 ]}
-                onPress={() =>
-                  res.route
-                    ? navigation.navigate(res.route)
-                    : Linking.openURL(res.url)
-                }
+                onPress={() => navigation.navigate('LearningCards')}
                 activeOpacity={0.7}
               >
                 <View style={styles.resourceLeft}>

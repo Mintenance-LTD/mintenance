@@ -1,5 +1,11 @@
 import type { Metadata } from 'next';
-import Link from 'next/link';
+import { PropertyHero } from '@/components/marketing/PropertyHero';
+import {
+  Closing,
+  PhotoStory,
+  Questions,
+} from '@/components/marketing/Sections';
+import { RepairJourney } from '@/components/marketing/RepairJourney';
 import { LandingNavigation } from '@/components/landing/landing-navigation';
 import { Footer2025 } from '@/app/components/landing/Footer2025';
 import {
@@ -24,54 +30,55 @@ export const metadata: Metadata = {
   twitter: { card: 'summary_large_image', images: [shareImage] },
 };
 
-const repairJourney = [
-  [
-    'The tenant reports a repair',
-    'Share a property reporting link. The tenant can describe the issue and add photos to their private case.',
-  ],
-  [
-    'Your team assigns follow-up',
-    'Review the report in the Action queue, assign an owner and agree the next step.',
-  ],
-  [
-    'The contractor completes the work',
-    'Create the job from the report. The contractor records progress and adds completion evidence.',
-  ],
-  [
-    'The agency keeps the record',
-    'Find the report, job and updates in the property history when the landlord asks what happened.',
-  ],
-];
-
 export default function LettingAgentsPage() {
   return (
-    <div data-theme='mint-editorial' className='me-root min-h-screen'>
+    <div data-theme='mint-editorial'>
       <LandingNavigation />
-      <main id='main-content' className='mx-auto max-w-6xl px-6 py-16 sm:py-24'>
-        <div className='max-w-3xl space-y-5'>
-          <p className='t-meta'>For letting agents</p>
-          <h1 className='t-h1'>Follow each repair from report to record.</h1>
-          <p className='t-body text-lg'>
-            Give tenants a place to report issues and give your team a clear
-            view of who owns each repair.
-          </p>
-          <div className='flex flex-wrap items-center gap-4'>
-            <Link href={AGENCY_DEMO_PATH} className='btn btn-primary'>
-              Book a demo
-            </Link>
-            <Link href='/pricing#plans' className='btn btn-secondary'>
-              See the Agency plan
-            </Link>
-          </div>
-        </div>
-        <ol className='mt-12 grid gap-4 sm:grid-cols-2 lg:grid-cols-4'>
-          {repairJourney.map(([heading, detail]) => (
-            <li className='card space-y-3 p-6' key={heading}>
-              <h2 className='t-h4'>{heading}</h2>
-              <p className='t-body'>{detail}</p>
-            </li>
-          ))}
-        </ol>
+      <main id='main-content'>
+        <PropertyHero
+          story={{
+            photo: 'agency',
+            eyebrow: 'For letting agents',
+            title: 'Every property,',
+            accent: 'in one place.',
+            description:
+              'Give tenants a simple way to report repairs. See who’s handling each issue and what needs attention next across your portfolio.',
+            primary: { href: AGENCY_DEMO_PATH, label: 'Book a demo' },
+            secondary: {
+              href: '/pricing#plan-agency',
+              label: 'See agency pricing',
+            },
+          }}
+        />
+        <RepairJourney agency />
+        <PhotoStory
+          photo='visit'
+          eyebrow='A day in the office'
+          title='When a tenant calls back, you have the answer.'
+          description='A leaking radiator starts with a tenant’s photo. Your team turns it into a job, follows the visit and keeps the contractor’s evidence with the address. Anyone picking up the case can see what happened.'
+          primary={{ href: AGENCY_DEMO_PATH, label: 'Request a walkthrough' }}
+        />
+        <Questions
+          items={[
+            {
+              q: 'How does a tenant report an issue?',
+              a: 'Share the reporting link for their property. They can describe the repair and include photos without needing access to the agency workspace.',
+            },
+            {
+              q: 'Where can I find completed work?',
+              a: 'Open the property history to find the job, its updates and the completion evidence.',
+            },
+            {
+              q: 'What should I bring to a demo?',
+              a: 'Tell us how many properties you manage and which part of your repair process you want to see. You can use an example without sharing tenant details.',
+            },
+          ]}
+        />
+        <Closing
+          title='See how your team could handle its next repair.'
+          primary={{ href: AGENCY_DEMO_PATH, label: 'Book a demo' }}
+          secondary={{ href: '/pricing#plans', label: 'Explore plans' }}
+        />
       </main>
       <Footer2025 />
     </div>

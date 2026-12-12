@@ -167,6 +167,9 @@ export function QuoteCard({
           </div>
           <div className='relative'>
             <button
+              type='button'
+              aria-label={`Actions for ${quote.jobTitle} — ${quote.customerName}`}
+              aria-expanded={showActionMenu === quote.id}
               onClick={() =>
                 onToggleMenu(showActionMenu === quote.id ? null : quote.id)
               }

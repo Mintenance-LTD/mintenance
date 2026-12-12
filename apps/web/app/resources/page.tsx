@@ -1,5 +1,14 @@
+import { PageHead } from '@/components/marketing/Sections';
 import Link from 'next/link';
-import { ArrowUpRight } from 'lucide-react';
+import {
+  ArrowUpRight,
+  MapPinned,
+  BriefcaseBusiness,
+  BadgeCheck,
+  Wallet,
+  FileSignature,
+  ClipboardCheck,
+} from 'lucide-react';
 import { LandingNavigation } from '../components/landing/LandingNavigation';
 import { Footer2025 } from '../components/landing/Footer2025';
 export const metadata = {
@@ -7,6 +16,14 @@ export const metadata = {
   description:
     'Guidance for getting verified, understanding fees and delivering a job on Mintenance.',
 };
+const icons = [
+  MapPinned,
+  BriefcaseBusiness,
+  BadgeCheck,
+  Wallet,
+  FileSignature,
+  ClipboardCheck,
+];
 const resources = [
   [
     'Watch the job-map demo',
@@ -26,7 +43,7 @@ const resources = [
   [
     'Understand your fees',
     'Review the available plans and pricing before choosing.',
-    '/pricing',
+    '/pricing?audience=contractor#plans',
   ],
   [
     'Write a clear proposal',
@@ -43,35 +60,32 @@ export default function Resources() {
   return (
     <>
       <LandingNavigation />
-      <main
-        id='main-content'
-        className='bg-[#f2f7f3] text-[#1b342b] px-6 py-16'
-      >
-        <div className='max-w-6xl mx-auto'>
-          <p className='text-sm tracking-[.18em] uppercase text-[#347968] font-semibold'>
-            For tradespeople
-          </p>
-          <h1 className='max-w-3xl mt-5 font-semibold'>
-            Useful guidance.
-            <br />
-            Less guesswork.
-          </h1>
-          <p className='max-w-xl mt-6 mb-12 text-lg text-[#53675d]'>
-            From setting up your profile to handing over a finished job, find
-            the next step here.
-          </p>
+      <main id='main-content' className='bg-white text-[#1b342b]'>
+        <PageHead
+          photo='trade'
+          eyebrow='Contractor resources'
+          title='From your first quote to handover.'
+          description='Learn how to prepare a profile, price a job and keep the paperwork together.'
+        />
+        <div className='max-w-6xl mx-auto px-6 py-16'>
           <div className='grid sm:grid-cols-2 gap-6'>
-            {resources.map(([title, text, href]) => (
-              <Link
-                key={href}
-                href={href}
-                className='rounded-3xl border border-[#d7e4dc] bg-white p-8 hover:shadow-lg transition'
-              >
-                <ArrowUpRight className='mb-8 text-[#347968]' />
-                <h2 className='text-2xl font-semibold'>{title}</h2>
-                <p className='mt-4 text-[#53675d]'>{text}</p>
-              </Link>
-            ))}
+            {resources.map(([title, text, href], i) => {
+              const Icon = icons[i];
+              return (
+                <Link
+                  key={href}
+                  href={href}
+                  className='rounded-3xl border border-[#d7e4dc] bg-white p-8 hover:shadow-md hover:border-[#629c80] transition'
+                >
+                  <div className='flex justify-between mb-8 text-[#23634f]'>
+                    <Icon size={32} aria-hidden />
+                    <ArrowUpRight aria-hidden />
+                  </div>
+                  <h2 className='text-2xl font-semibold'>{title}</h2>
+                  <p className='mt-4 text-[#53675d]'>{text}</p>
+                </Link>
+              );
+            })}
           </div>
           <p className='mt-10 text-[#53675d]'>
             Have a specific question?{' '}

@@ -45,6 +45,7 @@ export async function generateJWT(
     id: string;
     email: string;
     role: string;
+    adminMfa?: true;
   },
   secret: string,
   expiresIn: string = '1h',
@@ -58,6 +59,7 @@ export async function generateJWT(
     email: payload.email,
     role: payload.role,
     type: 'access',
+    ...(payload.adminMfa === true && { adminMfa: true }),
     sessionStart: sessionStart ?? now,
     lastActivity: lastActivity ?? now,
   })
@@ -123,7 +125,11 @@ export async function verifyJWT(
     // changes or a future verifier swap that would accept RS/ES tokens
     // signed with a leaked public key.
     const { payload } = await jwtVerify<
-      JosePayload & { sessionStart?: number; lastActivity?: number }
+      JosePayload & {
+        sessionStart?: number;
+        lastActivity?: number;
+        adminMfa?: unknown;
+      }
     >(token, secretKey, {
       algorithms: ['HS256'],
     });
@@ -131,6 +137,7 @@ export async function verifyJWT(
       sub: payload.sub!,
       email: payload.email,
       role: payload.role,
+      ...(payload.adminMfa === true && { adminMfa: true as const }),
       iat: payload.iat!,
       exp: payload.exp!,
       // VULN-009: Include session tracking fields if present

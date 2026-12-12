@@ -1,5 +1,15 @@
 # Stripe receiver for the restricted beta
 
+## Isolated test destination
+
+Deploy `staging.ts` with the shared `handler.ts` and `deno.json` to Mintenance Staging only, under `stripe-webhook-relay`. The staging entrypoint checks the project URL, accepts signed sandbox events only and uses the same protected QA origin and project credential as the staging mobile relay. It never contacts the live receiver. Keep the gateway JWT check off for this webhook, which authenticates raw requests with the Stripe signature.
+
+The test destination is `https://pzothyoipifjwnypzcuv.supabase.co/functions/v1/stripe-webhook-relay`. Store its endpoint secret as `STAGING_STRIPE_WEBHOOK_SECRET` on that Supabase project and `STRIPE_WEBHOOK_SECRET` in the mintenance-native-qa Vercel Preview environment. Redeploy the preview and verify the stable alias. Rotate the shared QA project credential in coordination with the staging mobile relay.
+
+Confirm unsigned requests fail, verify delivery from the Stripe test dashboard, then resend the same event and check a single processed event ID. Expect HTTP 503 while either server secret is absent. Run the relay Vitest suite for cross-mode rejection and payload integrity. Never point a test destination at the live receiver.
+
+## Production only
+
 Public URL: `https://ukrjudtlvapiajkjbcrd.supabase.co/functions/v1/stripe-webhook-relay`
 
 This function verifies the raw Stripe signature with a 300-second tolerance, accepts only live events, and forwards the original bytes and signature to the fixed production webhook URL. Only that outgoing request carries `x-vercel-protection-bypass`. The application independently verifies the signature and handles durable idempotency. The receiver acknowledges only JSON `received: true` responses; upstream failures/timeouts cause non-2xx responses so Stripe can retry. It does not follow redirects or log bodies, headers, secrets or upstream error details. Payloads are bounded to 1 MiB and upstream responses to 16 KiB, with a 20-second deadline.

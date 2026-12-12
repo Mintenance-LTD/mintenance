@@ -139,6 +139,8 @@ export class AuthManager {
 
       const user = userProfile || buildLoginFallbackUser(authData.user, email);
 
+      if (user.role === 'admin') return { success: true, user };
+
       // Create and set JWT token pair from Supabase session
       const { accessToken, refreshToken } = await createTokenPair(
         {

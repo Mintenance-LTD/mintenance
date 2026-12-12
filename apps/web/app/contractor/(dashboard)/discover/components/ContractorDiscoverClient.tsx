@@ -88,6 +88,24 @@ export function ContractorDiscoverClient({
   const [aiAssessedOnly, setAiAssessedOnly] = useState(false);
 
   // UI state
+  const renderEmptyState = () => (
+    <DiscoverJobsEmptyState
+      hasLocation={hasLocation}
+      radiusSearchAvailable={radiusSearchAvailable}
+      onExpandRadius={expandRadius}
+      onLocation={() => setShowLocationPrompt(true)}
+      onRetry={() => router.refresh()}
+      onClear={
+        selectedCategory || minBudget > 0 || aiAssessedOnly
+          ? () => {
+              setSelectedCategory(null);
+              setMinBudget(0);
+              setAiAssessedOnly(false);
+            }
+          : undefined
+      }
+    />
+  );
   const [viewMode, setViewMode] = useState<'split' | 'cards'>('split');
   const [hoveredJobId, setHoveredJobId] = useState<string | null>(null);
   const [focusedJobId, setFocusedJobId] = useState<string | null>(null);
@@ -380,11 +398,7 @@ export function ContractorDiscoverClient({
         </div>
       ) : filteredJobs.length === 0 && viewMode !== 'split' ? (
         /* Empty state */
-        <DiscoverJobsEmptyState
-          hasLocation={hasLocation}
-          radiusSearchAvailable={radiusSearchAvailable}
-          onExpandRadius={expandRadius}
-        />
+        renderEmptyState()
       ) : viewMode === 'split' ? (
         /* Split: cards left, map right */
         <div className='flex flex-col-reverse gap-5 lg:flex-row'>
@@ -392,13 +406,7 @@ export function ContractorDiscoverClient({
             className='w-full lg:w-1/3 space-y-4 overflow-y-auto pr-1'
             style={{ maxHeight: '680px' }}
           >
-            {filteredJobs.length === 0 && (
-              <DiscoverJobsEmptyState
-                hasLocation={hasLocation}
-                radiusSearchAvailable={radiusSearchAvailable}
-                onExpandRadius={expandRadius}
-              />
-            )}
+            {filteredJobs.length === 0 && renderEmptyState()}
             {filteredJobs.map((job) => (
               <DiscoverJobCard key={job.id} {...cardProps(job)} />
             ))}

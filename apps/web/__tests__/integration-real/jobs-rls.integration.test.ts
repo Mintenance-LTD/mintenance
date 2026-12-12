@@ -100,37 +100,25 @@ describe('jobs table RLS (real DB)', () => {
   });
 
   it('different homeowner CANNOT read another homeowner private job', async () => {
-    // Posted jobs may be visible to all (marketplace); use a draft/private
-    // status to assert the strict isolation case. Adjust status if the
-    // schema uses a different visibility model.
-    const admin = createServiceClient();
-    await admin.from('jobs').update({ status: 'draft' }).eq('id', jobA.id);
-
     const { data, error } = await homeownerBClient
       .from('jobs')
       .select('id')
       .eq('id', jobA.id)
       .maybeSingle();
 
-    // RLS should hide draft jobs from non-owner homeowners.
-    // Result should be either null data OR a policy error — both indicate
-    // the row is not accessible to homeowner B.
-    expect(error === null ? data : null).toBeNull();
-
-    // Restore for other tests
-    await admin.from('jobs').update({ status: 'posted' }).eq('id', jobA.id);
+    expect(error).toBeNull();
+    expect(data).toBeNull();
   });
 
-  it('contractor can read posted jobs (marketplace visibility)', async () => {
+  it('unassigned contractors cannot read raw posted jobs', async () => {
     const { data, error } = await contractorClient
       .from('jobs')
       .select('id, title')
       .eq('id', jobA.id)
       .maybeSingle();
 
-    // Posted jobs should be visible to contractors for bidding
     expect(error).toBeNull();
-    expect(data?.id).toBe(jobA.id);
+    expect(data).toBeNull();
   });
 
   it('anonymous client CANNOT read any job', async () => {
@@ -146,41 +134,24 @@ describe('jobs table RLS (real DB)', () => {
     expect(data).toBeNull();
   });
 
-  it('homeowner can update their own job', async () => {
-    const newTitle = 'itest_jobA_updated_title';
-    const { error } = await homeownerAClient
-      .from('jobs')
-      .update({ title: newTitle })
-      .eq('id', jobA.id);
+  it('requires server-mediated updates for both owners and unrelated users', async () => {
+    for (const client of [homeownerAClient, homeownerBClient]) {
+      const { error } = await client
+        .from('jobs')
+        .update({ title: 'itest_direct_edit' })
+        .eq('id', jobA.id);
+      expect(error?.code).toBe('42501');
+    }
 
-    expect(error).toBeNull();
-
-    const admin = createServiceClient();
-    const { data } = await admin
+    const { data, error } = await createServiceClient()
       .from('jobs')
-      .select('title')
+      .select('title, status')
       .eq('id', jobA.id)
       .single();
-    expect(data?.title).toBe(newTitle);
-  });
-
-  it('different homeowner CANNOT update another homeowner job', async () => {
-    const { error, data: affectedRows } = await homeownerBClient
-      .from('jobs')
-      .update({ title: 'hacked' })
-      .eq('id', jobA.id)
-      .select('id');
-
     expect(error).toBeNull();
-    expect(affectedRows).toEqual([]);
-
-    // Verify the title is unchanged
-    const admin = createServiceClient();
-    const { data } = await admin
-      .from('jobs')
-      .select('title')
-      .eq('id', jobA.id)
-      .single();
-    expect(data?.title).not.toBe('hacked');
+    expect(data).toEqual({
+      title: 'itest_jobA_owned_by_homeownerA',
+      status: 'posted',
+    });
   });
 });

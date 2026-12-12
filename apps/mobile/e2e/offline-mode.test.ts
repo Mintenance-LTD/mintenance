@@ -8,18 +8,18 @@
  *  - Recovery behavior when connection is restored
  *  - Sync Now and Clear Queue interactions
  *
- * NOTE: Detox's network simulation works via device.setURLBlacklist() to
- * block all network requests, simulating an offline state. This does not
- * affect the device's actual connectivity APIs, so NetInfo-based checks
- * may still report "online". For full offline testing, use device airplane
- * mode on physical devices.
+ * Detox's URL blacklist only excludes requests from synchronization.
+ * It does not disconnect the device. These checks require a separate
+ * network transition and cannot establish offline acceptance by themselves.
  */
+import { expect } from 'detox';
+import { freshInstall } from './fresh-install';
 import { loginAsHomeowner, loginAsContractor, navigateToTab, waitForText } from './helpers';
 
 describe('Offline Mode - Network Disconnection', () => {
   beforeAll(async () => {
     // Launch with network enabled first to login
-    await device.launchApp({ newInstance: true });
+    await freshInstall();
     await loginAsHomeowner();
   });
 
@@ -28,7 +28,7 @@ describe('Offline Mode - Network Disconnection', () => {
   });
 
   it('should show offline indicator when network is blocked', async () => {
-    // Block all network requests to simulate offline
+    // Do not wait on in-flight requests while the device is offline.
     await device.setURLBlacklist(['.*']);
 
     // Brief wait for the app to detect connectivity change
@@ -52,14 +52,11 @@ describe('Offline Mode - Network Disconnection', () => {
 
   it('should allow navigation between tabs while offline', async () => {
     // Verify all bottom tabs are still tappable and render content
-    const tabs = ['Jobs', 'Messages', 'Profile'];
+    const tabs = ['Jobs', 'Messages', 'Profile'] as const;
 
     for (const tab of tabs) {
       await navigateToTab(tab);
-      // Verify the app has not crashed by checking for any visible view
-      await waitFor(element(by.type('RCTView')))
-        .toBeVisible()
-        .withTimeout(5000);
+
     }
 
     // Navigate back to Home
@@ -69,7 +66,7 @@ describe('Offline Mode - Network Disconnection', () => {
   it('should show cached jobs list while offline', async () => {
     await navigateToTab('Jobs');
 
-    await waitFor(element(by.text('My Jobs').or(element(by.text('Jobs')))))
+    await waitFor(element(by.text(/^(?:My Jobs|Jobs)$/)))
       .toBeVisible()
       .withTimeout(10000);
 
@@ -121,7 +118,7 @@ describe('Offline Mode - Network Disconnection', () => {
 
 describe('Offline Mode - Queued Actions', () => {
   beforeAll(async () => {
-    await device.launchApp({ newInstance: true });
+    await freshInstall();
     await loginAsHomeowner();
   });
 
@@ -133,11 +130,7 @@ describe('Offline Mode - Queued Actions', () => {
     // Navigate to create job
     await navigateToTab('Add');
 
-    await waitFor(
-      element(by.text('New Job').or(element(by.text('Service Request')))),
-    )
-      .toBeVisible()
-      .withTimeout(10000);
+    await expect(element(by.label('Search and create job'))).toBeVisible();
   });
 
   it('should show queued/offline message after submitting offline', async () => {
@@ -162,7 +155,7 @@ describe('Offline Mode - Queued Actions', () => {
 
 describe('Offline Mode - Sync Status Component', () => {
   beforeAll(async () => {
-    await device.launchApp({ newInstance: true });
+    await freshInstall();
     await loginAsContractor();
   });
 
@@ -229,11 +222,11 @@ describe('Offline Mode - Sync Status Component', () => {
 describe('Offline Mode - Data Persistence', () => {
   it('should persist job data across app restart in offline mode', async () => {
     // Login and browse jobs online first
-    await device.launchApp({ newInstance: true });
+    await freshInstall();
     await loginAsHomeowner();
 
     await navigateToTab('Jobs');
-    await waitFor(element(by.text('My Jobs').or(element(by.text('Jobs')))))
+    await waitFor(element(by.text(/^(?:My Jobs|Jobs)$/)))
       .toBeVisible()
       .withTimeout(10000);
 

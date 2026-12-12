@@ -69,7 +69,7 @@ export async function readReportStaffFollowup(
   }
   const staff: ReportStaffFollowup = {
     propertyId,
-    canManage: access.role === 'owner',
+    canManage: access.role === 'owner' || assigneeId === actor,
     assigneeName: null,
     needsReassignment: false,
     dueAt: result.data?.due_at ?? null,
@@ -89,7 +89,11 @@ export async function readReportStaffFollowup(
   ]);
   if (person.error) throw person.error;
   if (!person.data || !assigneeAccess.authorized) {
-    return { ...staff, needsReassignment: true };
+    return {
+      ...staff,
+      canManage: access.role === 'owner',
+      needsReassignment: true,
+    };
   }
   return {
     ...staff,

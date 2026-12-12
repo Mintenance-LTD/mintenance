@@ -45,6 +45,7 @@ export function AvailabilitySettings({
               <label className='relative inline-flex items-center cursor-pointer'>
                 <input
                   type='checkbox'
+                  aria-label={`Available on ${slot.day}`}
                   className='sr-only peer'
                   checked={slot.isAvailable}
                   onChange={(e) =>
@@ -61,6 +62,7 @@ export function AvailabilitySettings({
             <div className='flex items-center gap-2 text-sm'>
               <input
                 type='time'
+                aria-label={`${slot.day} start time`}
                 value={slot.startTime}
                 onChange={(e) =>
                   updateAvailability(
@@ -75,6 +77,7 @@ export function AvailabilitySettings({
               <span className='text-slate-400'>-</span>
               <input
                 type='time'
+                aria-label={`${slot.day} end time`}
                 value={slot.endTime}
                 onChange={(e) =>
                   updateAvailability(slot.dayOfWeek, 'endTime', e.target.value)

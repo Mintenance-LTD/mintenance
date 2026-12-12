@@ -7,6 +7,7 @@ const {
   checkRelease,
   requiredMigrations,
   verifyApplied,
+  verifySecurity,
   digest,
 } = require('./check-release-migrations.cjs');
 function fixture(t) {
@@ -118,10 +119,30 @@ test('successful preflight uses a bounded nonredirecting service-only request', 
       assert.equal(options.method, 'POST');
       assert.equal(options.headers.apikey, 'test-service-key');
       assert.ok(options.signal);
-      return new Response(JSON.stringify([{ version: '002', name: 'new' }]));
+      return new Response(
+        JSON.stringify(
+          url.pathname.endsWith('release_security_status')
+            ? {
+                jobs_rls: true,
+                job_updates: true,
+                message_inserts: true,
+                private_storage: true,
+                private_rpc: true,
+                visit_conflicts: true,
+              }
+            : [{ version: '002', name: 'new' }]
+        )
+      );
     },
   });
   assert.equal(result.checked, 1);
+});
+test('security preflight requires every control to pass', () => {
+  assert.throws(
+    () => verifySecurity({ jobs_rls: false, visit_conflicts: true }),
+    /jobs_rls/
+  );
+  assert.throws(() => verifySecurity(null), /private_storage/);
 });
 test('MCP timestamp alias accepted only with an unambiguous exact name', () => {
   const required = [{ version: '002', name: 'new' }];

@@ -64,9 +64,7 @@ export function MintEditorialContractorDashboardRail({
   const aiTip =
     metrics.completionRate >= 90 && metrics.completedJobs >= 3
       ? `Your completion rate is ${Math.round(metrics.completionRate)}%. Keep customers informed as work progresses.`
-      : held > 0
-        ? `${formatMoney(held)} held in escrow before fees. ${PAYMENT_RELEASE_COPY.summary} ${PAYMENT_RELEASE_COPY.details}`
-        : 'Reply promptly during business hours and give homeowners a clear next step.';
+      : 'Reply promptly during business hours and give homeowners a clear next step.';
 
   return (
     <div className='col' style={{ gap: 18 }}>
@@ -210,10 +208,12 @@ export function MintEditorialContractorDashboardRail({
             className='t-body'
             style={{ fontSize: 13, color: 'var(--me-ink-2)', margin: 0 }}
           >
-            {held > 0 && `${formatMoney(held)} held in escrow. ${PAYMENT_RELEASE_COPY.details}`}
+            {held > 0 &&
+              `${formatMoney(held)} held in escrow. ${PAYMENT_RELEASE_COPY.details}`}
             {disputed > 0 && (
               <span style={{ display: 'block', marginTop: held > 0 ? 8 : 0 }}>
-                {formatMoney(disputed)} held in dispute. Payment release is paused.
+                {formatMoney(disputed)} held in dispute. Payment release is
+                paused.
               </span>
             )}
           </p>

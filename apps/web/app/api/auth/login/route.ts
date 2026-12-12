@@ -98,18 +98,25 @@ export const POST = withApiHandler(
     }
 
     // Check if user has MFA enabled and their role
-    const { data: userData } = await serverSupabase
+    const { data: userData, error: profileError } = await serverSupabase
       .from('profiles')
       .select('mfa_enabled, role')
       .eq('id', result.user.id)
       .single();
 
-    const mfaEnabled = userData?.mfa_enabled || false;
-    const isAdmin = userData?.role === 'admin';
+    if (profileError || !userData || userData.role !== result.user.role) {
+      throw new UnauthorizedError('Unable to verify account security settings');
+    }
+    const mfaEnabled = userData.mfa_enabled === true;
+    const isAdmin = userData.role === 'admin';
 
     // Admin accounts MUST have MFA enabled — block login if not set up
     if (isAdmin && !mfaEnabled) {
-      const setupSession = await MFAService.createPreMFASession(result.user.id, getClientIp(request), request.headers.get('user-agent') || undefined);
+      const setupSession = await MFAService.createPreMFASession(
+        result.user.id,
+        getClientIp(request),
+        request.headers.get('user-agent') || undefined
+      );
       logger.warn('Admin login blocked: MFA not configured', {
         service: 'auth',
         userId: result.user.id,
@@ -134,7 +141,7 @@ export const POST = withApiHandler(
     const trustedDeviceToken = trustedDeviceMatch?.[1];
 
     let isTrustedDevice = false;
-    if (trustedDeviceToken && mfaEnabled) {
+    if (trustedDeviceToken && mfaEnabled && !isAdmin) {
       const clientIp = getClientIp(request);
       const requestIp = clientIp === 'unknown' ? undefined : clientIp;
       const requestUa = request.headers.get('user-agent') || undefined;

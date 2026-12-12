@@ -7,6 +7,7 @@ it.each([
   ['posted', 0, 'View details'],
   ['assigned', 3, 'Review upcoming work'],
   ['in_progress', 3, 'Track progress'],
+  ['disputed', 1, 'Review dispute'],
   ['completed', 3, 'Review completed work'],
   ['cancelled', 3, 'View details'],
 ])(

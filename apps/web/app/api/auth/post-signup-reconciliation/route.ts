@@ -14,23 +14,20 @@
  *
  * This endpoint is idempotent (the underlying
  * `initialize_trial_period` SQL function checks for an existing
- * trial). Mobile calls it once, after `supabase.auth.signUp` returns
- * a confirmed user, with the user's bearer token.
+ * trial). Mobile calls it after sign-in with the user's bearer token.
  */
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { withApiHandler } from '@/lib/api/with-api-handler';
-import { serverSupabase } from '@/lib/api/supabaseServer';
 import { logger } from '@mintenance/shared';
 
 const reconcileBodySchema = z.object({
-  // The role the user picked at signup. Optional because we'll fall
-  // back to the role on the user's profile row if not supplied.
+  // Older mobile clients send this hint. It cannot authorize a trial.
   role: z.enum(['homeowner', 'contractor']).optional(),
 });
 
 export const POST = withApiHandler(
-  { rateLimit: { maxRequests: 10 } },
+  { roles: ['homeowner', 'contractor'], rateLimit: { maxRequests: 10 } },
   async (request, { user }) => {
     let body: unknown;
     try {
@@ -47,18 +44,13 @@ export const POST = withApiHandler(
       );
     }
 
-    // Resolve the role from either the body or the user's profile row.
-    let role = parsed.data.role;
-    if (!role) {
-      const { data: profile } = await serverSupabase
-        .from('profiles')
-        .select('role')
-        .eq('id', user.id)
-        .maybeSingle();
-      role = (profile?.role ?? user.role) as
-        | 'homeowner'
-        | 'contractor'
-        | undefined;
+    // Both session resolvers verify the current role against the profile.
+    const role = user.role;
+    if (parsed.data.role && parsed.data.role !== role) {
+      return NextResponse.json(
+        { error: 'Account role has changed. Refresh your session.' },
+        { status: 409 }
+      );
     }
 
     const actions: string[] = [];

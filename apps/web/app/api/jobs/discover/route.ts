@@ -40,6 +40,11 @@
  * round-trip a second list.
  */
 import { NextResponse } from 'next/server';
+import {
+  hasMarketplaceVerification,
+  marketplaceCoordinate,
+  MARKETPLACE_SEARCH_MARGIN_KM,
+} from '@/lib/services/jobs/marketplace-privacy';
 import { z } from 'zod';
 import { JOB_CATEGORIES } from '@mintenance/api-contracts';
 import { serverSupabase } from '@/lib/api/supabaseServer';
@@ -123,9 +128,7 @@ export const GET = withApiHandler(
           .select('skill_name')
           .eq('contractor_id', user.id),
       ]);
-      const verified =
-        vRow?.verification_status === 'verified' ||
-        vRow?.admin_verified === true;
+      const verified = hasMarketplaceVerification(vRow);
       if (!verified) {
         return NextResponse.json({
           jobs: [],
@@ -169,19 +172,21 @@ export const GET = withApiHandler(
     const hasGeoFilter =
       typeof latitude === 'number' && typeof longitude === 'number';
 
-    // PostGIS-first: resolve the in-radius set via the GIST index.
-    // `null` means the RPC isn't deployed yet → JS Haversine fallback.
-    // distanceById carries km-from-search-center into the response.
+    // Use the geographic index for a padded candidate set. Only the
+    // coarse map coordinates determine inclusion and distance in the response.
     let geoJobIds: string[] | null = null;
     const distanceById = new Map<string, number | null>();
     if (hasGeoFilter) {
-      const geoJobs = await fetchGeoJobs(latitude, longitude, radiusKm);
+      const geoJobs = await fetchGeoJobs(
+        latitude,
+        longitude,
+        Math.min(500, radiusKm + MARKETPLACE_SEARCH_MARGIN_KM)
+      );
       if (geoJobs !== null) {
         if (geoJobs.length === 0) {
           return NextResponse.json({ jobs: [] });
         }
         geoJobIds = geoJobs.map((g) => g.jobId);
-        for (const g of geoJobs) distanceById.set(g.jobId, g.distanceKm);
       }
     }
     const usePostgis = geoJobIds !== null;
@@ -190,7 +195,7 @@ export const GET = withApiHandler(
       .from('jobs')
       .select(
         `
-        id, title, category, urgency, budget, budget_min, budget_max,
+        id, title, category, urgency, budget, budget_min, budget_max, show_budget_to_contractors,
         latitude, longitude, created_at, location, photos,
         homeowner:homeowner_id ( first_name ),
         building_assessments!building_assessments_job_id_fkey ( id ),
@@ -199,6 +204,7 @@ export const GET = withApiHandler(
       )
       .eq('status', 'posted')
       .is('contractor_id', null)
+      .is('archived_at', null)
       .not('latitude', 'is', null)
       .not('longitude', 'is', null);
 
@@ -216,11 +222,8 @@ export const GET = withApiHandler(
       query = query.in('id', geoJobIds);
     }
 
-    // Fallback path only: fetch a wider candidate pool than `limit` so
-    // rows remain after the JS radius filter trims the ones outside the
-    // visible area. With PostGIS the id set is already radius-exact.
-    const fetchLimit =
-      hasGeoFilter && !usePostgis ? Math.min(limit * 5, 500) : limit;
+    // Read a wider pool before filtering against the approximate coordinates.
+    const fetchLimit = hasGeoFilter ? Math.min(limit * 5, 500) : limit;
     query = query.order('created_at', { ascending: false }).limit(fetchLimit);
 
     const { data, error } = await query;
@@ -250,13 +253,11 @@ export const GET = withApiHandler(
 
     let rows = (data ?? []) as JobRow[];
 
-    // JS Haversine radius filter — fallback path only (see helpers.ts).
-    // Stash the computed distance so the response carries it in this
-    // path too.
-    if (hasGeoFilter && !usePostgis) {
+    // The client receives distance from the same coarse point as its map marker.
+    if (hasGeoFilter) {
       rows = rows.filter((row) => {
-        const rowLat = toNum(row.latitude);
-        const rowLng = toNum(row.longitude);
+        const rowLat = marketplaceCoordinate(row.latitude);
+        const rowLng = marketplaceCoordinate(row.longitude);
         if (rowLat === null || rowLng === null) return false;
         const distance = haversineKm(latitude, longitude, rowLat, rowLng);
         if (distance <= radiusKm) {
@@ -287,11 +288,18 @@ export const GET = withApiHandler(
         title: row.title ?? '',
         category: row.category ?? 'general',
         urgency: row.urgency ?? 'medium',
-        budget: toNum(row.budget),
-        budget_min: toNum(row.budget_min),
-        budget_max: toNum(row.budget_max),
-        latitude: toNum(row.latitude),
-        longitude: toNum(row.longitude),
+        budget:
+          row.show_budget_to_contractors === false ? null : toNum(row.budget),
+        budget_min:
+          row.show_budget_to_contractors === false
+            ? null
+            : toNum(row.budget_min),
+        budget_max:
+          row.show_budget_to_contractors === false
+            ? null
+            : toNum(row.budget_max),
+        latitude: marketplaceCoordinate(row.latitude),
+        longitude: marketplaceCoordinate(row.longitude),
         created_at: row.created_at,
         homeowner_first_name: firstName,
         // 2026-07-17: km from the SEARCH CENTER (map origin), null when

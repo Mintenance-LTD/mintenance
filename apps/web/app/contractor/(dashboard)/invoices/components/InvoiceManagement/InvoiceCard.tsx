@@ -9,7 +9,6 @@ import {
   Send,
   Edit,
   Download,
-  CheckCircle,
   AlertCircle,
   Clock,
 } from 'lucide-react';
@@ -27,14 +26,14 @@ import { ActionMenu } from './ActionMenu';
 export const InvoiceCard = ({
   invoice,
   onSend,
-  onMarkPaid,
+  onEdit,
   onRemind,
   onDelete,
   onDownloadPDF,
 }: {
   invoice: Invoice;
   onSend: (id: string) => void;
-  onMarkPaid: (id: string) => void;
+  onEdit: (id: string) => void;
   onRemind: (id: string) => void;
   onDelete: (id: string) => void;
   onDownloadPDF: (id: string) => void;
@@ -56,15 +55,15 @@ export const InvoiceCard = ({
       <div className='p-6'>
         {/* Header Row */}
         <div className='flex items-start justify-between mb-4'>
-          <div className='flex items-start gap-4'>
+          <div className='flex min-w-0 items-start gap-3'>
             {/* Client Avatar */}
             <div className='w-12 h-12 rounded-xl bg-gradient-to-br from-teal-100 to-emerald-100 flex items-center justify-center text-teal-700 font-semibold text-sm'>
               {getInitials(invoice.client_name)}
             </div>
 
             {/* Invoice Info */}
-            <div>
-              <div className='flex items-center gap-2 mb-1'>
+            <div className='min-w-0 [overflow-wrap:anywhere]'>
+              <div className='flex flex-wrap items-center gap-2 mb-1'>
                 <h3 className='text-lg font-semibold text-gray-900'>
                   #{invoice.invoice_number}
                 </h3>
@@ -84,7 +83,7 @@ export const InvoiceCard = ({
           <ActionMenu
             invoice={invoice}
             onSend={onSend}
-            onMarkPaid={onMarkPaid}
+            onEdit={onEdit}
             onRemind={onRemind}
             onDelete={onDelete}
             onDownloadPDF={onDownloadPDF}
@@ -95,7 +94,7 @@ export const InvoiceCard = ({
         <div className='h-px bg-gray-200 my-4' />
 
         {/* Amount and Dates Row */}
-        <div className='flex items-end justify-between'>
+        <div className='flex flex-wrap gap-4 items-end justify-between'>
           <div className='space-y-3'>
             {/* Amount */}
             <div>
@@ -113,7 +112,7 @@ export const InvoiceCard = ({
             </div>
 
             {/* Dates */}
-            <div className='flex items-center gap-6 text-sm'>
+            <div className='flex flex-wrap items-center gap-3 text-sm'>
               {invoice.issue_date && (
                 <div className='flex items-center gap-2 text-gray-600'>
                   <Calendar className='w-4 h-4' />
@@ -139,21 +138,13 @@ export const InvoiceCard = ({
           <div className='flex items-center gap-2'>
             {isDraft && (
               <>
-                {/* Audit follow-up (2026-04-29): the web route
-                    `/invoices/[id]/edit` doesn't exist; invoice
-                    editing is mobile-only via the
-                    `CreateInvoiceScreen` editor mode (it accepts an
-                    `invoiceId` route param to enter edit mode). Web
-                    "Edit" now opens the read view (`[invoiceId]`,
-                    note the param name) so the click does something
-                    instead of 404'ing — re-link to the dedicated
-                    edit page once it ships. */}
-                <Link href={`/invoices/${invoice.id}`}>
-                  <button className='px-4 py-2.5 rounded-lg border border-gray-300 text-gray-700 font-medium hover:bg-gray-50 transition-all text-sm'>
-                    <Edit className='w-4 h-4 inline mr-1.5' />
-                    Edit
-                  </button>
-                </Link>
+                <button
+                  onClick={() => onEdit(invoice.id)}
+                  className='px-4 py-2.5 rounded-lg border border-gray-300 text-gray-700 font-medium hover:bg-gray-50 transition-all text-sm'
+                >
+                  <Edit className='w-4 h-4 inline mr-1.5' />
+                  Edit
+                </button>
                 <button
                   onClick={() => onSend(invoice.id)}
                   className='px-5 py-2.5 rounded-lg bg-teal-600 text-white font-medium hover:bg-teal-700 transition-all text-sm'
@@ -173,13 +164,6 @@ export const InvoiceCard = ({
                   <Send className='w-4 h-4 inline mr-1.5' />
                   Remind
                 </button>
-                <button
-                  onClick={() => onMarkPaid(invoice.id)}
-                  className='px-5 py-2.5 rounded-lg bg-green-600 text-white font-medium hover:bg-green-700 transition-all text-sm'
-                >
-                  <CheckCircle className='w-4 h-4 inline mr-1.5' />
-                  Mark Paid
-                </button>
               </>
             )}
 
@@ -191,13 +175,6 @@ export const InvoiceCard = ({
                 >
                   <AlertCircle className='w-4 h-4 inline mr-1.5' />
                   Send Reminder
-                </button>
-                <button
-                  onClick={() => onMarkPaid(invoice.id)}
-                  className='px-4 py-2.5 rounded-lg border border-green-300 text-green-700 font-medium hover:bg-green-50 transition-all text-sm'
-                >
-                  <CheckCircle className='w-4 h-4 inline mr-1.5' />
-                  Mark Paid
                 </button>
               </>
             )}

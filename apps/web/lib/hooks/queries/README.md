@@ -38,31 +38,6 @@ const prefetchJob = usePrefetchJob();
 <Link onMouseEnter={() => prefetchJob(jobId)}>View Job</Link>
 ```
 
-### Contractors
-
-```typescript
-import { useContractors, useContractor, useContractorReviews } from '@/lib/hooks/queries';
-
-// Fetch contractors list
-const { data } = useContractors({
-  skills: ['plumbing'],
-  verified: true,
-  minRating: 4.0
-});
-
-// Fetch contractor profile
-const { data: contractor } = useContractor(contractorId);
-
-// Fetch reviews
-const { data: reviews } = useContractorReviews(contractorId);
-
-// Search contractors
-const { data: results } = useContractorSearch(searchQuery, {
-  location: 'London',
-  skills: ['electrical']
-});
-```
-
 ### Profile & Authentication
 
 ```typescript
@@ -80,27 +55,6 @@ await updateProfile.mutateAsync({
   first_name: 'John',
   bio: 'Professional plumber'
 });
-```
-
-### Bids
-
-```typescript
-import { useJobBids, useSubmitBid, useAcceptBid } from '@/lib/hooks/queries';
-
-// Fetch bids for a job
-const { data: bids } = useJobBids(jobId);
-
-// Submit a bid
-const submitBid = useSubmitBid();
-await submitBid.mutateAsync({
-  job_id: jobId,
-  amount: 500,
-  message: 'I can start next week'
-});
-
-// Accept a bid
-const acceptBid = useAcceptBid();
-await acceptBid.mutateAsync(bidId);
 ```
 
 ### Messages

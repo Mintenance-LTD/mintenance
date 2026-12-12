@@ -109,9 +109,9 @@ export function LoginForm() {
           </span>
         </Link>
 
-        <h2 id='login-heading' className='t-h1' style={{ marginBottom: 6 }}>
+        <h1 id='login-heading' className='t-h1' style={{ marginBottom: 6 }}>
           Welcome back
-        </h2>
+        </h1>
         <p
           className='t-body'
           style={{ marginBottom: 28, color: 'var(--me-ink-2)' }}

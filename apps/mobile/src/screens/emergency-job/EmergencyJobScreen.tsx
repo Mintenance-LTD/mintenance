@@ -1,24 +1,3 @@
-/**
- * EmergencyJobScreen — fast-path posting flow for genuine emergencies
- * (leak, no heat, power loss, locked out, smashed window, gas smell).
- *
- * Reference: redesign-v2 homeowner-deck screen 09 "Emergency job".
- * Distinct from the general ServiceRequest flow: 6 fixed icon-led tiles
- * (no category browsing), single-screen — pick → property → photo →
- * post, all with `urgency: 'emergency'` so the existing nearby-contractor
- * fan-out targets emergency-eligible tradespeople first.
- *
- * Honesty notes baked into the UI:
- *  - "Emergency jobs cost 1.4-1.8× normal" callout up top (real Mint
- *    behaviour — emergency rates are higher).
- *  - "Mint will only post if 5+ verified trades are awake within 4 mi"
- *    sets expectation that posting can soft-fail; the API doesn't
- *    enforce this yet, so it reads as our promise for the audit, not
- *    a current backend gate.
- *  - Voice notes are a follow-up — the button is wired with a friendly
- *    "Coming soon" alert rather than left dead. Photo capture works
- *    today (same flow as ServiceRequest).
- */
 import React, { useState, useCallback, useMemo } from 'react';
 import {
   View,
@@ -51,9 +30,6 @@ import { styles } from './styles';
 
 type Nav = NativeStackNavigationProp<ModalStackParamList, 'EmergencyJob'>;
 
-// Six emergency types from the design, mapped onto canonical JOB_CATEGORIES
-// + subcategory + auto-generated title so the contractor side gets a
-// recognisable post without the homeowner typing anything.
 interface EmergencyType {
   key: string;
   label: string;
@@ -118,16 +94,6 @@ const TYPES: readonly EmergencyType[] = [
     tint: me.bg3,
     fg: me.ink2,
   },
-  {
-    key: 'gas',
-    label: 'Gas smell',
-    icon: 'warning',
-    category: 'heating',
-    subcategory: 'gas',
-    title: 'Emergency — gas smell',
-    tint: me.errBg,
-    fg: me.errFg,
-  },
 ];
 
 // Property type uses `property_name` + optional `address`/`city`. Pick the
@@ -150,7 +116,7 @@ export const EmergencyJobScreen: React.FC<Props> = ({ navigation, route }) => {
   const insets = useSafeAreaInsets();
   const { user } = useAuth();
   const initialPropertyId = route.params?.propertyId;
-  const [selectedKey, setSelectedKey] = useState<string>('leak');
+  const [selectedKey, setSelectedKey] = useState<string | null>(null);
   const [photoUri, setPhotoUri] = useState<string | null>(null);
   const queryClient = useQueryClient();
   const phoneVerification = usePhoneVerificationGate();
@@ -174,7 +140,7 @@ export const EmergencyJobScreen: React.FC<Props> = ({ navigation, route }) => {
     [properties, selectedPropertyId]
   );
 
-  const selectedType = TYPES.find((t) => t.key === selectedKey) ?? TYPES[0]!;
+  const selectedType = TYPES.find((t) => t.key === selectedKey);
 
   const handleTakePhoto = useCallback(async () => {
     try {
@@ -198,18 +164,9 @@ export const EmergencyJobScreen: React.FC<Props> = ({ navigation, route }) => {
     }
   }, []);
 
-  const handleVoiceNote = useCallback(() => {
-    // Voice note is in the design but not yet on the backend — the
-    // jobs schema accepts a description string, not an audio blob.
-    // Flag this clearly rather than ship a fake recorder.
-    Alert.alert(
-      'Voice notes — coming soon',
-      'For now, tap "Take photo" to capture the situation, or post without a photo. We\'ll route to the right tradespeople either way.'
-    );
-  }, []);
-
   const postMutation = useMutation({
     mutationFn: async () => {
+      if (!selectedType) throw new Error('Choose a repair first.');
       if (!user) throw new Error('You need to sign in first.');
       if (!selectedProperty) {
         throw new Error('Add a property first so contractors know where.');
@@ -247,10 +204,9 @@ export const EmergencyJobScreen: React.FC<Props> = ({ navigation, route }) => {
       // 2026-06-06 audit: refresh job lists so the new emergency job shows
       // on return without a manual pull-to-refresh.
       queryClient.invalidateQueries({ queryKey: queryKeys.jobs.all });
-      const where = displayAddress(selectedProperty);
       Alert.alert(
-        'Posted',
-        `We're paging verified ${selectedType.label.toLowerCase()} tradespeople near ${where} now. You'll get a notification the moment one accepts.`,
+        'Job posted',
+        'Check your jobs for responses from tradespeople.',
         [{ text: 'OK', onPress: () => navigation.goBack() }]
       );
     },
@@ -269,7 +225,8 @@ export const EmergencyJobScreen: React.FC<Props> = ({ navigation, route }) => {
     },
   });
 
-  const canPost = !!selectedProperty && !postMutation.isPending;
+  const canPost =
+    !!selectedType && !!selectedProperty && !postMutation.isPending;
 
   return (
     <View style={styles.container}>
@@ -295,11 +252,9 @@ export const EmergencyJobScreen: React.FC<Props> = ({ navigation, route }) => {
       >
         <Text style={styles.headline}>Emergency</Text>
         <Text style={styles.sub}>
-          A leak, a power cut, a no-heat morning. Mint will text verified
-          emergency tradespeople near you now.
+          Request an urgent repair. Prices and response times vary. A response
+          is not guaranteed.
         </Text>
-
-        <PhoneVerificationBanner />
 
         <View style={styles.honestNote}>
           <Ionicons
@@ -308,12 +263,16 @@ export const EmergencyJobScreen: React.FC<Props> = ({ navigation, route }) => {
             color={me.warnFg}
           />
           <Text style={styles.honestNoteText}>
-            Emergency jobs typically cost 1.4–1.8×. Mint only posts when there
-            are verified trades awake within 4 miles.
+            Smell gas? Leave the building and call the gas emergency service
+            immediately from outside. In England, Scotland and Wales call 0800
+            111 999. In Northern Ireland call 0800 002 001. Do not wait for a
+            tradesperson.
           </Text>
         </View>
 
-        <Text style={styles.sectionEyebrow}>What's happening?</Text>
+        <PhoneVerificationBanner />
+
+        <Text style={styles.sectionEyebrow}>What’s happening?</Text>
         <View style={styles.tileGrid}>
           {TYPES.map((t) => {
             const active = t.key === selectedKey;
@@ -387,15 +346,6 @@ export const EmergencyJobScreen: React.FC<Props> = ({ navigation, route }) => {
               {photoUri ? 'Photo ready' : 'Take photo'}
             </Text>
           </TouchableOpacity>
-          <TouchableOpacity
-            style={styles.captureBtn}
-            onPress={handleVoiceNote}
-            accessibilityRole='button'
-            accessibilityLabel='Record a voice note'
-          >
-            <Ionicons name='mic-outline' size={18} color={me.ink} />
-            <Text style={styles.captureBtnText}>Voice note</Text>
-          </TouchableOpacity>
         </View>
         {photoUri ? (
           <Image source={{ uri: photoUri }} style={styles.preview} />
@@ -408,6 +358,7 @@ export const EmergencyJobScreen: React.FC<Props> = ({ navigation, route }) => {
         <TouchableOpacity
           style={[styles.postBtn, !canPost && styles.postBtnDisabled]}
           disabled={!canPost}
+          accessibilityState={{ disabled: !canPost }}
           onPress={() => postMutation.mutate()}
           accessibilityRole='button'
           accessibilityLabel='Post emergency job'
@@ -416,7 +367,9 @@ export const EmergencyJobScreen: React.FC<Props> = ({ navigation, route }) => {
             <ActivityIndicator color={me.onBrand} />
           ) : (
             <Text style={styles.postBtnText}>
-              Page tradespeople — {selectedType.label.toLowerCase()} →
+              {selectedType
+                ? `Post job — ${selectedType.label.toLowerCase()}`
+                : 'Choose a repair first'}
             </Text>
           )}
         </TouchableOpacity>

@@ -144,6 +144,7 @@ export function VisitDetail({
           key={`${visit.id}:${visit.date}:${visit.time}:${visit.endTime}:${visit.clientResponse}`}
           visit={visit}
           onSaved={() => router.refresh()}
+          onRefresh={() => window.location.reload()}
         />
       </section>
       <section aria-labelledby='visit-history-title' className={styles.card}>

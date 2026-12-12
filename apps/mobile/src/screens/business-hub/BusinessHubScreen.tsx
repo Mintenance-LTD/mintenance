@@ -158,6 +158,7 @@ export const BusinessHubScreen: React.FC = () => {
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
       <ScrollView
+        testID='business-scroll'
         showsVerticalScrollIndicator={false}
         contentContainerStyle={styles.scrollContent}
       >

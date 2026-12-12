@@ -27,13 +27,19 @@ import { NotificationService } from '@/lib/services/notifications/NotificationSe
 // Generate invoice number
 async function generateInvoiceNumber(contractorId: string): Promise<string> {
   const year = new Date().getFullYear();
-  const { count } = await serverSupabase
+  const { data, error } = await serverSupabase
     .from('invoices')
-    .select('id', { count: 'exact', head: true })
+    .select('invoice_number')
     .eq('contractor_id', contractorId)
-    .like('invoice_number', `INV-${year}-%`);
+    .like('invoice_number', `INV-${year}-%`)
+    .order('invoice_number', { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (error) throw new InternalServerError('Failed to allocate invoice number');
 
-  const nextNumber = (count || 0) + 1;
+  // Counting rows can reuse an existing number when a draft was deleted.
+  const lastNumber = Number(data?.invoice_number?.split('-').at(-1) ?? 0);
+  const nextNumber = Number.isSafeInteger(lastNumber) ? lastNumber + 1 : 1;
   return `INV-${year}-${nextNumber.toString().padStart(5, '0')}`;
 }
 
@@ -89,35 +95,37 @@ async function notifyHomeownerOfInvoice(
 async function sendInvoiceEmail(
   invoice: Record<string, unknown>,
   contractor: Record<string, unknown>
-): Promise<void> {
+): Promise<boolean> {
   const clientEmail = invoice.client_email as string;
   if (!clientEmail) {
     logger.warn('No client email on invoice, skipping email send', {
       invoiceId: invoice.id,
     });
-    return;
+    return false;
   }
 
-  const baseUrl = process.env.NEXT_PUBLIC_APP_URL || 'https://mintenance.com';
+  const baseUrl =
+    process.env.NEXT_PUBLIC_APP_URL || 'https://www.mintenance.co.uk';
   const contractorName =
     ((contractor as Record<string, unknown>).full_name as string) ||
     ((contractor as Record<string, unknown>).name as string) ||
     'Your contractor';
 
-  await EmailService.sendInvoiceNotificationEmail(clientEmail, {
-    clientName: (invoice.client_name as string) || 'there',
-    contractorName,
-    invoiceNumber: invoice.invoice_number as string,
-    title: (invoice.title as string) || 'Services rendered',
-    totalAmount: invoice.total_amount as number,
-    dueDate: invoice.due_date as string,
-    viewUrl: `${baseUrl}/invoices/${invoice.id as string}`,
-  });
-
-  logger.info('Invoice email sent', {
-    invoiceId: invoice.id,
+  const emailSent = await EmailService.sendInvoiceNotificationEmail(
     clientEmail,
-  });
+    {
+      clientName: (invoice.client_name as string) || 'there',
+      contractorName,
+      invoiceNumber: invoice.invoice_number as string,
+      title: (invoice.title as string) || 'Services rendered',
+      totalAmount: invoice.total_amount as number,
+      dueDate: invoice.due_date as string,
+      viewUrl: `${baseUrl}/invoices/${invoice.id as string}`,
+    }
+  );
+
+  if (emailSent) logger.info('Invoice email sent', { invoiceId: invoice.id });
+  return emailSent;
 }
 
 /**
@@ -135,8 +143,14 @@ export const GET = withApiHandler(
     const jobId = searchParams.get('jobId');
     const periodStart = searchParams.get('period_start');
     const periodEnd = searchParams.get('period_end');
-    const requestedLimit = Number.parseInt(searchParams.get('limit') || '50', 10);
-    const requestedOffset = Number.parseInt(searchParams.get('offset') || '0', 10);
+    const requestedLimit = Number.parseInt(
+      searchParams.get('limit') || '50',
+      10
+    );
+    const requestedOffset = Number.parseInt(
+      searchParams.get('offset') || '0',
+      10
+    );
     const limit = Number.isFinite(requestedLimit)
       ? Math.min(Math.max(requestedLimit, 1), 100)
       : 50;
@@ -405,7 +419,9 @@ export const PATCH = withApiHandler(
     // Check if invoice belongs to contractor
     const { data: existingInvoice } = await userDb
       .from('invoices')
-      .select('contractor_id, status, sent_at, total_amount')
+      .select(
+        'contractor_id, status, sent_at, total_amount, line_items, tax_rate, client_email'
+      )
       .eq('id', invoiceId)
       .single();
 
@@ -418,22 +434,45 @@ export const PATCH = withApiHandler(
       throw new BadRequestError('Cannot edit paid invoices');
     }
 
-    // Recalculate totals if line items changed
-    let updateData: Record<string, unknown> = { ...validatedPatchData };
-    if (
-      validatedPatchData.lineItems &&
-      validatedPatchData.taxRate !== undefined
-    ) {
-      const { subtotal, taxAmount, totalAmount } = calculateTotals(
-        validatedPatchData.lineItems,
-        validatedPatchData.taxRate
+    const {
+      lineItems,
+      taxRate,
+      clientName,
+      clientEmail,
+      clientAddress,
+      dueDate,
+      paymentTerms,
+      reminder,
+      ...fields
+    } = validatedPatchData;
+    const editingDraft =
+      lineItems !== undefined ||
+      taxRate !== undefined ||
+      clientName !== undefined ||
+      clientEmail !== undefined;
+    if (editingDraft && existingInvoice.status !== 'draft')
+      throw new BadRequestError('Only drafts can be edited');
+    const updateData: Record<string, unknown> = {
+      ...fields,
+      ...(lineItems !== undefined && { line_items: lineItems }),
+      ...(taxRate !== undefined && { tax_rate: taxRate }),
+      ...(clientName !== undefined && { client_name: clientName }),
+      ...(clientEmail !== undefined && { client_email: clientEmail }),
+      ...(clientAddress !== undefined && { client_address: clientAddress }),
+      ...(dueDate !== undefined && { due_date: dueDate }),
+      ...(paymentTerms !== undefined && { payment_terms: paymentTerms }),
+      updated_at: new Date().toISOString(),
+    };
+    if (lineItems !== undefined || taxRate !== undefined) {
+      const totals = calculateTotals(
+        lineItems ?? existingInvoice.line_items ?? [],
+        taxRate ?? existingInvoice.tax_rate ?? 0
       );
-      updateData = {
-        ...updateData,
-        subtotal,
-        tax_amount: taxAmount,
-        total_amount: totalAmount,
-      };
+      Object.assign(updateData, {
+        subtotal: totals.subtotal,
+        tax_amount: totals.taxAmount,
+        total_amount: totals.totalAmount,
+      });
     }
 
     // 2026-05-23 audit-17 P2: draft → sent stamps sent_at and fires
@@ -444,18 +483,26 @@ export const PATCH = withApiHandler(
       updateData.sent_at = new Date().toISOString();
     }
 
-    // 2026-05-23 audit-24 P2: `reminder:true` PATCH re-fires
-    // sendInvoiceEmail + invoice_received on an already-sent invoice
-    // (the transition gate above wouldn't trigger). Flag isn't a DB
-    // column — strip it from updateData.
-    const isReminderRequest =
-      (validatedPatchData as { reminder?: boolean }).reminder === true;
-    delete (updateData as { reminder?: unknown }).reminder;
+    const isReminderRequest = reminder === true;
+    if (
+      isReminderRequest &&
+      !['sent', 'overdue', 'partial'].includes(existingInvoice.status)
+    ) {
+      throw new BadRequestError('Reminders require an outstanding invoice');
+    }
+    if (
+      (isSendTransition || isReminderRequest) &&
+      !(clientEmail ?? existingInvoice.client_email)
+    ) {
+      throw new BadRequestError('A client email is required');
+    }
 
     // Update invoice
     const { data: invoice, error } = await userDb
       .from('invoices')
       .update(updateData)
+      .eq('contractor_id', user.id)
+      .eq('status', existingInvoice.status)
       .eq('id', invoiceId)
       .select()
       .single();
@@ -465,9 +512,11 @@ export const PATCH = withApiHandler(
       throw new InternalServerError('Failed to update invoice');
     }
 
+    let emailSent: boolean | undefined;
     if ((isSendTransition || isReminderRequest) && invoice) {
+      emailSent = false;
       try {
-        await sendInvoiceEmail(invoice, user);
+        emailSent = await sendInvoiceEmail(invoice, user);
         await notifyHomeownerOfInvoice(invoice);
       } catch (sendErr) {
         logger.error(
@@ -477,12 +526,15 @@ export const PATCH = withApiHandler(
       }
     }
 
-    const message = isReminderRequest
-      ? 'Reminder sent'
-      : isSendTransition
-        ? 'Invoice sent successfully'
-        : 'Invoice updated successfully';
-    return NextResponse.json({ success: true, invoice, message });
+    const message =
+      emailSent === false
+        ? 'Invoice updated but email delivery failed'
+        : isReminderRequest
+          ? 'Reminder sent'
+          : isSendTransition
+            ? 'Invoice sent successfully'
+            : 'Invoice updated successfully';
+    return NextResponse.json({ success: true, invoice, message, emailSent });
   }
 );
 

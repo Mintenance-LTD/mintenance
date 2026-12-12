@@ -43,9 +43,9 @@ export function BudgetStep({
       data-testid='step-3-timeline'
     >
       <div>
-        <h2 className='t-h2' style={{ marginBottom: 4 }}>
+        <h1 className='t-h2' style={{ marginBottom: 4 }}>
           Set your timeline
-        </h2>
+        </h1>
         <p className='t-body' style={{ margin: 0 }}>
           Contractors will bid their own price — you choose the bid that suits
           you best

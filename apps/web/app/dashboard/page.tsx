@@ -124,10 +124,12 @@ export default async function DashboardPage2025() {
   ]);
   const ESCROW_HELD = new Set(['held', 'release_pending']);
 
+  const disputedJobIds = new Set<string>();
   for (const row of escrowRows || []) {
     const status = (row as { status?: string }).status || '';
     const amount = Number((row as { amount?: number }).amount) || 0;
     const jobId = (row as { job_id?: string }).job_id;
+    if (status === 'disputed' && jobId) disputedJobIds.add(jobId);
     if (amount <= 0) continue;
     if (ESCROW_SPENT.has(status)) totalSpent += amount;
     if (ESCROW_HELD.has(status)) {
@@ -219,7 +221,7 @@ export default async function DashboardPage2025() {
     return {
       id: job.id,
       title: job.title || 'Untitled Job',
-      status: job.status,
+      status: disputedJobIds.has(job.id) ? 'disputed' : job.status,
       budget: job.budget || 0,
       category: typeof job.category === 'string' ? job.category : undefined,
       contractor: contractor

@@ -1,6 +1,11 @@
 import { NextResponse } from 'next/server';
 import { serverSupabase } from '@/lib/api/supabaseServer';
-import { BadRequestError } from '@/lib/errors/api-error';
+import {
+  BadRequestError,
+  ForbiddenError,
+  NotFoundError,
+} from '@/lib/errors/api-error';
+import { isMarketplaceContractor } from '@/lib/services/jobs/marketplace-privacy';
 import { withApiHandler } from '@/lib/api/with-api-handler';
 import { z } from 'zod';
 import { validateRequest } from '@/lib/validation/validator';
@@ -40,6 +45,19 @@ export const POST = withApiHandler(
       'swipe_job'
     );
     if (subscriptionCheck) return subscriptionCheck;
+    if (!(await isMarketplaceContractor(user.id))) {
+      throw new ForbiddenError('Contractor verification is required');
+    }
+    const { data: job, error: jobError } = await serverSupabase
+      .from('jobs')
+      .select('budget, show_budget_to_contractors')
+      .eq('id', itemId)
+      .in('status', ['open', 'posted'])
+      .is('contractor_id', null)
+      .is('archived_at', null)
+      .maybeSingle();
+    if (jobError) throw jobError;
+    if (!job) throw new NotFoundError('This job is no longer available');
 
     // Always track view when contractor sees a job
     await serverSupabase.from('job_views').upsert(
@@ -59,13 +77,8 @@ export const POST = withApiHandler(
         .eq('contractor_id', user.id)
         .single();
 
-      if (!existingBid) {
-        const { data: job } = await serverSupabase
-          .from('jobs')
-          .select('budget')
-          .eq('id', itemId)
-          .single();
-        const bidAmount = job?.budget ? parseFloat(job.budget.toString()) : 0;
+      if (!existingBid && job.show_budget_to_contractors !== false) {
+        const bidAmount = job.budget ? parseFloat(job.budget.toString()) : 0;
 
         await serverSupabase.from('bids').insert({
           job_id: itemId,

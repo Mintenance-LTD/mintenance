@@ -1,6 +1,6 @@
 # Mint AI continuation and Roboflow annotation plan
 
-Updated 25 October 2026. Start here for AI/data work. Older rebuild and VLM v2 documents describe
+Updated 8 December 2026. Start here for AI/data work. Older rebuild and VLM v2 documents describe
 historical designs and experiments; they are not proof of the deployed configuration or readiness.
 
 Current migration and staged-release evidence, test results and exact continuation steps:
@@ -137,6 +137,152 @@ No existing labels, batch assignments or review statuses were changed in this se
 
 ## Run the dataset audit
 
+### Local cross-project source library (26 October 2026)
+
+At the owner's request, seven existing COCO versions were downloaded into the ignored local folder
+`training-data/roboflow-candidates-2026-10-26/`. Start with its `README.md` and `summary.json`.
+The exports contain 14,478 image entries, 5,603 with annotations. Exact-byte deduplication produces
+3,183 annotated candidate images; unchanged source exports and attribution are retained. There are
+1,578 exact-image groups spanning different source split assignments, so these old splits must not
+be pooled into a benchmark. Annotation differences and coarse visual matches have separate review
+reports. No new split or training eligibility was assigned.
+
+The library also holds 175 original-resolution images from the four smaller projects and 733 AI
+draft images in a separate `ai-drafts/` folder. Full local box coordinates are available for 534 of
+those drafts; the remainder link to their full Roboflow annotations and saved checkpoint receipts.
+Original-resolution images must not inherit resized-version coordinates without checking transforms.
+All candidates remain pending independent review, source-permission checks and capture grouping.
+Blank VLM review templates are provided; no full assessment targets were fabricated from boxes.
+
+Building Defect Detection 7 version 5 was selected as a colour, non-augmented historical snapshot.
+Other selected versions retain their recorded preprocessing/augmentation. Building Defect Detection
+8 has no generated version and was only inventoried; Burst pipes is empty. No model was trained,
+no drafts were accepted into the dataset, and the beta/pilot training holds remain intact.
+
+Pass 5 stops at original browser queue position 483: 262 images inspected, with 170 draft-labelled
+images / 198 boxes and 92 flag-only images. After browser control became unavailable, pass 6 switched
+to direct original-image inspection through the connector and a saved ID queue. Its first 668 saved images
+contain 432 draft-labelled images / 480 boxes and 236 flag-only images. Connector searches verified all
+930 pass 5/6 records, annotation counts and expected tags. All pass 6 boxes passed local boundary checks.
+At both the 600- and 668-image checkpoints, offset pagination duplicated two rows and omitted two others; overlapping
+boundary reads recovered both missing IDs, and all expected IDs/counts/tags then matched. Use unique
+IDs and compare every expected record rather than trusting returned page lengths.
+The library also stores the 328 flag-only originals
+in `review-only/`; these are not confirmed negatives. All 1,236 original downloads passed hash and
+dimension checks. No training eligibility was granted.
+
+The continuation ending at index 599 added 200 inspected images: 116 draft-labelled images / 132 boxes and 84
+flag-only records. At that checkpoint, 1,209 records remained uninspected in the saved direct queue.
+Index 600 (zero-based), after `EpPqawQtU1cBRVoj5H5e` / `1661.jpg`, was its next inspection position. Checkpoint evidence is in
+`.vercel/roboflow-direct-verification-600.json` and `.vercel/roboflow-remote-annotation-snapshot-600.json`.
+Do not start training from these drafts yet: independent annotation review, source permissions,
+capture grouping and a clean held-out evaluation split remain unresolved. The main assessment VLM
+also needs approved whole-image assessment targets; detection boxes alone do not supply them.
+
+### Full-job review (8 December 2026)
+
+The Building Defect Detection 7 annotation job contains 2,301 distinct image IDs, reconciled with
+cursor pagination. The October saved queue and prior review records left a gap of 255 live IDs.
+Native annotation and tag checks recovered 12 earlier decisions from that gap, including three
+images with saved boxes and nine flag-only images. The December pass inspected the other 243 and
+the last 222 unique images from the October queue. Every ID in this job now has a recorded initial
+inspection or an existing annotation or triage decision.
+
+The 465 newly inspected images produced 342 draft boxes on 324 images and 141 flag-only decisions.
+The drafts describe visible evidence. Human reviewers should resolve ambiguous pipe condition,
+recessed mortar, flaking coatings, overlapping defect classes, and related or augmented images.
+Flag-only decisions require review before assigning a label or treating an image as a negative.
+
+Roboflow read-back verified all 1,119 records in the upload queue. The October backlog contained
+654 records (423 drafts with 461 boxes and 231 flag-only). December added 465 records (324 drafts
+with 342 boxes and 141 flag-only). There are zero pending saves or observed geometry conflicts.
+The drafts preserve existing job placement and status. Use the `ai-draft-2026-12-08`,
+`ai-triage-2026-12-08`, and `needs-human-review` image tags to find work for review. The annotation
+board's labelled count reflects workflow status and may differ from the number of saved drafts.
+
+The private checkpoint is `.vercel/roboflow-upload-state-2026-12-08.json`. Its image IDs and
+the per-batch `.vercel/roboflow-resume-receipts-2026-12-08-*.json` provide save evidence. The live
+job inventory and recovered IDs are in `.vercel/roboflow-job-inventory-2026-12-08.json` and
+`.vercel/roboflow-expansion-review-queue-2026-12-08.json`. All new proposals are kept in
+`.vercel/roboflow-local-proposals-2026-12-08-*.json`. The deduplicated October retry list is
+`.vercel/roboflow-october-retry-queue-2026-12-08.json`. Check saved geometry and tags by image ID.
+Preserve earlier geometry, and keep all draft saves outside the accepted Dataset.
+
+Open `training-data/annotation-review-2026-12-08/index.html` for the new calibration pack. It contains
+25 draft-labelled and 25 flag-only images, with 50 distinct image hashes. Review each photo before
+showing the proposal, then use the register to record decisions and permission evidence. See the
+[annotation review guide](ROBOFLOW_REVIEW_GUIDE.md) for the full workflow. The December local
+review manifests are in `.vercel/roboflow-review-library-2026-12-08/`. All 465 source copies passed
+format, dimensions and hash checks. Keep private photos and reviewer records out of Git.
+
+In that directory, `capture-similarity-review.json` covers 1,821 cached originals. It identifies one
+exact-byte group and 25 possible visual match groups involving December proposals. Review the
+possible matches against capture metadata before assigning a group. The scan used coarse image
+hashes and can miss crops, nearby video frames, and the 480 job photos outside the local cache.
+
+Training still requires independent review, source permissions, grouping related captures, and a
+held-out set of real photos from separate sites or captures. The assessment VLM also needs approved
+whole-scene findings.
+
+### Historical pause checkpoint (26 October, 23:05 UTC)
+
+Paused at the user's request. **No background uploader or retry is running.**
+The saved direct queue has **1,809 rows but only 1,566 unique image IDs**: 243 rows repeat earlier IDs.
+Earlier remaining-image estimates based on row counts were overstated. Because offset pagination
+also duplicated/omitted records, coverage of the full 2,301-image job still needs reconciliation.
+
+**1,344 unique images have been inspected** from this saved queue; 222 unique images remain.
+The first **690 records are saved and remotely verified**: 442 draft-labelled images / 492 boxes
+and 248 flag-only images. This continuation recovered 22 queued records. A further **654 unique
+proposals remain local**: 423 draft-labelled images / 461 boxes and 231 flag-only images.
+All remain AI proposals, outside the accepted dataset and ineligible for training.
+
+The latest remote snapshot contains all 952 pass 5/6 records (612 draft-tagged and 340 flag-only).
+Overlapping pagination reads recovered two omitted IDs; all expected tags and annotation counts
+matched. The synchronized library has 1,258 originals, all verified by dimensions and SHA-256:
+175 smaller-project originals, 743 AI-draft originals (544 with local coordinates), and 340
+review-only originals. Flag-only records are not confirmed negatives.
+
+The private recovery files are:
+
+- `.vercel/roboflow-annotation-pass-6-2026-10-26.json`: 690 successful annotation/tag receipts.
+- `.vercel/roboflow-local-proposals-2026-10-26.json`: indices 635–699, 55 saved / 10 pending.
+- `.vercel/roboflow-local-proposals-next-2026-10-26.json`: 100 pending proposals, indices 700–799.
+- `.vercel/roboflow-local-proposals-800-2026-10-26.json`: 200 pending proposals, indices 800–999.
+- `.vercel/roboflow-local-proposals-1000-2026-10-26.json`: 344 pending unique proposals,
+  indices 1000–1055 plus 288 later unique IDs through source queue index 1562. These are noncontiguous.
+- `.vercel/roboflow-queue-duplicate-audit-2026-10-26.json`: repeated queue IDs.
+- `.vercel/roboflow-repeat-inspections-2026-10-26.json`: 96 repeat inspections excluded from
+  upload; earlier proposals retained. Seventy box arrays differ, including coordinate variations;
+  these are reconciliation cases, not 70 established labelling errors. No earlier labels were overwritten.
+- `.vercel/roboflow-upload-state-2026-10-26.json`: paused status and exact next records.
+- `.vercel/roboflow-upload-retry-5-journal-2026-10-26.json`: latest stopped retry.
+- `.vercel/roboflow-remote-annotation-snapshot-690.json`: latest verified remote metadata.
+
+**Next upload:** flag-only source queue index 690, `25U3zNKEP6TOJb0Gs8qc`. Its tag write
+still returned "Too Many Requests" after cooldown/retries; no annotation or tags were saved for it.
+Earlier partial annotation/tag writes at 685 and 686 were recovered and reconciled. There are no
+known unresolved partial annotation writes. Resume only when the user asks, reconcile IDs against
+receipts and fresh remote searches, and retry missing operations without annotation overwrite.
+
+**Next inspection:** source queue index 1563, `awdRs8EWWLh4mgd7gvba`. Images 1563–1570 were
+displayed but no proposals were saved before the pause; inspect them again. Build the continuation
+list by unique image ID minus all receipt/proposal IDs. Do not use proposal array lengths as raw
+queue offsets. All 1,566 unique saved-queue originals are downloaded; 1,563 distinct byte hashes
+were found. No annotations were propagated automatically to similar crops.
+
+A 50-image calibration pack (25 draft-labelled and 25 uncertain, with 50 distinct image hashes)
+remains in ignored `training-data/annotation-review-2026-10-26/`. Open `index.html` for originals,
+optional draft overlays and Roboflow links; record decisions in `review-register.csv`. No reviewer
+decisions have been invented. The [review guide](ROBOFLOW_REVIEW_GUIDE.md) explains corrections,
+permissions, capture grouping and separate VLM review, and records the public Universe shortlist.
+No external project was imported. The review-pack generator's four focused tests passed previously.
+Private images and populated review records stay out of Git.
+
+The December section above records the subsequent reconciliation and review. Keep related crops,
+rotations and capture frames together for splitting. Draft boxes do not supply full assessment
+targets.
+
 Export an existing Roboflow dataset version as **COCO JSON** and extract it locally. The audit
 recognizes `_annotations.coco.json` at the root or in `train`, `valid`, and `test`, with image
 filenames relative to their annotation file. It counts only images in those manifests; private
@@ -226,8 +372,8 @@ the admin review queue. Check a second account cannot read/write the activity an
 AI result and its input-photo mapping remain unchanged. Live browser/database integration is still
 a release gate.
 
-- Complete annotation/review and permission records; export actual images for the local audit. No
-  full COCO image export has been audited in this session.
+- Complete annotation/review and permission records. The later cross-project inventory above
+  audited source exports, but it did not approve training eligibility.
 - Resolve duplicate/related captures and freeze independent train/validation/test groups.
 - Establish reviewed detector and full-assessment benchmarks with class counts and agreed release
   gates.

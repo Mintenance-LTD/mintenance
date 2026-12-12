@@ -4,6 +4,16 @@
   "private": true,
   "main": "index.ts",
   "description": "Mintenance Mobile App (React Native/Expo)",
+  "expo": {
+    "autolinking": {
+      "android": {
+        "buildFromSource": [
+          "expo-task-manager",
+          "unimodules-app-loader"
+        ]
+      }
+    }
+  },
   "scripts": {
     "start": "node ../../scripts/apply-security-patches.cjs && expo start",
     "dev": "node ../../scripts/apply-security-patches.cjs && expo start --dev-client",
@@ -122,7 +132,7 @@
     "@types/jest": "~29.5.14",
     "@types/react": "~19.1.10",
     "@types/react-test-renderer": "^19.0.0",
-    "detox": "^20.33.0",
+    "detox": "^20.51.4",
     "eslint": "^9",
     "eslint-config-expo": "~10.0.0",
     "jest": "~29.7.0",

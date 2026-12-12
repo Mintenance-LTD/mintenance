@@ -1,4 +1,7 @@
-import { prepareMessageAttachment, refreshMessageAttachment } from '@/lib/messages/attachments';
+import {
+  prepareMessageAttachment,
+  refreshMessageAttachment,
+} from '@/lib/messages/attachments';
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { serverSupabase } from '@/lib/api/supabaseServer';
@@ -13,7 +16,6 @@ import { EmailService } from '@/lib/email-service';
 import { NotificationService } from '@/lib/services/notifications/NotificationService';
 import { sanitizeMessage } from '@/lib/sanitizer';
 import {
-  MESSAGE_TYPES,
   normalizeMessageType,
   ActualMessageRow,
   mapActualMessageRow,
@@ -25,18 +27,18 @@ const bodySchema = z.object({
   content: z
     .string()
     .trim()
-    .min(1)
+    .max(2000)
     .optional()
     .transform((val) => (val ? sanitizeMessage(val) : val)),
   messageText: z
     .string()
     .trim()
-    .min(1)
+    .max(2000)
     .optional()
     .transform((val) => (val ? sanitizeMessage(val) : val)),
   receiverId: z.string().uuid().optional(),
-  messageType: z.enum(MESSAGE_TYPES).optional(),
-  attachments: z.array(z.string().trim().min(1)).optional(),
+  messageType: z.enum(['text', 'image', 'file']).optional(),
+  attachments: z.array(z.string().trim().min(1)).max(1).optional(),
 });
 
 // Query schema for the GET handler — keyset pagination on (created_at, id)
@@ -141,7 +143,9 @@ export const GET = withApiHandler(
 
     // Reverse to ASC so the response matches the legacy contract and
     // both existing consumers can render top-to-bottom without sorting.
-    const refreshedRows = await Promise.all(limitedRows.map(refreshMessageAttachment));
+    const refreshedRows = await Promise.all(
+      limitedRows.map(refreshMessageAttachment)
+    );
     const messages = refreshedRows
       .slice()
       .reverse()
@@ -188,7 +192,7 @@ export const POST = withApiHandler(
     }
 
     const data = validation.data;
-    const messageText = data.content ?? data.messageText ?? '';
+    const messageText = (data.content ?? data.messageText ?? '').trim();
     const firstAttachment = data.attachments?.[0];
     // Allow text-only, attachment-only, or both. Previously required
     // non-empty text which blocked image/file-only sends from mobile.
@@ -235,7 +239,9 @@ export const POST = withApiHandler(
       throw new ForbiddenError('Messages may only be sent to job participants');
     }
 
-    const messageType = normalizeMessageType(data.messageType);
+    const messageType = firstAttachment
+      ? normalizeMessageType(data.messageType)
+      : 'text';
     const attachmentUrl = data.attachments?.[0]
       ? await prepareMessageAttachment(data.attachments[0], user.id, jobId)
       : null;
@@ -270,7 +276,6 @@ export const POST = withApiHandler(
         service: 'messages',
         jobId,
         senderId: user.id,
-        messageText: messageText.substring(0, 50),
       });
       throw insertError;
     }

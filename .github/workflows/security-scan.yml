@@ -32,7 +32,7 @@ jobs:
     
     steps:
     - name: Checkout code
-      uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5
+      uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
       with:
         fetch-depth: 0
 
@@ -79,12 +79,12 @@ jobs:
         args: --severity-threshold=high
 
     - name: Run CodeQL Analysis
-      uses: github/codeql-action/init@c10b8064de6f491fea524254123dbe5e09572f13 # v4
+      uses: github/codeql-action/init@7188fc363630916deb702c7fdcf4e481b751f97a # v4
       with:
         languages: javascript
 
     - name: Perform CodeQL Analysis
-      uses: github/codeql-action/analyze@c10b8064de6f491fea524254123dbe5e09572f13 # v4
+      uses: github/codeql-action/analyze@7188fc363630916deb702c7fdcf4e481b751f97a # v4
 
     - name: Run ESLint security rules
       run: |
@@ -97,7 +97,7 @@ jobs:
     # audit step ahead of it failed first until 2026-07-28). Left blank, the
     # action derives the range from the push event itself.
     - name: Check for secrets (TruffleHog)
-      uses: trufflesecurity/trufflehog@bff3d2670b362bbb4a0bcdeffea146cbc2ad3abd # main
+      uses: trufflesecurity/trufflehog@f328fd549ee054f710c3c639593344e2b2b236b0 # main
       with:
         path: ./
         base: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || '' }}
@@ -193,38 +193,30 @@ jobs:
 
   database-security-scan:
     runs-on: ubuntu-latest
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
-    
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: local-role-matrix-only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     steps:
-    - name: Checkout code
-      uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5
-
-    - name: Setup Supabase CLI
-      run: |
-        npm install -g supabase
-        supabase --version
-
-    - name: Run database security checks
-      run: |
-        # Check for sensitive data exposure
-        echo "Checking for sensitive data in migrations..."
-        find supabase/migrations -name "*.sql" -exec grep -l "password\|secret\|key\|token" {} \; || true
-        
-        # Check RLS policies
-        echo "Checking RLS policies..."
-        supabase db diff --schema public > db-diff.txt || true
-        
-        # Check for admin functions
-        echo "Checking admin functions..."
-        grep -r "SECURITY DEFINER" supabase/migrations/ || true
-
-    - name: Upload database security report
-      uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
-      with:
-        name: database-security-report
-        path: |
-          db-diff.txt
-        retention-days: 30
+      - name: Checkout code
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          persist-credentials: false
+      - name: Check database permissions and visit migration contracts
+        env:
+          PGHOST: 127.0.0.1
+          PGUSER: postgres
+          PGPASSWORD: local-role-matrix-only
+        run: psql -X --dbname postgres --file scripts/ci/release-security-role-matrix.psql
 
   notify-security-team:
     runs-on: ubuntu-latest
@@ -258,7 +250,7 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v4
         with:
           python-version: '3.11'
@@ -277,7 +269,7 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v4
         with:
           python-version: '3.11'

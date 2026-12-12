@@ -315,13 +315,7 @@ export function MessagesClient() {
       toast.error('Please select a conversation first');
       return;
     }
-    // Audit P1 (2026-04-23): used to push to /video-calls, but that page
-    // is a "Coming Soon" placeholder — user landed on a dead-end with no
-    // call session. Replaced with a clear toast until the call surface
-    // ships. Keep handleScheduleMeeting as the working alternative.
-    toast('Voice calls are coming soon. Use Schedule to book a call.', {
-      icon: <Phone size={18} />,
-    });
+    handleScheduleMeeting();
   };
 
   const handleShareDocument = () => {
@@ -743,23 +737,6 @@ export function MessagesClient() {
                 </p>
               </div>
               <div className='grid grid-cols-2 gap-3'>
-                <button
-                  onClick={() => {
-                    // Audit P1 (2026-04-23): used to push to /video-calls
-                    // (a dead-end placeholder). Replaced with a toast until
-                    // the live-call surface ships. Schedule still works.
-                    toast(
-                      'Video calls are coming soon. Use Schedule to book a call.',
-                      {
-                        icon: <Video size={18} />,
-                      }
-                    );
-                    setShowVideoCallDialog(false);
-                  }}
-                  className='flex items-center justify-center gap-2 px-4 py-3 bg-teal-600 text-white rounded-xl hover:bg-teal-700 transition-all font-medium text-sm'
-                >
-                  <Video className='w-4 h-4' /> Start Now
-                </button>
                 <button
                   onClick={() => {
                     handleScheduleMeeting();

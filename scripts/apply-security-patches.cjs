@@ -24,6 +24,26 @@ function applyExpoTarCompatibility(root, packages) {
   }
 }
 
+// Expo SDK 54 pins 0.50.3. Match Swift's signed Int in the Objective-C
+// forward declaration for Xcode 26. Remove when Expo adopts the upstream fix.
+// https://github.com/stripe/stripe-react-native/issues/2357
+function applyStripeInteropCompatibility(root, packages) {
+  for (const [location, metadata] of Object.entries(packages)) {
+    if (!location.endsWith('/@stripe/stripe-react-native') || metadata.version !== '0.50.3') continue;
+    const directory = path.join(root, location);
+    const header = path.join(directory, 'ios/StripeSwiftInterop.h');
+    if (!fs.existsSync(header)) continue;
+    const installed = JSON.parse(fs.readFileSync(path.join(directory, 'package.json'), 'utf8'));
+    if (installed.version !== metadata.version) throw new Error('Stripe installation does not match the lockfile');
+    const original = 'typedef NS_ENUM(NSUInteger, STPPaymentStatus);';
+    const fixed = 'typedef NS_ENUM(NSInteger, STPPaymentStatus);';
+    const source = fs.readFileSync(header, 'utf8');
+    if (source.includes(fixed)) continue;
+    if (!source.includes(original)) throw new Error('Unrecognized Stripe payment status declaration');
+    fs.writeFileSync(header, source.replace(original, fixed));
+  }
+}
+
 function applyPatches(root = path.resolve(__dirname, '..')) {
   const lock = JSON.parse(fs.readFileSync(path.join(root, 'package-lock.json'), 'utf8'));
   const entries = Object.entries(lock.packages).filter(([location]) => location.endsWith('/zod'));
@@ -34,6 +54,7 @@ function applyPatches(root = path.resolve(__dirname, '..')) {
     if (installed.version !== metadata.version) throw new Error('Zod installation does not match the lockfile');
   }
   applyExpoTarCompatibility(root, lock.packages);
+  applyStripeInteropCompatibility(root, lock.packages);
 }
-module.exports = { applyPatches };
+module.exports = { applyPatches, applyStripeInteropCompatibility };
 if (require.main === module) applyPatches();

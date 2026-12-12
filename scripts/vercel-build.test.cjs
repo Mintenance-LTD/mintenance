@@ -15,7 +15,7 @@ test('legacy dashboard shell command delegates to the checked entrypoint', () =>
   assert.match(wrapper, /exec node scripts\/vercel-build\.js/);
   assert.doesNotMatch(wrapper, /next build|non-fatal/);
 });
-function simulate(fail) {
+function simulate(fail, target = 'preview') {
   const commands = [];
   const options = [];
   let exitCode;
@@ -39,6 +39,7 @@ function simulate(fail) {
         env: {
           NODE_ENV: 'production',
           VERCEL: '1',
+          VERCEL_ENV: target,
           PATH: '/usr/bin',
           OPENAI_API_KEY: 'synthetic-deployment-key',
           AUTO_VALIDATION_ENABLED: 'true',
@@ -90,3 +91,12 @@ for (const [stage, matches] of [
     assert.ok(matches(commands.at(-1)));
   });
 }
+
+test('production requires hosted Auth verification before building', () => {
+  const verify = 'node scripts/ci/verify-hosted-auth.cjs';
+  const failed = simulate((cmd) => cmd === verify, 'production');
+  assert.equal(failed.exitCode, 7);
+  assert.deepEqual(failed.commands, [verify]);
+  assert.equal(simulate(undefined, 'production').commands.at(-1), 'npx next build');
+  assert.ok(!simulate().commands.includes(verify));
+});

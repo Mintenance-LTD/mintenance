@@ -1,90 +1,132 @@
-import { PasswordRecoveryRedirect } from './components/PasswordRecoveryRedirect';
 import type { Metadata } from 'next';
-import { HeroSection } from './components/landing/HeroSection';
+import {
+  Camera,
+  ClipboardCheck,
+  FileSignature,
+  ShieldCheck,
+} from 'lucide-react';
+import { PasswordRecoveryRedirect } from './components/PasswordRecoveryRedirect';
 import { Footer2025 } from './components/landing/Footer2025';
 import { LandingNavigation } from '@/components/landing/landing-navigation';
-import { BentoFeaturesSection } from '@/components/landing/bento-features-section';
-import { ComparisonTable } from '@/components/landing/comparison-table';
-import { HowItWorks } from '@/components/landing/how-it-works';
-import { TrustIndicators } from '@/components/landing/trust-indicators';
+import { PropertyHero } from '@/components/marketing/PropertyHero';
+import { AudienceLinks } from '@/components/marketing/AudienceLinks';
+import { Closing, PhotoStory, Steps } from '@/components/marketing/Sections';
 import { FAQSection } from '@/components/landing/faq-section';
-import { ContractorCTA } from '@/components/landing/contractor-cta';
-import { FinalCTA } from '@/components/landing/final-cta';
 import { ProductDemos } from '@/components/marketing/ProductDemos';
-import { GettingStartedLinks } from '@/components/marketing/GettingStartedLinks';
-import { publicShareCard } from '@/lib/marketing/public-journey';
+import {
+  AGENCY_DEMO_PATH,
+  MINTENANCE_PUBLIC_ORIGIN,
+  publicShareCard,
+} from '@/lib/marketing/public-journey';
 
-// 2026-05-13 Mint Editorial rebuild: AppPreviewSection was dropped —
-// the new hero already shows the browser + phone "both platforms"
-// mock, and the design-system landing spec has no separate
-// app-preview section. Section order now follows redesign-v2/
-// landing.html: hero → trust band → how-it-works → features →
-// comparison → for-tradespeople → FAQ → closer.
-
-/**
- * MINTENANCE LANDING PAGE - SERVER-RENDERED
- * Child components are "use client" for interactivity.
- */
-
-const shareImage = publicShareCard(
-  'home',
-  'Home, taken care of. A Mintenance job from quote to payment.'
-);
+const title = 'Mintenance | Property management and local contractors';
+const description =
+  'Manage property repairs, compare quotes and track work from tenant reports to payment. Built for UK homeowners, letting agents and contractors.';
+const images = [
+  publicShareCard('home', 'A Mintenance job from quote to payment'),
+];
 export const metadata: Metadata = {
-  title: 'Mintenance: Hire Local Tradespeople With Escrow-Protected Payments',
-  description:
-    'Post home maintenance jobs, compare local tradespeople on the platform, and keep payment protected in escrow until the work is approved.',
-  keywords:
-    'contractors, home maintenance, home repair, plumber, electrician, handyman, local tradespeople',
+  title,
+  description,
+  alternates: { canonical: MINTENANCE_PUBLIC_ORIGIN },
   openGraph: {
     type: 'website',
     locale: 'en_GB',
-    url: 'https://www.mintenance.co.uk',
+    url: MINTENANCE_PUBLIC_ORIGIN,
     siteName: 'Mintenance',
-    title: 'Mintenance: Hire Local Tradespeople With Escrow-Protected Payments',
-    description:
-      'Post home maintenance jobs, compare local tradespeople on the platform, and keep payment protected in escrow until the work is approved.',
-    images: [shareImage],
+    title,
+    description,
+    images,
   },
   twitter: {
     card: 'summary_large_image',
     site: '@mintenance',
-    title: 'Mintenance: Hire Local Tradespeople',
-    description:
-      'Post jobs, compare local tradespeople, and protect payment in escrow until sign-off.',
-    images: [shareImage],
-  },
-  alternates: {
-    canonical: 'https://www.mintenance.co.uk',
+    title,
+    description,
+    images,
   },
 };
 
 export default function LandingPage() {
   return (
-    <div
-      className='min-h-screen'
-      data-theme='mint-editorial'
-      style={{ background: 'var(--me-bg)' }}
-    >
+    <div data-theme='mint-editorial'>
       <PasswordRecoveryRedirect />
       <LandingNavigation />
-
-      {/* No top padding — LandingNavigation is `position: sticky`
-          (Mint Editorial rebuild), so it occupies layout flow and
-          no longer needs a fixed-nav offset. */}
       <main id='main-content'>
-        <HeroSection />
-        <TrustIndicators />
-        <HowItWorks />
+        <PropertyHero />
+        <AudienceLinks />
+        <Steps
+          mint
+          eyebrow='How it works'
+          title='One repair, from start to finish.'
+          items={[
+            {
+              icon: Camera,
+              title: 'Report a problem',
+              description:
+                'Add the address, a description and photos. Tenants can use a private reporting link.',
+            },
+            {
+              icon: ClipboardCheck,
+              title: 'Compare quotes',
+              description:
+                'See what local contractors propose, check their profiles and choose who to hire.',
+            },
+            {
+              icon: FileSignature,
+              title: 'Agree the work',
+              description:
+                'Record the price, dates and scope in a signed agreement. Fund the job before work begins.',
+            },
+            {
+              icon: ShieldCheck,
+              title: 'Review the result',
+              description:
+                'Check the completion photos and raise any concerns before approving the work.',
+            },
+          ]}
+          more={{
+            href: '/how-it-works',
+            label: 'See how payments and approvals work',
+          }}
+        />
+        <PhotoStory
+          photo='agency'
+          eyebrow='For letting agents'
+          title='Know what needs attention at every address.'
+          description='See tenant reports in one queue. Give each repair an owner, track the contractor’s visit and pull up the history when a landlord calls.'
+          primary={{
+            href: '/for-letting-agents',
+            label: 'Explore agency tools',
+          }}
+          secondary={{ label: 'Book a demo', href: AGENCY_DEMO_PATH }}
+        />
         <ProductDemos />
-        <BentoFeaturesSection />
-        <ComparisonTable />
-        <ContractorCTA />
-        <GettingStartedLinks />
+        <PhotoStory
+          photo='trade'
+          eyebrow='For contractors'
+          title='More time on the tools. Less time chasing paperwork.'
+          description='Find jobs in your area, prepare a quote and keep your client records, costs and invoices together. Start on Basic with no per-lead fees. Platform fees apply.'
+          primary={{
+            href: '/for-contractors',
+            label: 'Explore contractor tools',
+          }}
+          secondary={{
+            href: '/pricing?audience=contractor#plans',
+            label: 'See fees',
+          }}
+        />
         <FAQSection />
-        <FinalCTA />
+        <Closing
+          title='What needs fixing?'
+          description='Create a free account to add a property and post your first job.'
+          primary={{ href: '/register?role=homeowner', label: 'Post a job' }}
+          secondary={{
+            href: '/register?role=contractor',
+            label: 'Join as a contractor',
+          }}
+        />
       </main>
-
       <Footer2025 />
     </div>
   );

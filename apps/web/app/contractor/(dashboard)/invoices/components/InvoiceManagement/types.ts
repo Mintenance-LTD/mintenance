@@ -21,6 +21,13 @@ export interface Invoice {
   invoice_number: string;
   client_name: string;
   client_email?: string;
+  title?: string | null;
+  tax_rate?: number | null;
+  line_items?: Array<{
+    description: string;
+    quantity: number;
+    unit_price: number;
+  }> | null;
   total_amount: number;
   paid_amount?: number;
   status: InvoiceStatus;

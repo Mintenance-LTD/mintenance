@@ -252,8 +252,9 @@ function CaseConversation({
             <StaffFollowup
               followup={staffFollowup}
               reportId={reportId}
-              onSaved={(message) => {
-                setNotice(message ?? 'Follow-up saved.');
+              onSaved={(message, handedOff) => {
+                setNotice(message);
+                if (handedOff) setData(null);
                 setAttempt((value) => value + 1);
               }}
             />

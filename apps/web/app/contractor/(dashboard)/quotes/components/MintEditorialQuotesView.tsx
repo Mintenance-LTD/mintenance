@@ -65,7 +65,7 @@ export function MintEditorialQuotesView({
   return (
     <div className='col' style={{ gap: 20 }}>
       {/* Header */}
-      <div className='between'>
+      <div className='flex flex-col items-start gap-4 sm:flex-row sm:justify-between'>
         <div className='col' style={{ gap: 4 }}>
           <h1 className='t-h1'>Quotes</h1>
           <p className='t-body'>
@@ -74,7 +74,7 @@ export function MintEditorialQuotesView({
         </div>
         <button
           type='button'
-          className='btn btn-primary btn-sm'
+          className='btn btn-primary btn-sm shrink-0'
           onClick={() => router.push('/contractor/quotes/create')}
         >
           <Plus size={14} strokeWidth={1.75} />
@@ -186,7 +186,7 @@ export function MintEditorialQuotesView({
                 }}
               />
             </div>
-            <label className='row' style={{ gap: 8 }}>
+            <label className='row flex-wrap' style={{ gap: 8 }}>
               Status
               <select
                 aria-label='Filter quotes by status'

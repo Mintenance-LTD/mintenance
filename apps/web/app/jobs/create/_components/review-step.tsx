@@ -72,9 +72,9 @@ export function ReviewStep({
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 28 }}>
       <div>
-        <h2 className='t-h2' style={{ marginBottom: 4 }}>
+        <h1 className='t-h2' style={{ marginBottom: 4 }}>
           Review and post your job
-        </h2>
+        </h1>
         <p className='t-body' style={{ margin: 0 }}>
           Make sure everything looks good before posting
         </p>

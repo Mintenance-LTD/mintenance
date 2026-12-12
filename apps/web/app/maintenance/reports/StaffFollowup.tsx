@@ -24,7 +24,7 @@ export function StaffFollowup({
 }: {
   followup: ReportStaffFollowup;
   reportId: string;
-  onSaved: (message?: string) => void;
+  onSaved: (message: string, handedOff?: boolean) => void;
 }) {
   const [note, setNote] = useState('');
   const [error, setError] = useState('');

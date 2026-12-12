@@ -338,7 +338,7 @@ export function withApiHandler(
         if (!user) throw new UnauthorizedError('Invalid bearer credentials');
         authenticatedWithBearer = true;
       } else if (auth) {
-        user = await getCurrentUserFromCookies();
+        user = await getCurrentUserFromCookies(request);
       }
       if (auth && !user) {
         throw new UnauthorizedError('Authentication required');

@@ -299,8 +299,12 @@ export const ChartsSection: React.FC<ChartsSectionProps> = ({
                 boxShadow: '0 4px 6px -1px rgba(0, 0, 0, 0.1)',
                 padding: '12px',
               }}
-              formatter={(value: unknown, name: string) => [
-                name === 'revenue' ? `£${value}` : String(value),
+              formatter={(value, name) => [
+                value == null
+                  ? '—'
+                  : name === 'revenue'
+                    ? `£${value}`
+                    : String(value),
                 name === 'revenue' ? 'Revenue' : 'Jobs',
               ]}
               labelStyle={{

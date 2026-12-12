@@ -30,9 +30,21 @@ export const StatCard = ({
 
   if (isMintEditorial) {
     return (
-      <div className='kpi'>
+      <div
+        className='kpi min-w-0'
+        style={{ padding: 'clamp(12px, 3vw, 20px)' }}
+      >
         <div className='label'>{title}</div>
-        <div className='num'>{value}</div>
+        <div
+          className='num'
+          style={{
+            fontSize: 'clamp(19px, 4vw, 28px)',
+            overflowWrap: 'anywhere',
+          }}
+        >
+          {' '}
+          {value}
+        </div>
         {trend && trendLabel ? (
           <div
             className={trend === 'up' ? 'delta-up' : 'delta-down'}
@@ -64,7 +76,9 @@ export const StatCard = ({
         <p className='text-gray-600 text-sm font-medium'>{title}</p>
       </div>
       <div className='flex items-end justify-between'>
-        <p className='text-2xl font-semibold text-gray-900'>{value}</p>
+        <p className='text-lg sm:text-2xl break-words font-semibold text-gray-900'>
+          {value}
+        </p>
         {trend && trendLabel && (
           <div
             className={`flex items-center gap-1 text-xs font-medium ${
