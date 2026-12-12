@@ -531,12 +531,16 @@ export function getCurrentUserFromHeaders(
  * Get current user directly from cookies (more reliable for server components)
  * This is an alternative to header-based user propagation
  */
-export async function getCurrentUserFromCookies(): Promise<Pick<
+export async function getCurrentUserFromCookies(
+  request?: NextRequest
+): Promise<Pick<
   User,
   'id' | 'email' | 'role' | 'first_name' | 'last_name'
 > | null> {
   try {
-    const cookieStore = await cookies();
+    // Route handlers use the same request for authentication, CSRF and step-up.
+    // Server components read their Next.js request context.
+    const cookieStore = request ? request.cookies : await cookies();
     const token = cookieStore.get(AUTH_COOKIE)?.value;
 
     if (!token) {

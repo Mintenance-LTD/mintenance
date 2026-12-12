@@ -652,7 +652,7 @@ describe('Auth Library', () => {
     it('should return user data from valid cookie', async () => {
       const token = await createToken(mockUser);
 
-      // getCurrentUserFromCookies() takes no args, reads from cookies() internally
+      // Server components read the ambient request context.
       mockCookieStore.get.mockImplementation((name: string) => {
         if (name === 'mintenance-auth') {
           return { value: token };
@@ -665,6 +665,18 @@ describe('Auth Library', () => {
       expect(user).toBeDefined();
       expect(user?.id).toBe(mockUser.id);
       expect(user?.email).toBe(mockUser.email);
+    });
+
+    it('uses only the provided request cookies when authenticating a route', async () => {
+      const token = await createToken(mockUser);
+      const url = 'https://example.test/api/jobs';
+      const request = new NextRequest(url, {
+        headers: { cookie: `mintenance-auth=${token}` },
+      });
+      mockCookieStore.get.mockReturnValue(undefined);
+      expect((await getCurrentUserFromCookies(request))?.id).toBe(mockUser.id);
+      mockCookieStore.get.mockReturnValue({ value: token });
+      expect(await getCurrentUserFromCookies(new NextRequest(url))).toBeNull();
     });
 
     it('should reject a cookie whose role no longer matches the profile', async () => {

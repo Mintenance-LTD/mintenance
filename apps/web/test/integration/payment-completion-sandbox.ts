@@ -6,6 +6,8 @@ import { stripe } from '@/lib/stripe';
 import { serverSupabase as db } from '@/lib/api/supabaseServer';
 import { MFAService } from '@/lib/mfa/mfa-service';
 import { buildStepUpCookieValue } from '@/lib/auth/mfa-step-up';
+import { createAdminMfaAccessToken } from '@/lib/auth';
+import { generateCSRFToken } from '@/lib/csrf';
 import { createTestUser } from './fixtures';
 import { createAnonClient } from './supabase-test-client';
 import { syntheticWorkPhoto } from './synthetic-work-photo';
@@ -236,57 +238,28 @@ export async function verifySandboxDispute(journey: SandboxJourney) {
 
   const admin = await createTestUser({ role: 'admin' });
   const auth = createAnonClient();
-  const session = await auth.auth.signInWithPassword({
-    email: admin.email,
-    password: admin.password,
-  });
-  assert.equal(session.error, null);
-  const { POST: resolve } =
-    await import('@/app/api/admin/disputes/resolve/route');
-  const { GET: previewResolution } =
-    await import('@/app/api/admin/disputes/preview/route');
-  const previewResponse = await previewResolution(
-    new NextRequest(
-      `http://localhost/api/admin/disputes/preview?escrowId=${escrow.id}&decision=refund_homeowner`,
-      {
+  try {
+    const session = await auth.auth.signInWithPassword({
+      email: admin.email,
+      password: admin.password,
+    });
+    assert.equal(session.error, null);
+    const { POST: resolve } =
+      await import('@/app/api/admin/disputes/resolve/route');
+    const { GET: previewResolution } =
+      await import('@/app/api/admin/disputes/preview/route');
+    const previewUrl = `http://localhost/api/admin/disputes/preview?escrowId=${escrow.id}&decision=refund_homeowner`;
+    const rejected = await previewResolution(
+      new NextRequest(previewUrl, {
         headers: {
           authorization: `Bearer ${session.data.session!.access_token}`,
         },
-      }
-    ),
-    { params: Promise.resolve({}) }
-  );
-  assert.equal(previewResponse.status, 200, 'Dispute settlement preview');
-  const preview = await previewResponse.json();
-  assert.equal(preview.escrowId, escrow.id);
-  assert.equal(preview.decision, 'refund_homeowner');
-  assert.equal(preview.refundMinor, Math.round(Number(escrow.amount) * 100));
-  assert.equal(preview.confirmation.payerId, journey.ownerId);
-  assert.equal(preview.confirmation.payeeId, journey.contractorId);
-  const resolution = {
-    confirmation: preview.confirmation,
-    escrowId: escrow.id,
-    decision: 'refund_homeowner',
-    reason: 'Synthetic readiness test refund approved after review.',
-  };
-  const adminRequest = (cookie?: string) =>
-    new NextRequest('http://localhost/api/admin/disputes/resolve', {
-      method: 'POST',
-      headers: {
-        'content-type': 'application/json',
-        authorization: `Bearer ${session.data.session!.access_token}`,
-        ...(cookie ? { cookie } : {}),
-      },
-      body: JSON.stringify(resolution),
-    });
-  try {
-    const missingMfa = await resolve(adminRequest(), {
-      params: Promise.resolve({}),
-    });
-    assert.equal(missingMfa.status, 403);
-    assert.equal((await missingMfa.json()).requiresStepUp, true);
-    // Exercise real enrollment and code verification before issuing the same
-    // signed proof used by the HTTP step-up route (no Next cookie context here).
+      }),
+      { params: Promise.resolve({}) }
+    );
+    assert.equal(rejected.status, 401, 'Mobile sessions cannot act as staff');
+
+    // Verify a real first factor and TOTP before issuing the staff web session.
     const enrollment = await MFAService.enrollTOTP(admin.id);
     const totp = new OTPAuth.TOTP({
       secret: OTPAuth.Secret.fromBase32(enrollment.secret),
@@ -299,6 +272,43 @@ export async function verifySandboxDispute(journey: SandboxJourney) {
         .success,
       true
     );
+
+    const token = await createAdminMfaAccessToken(admin);
+    const csrf = generateCSRFToken();
+    const sessionCookies = `mintenance-auth=${token}; csrf-token=${csrf}`;
+    const previewResponse = await previewResolution(
+      new NextRequest(previewUrl, { headers: { cookie: sessionCookies } }),
+      { params: Promise.resolve({}) }
+    );
+    assert.equal(previewResponse.status, 200, 'Dispute settlement preview');
+    const preview = await previewResponse.json();
+    assert.equal(preview.escrowId, escrow.id);
+    assert.equal(preview.decision, 'refund_homeowner');
+    assert.equal(preview.refundMinor, Math.round(Number(escrow.amount) * 100));
+    assert.equal(preview.confirmation.payerId, journey.ownerId);
+    assert.equal(preview.confirmation.payeeId, journey.contractorId);
+    const resolution = {
+      confirmation: preview.confirmation,
+      escrowId: escrow.id,
+      decision: 'refund_homeowner',
+      reason: 'Synthetic readiness test refund approved after review.',
+    };
+    const adminRequest = (cookie?: string) =>
+      new NextRequest('http://localhost/api/admin/disputes/resolve', {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          'x-csrf-token': csrf,
+          cookie: cookie ? `${sessionCookies}; ${cookie}` : sessionCookies,
+        },
+        body: JSON.stringify(resolution),
+      });
+    const missingMfa = await resolve(adminRequest(), {
+      params: Promise.resolve({}),
+    });
+    assert.equal(missingMfa.status, 403);
+    assert.equal((await missingMfa.json()).requiresStepUp, true);
+    // A separate backup code proves recent verification for settlement.
     assert.equal(
       (
         await MFAService.verifyMFA(
@@ -347,5 +357,6 @@ export async function verifySandboxDispute(journey: SandboxJourney) {
     );
   } finally {
     await auth.auth.signOut();
+    // The disposable database retains the settlement actor for audit records.
   }
 }
