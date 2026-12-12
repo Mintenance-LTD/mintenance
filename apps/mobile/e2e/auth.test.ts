@@ -1,10 +1,14 @@
 import { loginAsHomeowner, loginAsContractor, openLogin } from './helpers';
 
 describe('Public authentication', () => {
+  // Start clean even when another suite ran first. These cases never sign in,
+  // so restart the process between cases without reinstalling the entire app.
+  let freshInstall = true;
   beforeEach(async () => {
-    await device.launchApp({ newInstance: true, delete: true });
+    await device.launchApp({ newInstance: true, delete: freshInstall });
+    freshInstall = false;
     await openLogin();
-  });
+  }, 180000);
 
   it('opens sign in from the launch screen', async () => {
     await expect(element(by.id('login-screen'))).toBeVisible();
