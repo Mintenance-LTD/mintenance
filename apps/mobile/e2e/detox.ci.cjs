@@ -9,6 +9,15 @@ if (process.env.MINTENANCE_AGENCY_DEVICE_QA !== '1') {
 validateReleaseEnvironment();
 module.exports = {
   ...base,
+  apps: {
+    ...base.apps,
+    'android.release': {
+      ...base.apps['android.release'],
+      build:
+        base.apps['android.release'].build +
+        ' -PreactNativeArchitectures=x86_64',
+    },
+  },
   devices: {
     ...base.devices,
     ...(process.env.DETOX_IOS_UDID && {
