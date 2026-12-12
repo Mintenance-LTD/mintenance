@@ -66,17 +66,24 @@ jobs:
         working-directory: apps/mobile
         run: |
           mkdir -p test-results
-          npm test -- --coverage --watchAll=false --maxWorkers=2 --passWithNoTests --forceExit --json --outputFile=test-results/jest-results.json
+          npm test -- --coverage --watchAll=false --maxWorkers=2 --forceExit --json --outputFile=test-results/jest-results.json
         env:
           CI: true
 
       - name: Generate coverage report
         working-directory: apps/mobile
+        # Jest already emitted JSON summary and LCOV for the run above.
         run: |
-          echo "## Test Coverage Report" >> $GITHUB_STEP_SUMMARY
-          echo "" >> $GITHUB_STEP_SUMMARY
-          npm test -- --coverage --coverageReporters=text --watchAll=false | tee coverage-output.txt
-          cat coverage-output.txt >> $GITHUB_STEP_SUMMARY
+          node <<'NODE' >> "$GITHUB_STEP_SUMMARY"
+          const { total } = require('./coverage/coverage-summary.json');
+          console.log('## Mobile test coverage\n');
+          console.log('| Metric | Covered | Total | Coverage |');
+          console.log('| --- | ---: | ---: | ---: |');
+          for (const name of ['lines', 'statements', 'branches', 'functions']) {
+            const { covered, total: count, pct } = total[name];
+            console.log(`| ${name} | ${covered} | ${count} | ${pct}% |`);
+          }
+          NODE
 
       - name: Upload coverage to Codecov
         if: ${{ env.HAS_CODECOV == 'true' }}
