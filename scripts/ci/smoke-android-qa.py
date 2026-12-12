@@ -30,15 +30,45 @@ def handle_system_dialog(nodes):
     anr = adb("shell", "dumpsys", "activity", "lastanr")
     process = re.search(r"ANR in ([\w.]+)", anr)
     package = process.group(1) if process else "unknown"
-    print("Android unresponsive process", package, flush=True)
+    system_title = next((name for name in ("System UI", "Process system", "Pixel Launcher",
+                         "Google Play services", "Launcher3") if title.startswith(name + " ")), None)
+    print("Android unresponsive process", system_title or package, flush=True)
     if "mintenance" in title.lower() or PACKAGE in anr:
         raise SystemExit("Mintenance stopped responding")
     if package not in {"com.android.systemui", "com.google.android.apps.nexuslauncher",
-                       "system", "system_server", "com.android.launcher3", "com.google.android.gms"} and not (
-            title.startswith(("System UI ", "Process system ", "Pixel Launcher ", "Google Play services "))):
+                       "system", "system_server", "com.android.launcher3", "com.google.android.gms"} and not system_title:
         raise SystemExit("Unidentified Android application stopped responding")
     tap(wait)
     return True
+
+
+def find_input(nodes, control):
+    return next((n for n in nodes if n.get("package") == PACKAGE
+                 and n.get("class") == "android.widget.EditText"
+                 and n.get("resource-id").split("/")[-1] == control), None)
+
+
+def check_focus(nodes, control):
+    for _ in range(4):
+        if not handle_system_dialog(nodes):
+            field = find_input(nodes, control)
+            if field is not None:
+                tap(field)
+                time.sleep(1)
+                refreshed = tree()
+                if not handle_system_dialog(refreshed):
+                    active = find_input(refreshed, control)
+                    if active is None or active.get("focused") != "true":
+                        raise SystemExit(control + " did not retain focus")
+                    print(control, "retained focus", flush=True)
+                    # Dismiss an open keyboard without navigating back on devices
+                    # configured with a hardware keyboard.
+                    if "mInputShown=true" in adb("shell", "dumpsys", "input_method"):
+                        adb("shell", "input", "keyevent", "KEYCODE_BACK")
+                    return
+        time.sleep(1)
+        nodes = tree()
+    raise SystemExit("Could not inspect " + control + " through system dialogs")
 
 
 adb("shell", "input", "keyevent", "KEYCODE_HOME")
@@ -68,18 +98,8 @@ while time.monotonic() < deadline:
     inputs = [node for node in nodes if node.get("package") == PACKAGE
               and node.get("class") == "android.widget.EditText"]
     if len(inputs) >= 2 and "login-submit" in ids:
-        for index in range(2):
-            field = [n for n in tree() if n.get("package") == PACKAGE
-                     and n.get("class") == "android.widget.EditText"][index]
-            tap(field)
-            time.sleep(1)
-            # Opening the keyboard can move the field without losing focus.
-            refreshed = [n for n in tree() if n.get("package") == PACKAGE
-                         and n.get("class") == "android.widget.EditText"]
-            if len(refreshed) <= index or refreshed[index].get("focused") != "true":
-                raise SystemExit("Field did not retain focus")
-            adb("shell", "input", "keyevent", "KEYCODE_BACK")
-            time.sleep(1)
+        check_focus(nodes, "email-input")
+        check_focus(tree(), "password-input")
         print("Staging app opened, both sign-in fields accepted focus")
         break
     for node in nodes:
