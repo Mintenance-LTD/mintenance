@@ -261,11 +261,21 @@ export function CreateQuoteClient() {
     }
   };
 
-  const handleSaveDraft = async (
-    event: React.MouseEvent<HTMLButtonElement>
-  ) => {
-    if (event.currentTarget.form && !event.currentTarget.form.reportValidity())
+  const clientEmailInput = React.useRef<HTMLInputElement>(null);
+  const handleSaveDraft = async () => {
+    const emailField = clientEmailInput.current;
+    if (emailField?.validity.typeMismatch) {
+      emailField.focus();
+      emailField.reportValidity();
       return;
+    }
+    if (validDays < 1 || validDays > 365 || !Number.isInteger(validDays)) {
+      setFeedback({
+        tone: 'error',
+        message: 'Choose a validity period of 1 to 365 whole days.',
+      });
+      return;
+    }
     await performSubmit('draft');
   };
 
@@ -442,6 +452,7 @@ export function CreateQuoteClient() {
               required
             />
             <Input
+              ref={clientEmailInput}
               label='Client email'
               type='email'
               value={clientEmail}
@@ -533,7 +544,7 @@ export function CreateQuoteClient() {
                         Number(e.target.value) || 0
                       )
                     }
-                    min='0.01'
+                    min='0'
                     step='any'
                     required
                   />
