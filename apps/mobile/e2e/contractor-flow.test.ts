@@ -1,9 +1,10 @@
 import { expect } from 'detox';
+import { freshInstall } from './fresh-install';
 import { expectAssignedJob, loginAsContractor, navigateToTab, tapText, waitForText } from './helpers';
 
 describe('Contractor Flow', () => {
   beforeAll(async () => {
-    await device.launchApp({ newInstance: true, delete: true });
+    await freshInstall();
     await loginAsContractor();
   });
 
@@ -30,7 +31,7 @@ describe('Contractor Flow', () => {
 
 describe('Contractor Bid Submission', () => {
   beforeAll(async () => {
-    await device.launchApp({ newInstance: true, delete: true });
+    await freshInstall();
     await loginAsContractor();
   });
 

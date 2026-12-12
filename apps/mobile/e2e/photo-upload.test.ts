@@ -13,7 +13,9 @@
  * physical device via Maestro or manual QA.
  */
 import { expect } from 'detox';
+import { freshInstall } from './fresh-install';
 import {
+  expectAssignedJob,
   loginAsContractor,
   loginAsHomeowner,
   navigateToTab,
@@ -23,134 +25,59 @@ import {
 
 describe('Photo Upload - Contractor Before Photos', () => {
   beforeAll(async () => {
-    await device.launchApp({
-      newInstance: true,
-      delete: true,
-      permissions: { camera: 'YES', photos: 'YES' },
-    });
+    await freshInstall({ camera: 'YES', photos: 'YES' });
     await loginAsContractor();
   });
 
-  it('should navigate to Jobs tab and find an assigned job', async () => {
+  it('shows the assigned staging job', async () => {
     await navigateToTab('Jobs');
-
-    await waitFor(
-      element(by.text(/^(?:Jobs|Available Jobs)$/)),
-    )
-      .toBeVisible()
-      .withTimeout(10000);
+    await expectAssignedJob();
   });
 
-  it('should open a job and see photo upload option for before photos', async () => {
-    // Try to tap on an assigned job (status: assigned requires before photos)
-    // The first available job card should be tappable
-    try {
-      // Look for a job that shows "Upload Before Photos" or "Start Job"
-      await waitFor(
-        element(by.text(/^(?:Upload Before Photos|Start Job)$/)),
-      )
-        .toBeVisible()
-        .withTimeout(5000);
-    } catch {
-      // If no assigned jobs exist, verify we at least see the jobs list
-      // This is expected in a test environment without seeded data
-      const hasJobs = await waitForText('Available Jobs', 3000);
-      if (!hasJobs) {
-        await expect(element(by.type('RCTView'))).toBeVisible();
-      }
-      return; // Skip remaining photo upload tests if no assigned jobs
+  it('offers before photos when the staging job is ready to start', async () => {
+    const job = await expectAssignedJob();
+    await job.tap();
+    // Do not sign contracts, deposit funds or bypass start conditions.
+    await waitFor(element(by.label('Upload Before Photos'))).toBeVisible().withTimeout(15000);
+  });
+
+  it('opens before photo upload', async () => {
+    await element(by.label('Upload Before Photos')).tap();
+    await waitFor(element(by.text('Document the current condition before starting work'))).toBeVisible().withTimeout(10000);
+  });
+
+  it('offers camera and gallery actions', async () => {
+    await expect(element(by.label('Take a photo'))).toBeVisible();
+    await expect(element(by.label('Choose from gallery'))).toBeVisible();
+  });
+
+  it('shows the minimum photo count', async () => {
+    await expect(element(by.text('0 photos selected (minimum 1 required)'))).toExist();
+  });
+
+  it('explains the required views', async () => {
+    await expect(element(by.text(/^Take clear photos of the area that needs work[.].*/))).toExist();
+  });
+
+  it('disables upload with no photos', async () => {
+    const upload = element(by.label('Upload photos'));
+    await expect(upload).toBeVisible();
+    const attributes = await upload.getAttributes();
+    if (!('enabled' in attributes) || attributes.enabled !== false) {
+      throw new Error('Expected one disabled upload action');
     }
+    await expect(element(by.text('Upload 0 Photos'))).toExist();
   });
 
-  it('should render the photo upload screen with correct header', async () => {
-    // Navigate to photo upload (either via button or deep link)
-    try {
-      await tapText('Upload Before Photos');
-    } catch {
-      // May not have an assigned job; skip gracefully
-      return;
-    }
-
-    await waitFor(element(by.text('Upload Before Photos')))
-      .toBeVisible()
-      .withTimeout(10000);
-
-    // Verify subtitle explains the purpose
-    await expect(
-      element(by.text('Document the current condition before starting work')),
-    ).toBeVisible();
-  });
-
-  it('should display camera and gallery picker buttons', async () => {
-    // The photo upload screen shows Camera and Gallery add-photo buttons
-    const hasCameraButton = await waitForText('Camera', 3000);
-    if (!hasCameraButton) return; // Not on photo upload screen
-
-    await expect(element(by.text('Camera'))).toBeVisible();
-    await expect(element(by.text('Gallery'))).toBeVisible();
-  });
-
-  it('should show photo count indicator', async () => {
-    const hasCounter = await waitForText('0 photos selected', 3000);
-    if (!hasCounter) {
-      // May show "minimum 1 required" variant
-      await waitForText('photos selected', 3000);
-    }
-  });
-
-  it('should display info card with photography instructions', async () => {
-    const hasInstructions = await waitForText(
-      'Take clear photos of the area that needs work',
-      3000,
-    );
-    if (hasInstructions) {
-      await expect(
-        element(
-          by.text(
-            'Take clear photos of the area that needs work. Include wide shots and close-ups of any damage or issues.',
-          ),
-        ),
-      ).toBeVisible();
-    }
-  });
-
-  it('should show disabled upload button when no photos selected', async () => {
-    // The upload button should exist but be disabled (opacity reduced)
-    try {
-      await expect(element(by.text('Upload 0 Photos'))).toBeVisible();
-    } catch {
-      // Button text may vary; check for any upload button by accessibility label
-      try {
-        await expect(element(by.label('Upload photos'))).toBeVisible();
-      } catch {
-        // Button might not render when count is 0
-      }
-    }
-  });
-
-  it('should navigate back from photo upload screen', async () => {
-    try {
-      await element(by.label('Go back')).tap();
-    } catch {
-      try {
-        await element(by.label('Go Back')).tap();
-      } catch {
-        // Hardware back button fallback on Android
-        await device.pressBack();
-      }
-    }
-
-    await new Promise((r) => setTimeout(r, 500));
+  it('returns to the job details', async () => {
+    await element(by.label('Go back')).tap();
+    await waitFor(element(by.label('Upload Before Photos'))).toBeVisible().withTimeout(10000);
   });
 });
 
 describe('Photo Upload - Contractor After Photos', () => {
   beforeAll(async () => {
-    await device.launchApp({
-      newInstance: true,
-      delete: true,
-      permissions: { camera: 'YES', photos: 'YES' },
-    });
+    await freshInstall({ camera: 'YES', photos: 'YES' });
     await loginAsContractor();
   });
 
@@ -219,7 +146,7 @@ describe('Photo Upload - Contractor After Photos', () => {
 
 describe('Photo Review - Homeowner', () => {
   beforeAll(async () => {
-    await device.launchApp({ newInstance: true, delete: true });
+    await freshInstall();
     await loginAsHomeowner();
   });
 
@@ -330,11 +257,7 @@ describe('Photo Review - Homeowner', () => {
 
 describe('Camera Permission Handling', () => {
   it('should prompt for camera permission on first camera tap (denied)', async () => {
-    await device.launchApp({
-      newInstance: true,
-      delete: true,
-      permissions: { camera: 'NO', photos: 'NO' },
-    });
+    await freshInstall({ camera: 'NO', photos: 'NO' });
     await loginAsContractor();
     await navigateToTab('Jobs');
 
@@ -347,11 +270,7 @@ describe('Camera Permission Handling', () => {
   });
 
   it('should grant camera permission and show camera (granted)', async () => {
-    await device.launchApp({
-      newInstance: true,
-      delete: true,
-      permissions: { camera: 'YES', photos: 'YES' },
-    });
+    await freshInstall({ camera: 'YES', photos: 'YES' });
     await loginAsContractor();
 
     // The app should render without permission errors

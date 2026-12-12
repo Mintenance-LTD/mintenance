@@ -13,12 +13,13 @@
  * network transition and cannot establish offline acceptance by themselves.
  */
 import { expect } from 'detox';
+import { freshInstall } from './fresh-install';
 import { loginAsHomeowner, loginAsContractor, navigateToTab, waitForText } from './helpers';
 
 describe('Offline Mode - Network Disconnection', () => {
   beforeAll(async () => {
     // Launch with network enabled first to login
-    await device.launchApp({ newInstance: true, delete: true });
+    await freshInstall();
     await loginAsHomeowner();
   });
 
@@ -117,7 +118,7 @@ describe('Offline Mode - Network Disconnection', () => {
 
 describe('Offline Mode - Queued Actions', () => {
   beforeAll(async () => {
-    await device.launchApp({ newInstance: true, delete: true });
+    await freshInstall();
     await loginAsHomeowner();
   });
 
@@ -154,7 +155,7 @@ describe('Offline Mode - Queued Actions', () => {
 
 describe('Offline Mode - Sync Status Component', () => {
   beforeAll(async () => {
-    await device.launchApp({ newInstance: true, delete: true });
+    await freshInstall();
     await loginAsContractor();
   });
 
@@ -221,7 +222,7 @@ describe('Offline Mode - Sync Status Component', () => {
 describe('Offline Mode - Data Persistence', () => {
   it('should persist job data across app restart in offline mode', async () => {
     // Login and browse jobs online first
-    await device.launchApp({ newInstance: true, delete: true });
+    await freshInstall();
     await loginAsHomeowner();
 
     await navigateToTab('Jobs');

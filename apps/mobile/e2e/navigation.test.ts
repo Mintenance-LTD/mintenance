@@ -1,4 +1,5 @@
 import { expect } from 'detox';
+import { freshInstall } from './fresh-install';
 import {
   backToProfile,
   expectAssignedJob,
@@ -11,7 +12,7 @@ import {
 
 describe('Tab Navigation', () => {
   beforeAll(async () => {
-    await device.launchApp({ newInstance: true, delete: true });
+    await freshInstall();
     await loginAsHomeowner();
   });
 
@@ -45,7 +46,7 @@ describe('Tab Navigation', () => {
 
 describe('Profile Sub-Screen Navigation', () => {
   beforeAll(async () => {
-    await device.launchApp({ newInstance: true, delete: true });
+    await freshInstall();
     await loginAsHomeowner();
   });
 
@@ -85,7 +86,7 @@ describe('Profile Sub-Screen Navigation', () => {
 
 describe('Contractor Tab Navigation', () => {
   beforeAll(async () => {
-    await device.launchApp({ newInstance: true, delete: true });
+    await freshInstall();
     await loginAsContractor();
   });
 

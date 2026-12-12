@@ -41,17 +41,73 @@ async function loginAs(role: 'HOMEOWNER' | 'CONTRACTOR') {
   // Dismiss keyboard before tapping login
   await element(by.id('password-input')).tapReturnKey();
 
-  await element(by.id('login-submit')).tap();
-
-  // Wait for the home screen to appear (indicates successful login)
-  await waitFor(element(by.id('home-screen')))
-    .toBeVisible()
-    .withTimeout(30000);
-  await waitFor(
-    element(by.label(role === 'HOMEOWNER' ? 'Post a job' : 'Find jobs'))
-  )
+  // Signed-in dashboards start recurring timers and animations. On iOS,
+  // waiting for global idleness can block the first visible prompt forever.
+  // Use bounded element waits for this process. Each suite starts a new one.
+  if (device.getPlatform() === 'ios') {
+    await device.disableSynchronization();
+  }
+  await waitFor(element(by.id('login-submit')))
     .toBeVisible()
     .withTimeout(10000);
+  await element(by.id('login-submit')).tap();
+
+  await finishFirstLaunch(role);
+}
+
+// Each fresh install can show a sequence of optional onboarding modals.
+// Use only the UI's explicit deferral actions. Never grant a permission,
+// enroll biometrics, start a job or change the fixture's verification state.
+async function finishFirstLaunch(role: 'HOMEOWNER' | 'CONTRACTOR') {
+  const defer = element(
+    by.label(
+      /^(Skip onboarding|Skip for now|Skip setup for now|Not now|Remind me later|Explore the app first)$/
+    )
+  );
+  const declineBiometrics = element(by.text('Not Now'));
+  const roleAction = element(
+    by.label(role === 'HOMEOWNER' ? 'Post a job' : 'Find jobs')
+  );
+  const deadline = Date.now() + 45000;
+  let settled = false;
+  let dismissed = 0;
+  while (Date.now() < deadline && dismissed < 15) {
+    if (await visibleWithin(defer, 900)) {
+      await defer.tap();
+    } else if (await visibleWithin(declineBiometrics, 400)) {
+      await declineBiometrics.tap();
+    } else {
+      const ready = await visibleWithin(roleAction, 750);
+      if (settled && ready) break;
+      settled = ready;
+      continue;
+    }
+    settled = false;
+    dismissed++;
+    // Let the dismissed native modal leave before looking for the next
+    // deferral. Consecutive steps can share exactly the same label.
+    await new Promise((resolve) => setTimeout(resolve, 400));
+  }
+  console.info(
+    `First launch for ${role} deferred ${dismissed} optional prompts`
+  );
+  // A timeout, unexpected modal or wrong role must still fail acceptance.
+  await waitFor(element(by.id('home-screen')))
+    .toBeVisible()
+    .withTimeout(10000);
+  await waitFor(roleAction).toBeVisible().withTimeout(10000);
+}
+
+async function visibleWithin(
+  target: Detox.IndexableNativeElement,
+  timeout: number
+) {
+  try {
+    await waitFor(target).toBeVisible().withTimeout(timeout);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -80,6 +136,9 @@ const tabs = {
 
 export async function navigateToTab(tab: keyof typeof tabs) {
   const [label, destination] = tabs[tab];
+  await waitFor(element(by.label(label)))
+    .toBeVisible()
+    .withTimeout(10000);
   await element(by.label(label)).tap();
   await waitFor(element(destination)).toBeVisible().withTimeout(15000);
 }
@@ -91,6 +150,7 @@ export async function expectAssignedJob() {
     .toBeVisible()
     .whileElement(by.id('jobs-list'))
     .scroll(140, 'down');
+  return job;
 }
 
 export async function openMenuItem(

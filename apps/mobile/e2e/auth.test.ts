@@ -1,13 +1,15 @@
 import { expect } from 'detox';
+import { freshInstall } from './fresh-install';
 import { loginAsHomeowner, loginAsContractor, openLogin } from './helpers';
 
 describe('Public authentication', () => {
   // Start clean even when another suite ran first. These cases never sign in,
   // so restart the process between cases without reinstalling the entire app.
-  let freshInstall = true;
+  let firstCase = true;
   beforeEach(async () => {
-    await device.launchApp({ newInstance: true, delete: freshInstall });
-    freshInstall = false;
+    if (firstCase) await freshInstall();
+    else await device.launchApp({ newInstance: true });
+    firstCase = false;
     await openLogin();
   }, 180000);
 
@@ -40,7 +42,7 @@ describe('Public authentication', () => {
 
 describe('Account authentication', () => {
   beforeEach(async () => {
-    await device.launchApp({ newInstance: true, delete: true });
+    await freshInstall();
   }, 180000);
 
   it('should login as homeowner successfully', async () => {

@@ -1,6 +1,7 @@
 // Use synthetic accounts with no saved methods, payment records or escrow.
 // Verify native PaymentSheet initialization without presenting or confirming a payment.
 import { expect } from 'detox';
+import { freshInstall } from './fresh-install';
 import {
   backToProfile,
   loginAsHomeowner,
@@ -12,7 +13,7 @@ import {
 
 describe('Payment Flow - Homeowner', () => {
   beforeAll(async () => {
-    await device.launchApp({ newInstance: true, delete: true });
+    await freshInstall();
     await loginAsHomeowner();
   });
 
@@ -106,7 +107,7 @@ describe('Payment Flow - Homeowner', () => {
 
 describe('Payment Flow - Contractor Escrow View', () => {
   beforeAll(async () => {
-    await device.launchApp({ newInstance: true, delete: true });
+    await freshInstall();
     await loginAsContractor();
   });
   it('opens the contractor business hub', async () => {

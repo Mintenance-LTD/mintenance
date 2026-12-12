@@ -2,7 +2,11 @@
 
 Use dedicated, synthetic homeowner and contractor identities in the staging Auth project. Confirm both accounts, set the matching profile roles, finish first-run onboarding and add their IDs to the staging relay's allowed users. Use disposable test data and test-mode payments. Never reuse a real customer's credentials or a staff account.
 
-Assign one job titled `[QA] Staging kitchen tap repair` to this pair with status `assigned`. Both roles must see that same job on the Jobs tab. Keep it separate from any disposable jobs used to test bidding.
+Assign one job titled `[QA] Staging kitchen tap repair` to this pair with status `assigned`. Both roles must see that same job on the Jobs tab. Keep it separate from any disposable jobs used to test bidding. The before-photo journey also requires normal contract, test escrow and start prerequisites. Preserve those checks. The payment-screen tests use accounts without saved cards, transactions or escrow balances. Run payment and later lifecycle scenarios in separate fixture passes.
+
+Fresh installs can show onboarding even when the user has completed web onboarding. The tests use visible defer actions and then require both the dashboard and the correct role action. A successful Auth response alone cannot satisfy the device gate.
+
+On a GitHub-hosted macOS staging runner, the [AppleSimulatorUtils](https://github.com/wix/AppleSimulatorUtils) keychain reset targets the exact simulator selected in this job. Local and self-hosted runs must use a clean simulator. After entering credentials on iOS, recurring dashboard timers prevent global idleness, so wait for visible controls in each signed-in test. Fresh processes restore the default synchronization behavior.
 
 Supply the following values to the Detox test process through the CI secret store or a local secret manager.
 

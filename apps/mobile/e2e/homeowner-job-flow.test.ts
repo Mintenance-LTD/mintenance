@@ -1,9 +1,10 @@
 import { expect } from 'detox';
+import { freshInstall } from './fresh-install';
 import { expectAssignedJob, loginAsHomeowner, navigateToTab } from './helpers';
 
 describe('Homeowner Job Flow', () => {
   beforeAll(async () => {
-    await device.launchApp({ newInstance: true, delete: true });
+    await freshInstall();
     await loginAsHomeowner();
   });
 

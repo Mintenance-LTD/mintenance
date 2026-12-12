@@ -8,6 +8,116 @@ const yaml = require('js-yaml');
 const { prepareAndroid } = require('../../apps/mobile/e2e/prepare-android.cjs');
 const { runAcceptance } = require('../../apps/mobile/e2e/with-fixtures.cjs');
 
+test('keychain isolation is restricted to the selected hosted QA simulator', () => {
+  const { require: loadTs } = require('tsx/cjs/api');
+  const { isHostedQASimulator } = loadTs(
+    '../../apps/mobile/e2e/fresh-install.ts',
+    __filename
+  );
+  const id = '11111111-2222-3333-4444-555555555555';
+  const env = {
+    GITHUB_ACTIONS: 'true',
+    RUNNER_ENVIRONMENT: 'github-hosted',
+    RUNNER_OS: 'macOS',
+    MINTENANCE_AGENCY_DEVICE_QA: '1',
+    EXPO_PUBLIC_ENVIRONMENT: 'staging',
+    DETOX_IOS_UDID: id,
+  };
+  assert.equal(isHostedQASimulator(id, env), true);
+  for (const key of Object.keys(env)) {
+    assert.equal(isHostedQASimulator(id, { ...env, [key]: 'other' }), false);
+  }
+  assert.equal(
+    isHostedQASimulator('booted', { ...env, DETOX_IOS_UDID: 'booted' }),
+    false
+  );
+});
+
+test('a fresh session defers optional prompts and requires the right dashboard', async (t) => {
+  // Model the visible surface for each step without using a device or network.
+  const { require: loadTs } = require('tsx/cjs/api');
+  const match = (value) => value;
+  const state = { prompts: [], roleAction: 'Post a job' };
+  const selected = [];
+  const visible = (value) => {
+    const next = state.prompts[0];
+    if (value instanceof RegExp) return next && value.test(next);
+    if (value === 'Not Now') return next === value;
+    if (value === 'home-screen' || value === state.roleAction) return !next;
+    return [
+      'Sign in to an existing account',
+      'login-screen',
+      'login-submit',
+    ].includes(value);
+  };
+  const globals = {
+    device: { getPlatform: () => 'android' },
+    by: { id: match, text: match, label: match },
+    element: (value) => ({
+      value,
+      clearText() {},
+      typeText() {},
+      tapReturnKey() {},
+      tap() {
+        assert.ok(visible(value));
+        if (value instanceof RegExp || value === 'Not Now') {
+          selected.push(state.prompts.shift());
+        }
+      },
+    }),
+    waitFor: ({ value }) => ({
+      toBeVisible: () => ({
+        withTimeout() {
+          if (!visible(value)) throw new Error('Not visible: ' + value);
+        },
+      }),
+    }),
+  };
+  for (const [key, value] of Object.entries(globals)) {
+    const original = Object.getOwnPropertyDescriptor(global, key);
+    global[key] = value;
+    t.after(() =>
+      original
+        ? Object.defineProperty(global, key, original)
+        : delete global[key]
+    );
+  }
+  const { loginAsHomeowner } = loadTs(
+    '../../apps/mobile/e2e/helpers.ts',
+    __filename
+  );
+  const originalEnv = process.env;
+  process.env = {
+    ...originalEnv,
+    MOBILE_E2E_HOMEOWNER_EMAIL: 'synthetic@example.test',
+    MOBILE_E2E_HOMEOWNER_PASSWORD: 'synthetic',
+  };
+  t.after(() => {
+    process.env = originalEnv;
+  });
+  t.mock.method(console, 'info', () => {});
+  const prompts = [
+    'Skip onboarding',
+    'Skip for now',
+    'Not now',
+    'Not Now',
+    'Skip setup for now',
+    'Explore the app first',
+  ];
+  state.prompts = [...prompts];
+  await loginAsHomeowner();
+  assert.deepEqual(selected, prompts);
+  await loginAsHomeowner();
+  assert.deepEqual(selected, prompts);
+  let clock = 0;
+  t.mock.method(Date, 'now', () => (clock += 10000));
+  state.roleAction = 'Find jobs';
+  await assert.rejects(loginAsHomeowner(), /Not visible: Post a job/);
+  state.prompts = ['Enable'];
+  await assert.rejects(loginAsHomeowner(), /Not visible: home-screen/);
+  assert.deepEqual(selected, prompts);
+});
+
 test('public diagnostics cannot turn a missing signed-in suite green', (t) => {
   t.mock.method(console, 'error', () => {});
   const run = t.mock.fn(() => ({ status: 0 }));
