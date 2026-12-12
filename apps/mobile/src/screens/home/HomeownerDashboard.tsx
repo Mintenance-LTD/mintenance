@@ -290,7 +290,7 @@ export const HomeownerDashboard: React.FC = () => {
             </Text>
 
             {/* Emergency pill — fast-path entry for leaks / no heat /
-                power loss / gas smell. POSTs jobs with
+                power loss. POSTs jobs with
                 urgency='emergency' via the modal. Kept as a separate
                 entry from the bottom-tab "Post Job" so the headline
                 CTA stays uncluttered. */}
