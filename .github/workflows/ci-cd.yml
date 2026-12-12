@@ -286,7 +286,13 @@ jobs:
           # NOTE: the runner executes each script LINE in a separate shell —
           # a bare `cd` on its own line does not persist (2026-07-28: npm ran
           # at the repo root and died on "Missing script: e2e:build:android").
-          script: cd apps/mobile && node e2e/with-fixtures.cjs npx detox test -C ./e2e/detox.ci.cjs -c android.att.release e2e/auth.test.ts e2e/navigation.test.ts
+          # Never restore or save a signed-in emulator's writable disk.
+          force-avd-creation: true
+          script: |
+            adb -e shell svc power stayon true
+            adb -e shell input keyevent KEYCODE_WAKEUP
+            adb -e shell input keyevent KEYCODE_HOME
+            cd apps/mobile && node e2e/with-fixtures.cjs npx detox test -C ./e2e/detox.ci.cjs -c android.att.release e2e/auth.test.ts e2e/navigation.test.ts
 
       - name: Skip (no mobile changes)
         if: steps.filter.outputs.mobile != 'true'

@@ -8,6 +8,24 @@ const yaml = require('js-yaml');
 const { prepareAndroid } = require('../../apps/mobile/e2e/prepare-android.cjs');
 const { runAcceptance } = require('../../apps/mobile/e2e/with-fixtures.cjs');
 
+test('focus diagnostics only report the foreground package', () => {
+  const { require: loadTs } = require('tsx/cjs/api');
+  const { focusedPackage } = loadTs(
+    '../../apps/mobile/e2e/fresh-install.ts',
+    __filename
+  );
+  assert.equal(
+    focusedPackage(
+      'mCurrentFocus=Window{ab12 u0 com.example.test/.MainActivity private}'
+    ),
+    'com.example.test'
+  );
+  assert.equal(
+    focusedPackage('mCurrentFocus=null\n  private.app/.Main'),
+    'unknown'
+  );
+});
+
 test('keychain isolation is restricted to the selected hosted QA simulator', () => {
   const { require: loadTs } = require('tsx/cjs/api');
   const { isHostedQASimulator } = loadTs(
@@ -176,6 +194,14 @@ test('both device jobs select embedded staging builds with the same relay', () =
       }
     }
     if (platform === 'android') {
+      const emulator = steps.find((step) =>
+        step.uses?.startsWith('reactivecircus/android-emulator-runner@')
+      );
+      assert.equal(emulator.with['force-avd-creation'], true);
+      assert.match(emulator.with.script, /adb -e shell svc power stayon true/);
+      assert.ok(
+        !steps.some((step) => step.with?.path?.includes('.android\/avd'))
+      );
       const java = steps.find((step) =>
         step.uses?.startsWith('actions/setup-java@')
       );

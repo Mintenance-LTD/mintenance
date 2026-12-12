@@ -1,5 +1,38 @@
 import { execFileSync } from 'node:child_process';
 
+export function focusedPackage(windows: string): string {
+  // Never publish raw window titles, view hierarchies or user input to CI.
+  return (
+    windows.match(/mCurrentFocus=Window\{[^}\r\n]*?\s([\w.]+)\//)?.[1] ??
+    'unknown'
+  );
+}
+
+export function reportAndroidFocus() {
+  if (
+    process.env.GITHUB_ACTIONS !== 'true' ||
+    process.env.RUNNER_ENVIRONMENT !== 'github-hosted' ||
+    process.env.EXPO_PUBLIC_ENVIRONMENT !== 'staging' ||
+    device.getPlatform() !== 'android' ||
+    !/^emulator-\d+$/.test(device.id)
+  )
+    return;
+  try {
+    const windows = execFileSync(
+      'adb',
+      ['-s', device.id, 'shell', 'dumpsys', 'window', 'windows'],
+      {
+        encoding: 'utf8',
+        timeout: 5000,
+        stdio: 'pipe',
+      }
+    );
+    console.info('Android foreground package:', focusedPackage(windows));
+  } catch {
+    console.info('Android foreground package unavailable');
+  }
+}
+
 // Expo SecureStore sessions can survive an iOS app reinstall. Limit the
 // keychain reset to this workflow's disposable, GitHub-hosted simulator.
 export function isHostedQASimulator(

@@ -5,9 +5,16 @@
  * so individual test files stay concise and readable.
  */
 
+import { reportAndroidFocus } from './fresh-install';
+
 export async function openLogin() {
   const signIn = element(by.label('Sign in to an existing account'));
-  await waitFor(signIn).toBeVisible().withTimeout(20000);
+  try {
+    await waitFor(signIn).toBeVisible().withTimeout(20000);
+  } catch (error) {
+    reportAndroidFocus();
+    throw error;
+  }
   await signIn.tap();
   await waitFor(element(by.id('login-screen')))
     .toBeVisible()
