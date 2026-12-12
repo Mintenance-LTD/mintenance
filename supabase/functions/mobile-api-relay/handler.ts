@@ -5,7 +5,8 @@ const PREFIXES = ['/mobile-api-relay', '/functions/v1/mobile-api-relay'];
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 // Keep auth closed by default. These account-security operations still require
 // verified beta membership here and the user's own authentication upstream.
-const MFA_ROUTES = new Set([
+const AUTHENTICATED_ROUTES = new Set([
+  'POST /api/auth/post-signup-reconciliation',
   'GET /api/auth/mfa/status',
   'POST /api/auth/mfa/enroll/totp',
   'POST /api/auth/mfa/verify-enrollment',
@@ -132,7 +133,7 @@ export function createMobileRelay(deps: RelayDependencies) {
       !/^\/api\/[A-Za-z0-9_/-]+$/.test(path) ||
       path.includes('//') ||
       (!API_GROUPS.has(path.split('/')[2]) &&
-        !MFA_ROUTES.has(`${request.method} ${path}`)) ||
+        !AUTHENTICATED_ROUTES.has(`${request.method} ${path}`)) ||
       (path.split('/')[2] === 'building-surveyor' &&
         path !== '/api/building-surveyor/assess') ||
       incoming.search.length > 4096

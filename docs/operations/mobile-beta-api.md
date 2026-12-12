@@ -16,7 +16,10 @@ database grants or tables change. A missing or malformed configuration denies ev
 The relay forwards the user's own bearer token to a fixed `https://www.mintenance.co.uk` upstream.
 Existing Next.js token-revocation, session-age, role, ownership and rate-limit checks still run. It
 does not use a service-role token. Only listed mobile API groups are accepted; admin, cron, webhook,
-auth, agent and training routes are excluded. It is not a website or arbitrary-URL proxy.
+agent and training routes are excluded. Auth access is restricted to the listed MFA operations
+and authenticated `POST /api/auth/post-signup-reconciliation`. Deploy the profile role check
+on the upstream before enabling this method. A stale role hint returns 409 without starting a trial.
+The relay only forwards requests to the configured upstream.
 Unauthenticated password-breach checks continue to need a separately reviewed access path; this
 relay does not expose login/signup routes.
 
