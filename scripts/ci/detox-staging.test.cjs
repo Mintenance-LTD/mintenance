@@ -86,6 +86,11 @@ test('instruments the Expo-generated namespace exactly once and keeps non-local 
     policy
   );
   const app = path.join(root, 'app/build.gradle');
+  const properties = path.join(root, 'gradle.properties');
+  fs.writeFileSync(
+    properties,
+    'org.gradle.jvmargs=-Xmx2048m -XX:MaxMetaspaceSize=512m -Dfile.encoding=UTF-8\n'
+  );
   const input =
     'android {\n    namespace "com.helloworld"\n    defaultConfig { }\n}';
   const configure = (name) =>
@@ -97,6 +102,10 @@ test('instruments the Expo-generated namespace exactly once and keeps non-local 
   assert.throws(() => prepareAndroid(root), /freshly generated/);
   fs.writeFileSync(app, configure('com.mintenance.app'));
   prepareAndroid(root);
+  assert.match(
+    fs.readFileSync(properties, 'utf8'),
+    /-Xmx3072m -XX:MaxMetaspaceSize=1536m -Dfile.encoding=UTF-8/
+  );
   assert.match(
     fs.readFileSync(app, 'utf8'),
     /testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"/

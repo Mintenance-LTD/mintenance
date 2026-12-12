@@ -22,6 +22,21 @@ function prepareAndroid(root) {
     throw new Error('Expected a freshly generated Mintenance Android project');
   }
   const detox = path.dirname(require.resolve('detox/package.json'));
+  // Expo's 512 MiB metaspace cap exhausted the Gradle daemon during
+  // lintVitalAnalyzeRelease. Keep release lint enabled on the hosted runner.
+  const properties = path.join(root, 'gradle.properties');
+  const settings = fs.readFileSync(properties, 'utf8');
+  if (!/^org\.gradle\.jvmargs=/m.test(settings)) {
+    throw new Error('Missing Expo Gradle daemon configuration');
+  }
+  fs.writeFileSync(
+    properties,
+    settings.replace(/^org\.gradle\.jvmargs=.*$/m, (line) =>
+      line
+        .replace(/-Xmx\d+[kmg]/i, '-Xmx3072m')
+        .replace(/-XX:MaxMetaspaceSize=\d+[kmg]/i, '-XX:MaxMetaspaceSize=1536m')
+    ) + '\norg.gradle.workers.max=2\norg.gradle.parallel=false\n'
+  );
   const version = require('detox/package.json').version;
   const repository = path.join(detox, 'Detox-android').replaceAll('\\', '/');
   fs.appendFileSync(
