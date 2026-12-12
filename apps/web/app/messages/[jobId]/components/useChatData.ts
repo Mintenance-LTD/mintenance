@@ -30,7 +30,6 @@ export function useChatData(jobId: string) {
     useState<HomeownerProfile | null>(null);
   const [showContractModal, setShowContractModal] = useState(false);
   const [showQuoteModal, setShowQuoteModal] = useState(false);
-  const [showVideoCallDialog, setShowVideoCallDialog] = useState(false);
 
   const otherUserId = searchParams.get('userId');
   const otherUserName = searchParams.get('userName');
@@ -210,8 +209,6 @@ export function useChatData(jobId: string) {
     setShowContractModal,
     showQuoteModal,
     setShowQuoteModal,
-    showVideoCallDialog,
-    setShowVideoCallDialog,
     otherUserId,
     otherUserName,
     jobTitle,

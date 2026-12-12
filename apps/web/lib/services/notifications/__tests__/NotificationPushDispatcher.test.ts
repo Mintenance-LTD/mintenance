@@ -171,6 +171,26 @@ function queueRow(status = 'pending') {
   };
 }
 
+it('keeps one in-app notification when the user has no registered device', async () => {
+  state.tables.user_push_tokens = state.tables.user_push_tokens.filter(
+    (device) => device.user_id !== 'owner'
+  );
+  state.tables.notification_queue.push(queueRow());
+  await NotificationProcessorService.processQueuedNotifications();
+  await NotificationProcessorService.processQueuedNotifications();
+  expect(state.fetch).not.toHaveBeenCalled();
+  expect(state.tables.notification_queue[0]).toMatchObject({
+    status: 'failed',
+    error_message: 'no_push_tokens',
+    metadata: { original_notification_id: 'queue-1' },
+  });
+  const inbox = state.tables.notifications.filter(
+    (row) => row.id === 'queue-1'
+  );
+  expect(inbox).toHaveLength(1);
+  expect(inbox[0]).toMatchObject({ user_id: 'owner', title: 'Test' });
+});
+
 it('claims concurrent queue runs once and checkpoints before external delivery', async () => {
   state.tables.notification_queue.push(queueRow());
   state.fetch.mockImplementation(async () => {

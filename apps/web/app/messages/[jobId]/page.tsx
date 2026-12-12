@@ -6,10 +6,8 @@ import { theme } from '@/lib/theme';
 import { Button } from '@/components/ui/Button';
 import { MessageInput } from '@/components/messaging/MessageInput';
 import { logger } from '@/lib/logger';
-import toast from 'react-hot-toast';
 import { CreateContractDialog } from '@/app/contractor/(dashboard)/messages/components/CreateContractDialog';
 import { QuoteViewDialog } from './components/QuoteViewDialog';
-import { VideoCallScheduler } from '@/app/video-calls/components/VideoCallScheduler';
 import { useChatData } from './components/useChatData';
 import { ChatHeader } from './components/ChatHeader';
 import { ChatMessagesArea } from './components/ChatMessagesArea';
@@ -119,10 +117,6 @@ function ChatContent({ jobId }: { jobId: string }) {
           chat.setShowQuoteModal(true);
           chat.setShowProfileMenu(false);
         }}
-        onShowVideoCall={() => {
-          chat.setShowVideoCallDialog(true);
-          chat.setShowProfileMenu(false);
-        }}
         getBackRoute={chat.getBackRoute}
       />
 
@@ -165,33 +159,6 @@ function ChatContent({ jobId }: { jobId: string }) {
         onOpenChange={chat.setShowQuoteModal}
         jobId={jobId}
       />
-
-      {chat.user && (
-        <VideoCallScheduler
-          currentUserId={chat.user.id}
-          isVisible={chat.showVideoCallDialog}
-          onCancel={() => chat.setShowVideoCallDialog(false)}
-          initialJobId={jobId}
-          onScheduled={() => {
-            chat.setShowVideoCallDialog(false);
-            // Audit P1 (2026-04-23): the prior path prompted the user to
-            // navigate to /video-calls for "details" but that page is a
-            // dead-end placeholder. Drop the redirect and fall back to
-            // a simple confirmation alert; the schedule itself is real
-            // (created via VideoCallScheduler against video_calls table).
-            //
-            // Audit follow-up (2026-04-29): rewrote the alert copy.
-            // "Coming soon" implied the schedule itself wasn't real,
-            // when in fact the row was already created. The new
-            // wording confirms the action and points back at the
-            // existing surface (this same messages thread) so the
-            // user knows where to find it.
-            toast.success(
-              'Video call scheduled. You can view it from this messages thread.'
-            );
-          }}
-        />
-      )}
     </div>
   );
 }

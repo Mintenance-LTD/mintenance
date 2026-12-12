@@ -4,13 +4,7 @@ import Image from 'next/image';
 import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/Button';
 import { theme } from '@/lib/theme';
-import {
-  FileText,
-  Phone,
-  FileCheck,
-  ClipboardList,
-  RotateCw,
-} from 'lucide-react';
+import { FileText, FileCheck, ClipboardList, RotateCw } from 'lucide-react';
 import type { HomeownerProfile } from './useChatData';
 
 interface ChatHeaderProps {
@@ -24,7 +18,6 @@ interface ChatHeaderProps {
   onToggleProfileMenu: () => void;
   onShowContract: () => void;
   onShowQuote: () => void;
-  onShowVideoCall: () => void;
   getBackRoute: () => string;
 }
 
@@ -39,7 +32,6 @@ export function ChatHeader({
   onToggleProfileMenu,
   onShowContract,
   onShowQuote,
-  onShowVideoCall,
   getBackRoute,
 }: ChatHeaderProps) {
   const router = useRouter();
@@ -181,15 +173,6 @@ export function ChatHeader({
                 leftIcon={<FileText className='h-4 w-4' />}
               >
                 View Quote
-              </Button>
-              <Button
-                variant='ghost'
-                size='sm'
-                onClick={onShowVideoCall}
-                className='w-full justify-start'
-                leftIcon={<Phone className='h-4 w-4' />}
-              >
-                Call
               </Button>
             </div>
           )}
