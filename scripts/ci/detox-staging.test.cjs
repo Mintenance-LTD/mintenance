@@ -138,13 +138,12 @@ test('instruments the Expo-generated namespace exactly once and keeps non-local 
     fs.readFileSync(app, 'utf8'),
     /testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"/
   );
-  assert.ok(
-    fs
-      .readFileSync(app, 'utf8')
-      .includes(
-        'androidTestImplementation "androidx.concurrent:concurrent-futures-ktx:1.3.0"'
-      )
+  const gradle = fs.readFileSync(app, 'utf8');
+  assert.match(
+    gradle,
+    /^\s*implementation "androidx\.concurrent:concurrent-futures-ktx:1\.2\.0"$/m
   );
+  assert.match(gradle, /release\.proguardFile .*proguard-rules-app\.pro/);
   assert.ok(
     fs.existsSync(
       path.join(

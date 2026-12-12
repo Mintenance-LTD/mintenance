@@ -39,6 +39,10 @@ function prepareAndroid(root) {
   );
   const version = require('detox/package.json').version;
   const repository = path.join(detox, 'Detox-android').replaceAll('\\', '/');
+  const keepRules = path
+    .join(detox, 'android/detox/proguard-rules-app.pro')
+    .replaceAll('\\', '/');
+  fs.accessSync(keepRules);
   fs.appendFileSync(
     path.join(root, 'build.gradle'),
     `\nallprojects { repositories { maven { url = uri("${repository}") } } }\n`
@@ -51,12 +55,13 @@ function prepareAndroid(root) {
     defaultConfig {
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"`
     ) +
-      `\ndependencies {
+      `\nandroid.buildTypes.release.proguardFile file("${keepRules}")
+dependencies {
     androidTestImplementation "com.wix:detox:${version}"
     androidTestImplementation "androidx.test:rules:1.7.0"
     androidTestImplementation "androidx.test.ext:junit:1.3.0"
-    // AndroidX Test ViewCapture needs SuspendToFutureAdapter during R8.
-    androidTestImplementation "androidx.concurrent:concurrent-futures-ktx:1.3.0"
+    // The app controls the shared test runtime. Match AndroidX Test Core 1.7.
+    implementation "androidx.concurrent:concurrent-futures-ktx:1.2.0"
     implementation "androidx.appcompat:appcompat:1.7.1"
 }\n`
   );
