@@ -26,6 +26,17 @@ test('both device jobs select embedded staging builds with the same relay', () =
     ['ios', workflow.jobs['e2e-ios']],
   ]) {
     const { env, steps } = job;
+    for (const role of ['HOMEOWNER', 'CONTRACTOR']) {
+      for (const field of ['EMAIL', 'PASSWORD']) {
+        const key = 'MOBILE_E2E_' + role + '_' + field;
+        assert.equal(env[key], undefined);
+        const consumers = steps.filter((step) => step.env?.[key]);
+        assert.equal(consumers.length, 1);
+        const stage = consumers[0];
+        assert.match(stage.run || stage.with?.script, /detox test /);
+        assert.equal(stage.env[key], '${{ secrets.' + key + ' }}');
+      }
+    }
     if (platform === 'android') {
       const java = steps.find((step) =>
         step.uses?.startsWith('actions/setup-java@')

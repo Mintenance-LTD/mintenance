@@ -340,6 +340,11 @@ jobs:
           node e2e/prepare-android.cjs
           npx detox build -C ./e2e/detox.ci.cjs -c android.att.release
       - name: Run E2E tests
+        env:
+          MOBILE_E2E_HOMEOWNER_EMAIL: ${{ secrets.MOBILE_E2E_HOMEOWNER_EMAIL }}
+          MOBILE_E2E_HOMEOWNER_PASSWORD: ${{ secrets.MOBILE_E2E_HOMEOWNER_PASSWORD }}
+          MOBILE_E2E_CONTRACTOR_EMAIL: ${{ secrets.MOBILE_E2E_CONTRACTOR_EMAIL }}
+          MOBILE_E2E_CONTRACTOR_PASSWORD: ${{ secrets.MOBILE_E2E_CONTRACTOR_PASSWORD }}
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0 (2026-07-27: old pin no longer resolves upstream)
         with:
           api-level: 34
@@ -403,6 +408,11 @@ jobs:
         working-directory: apps/mobile
         run: npx detox build -C ./e2e/detox.ci.cjs -c ios.sim.release
       - run: npx detox test -C ./e2e/detox.ci.cjs -c ios.sim.release
+        env:
+          MOBILE_E2E_HOMEOWNER_EMAIL: ${{ secrets.MOBILE_E2E_HOMEOWNER_EMAIL }}
+          MOBILE_E2E_HOMEOWNER_PASSWORD: ${{ secrets.MOBILE_E2E_HOMEOWNER_PASSWORD }}
+          MOBILE_E2E_CONTRACTOR_EMAIL: ${{ secrets.MOBILE_E2E_CONTRACTOR_EMAIL }}
+          MOBILE_E2E_CONTRACTOR_PASSWORD: ${{ secrets.MOBILE_E2E_CONTRACTOR_PASSWORD }}
         working-directory: apps/mobile
       - name: Upload artifacts
         if: always()

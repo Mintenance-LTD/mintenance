@@ -271,6 +271,11 @@ jobs:
           npx detox build -C ./e2e/detox.ci.cjs -c android.att.release
 
       - name: Run Detox smoke tests (auth + navigation only)
+        env:
+          MOBILE_E2E_HOMEOWNER_EMAIL: ${{ secrets.MOBILE_E2E_HOMEOWNER_EMAIL }}
+          MOBILE_E2E_HOMEOWNER_PASSWORD: ${{ secrets.MOBILE_E2E_HOMEOWNER_PASSWORD }}
+          MOBILE_E2E_CONTRACTOR_EMAIL: ${{ secrets.MOBILE_E2E_CONTRACTOR_EMAIL }}
+          MOBILE_E2E_CONTRACTOR_PASSWORD: ${{ secrets.MOBILE_E2E_CONTRACTOR_PASSWORD }}
         if: steps.filter.outputs.mobile == 'true' && env.HAS_STAGING == 'true'
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0 (2026-07-27: old pin no longer resolves upstream)
         with:
