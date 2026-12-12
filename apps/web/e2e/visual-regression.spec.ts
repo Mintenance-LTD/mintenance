@@ -12,14 +12,19 @@ import { test, expect } from './fixtures';
 import { prepareVisualPage } from './helpers/prepare-visual-page';
 
 const REVEAL_HEADINGS: Record<string, string[]> = {
-  landing: ['Whatever the house needs.', 'Mint AI guidance'],
+  landing: [
+    'Property care, made simple.',
+    'One repair, from start to finish.',
+    'Know what needs attention at every address.',
+    'More time on the tools. Less time chasing paperwork.',
+    'What needs fixing?',
+  ],
   pricing: ['Frequently Asked Questions', 'Still have questions?'],
   about: [
-    'Our Mission',
-    'Our Values',
-    'Our Journey',
-    'Our Story',
-    'Join Our Growing Community',
+    'Better care for the places we call home.',
+    'A repair is rarely just one phone call.',
+    'What we put first.',
+    'Have a question for the team?',
   ],
 };
 

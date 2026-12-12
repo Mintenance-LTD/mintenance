@@ -91,11 +91,14 @@ test.describe('Security: Auth Bypass Regression', () => {
     await page.waitForLoadState('networkidle');
 
     const nav = page.getByRole('navigation', { name: 'Main navigation' });
+    const audience = nav.getByRole('button', { name: 'Who it’s for' });
+    await audience.click();
+    await expect(audience).toHaveAttribute('aria-expanded', 'true');
     await expect(
-      nav.getByRole('link', { name: 'For homeowners', exact: true })
+      nav.getByRole('link', { name: 'Homeowners', exact: true })
     ).toHaveAttribute('href', '/for-homeowners');
     await expect(
-      nav.getByRole('link', { name: 'For tradespeople', exact: true })
+      nav.getByRole('link', { name: 'Contractors', exact: true })
     ).toHaveAttribute('href', '/for-contractors');
     await expect(
       nav.getByRole('link', { name: 'Sign in', exact: true })
