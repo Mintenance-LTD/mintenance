@@ -13,9 +13,12 @@ module.exports = {
     ...base.apps,
     'android.release': {
       ...base.apps['android.release'],
+      // Unscoped assembleAndroidTest also builds every library's own debug
+      // instrumentation. Detox installs only our release app and its tests.
       build:
-        base.apps['android.release'].build +
-        ' -PreactNativeArchitectures=x86_64',
+        'cd android && ./gradlew :app:assembleRelease :app:assembleReleaseAndroidTest -DtestBuildType=release -PreactNativeArchitectures=x86_64',
+      testBinaryPath:
+        'android/app/build/outputs/apk/androidTest/release/app-release-androidTest.apk',
     },
   },
   devices: {

@@ -100,6 +100,18 @@ test('both device jobs select embedded staging builds with the same relay', () =
   }
 });
 
+test('Detox builds only the app and its release instrumentation', () => {
+  const config = fs.readFileSync(
+    path.join(__dirname, '../../apps/mobile/e2e/detox.ci.cjs'),
+    'utf8'
+  );
+  assert.match(
+    config,
+    /gradlew :app:assembleRelease :app:assembleReleaseAndroidTest -DtestBuildType=release/
+  );
+  assert.match(config, /androidTest\/release\/app-release-androidTest\.apk/);
+});
+
 test('instruments the Expo-generated namespace exactly once and keeps non-local cleartext blocked', (t) => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'detox-fixture-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
