@@ -11,9 +11,11 @@ import styles from '@/components/property-operations/operations.module.css';
 export function VisitResponseActions({
   visit,
   onSaved,
+  onRefresh,
 }: {
   visit: VisitRecord;
   onSaved: () => void;
+  onRefresh?: () => void;
 }) {
   const saving = useRef(false);
   const [pending, setPending] = useState<
@@ -45,13 +47,15 @@ export function VisitResponseActions({
         setError(
           result.status === 409
             ? 'This visit changed. Refresh to review the latest slot.'
-            : 'Response not saved. Refresh visits before trying again.'
+            : 'We couldn’t confirm your response. Refresh visits to check its status.'
         );
         return;
       }
       onSaved();
     } catch {
-      setError('Response not saved. Refresh visits before trying again.');
+      setError(
+        'We couldn’t confirm your response. Refresh visits to check its status.'
+      );
     } finally {
       saving.current = false;
       setPending(null);
@@ -63,6 +67,15 @@ export function VisitResponseActions({
       {error && (
         <p role='alert' className={styles.error}>
           {error}
+          {onRefresh && (
+            <button
+              type='button'
+              className={styles.secondary}
+              onClick={onRefresh}
+            >
+              Refresh visit
+            </button>
+          )}
         </p>
       )}
       <div className={styles.actions}>

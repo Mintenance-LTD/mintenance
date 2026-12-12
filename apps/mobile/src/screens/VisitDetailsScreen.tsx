@@ -150,6 +150,7 @@ export function VisitDetailsScreen({
             start={visit.time}
             end={visit.endTime}
             response={visit.clientResponse}
+            onRefresh={async () => (await refetch()).isSuccess}
             past={ended}
             canRespond={
               !ended &&

@@ -139,15 +139,30 @@ describe('visit rescheduling concurrency and client confirmation (local database
     });
     expect(stale.status).toBe(409);
     expect(stale.error?.code).toBe('PT409');
-    const confirmed = await db.rpc('respond_to_visit', {
+    const confirmation = {
       p_actor: client.id,
       p_id: ids[winner],
       p_date: day,
       p_start: '11:00',
       p_end: '12:30',
       p_response: 'confirmed',
-    });
+    };
+    const confirmed = await db.rpc('respond_to_visit', confirmation);
     expect(confirmed.error).toBeNull();
+    // A lost success response can cause a retry. It must not notify twice.
+    const retry = await db.rpc('respond_to_visit', confirmation);
+    expect(retry.error).toBeNull();
+    const saved = await db
+      .from('appointments')
+      .select('client_response, start_time, end_time')
+      .eq('id', ids[winner])
+      .single();
+    expect(saved.error).toBeNull();
+    expect(saved.data).toMatchObject({
+      client_response: 'confirmed',
+      start_time: '11:00:00',
+      end_time: '12:30:00',
+    });
     const reply = await db
       .from('notification_queue')
       .select('action_url')

@@ -404,6 +404,7 @@ export const CalendarScreen: React.FC<Props> = ({ navigation }) => {
                     end={item.time_end}
                     response={item.clientResponse}
                     canRespond={item.canRespond}
+                    onRefresh={async () => (await refetch()).isSuccess}
                     onSaved={() => void handleRefresh()}
                   />
                 </View>

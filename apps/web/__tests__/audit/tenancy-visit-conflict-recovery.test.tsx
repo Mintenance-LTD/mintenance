@@ -151,6 +151,28 @@ it('reloads a conflicted tenancy and saves only with the newly reviewed revision
   await waitFor(() => expect(patches).toEqual([0, 1]));
 });
 
+it('checks the saved response after a lost acknowledgement without posting twice', async () => {
+  request
+    .mockResolvedValueOnce(response(200, { appointments: [originalVisit] }))
+    .mockRejectedValueOnce(new TypeError('Connection lost'))
+    .mockResolvedValueOnce(
+      response(200, {
+        appointments: [{ ...originalVisit, clientResponse: 'confirmed' }],
+      })
+    );
+  render(<VisitResponses />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Confirm visit' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    'check its status'
+  );
+  expect(screen.getByRole('button', { name: 'Confirm visit' })).toBeDisabled();
+  fireEvent.click(screen.getByRole('button', { name: 'Refresh visits' }));
+  await screen.findByText('Confirmed by the client');
+  expect(
+    request.mock.calls.filter(([, options]) => options?.method === 'POST')
+  ).toHaveLength(1);
+});
+
 it('requires a fresh visit after conflict, then submits the changed time once', async () => {
   let current = { ...originalVisit };
   const posts: Array<{ start: string }> = [];
