@@ -15,20 +15,30 @@ function createTabBarButton(
   accessibilityHint: string,
   extraStyle?: ViewStyle
 ) {
-  return ({ onPress, style, children }: BottomTabBarButtonProps) => (
-    <TouchableOpacity
-      onPress={(e) => {
-        handleTabPress();
-        onPress?.(e);
-      }}
-      accessibilityRole='tab'
-      accessibilityLabel={accessibilityLabel}
-      accessibilityHint={accessibilityHint}
-      style={[style as ViewStyle, { minHeight: 44, minWidth: 44 }, extraStyle]}
-    >
-      {children}
-    </TouchableOpacity>
-  );
+  return function TabButton({
+    onPress,
+    style,
+    children,
+  }: BottomTabBarButtonProps) {
+    return (
+      <TouchableOpacity
+        onPress={(e) => {
+          handleTabPress();
+          onPress?.(e);
+        }}
+        accessibilityRole='tab'
+        accessibilityLabel={accessibilityLabel}
+        accessibilityHint={accessibilityHint}
+        style={[
+          style as ViewStyle,
+          { minHeight: 44, minWidth: 44 },
+          extraStyle,
+        ]}
+      >
+        {children}
+      </TouchableOpacity>
+    );
+  };
 }
 
 export function getHomeTabOptions(

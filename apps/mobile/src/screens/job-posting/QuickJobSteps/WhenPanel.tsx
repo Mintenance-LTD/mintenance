@@ -16,6 +16,9 @@ export const WhenPanel: React.FC<Props> = ({ selectedUrgency, onSelect }) => (
       {URGENCY_OPTIONS.map((opt) => (
         <TouchableOpacity
           key={opt.value}
+          accessibilityRole='radio'
+          accessibilityLabel={opt.label}
+          accessibilityState={{ checked: selectedUrgency === opt.value }}
           style={[
             styles.urgencyChip,
             { backgroundColor: opt.color },
@@ -47,7 +50,9 @@ const styles = StyleSheet.create({
   urgencyChip: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 20,
+    paddingHorizontal: 10,
+    minHeight: 52,
+    justifyContent: 'center',
     paddingVertical: 14,
     borderRadius: 12,
     gap: 8,
@@ -55,5 +60,5 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   urgencyChipActive: { borderWidth: 2, borderColor: 'rgba(0,0,0,0.1)' },
-  urgencyText: { fontSize: 15, fontWeight: '600' },
+  urgencyText: { flexShrink: 1, fontSize: 15, fontWeight: '600' },
 });

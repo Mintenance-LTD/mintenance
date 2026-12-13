@@ -52,7 +52,7 @@ export const styles = StyleSheet.create({
   },
   greetingCaption: {
     fontSize: 13,
-    color: me.ink3,
+    color: me.ink2,
     marginBottom: 4,
   },
   greetingTitle: {
@@ -127,10 +127,10 @@ export const styles = StyleSheet.create({
   headerRight: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   notifBadge: {
     position: 'absolute',
-    top: -4,
-    right: -4,
+    top: 2,
+    right: 1,
     minWidth: 18,
-    height: 18,
+    minHeight: 18,
     borderRadius: 9,
     backgroundColor: me.errFg,
     alignItems: 'center',

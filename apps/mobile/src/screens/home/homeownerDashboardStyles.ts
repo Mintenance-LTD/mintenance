@@ -35,7 +35,7 @@ export const styles = StyleSheet.create({
   },
   greetingCaption: {
     fontSize: 13,
-    color: me.ink3,
+    color: me.ink2,
     marginBottom: 4,
   },
   greetingTitle: {
@@ -52,48 +52,45 @@ export const styles = StyleSheet.create({
     lineHeight: 20,
     marginBottom: 14,
   },
-  // Emergency pill — outlined, paper-feeling. Reuses --err-fg for
-  // the warning icon so the affordance is unmistakeable without
-  // turning into a red shouty button.
+  urgentActions: { flexDirection: 'row', gap: 10 },
+  stacked: { flexDirection: 'column' },
   emergencyPill: {
+    flex: 1,
+    minHeight: 48,
     flexDirection: 'row',
-    alignItems: 'center',
-    alignSelf: 'flex-start',
     gap: 6,
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: 9999,
+    alignItems: 'center',
+    justifyContent: 'center',
     backgroundColor: me.errBg,
-    borderWidth: 1,
-    borderColor: me.errBg,
+    borderRadius: 14,
+    paddingHorizontal: 6,
+    paddingVertical: 8,
   },
   emergencyPillText: {
-    fontSize: 12,
-    fontWeight: '700',
+    fontSize: 13,
+    fontWeight: '600',
     color: me.errFg,
-    letterSpacing: 0.2,
+    flexShrink: 1,
   },
-  // AI damage-check pill — brand-soft sibling of the emergency pill.
-  // Entry point for the single-photo Mint AI assessment modal.
   aiCheckPill: {
+    flex: 1,
+    minHeight: 48,
     flexDirection: 'row',
-    alignItems: 'center',
-    alignSelf: 'flex-start',
     gap: 6,
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: 9999,
+    alignItems: 'center',
+    justifyContent: 'center',
     backgroundColor: me.brandSoft,
-    borderWidth: 1,
-    borderColor: me.brandSoft,
-    marginTop: 8,
+    borderRadius: 14,
+    paddingHorizontal: 6,
+    paddingVertical: 8,
   },
   aiCheckPillText: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: me.brand,
-    letterSpacing: 0.2,
+    fontSize: 13,
+    fontWeight: '600',
+    color: me.brand2,
+    flexShrink: 1,
   },
+  wideTile: { flexBasis: '100%' },
   // Quick Post 2×2 trade grid — flat surfaces with brand-soft
   // icon tiles. Each tile preselects a category on tap.
   quickPostSection: {
@@ -104,7 +101,7 @@ export const styles = StyleSheet.create({
   sectionEyebrow: {
     fontSize: 11,
     fontWeight: '700',
-    color: me.ink3,
+    color: me.ink2,
     textTransform: 'uppercase',
     letterSpacing: 0.8,
     marginBottom: 10,
@@ -116,6 +113,7 @@ export const styles = StyleSheet.create({
   },
   quickPostTile: {
     flexBasis: '48%',
+    flexGrow: 1,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
@@ -124,7 +122,7 @@ export const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: me.line,
     paddingVertical: 14,
-    paddingHorizontal: 14,
+    paddingHorizontal: 10,
   },
   quickPostIconWrap: {
     width: 36,
@@ -135,6 +133,7 @@ export const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   quickPostLabel: {
+    flexShrink: 1,
     fontSize: 14,
     fontWeight: '600',
     color: me.ink,
@@ -202,7 +201,7 @@ export const styles = StyleSheet.create({
     borderRadius: 17,
     // Editorial v2: the avatar sits on a light top bar now, so use
     // the brand fill instead of a translucent-on-gradient look.
-    backgroundColor: me.brand,
+    backgroundColor: me.brand2,
     borderWidth: 0,
     alignItems: 'center',
     justifyContent: 'center',
@@ -378,7 +377,7 @@ export const styles = StyleSheet.create({
   },
   appointmentMeta: {
     fontSize: 12,
-    color: me.ink3,
+    color: me.ink2,
     fontWeight: '600',
   },
 });

@@ -111,7 +111,7 @@ describe('UserService', () => {
         responseTime: '< 1h', // avgRating >= 4.5
         successRate: 33,
         todaysAppointments: 1,
-        nextAppointment: expectedJob,
+        nextAppointment: undefined,
         todaysJobs: [expectedJob],
       });
 
@@ -147,6 +147,32 @@ describe('UserService', () => {
         nextAppointment: undefined,
         todaysJobs: [],
       });
+    });
+
+    it('selects the earliest future job that has not started', async () => {
+      const job = (id: string, hours: number, status = 'assigned') => ({
+        id,
+        status,
+        scheduled_start_date: new Date(
+          Date.now() + hours * 3600000
+        ).toISOString(),
+      });
+      mockFetchContractorStats.mockResolvedValueOnce({
+        todaysAppointments: [
+          job('later', 3),
+          job('past', -1),
+          job('busy', 1, 'in_progress'),
+          job('next', 2),
+        ],
+      });
+      const result = await UserService.getContractorStats(contractorId);
+      expect(result.nextAppointment?.jobId).toBe('next');
+      expect(result.todaysJobs.map((row) => row.jobId)).toEqual([
+        'past',
+        'busy',
+        'next',
+        'later',
+      ]);
     });
 
     it('should report a failed stats read so the dashboard can retry', async () => {

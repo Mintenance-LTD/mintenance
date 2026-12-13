@@ -1,4 +1,4 @@
-import React, { forwardRef } from 'react';
+import React, { forwardRef, useState } from 'react';
 import {
   View,
   Text,
@@ -110,6 +110,7 @@ export const Input = forwardRef<TextInput, InputProps>(
     },
     ref
   ) => {
+    const [focused, setFocused] = useState(false);
     const hasError = !!errorText;
     const v = mint
       ? hasError
@@ -123,7 +124,9 @@ export const Input = forwardRef<TextInput, InputProps>(
         ? me.errFg
         : theme.colors.error
       : mint
-        ? me.ink3
+        ? focused
+          ? me.brand2
+          : me.ink2
         : theme.colors.textTertiary;
     return (
       <View style={containerStyle}>
@@ -132,6 +135,7 @@ export const Input = forwardRef<TextInput, InputProps>(
             styles.container,
             mint && { borderRadius: me.radius.input },
             { borderColor: v.borderColor, backgroundColor: v.backgroundColor },
+            focused && mint && !hasError && styles.focused,
           ]}
         >
           {leftIcon ? (
@@ -148,6 +152,14 @@ export const Input = forwardRef<TextInput, InputProps>(
             style={[styles.input, { color: v.color }, style]}
             placeholderTextColor={v.placeholderTextColor}
             {...props}
+            onFocus={(event) => {
+              setFocused(true);
+              props.onFocus?.(event);
+            }}
+            onBlur={(event) => {
+              setFocused(false);
+              props.onBlur?.(event);
+            }}
           />
           {rightIcon ? (
             onRightIconPress ? (
@@ -186,6 +198,8 @@ export const Input = forwardRef<TextInput, InputProps>(
   }
 );
 
+Input.displayName = 'Input';
+
 const styles = StyleSheet.create({
   container: {
     flexDirection: 'row',
@@ -195,6 +209,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     minHeight: 52,
   },
+  focused: { borderColor: me.brand2, backgroundColor: me.bg },
   input: {
     flex: 1,
     fontSize: 15,

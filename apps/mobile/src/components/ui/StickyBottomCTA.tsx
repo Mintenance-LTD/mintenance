@@ -73,7 +73,12 @@ export const StickyBottomCTA: React.FC<StickyBottomCTAProps> = memo(
             activeOpacity={0.8}
             accessibilityRole='button'
             accessibilityLabel={buttonText}
-            testID={`${testID}-button`}
+            accessibilityState={{
+              disabled: disabled || loading,
+              busy: loading,
+            }}
+            accessibilityHint={secondaryText}
+            testID={testID ? `${testID}-button` : undefined}
           >
             {loading ? (
               <ActivityIndicator size='small' color={me.onBrand} />
@@ -149,10 +154,10 @@ const styles = StyleSheet.create({
     // 2026-07-20 redesign: the primary CTA was near-black, which fought the
     // Mint Editorial brand on every job-detail screen. Mint reads as the
     // product's own action colour; trust is carried by `secondaryText`.
-    backgroundColor: me.brand,
+    backgroundColor: me.brand2,
     borderRadius: 12,
     paddingVertical: 14,
-    paddingHorizontal: 24,
+    paddingHorizontal: 14,
     alignItems: 'center',
     justifyContent: 'center',
     minHeight: 48,
@@ -162,6 +167,7 @@ const styles = StyleSheet.create({
     opacity: 0.5,
   },
   buttonText: {
+    textAlign: 'center',
     color: me.onBrand,
     fontSize: 16,
     fontWeight: '600',

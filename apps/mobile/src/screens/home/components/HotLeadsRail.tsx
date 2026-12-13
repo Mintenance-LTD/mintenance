@@ -102,10 +102,10 @@ export const HotLeadsRail: React.FC<Props> = ({
         onPress={onSeeAll}
         style={styles.headerRow}
         accessibilityRole='button'
-        accessibilityLabel='See all active bids'
+        accessibilityLabel='View jobs'
       >
         <Text style={styles.eyebrow}>Recent bids</Text>
-        <Text style={styles.seeAll}>See all →</Text>
+        <Text style={styles.seeAll}>View jobs</Text>
       </TouchableOpacity>
 
       {rows.map((row) => {

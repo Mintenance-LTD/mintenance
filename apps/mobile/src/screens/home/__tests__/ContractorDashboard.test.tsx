@@ -422,8 +422,8 @@ describe('ContractorDashboard — data render + greeting branches', () => {
     mockUser = { id: 'u', role: 'contractor' };
     render(<ContractorDashboard />);
     expect(screen.getAllByText(/Contractor/).length).toBeGreaterThanOrEqual(1);
-    // no initials => avatar button absent
-    expect(screen.queryByLabelText('Open profile menu')).toBeFalsy();
+    // The menu remains available even before the profile is complete.
+    expect(screen.getByLabelText('Open profile menu')).toBeTruthy();
   });
 
   it('renders no-stats / no-next branch when stats are null', () => {

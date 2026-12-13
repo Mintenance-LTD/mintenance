@@ -150,7 +150,7 @@ describe('HotLeadsRail — populated rail', () => {
       <HotLeadsRail onOpenJob={jest.fn()} onSeeAll={jest.fn()} />
     );
     expect(getByText('Recent bids')).toBeTruthy();
-    expect(getByText('See all →')).toBeTruthy();
+    expect(getByText('View jobs')).toBeTruthy();
   });
 
   it('does not infer homeowner interest from timestamps', () => {
@@ -210,7 +210,7 @@ describe('HotLeadsRail — interactions', () => {
     const { getByText } = render(
       <HotLeadsRail onOpenJob={jest.fn()} onSeeAll={onSeeAll} />
     );
-    fireEvent.press(getByText('See all →'));
+    fireEvent.press(getByText('View jobs'));
     expect(onSeeAll).toHaveBeenCalledTimes(1);
   });
 

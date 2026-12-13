@@ -34,6 +34,7 @@ export interface DatabaseTodaysJobRow {
   location: string;
   scheduled_start_date: string;
   homeowner_id?: string;
+  status?: string;
   homeowner?: {
     first_name?: string;
     last_name?: string;
@@ -50,6 +51,7 @@ export interface DatabaseContractorRow {
 }
 export interface ScheduledJob {
   homeownerId?: string;
+  status?: string;
   time: string;
   client: string;
   location: string;

@@ -20,28 +20,33 @@ export async function getContractorStats(
           : '< 4h';
 
     // Map today's scheduled jobs to the mobile format
-    const scheduledJobs: ScheduledJob[] = (
-      stats.todaysAppointments as DatabaseTodaysJobRow[]
-    )
+    const appointments = (stats.todaysAppointments as DatabaseTodaysJobRow[])
       .slice()
       .sort(
         (a, b) =>
           Date.parse(a.scheduled_start_date) -
           Date.parse(b.scheduled_start_date)
-      )
-      .map((job) => ({
-        time: new Date(job.scheduled_start_date).toLocaleTimeString('en-GB', {
-          hour: '2-digit',
-          minute: '2-digit',
-        }),
-        client:
-          `${job.homeowner?.first_name || ''} ${job.homeowner?.last_name || ''}`.trim() ||
-          'Client',
-        location: job.location,
-        type: job.title,
-        jobId: job.id,
-        homeownerId: job.homeowner_id,
-      }));
+      );
+    const now = Date.now();
+    const nextIndex = appointments.findIndex(
+      (job) =>
+        job.status !== 'in_progress' &&
+        Date.parse(job.scheduled_start_date) >= now
+    );
+    const scheduledJobs: ScheduledJob[] = appointments.map((job) => ({
+      time: new Date(job.scheduled_start_date).toLocaleTimeString('en-GB', {
+        hour: '2-digit',
+        minute: '2-digit',
+      }),
+      client:
+        `${job.homeowner?.first_name || ''} ${job.homeowner?.last_name || ''}`.trim() ||
+        'Client',
+      location: job.location,
+      type: job.title,
+      jobId: job.id,
+      homeownerId: job.homeowner_id,
+      status: job.status,
+    }));
 
     return {
       activeJobs: stats.activeJobs,
@@ -53,7 +58,7 @@ export async function getContractorStats(
       responseTime,
       successRate: stats.successRate,
       todaysAppointments: scheduledJobs.length,
-      nextAppointment: scheduledJobs[0],
+      nextAppointment: scheduledJobs[nextIndex],
       todaysJobs: scheduledJobs,
     };
   } catch (error) {

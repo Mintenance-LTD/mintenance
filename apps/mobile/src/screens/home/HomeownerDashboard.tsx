@@ -17,6 +17,7 @@ import {
   View,
   Text,
   TouchableOpacity,
+  useWindowDimensions,
   ScrollView,
   RefreshControl,
   Image,
@@ -58,6 +59,8 @@ export const HomeownerDashboard: React.FC = () => {
     useNavigation<NavigationProp<Record<string, object | undefined>>>();
   const queryClient = useQueryClient();
   const insets = useSafeAreaInsets();
+  const { width, fontScale } = useWindowDimensions();
+  const stackTiles = width / fontScale < 310;
   const [showProfileMenu, setShowProfileMenu] = useState(false);
   const [showExtras, setShowExtras] = useState(false);
 
@@ -102,9 +105,11 @@ export const HomeownerDashboard: React.FC = () => {
       );
       return bids.slice(0, 5).map((b) => ({
         id: b.id,
-        contractorName: b.contractor
-          ? `${b.contractor.first_name} ${b.contractor.last_name}`
-          : 'Unknown',
+        contractorName:
+          [b.contractor?.first_name, b.contractor?.last_name]
+            .filter(Boolean)
+            .join(' ')
+            .trim() || 'Contractor',
         jobTitle: b.job?.title || 'Untitled job',
         amount: b.amount,
         status: b.status,
@@ -255,6 +260,9 @@ export const HomeownerDashboard: React.FC = () => {
               }
               accessibilityRole='button'
               accessibilityLabel='Notifications'
+              accessibilityValue={
+                unreadCount ? { text: `${unreadCount} unread` } : undefined
+              }
               hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
             >
               <Ionicons name='notifications-outline' size={22} color={me.ink} />
@@ -288,7 +296,13 @@ export const HomeownerDashboard: React.FC = () => {
             <Text style={styles.greetingCaption}>
               {greeting}, {userName}
             </Text>
-            <Text style={styles.greetingTitle} accessibilityRole='header'>
+            <Text
+              style={[
+                styles.greetingTitle,
+                width < 370 && { fontSize: 25, lineHeight: 30 },
+              ]}
+              accessibilityRole='header'
+            >
               Home, taken care of.
             </Text>
             <Text style={styles.greetingSubtitle}>
@@ -301,43 +315,35 @@ export const HomeownerDashboard: React.FC = () => {
                   : 'Ready to get something fixed?'}
             </Text>
 
-            {/* Emergency pill — fast-path entry for leaks / no heat /
-                power loss. POSTs jobs with
-                urgency='emergency' via the modal. Kept as a separate
-                entry from the bottom-tab "Post Job" so the headline
-                CTA stays uncluttered. */}
-            <TouchableOpacity
-              style={styles.emergencyPill}
-              onPress={() =>
-                navigation.navigate('Modal', { screen: 'EmergencyJob' })
-              }
-              accessibilityRole='button'
-              accessibilityLabel='Post an emergency job'
-              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-            >
-              <Ionicons name='warning' size={14} color={me.errFg} />
-              <Text style={styles.emergencyPillText}>
-                Emergency? Tap for the fast path
-              </Text>
-            </TouchableOpacity>
+            <View style={[styles.urgentActions, stackTiles && styles.stacked]}>
+              <TouchableOpacity
+                style={styles.emergencyPill}
+                onPress={() =>
+                  navigation.navigate('Modal', { screen: 'EmergencyJob' })
+                }
+                accessibilityRole='button'
+                accessibilityLabel='Post an emergency job'
+              >
+                <Ionicons
+                  name='alert-circle-outline'
+                  size={19}
+                  color={me.errFg}
+                />
+                <Text style={styles.emergencyPillText}>Urgent repair</Text>
+              </TouchableOpacity>
 
-            {/* AI damage check — entry point for the single-photo Mint AI
-                assessment modal. The screen existed since the Mint AI v2
-                rollout but had no navigation path (2026-06-11 audit P1). */}
-            <TouchableOpacity
-              style={styles.aiCheckPill}
-              onPress={() =>
-                navigation.navigate('Modal', { screen: 'AIAssessment' })
-              }
-              accessibilityRole='button'
-              accessibilityLabel='Run an AI damage check from a photo'
-              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-            >
-              <Ionicons name='sparkles' size={14} color={me.brand} />
-              <Text style={styles.aiCheckPillText}>
-                Spotted damage? Get an instant AI check
-              </Text>
-            </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.aiCheckPill}
+                onPress={() =>
+                  navigation.navigate('Modal', { screen: 'AIAssessment' })
+                }
+                accessibilityRole='button'
+                accessibilityLabel='Run an AI damage check from a photo'
+              >
+                <Ionicons name='camera-outline' size={19} color={me.brand2} />
+                <Text style={styles.aiCheckPillText}>AI photo check</Text>
+              </TouchableOpacity>
+            </View>
           </View>
         </FadeIn>
 
@@ -369,7 +375,7 @@ export const HomeownerDashboard: React.FC = () => {
               ).map((trade) => (
                 <TouchableOpacity
                   key={trade.id}
-                  style={styles.quickPostTile}
+                  style={[styles.quickPostTile, stackTiles && styles.wideTile]}
                   onPress={() =>
                     navigation.navigate('JobsTab', {
                       screen: 'JobPosting',
@@ -381,7 +387,7 @@ export const HomeownerDashboard: React.FC = () => {
                   activeOpacity={0.85}
                 >
                   <View style={styles.quickPostIconWrap}>
-                    <Ionicons name={trade.icon} size={20} color={me.brand} />
+                    <Ionicons name={trade.icon} size={21} color={me.brand2} />
                   </View>
                   <Text style={styles.quickPostLabel}>{trade.label}</Text>
                 </TouchableOpacity>

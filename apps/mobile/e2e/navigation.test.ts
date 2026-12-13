@@ -40,7 +40,7 @@ describe('Tab Navigation', () => {
 
   it('opens the quick job modal', async () => {
     await navigateToTab('Add');
-    await expect(element(by.label('Search and create job'))).toBeVisible();
+    await expect(element(by.label('Continue to job details'))).toBeVisible();
   });
 });
 

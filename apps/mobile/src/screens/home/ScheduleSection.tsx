@@ -40,7 +40,7 @@ export const ScheduleSection: React.FC<ScheduleSectionProps> = ({
     <View style={styles.section}>
       <View style={styles.sectionHeader}>
         <Text style={styles.sectionTitle} accessibilityRole='header'>
-          Today&apos;s Schedule
+          Today&apos;s schedule
         </Text>
         <TouchableOpacity
           onPress={onViewAllPress}
@@ -48,7 +48,7 @@ export const ScheduleSection: React.FC<ScheduleSectionProps> = ({
           accessibilityLabel='View full schedule'
           hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
         >
-          <Text style={styles.viewAllLink}>View All</Text>
+          <Text style={styles.viewAllLink}>Calendar</Text>
         </TouchableOpacity>
       </View>
 
@@ -57,10 +57,9 @@ export const ScheduleSection: React.FC<ScheduleSectionProps> = ({
           <View style={styles.emptyIconWrap}>
             <Ionicons name='calendar-outline' size={32} color={me.ink3} />
           </View>
-          <Text style={styles.emptyTitle}>Today&apos;s Schedule</Text>
+          <Text style={styles.emptyTitle}>Nothing scheduled today</Text>
           <Text style={styles.emptySubtitle}>
-            No schedule items yet. Your daily earnings and job timeline will
-            appear here when assigned.
+            Your scheduled jobs will appear here.
           </Text>
           {onFindJobsPress && (
             <TouchableOpacity
@@ -70,7 +69,7 @@ export const ScheduleSection: React.FC<ScheduleSectionProps> = ({
               accessibilityLabel='Find new jobs'
               activeOpacity={0.8}
             >
-              <Text style={styles.findJobsButtonText}>Find New Jobs</Text>
+              <Text style={styles.findJobsButtonText}>Find jobs</Text>
             </TouchableOpacity>
           )}
         </View>
@@ -96,18 +95,24 @@ export const ScheduleSection: React.FC<ScheduleSectionProps> = ({
               {/* Card */}
               <View style={styles.scheduleCard}>
                 <View style={styles.cardContent}>
-                  <Text style={styles.scheduleTitle} numberOfLines={1}>
+                  <Text style={styles.scheduleTitle} numberOfLines={2}>
                     {job.title}
                   </Text>
-                  {job.time && (
-                    <View style={styles.timeRow}>
-                      <Ionicons name='time-outline' size={13} color={me.ink2} />
-                      <Text style={styles.timeText}>{job.time}</Text>
+                  <View style={styles.timeRow}>
+                    {job.time && (
+                      <>
+                        <Ionicons
+                          name='time-outline'
+                          size={16}
+                          color={me.ink2}
+                        />
+                        <Text style={styles.timeText}>{job.time}</Text>
+                      </>
+                    )}
+                    <View style={styles.statusChip}>
+                      <Text style={styles.statusText}>{job.status}</Text>
                     </View>
-                  )}
-                </View>
-                <View style={styles.statusChip}>
-                  <Text style={styles.statusText}>{job.status}</Text>
+                  </View>
                 </View>
               </View>
             </TouchableOpacity>
@@ -152,7 +157,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 16,
+    flexWrap: 'wrap',
+    minHeight: 44,
+    marginBottom: 8,
   },
   sectionTitle: {
     fontFamily: me.font.display,
@@ -162,7 +169,7 @@ const styles = StyleSheet.create({
   },
   viewAllLink: {
     fontSize: 14,
-    color: me.brand,
+    color: me.brand2,
     fontWeight: '600',
   },
   emptyState: {
@@ -256,6 +263,7 @@ const styles = StyleSheet.create({
     marginBottom: 4,
   },
   timeRow: {
+    flexWrap: 'wrap',
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,

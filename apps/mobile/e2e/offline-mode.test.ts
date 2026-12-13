@@ -14,7 +14,12 @@
  */
 import { expect } from 'detox';
 import { freshInstall } from './fresh-install';
-import { loginAsHomeowner, loginAsContractor, navigateToTab, waitForText } from './helpers';
+import {
+  loginAsHomeowner,
+  loginAsContractor,
+  navigateToTab,
+  waitForText,
+} from './helpers';
 
 describe('Offline Mode - Network Disconnection', () => {
   beforeAll(async () => {
@@ -56,7 +61,6 @@ describe('Offline Mode - Network Disconnection', () => {
 
     for (const tab of tabs) {
       await navigateToTab(tab);
-
     }
 
     // Navigate back to Home
@@ -72,10 +76,7 @@ describe('Offline Mode - Network Disconnection', () => {
 
     // The job list should show cached data or an appropriate offline message
     const hasCachedJobs = await waitForText('Showing Cached Jobs', 3000);
-    const hasOfflineMsg = await waitForText(
-      'You are currently offline',
-      3000,
-    );
+    const hasOfflineMsg = await waitForText('You are currently offline', 3000);
     const hasNoJobs = await waitForText('No Jobs', 3000);
 
     // One of these states should be true
@@ -130,7 +131,7 @@ describe('Offline Mode - Queued Actions', () => {
     // Navigate to create job
     await navigateToTab('Add');
 
-    await expect(element(by.label('Search and create job'))).toBeVisible();
+    await expect(element(by.label('Continue to job details'))).toBeVisible();
   });
 
   it('should show queued/offline message after submitting offline', async () => {

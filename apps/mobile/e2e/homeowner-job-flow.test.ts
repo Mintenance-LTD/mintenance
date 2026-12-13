@@ -39,6 +39,6 @@ describe('Homeowner Job Flow', () => {
     for (const segment of ['Where', 'When', 'What']) {
       await expect(element(by.text(segment))).toBeVisible();
     }
-    await expect(element(by.label('Search and create job'))).toBeVisible();
+    await expect(element(by.label('Continue to job details'))).toBeVisible();
   });
 });

@@ -28,17 +28,17 @@ export const URGENCY_OPTIONS = [
     value: 'this_week',
     label: 'This Week',
     color: me.warnBg,
-    textColor: me.accent,
+    textColor: me.warnFg,
   },
   {
-    value: 'flexible',
+    value: 'not_urgent',
     label: 'Flexible',
     color: me.brandSoft,
-    textColor: me.brand,
+    textColor: me.brand2,
   },
 ];
 
-export type SearchSegment = 'where' | 'when' | 'what' | null;
+export type SearchSegment = 'where' | 'when' | 'what';
 
 export interface QuickJobModalProps {
   visible: boolean;

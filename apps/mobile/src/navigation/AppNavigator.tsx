@@ -214,6 +214,7 @@ const TabNavigator: React.FC = () => {
       <OfflineSyncStatus showWhenOnline compact position='top' />
       <OnboardingGateStack key={user?.id} />
       <QuickJobModal
+        key={user?.id}
         visible={showQuickJobModal}
         onClose={() => setShowQuickJobModal(false)}
         onSearch={handleQuickJobSearch}

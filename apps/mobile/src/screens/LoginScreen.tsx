@@ -292,7 +292,7 @@ const LoginScreen: React.FC<Props> = ({ navigation, route }) => {
                   hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
                 >
                   <Text style={[styles.forgotPasswordText, linkText.textStyle]}>
-                    Forgot?
+                    {String(auth.forgotPassword())}
                   </Text>
                 </TouchableOpacity>
               </View>
@@ -309,7 +309,7 @@ const LoginScreen: React.FC<Props> = ({ navigation, route }) => {
                 rightIconAccessibilityLabel={
                   passwordVisible ? 'Hide password' : 'Show password'
                 }
-                placeholder='••••••••'
+                placeholder='Enter your password'
                 value={password}
                 onChangeText={(value) => {
                   setPassword(value);
@@ -388,6 +388,7 @@ const LoginScreen: React.FC<Props> = ({ navigation, route }) => {
                   navigation.navigate('Register');
                 }}
                 accessibilityRole='button'
+                style={styles.signUpButton}
                 accessibilityLabel={String(t('auth.createAccount'))}
                 hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
               >
@@ -437,6 +438,7 @@ const styles = StyleSheet.create({
     marginBottom: 16,
   },
   backButton: {
+    minHeight: 44,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 2,
@@ -452,7 +454,7 @@ const styles = StyleSheet.create({
     width: 32,
     height: 32,
     borderRadius: 9,
-    backgroundColor: me.brand,
+    backgroundColor: me.brand2,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -484,6 +486,7 @@ const styles = StyleSheet.create({
     backgroundColor: 'transparent',
   },
   passwordLabelRow: {
+    flexWrap: 'wrap',
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
@@ -491,16 +494,16 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
   fieldLabel: {
-    fontSize: 12,
+    fontSize: 14,
     fontWeight: '600',
     color: me.ink2,
   },
   forgotPasswordLink: {
-    minHeight: 36,
+    minHeight: 44,
     justifyContent: 'center',
   },
   forgotPasswordText: {
-    color: me.brand,
+    color: me.brand2,
     fontWeight: '600',
     fontSize: 12,
   },
@@ -515,15 +518,15 @@ const styles = StyleSheet.create({
     height: 20,
     borderRadius: 6,
     borderWidth: 1.5,
-    borderColor: me.line,
+    borderColor: me.ink3,
     backgroundColor: me.surface,
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: 10,
   },
   rememberCheckboxChecked: {
-    backgroundColor: me.brand,
-    borderColor: me.brand,
+    backgroundColor: me.brand2,
+    borderColor: me.brand2,
   },
   rememberLabel: {
     fontSize: 13,
@@ -535,16 +538,17 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     gap: 6,
-    marginTop: 22,
+    marginTop: 10,
   },
   footerLabel: {
     fontSize: 13,
     color: me.ink2,
   },
+  signUpButton: { minHeight: 44, justifyContent: 'center' },
   footerLink: {
     fontSize: 13,
     fontWeight: '600',
-    color: me.brand,
+    color: me.brand2,
   },
   devSection: {
     marginTop: 24,

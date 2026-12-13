@@ -12,22 +12,6 @@ import { Skeleton } from '../../components/skeletons/Skeleton';
 import { me } from '../../design-system/mint-editorial';
 import { formatCurrency } from '../../utils/formatCurrency';
 
-const AVATAR_COLORS = [
-  '#EF4444',
-  '#3B82F6',
-  '#10B981',
-  '#F59E0B',
-  '#8B5CF6',
-  '#06B6D4',
-  '#EC4899',
-  '#6B7280',
-];
-
-const getAvatarColor = (name: string): string => {
-  const charCode = name.charCodeAt(0) || 0;
-  return AVATAR_COLORS[charCode % AVATAR_COLORS.length] ?? '#6B7280';
-};
-
 const getInitial = (name: string): string =>
   (name.charAt(0) || '?').toUpperCase();
 
@@ -39,21 +23,6 @@ interface Bid {
   status: string;
   jobId?: string;
 }
-
-const getBidLabel = (
-  bid: Bid,
-  allBids: Bid[]
-): { text: string; color: string; bg: string } | null => {
-  if (allBids.length < 2) return null;
-  const sorted = [...allBids].sort((a, b) => a.amount - b.amount);
-  if (sorted[0]?.id === bid.id)
-    return {
-      text: 'Best Price',
-      color: me.brand,
-      bg: me.brandSoft,
-    };
-  return null;
-};
 
 interface BidsReceivedProps {
   isLoading?: boolean;
@@ -72,7 +41,7 @@ export const BidsReceived: React.FC<BidsReceivedProps> = ({
     return (
       <View style={styles.container}>
         <View style={styles.header}>
-          <Text style={styles.title}>Bids Received</Text>
+          <Text style={styles.title}>Bids received</Text>
         </View>
         {[1, 2, 3].map((key) => (
           <View key={key} style={styles.bidCard}>
@@ -104,7 +73,7 @@ export const BidsReceived: React.FC<BidsReceivedProps> = ({
               <Ionicons name='mail-outline' size={24} color={me.brand} />
             </View>
             <View style={styles.emptyCardText}>
-              <Text style={styles.emptyCardTitle}>Bids Received</Text>
+              <Text style={styles.emptyCardTitle}>Bids received</Text>
               <Text style={styles.emptyCardSubtitle}>
                 No bids yet for your open requests
               </Text>
@@ -129,61 +98,60 @@ export const BidsReceived: React.FC<BidsReceivedProps> = ({
   return (
     <View style={styles.container}>
       <View style={styles.header}>
-        <Text style={styles.title}>Bids Received</Text>
+        <Text style={styles.title}>Bids received</Text>
         {onViewAllPress && (
-          <TouchableOpacity onPress={onViewAllPress} accessibilityRole='button'>
-            <Text style={styles.viewAll}>View All ({bids.length})</Text>
+          <TouchableOpacity
+            onPress={onViewAllPress}
+            accessibilityRole='button'
+            accessibilityLabel='View your posted jobs'
+            style={styles.jobsLink}
+          >
+            <Text style={styles.viewAll}>View jobs</Text>
           </TouchableOpacity>
         )}
       </View>
 
       {bids.slice(0, 3).map((bid) => {
-        const label = getBidLabel(bid, bids);
+        const amount = formatCurrency(bid.amount);
+        const actionable = !!(bid.jobId && onReviewPress);
         return (
-          <View key={bid.id} style={styles.bidCard}>
-            <View
-              style={[
-                styles.bidAvatar,
-                { backgroundColor: getAvatarColor(bid.contractorName) },
-              ]}
-            >
+          <TouchableOpacity
+            key={bid.id}
+            style={styles.bidCard}
+            disabled={!actionable}
+            accessible
+            accessibilityRole={actionable ? 'button' : 'text'}
+            accessibilityLabel={`${actionable ? 'Review bid from ' : ''}${bid.contractorName}, ${amount}, ${bid.jobTitle}`}
+            onPress={() => onReviewPress?.(bid.id)}
+          >
+            <View style={styles.bidAvatar}>
               <Text style={styles.avatarInitial}>
                 {getInitial(bid.contractorName)}
               </Text>
             </View>
             <View style={styles.bidInfo}>
-              <View style={styles.nameRow}>
-                <Text style={styles.contractorName} numberOfLines={1}>
-                  {bid.contractorName}
-                </Text>
-                {label && (
-                  <View
-                    style={[styles.bidLabel, { backgroundColor: label.bg }]}
-                  >
-                    <Text style={[styles.bidLabelText, { color: label.color }]}>
-                      {label.text}
-                    </Text>
+              <Text style={styles.contractorName} numberOfLines={2}>
+                {bid.contractorName}
+              </Text>
+              <Text style={styles.jobTitle} numberOfLines={2}>
+                {bid.jobTitle}
+              </Text>
+              <View style={styles.priceRow}>
+                <Text style={styles.bidAmount}>{amount}</Text>
+                {actionable && (
+                  <View style={styles.reviewButton}>
+                    <Text style={styles.reviewText}>Review</Text>
+                    <Ionicons
+                      name='chevron-forward'
+                      size={16}
+                      color={me.brand2}
+                      accessible={false}
+                    />
                   </View>
                 )}
               </View>
-              <Text style={styles.jobTitle} numberOfLines={1}>
-                {bid.jobTitle}
-              </Text>
             </View>
-            <View style={styles.bidRight}>
-              <Text style={styles.bidAmount}>{formatCurrency(bid.amount)}</Text>
-              {onReviewPress && (
-                <TouchableOpacity
-                  style={styles.reviewButton}
-                  onPress={() => onReviewPress(bid.id)}
-                  accessibilityRole='button'
-                  accessibilityLabel={`Review bid from ${bid.contractorName}`}
-                >
-                  <Text style={styles.reviewText}>Review</Text>
-                </TouchableOpacity>
-              )}
-            </View>
-          </View>
+          </TouchableOpacity>
         );
       })}
     </View>
@@ -198,7 +166,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 14,
+    marginBottom: 6,
+    flexWrap: 'wrap',
   },
   title: {
     fontFamily: me.font.display,
@@ -206,14 +175,15 @@ const styles = StyleSheet.create({
     color: me.ink,
     letterSpacing: me.displayTracking,
   },
+  jobsLink: { minHeight: 44, justifyContent: 'center' },
   viewAll: {
-    color: me.brand,
+    color: me.brand2,
     fontWeight: '600',
     fontSize: 14,
   },
   bidCard: {
     flexDirection: 'row',
-    alignItems: 'center',
+    alignItems: 'flex-start',
     backgroundColor: me.surface,
     borderRadius: me.radius.card,
     padding: 14,
@@ -273,36 +243,16 @@ const styles = StyleSheet.create({
     color: me.brand,
   },
   bidAvatar: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
+    backgroundColor: me.brandSoft,
+    width: 36,
+    height: 36,
+    borderRadius: 18,
     justifyContent: 'center',
     alignItems: 'center',
     marginRight: 12,
   },
-  avatarInitial: {
-    fontSize: 16,
-    fontWeight: '700',
-    color: me.onBrand,
-  },
-  bidInfo: {
-    flex: 1,
-  },
-  nameRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    marginBottom: 2,
-  },
-  bidLabel: {
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 6,
-  },
-  bidLabelText: {
-    fontSize: 10,
-    fontWeight: '700',
-  },
+  avatarInitial: { fontSize: 16, fontWeight: '700', color: me.brand2 },
+  bidInfo: { flex: 1, gap: 3 },
   contractorName: {
     fontSize: 15,
     fontWeight: '600',
@@ -312,26 +262,21 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: me.ink2,
   },
-  bidRight: {
-    alignItems: 'flex-end',
-    marginLeft: 12,
+  bidRight: { alignItems: 'flex-end', marginLeft: 12 },
+  priceRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    gap: 4,
+    marginTop: 6,
   },
   bidAmount: {
     fontFamily: me.font.display,
-    fontSize: 22,
+    fontSize: 19,
     color: me.ink,
-    marginBottom: 4,
     letterSpacing: me.displayTracking,
   },
-  reviewButton: {
-    backgroundColor: me.brand,
-    borderRadius: me.radius.btn,
-    paddingHorizontal: 14,
-    paddingVertical: 6,
-  },
-  reviewText: {
-    color: me.onBrand,
-    fontSize: 12,
-    fontWeight: '600',
-  },
+  reviewButton: { flexDirection: 'row', alignItems: 'center', gap: 2 },
+  reviewText: { fontSize: 14, fontWeight: '600', color: me.brand2 },
 });

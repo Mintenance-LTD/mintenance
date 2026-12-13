@@ -22,6 +22,9 @@ export function UrgencyGrid({
         {URGENCY_OPTIONS.map((opt) => (
           <TouchableOpacity
             key={opt.value}
+            accessibilityRole='radio'
+            accessibilityState={{ checked: urgency === opt.value }}
+            accessibilityLabel={opt.label}
             style={[
               styles.urgencyChip,
               { backgroundColor: opt.color },

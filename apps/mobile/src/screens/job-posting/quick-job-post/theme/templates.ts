@@ -98,10 +98,10 @@ export const URGENCY_OPTIONS: UrgencyOption[] = [
     label: 'This Week',
     value: 'this_week',
     color: me.warnBg,
-    textColor: me.accent,
+    textColor: me.warnFg,
   },
   {
-    label: 'Not Urgent',
+    label: 'Flexible',
     value: 'not_urgent',
     color: me.bg2,
     textColor: me.ink2,

@@ -225,7 +225,7 @@ describe('JobPostingScreen', () => {
   );
 
   it('selects job category correctly', async () => {
-    const { UNSAFE_getByType, getByTestId } = renderJobPostingScreen();
+    const { UNSAFE_getByType } = renderJobPostingScreen();
 
     await act(async () => {
       fireEvent(UNSAFE_getByType(Picker), 'valueChange', 'plumbing');

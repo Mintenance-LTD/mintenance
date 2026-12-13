@@ -158,6 +158,33 @@ describe('LoginScreen', () => {
     });
   });
 
+  it('labels password visibility and prevents a second submit while signing in', async () => {
+    const signIn = jest.fn().mockResolvedValue({});
+    mockUseAuth.mockReturnValue(
+      AuthMockFactory.createCompleteAuthMock({ signIn })
+    );
+    const screen = render(<LoginScreen navigation={mockNavigation} />);
+    fireEvent.changeText(
+      screen.getByTestId('email-input'),
+      '  sample@example.com  '
+    );
+    fireEvent.changeText(screen.getByTestId('password-input'), 'example');
+    fireEvent.press(screen.getByLabelText('Show password'));
+    expect(screen.getByTestId('password-input').props.secureTextEntry).toBe(
+      false
+    );
+    fireEvent.press(screen.getByLabelText('Hide password'));
+    expect(screen.getByTestId('password-input').props.secureTextEntry).toBe(
+      true
+    );
+    await act(async () => {
+      fireEvent(screen.getByTestId('password-input'), 'submitEditing');
+      fireEvent.press(screen.getByTestId('login-submit'));
+    });
+    expect(signIn).toHaveBeenCalledTimes(1);
+    expect(signIn).toHaveBeenCalledWith('sample@example.com', 'example');
+  });
+
   it('calls signIn when form is valid', async () => {
     const mockSignIn = jest.fn().mockResolvedValue({});
     mockUseAuth.mockReturnValue(
@@ -243,7 +270,7 @@ describe('LoginScreen', () => {
   it('navigates to forgot password screen', () => {
     const { getByText } = render(<LoginScreen navigation={mockNavigation} />);
 
-    act(() => fireEvent.press(getByText('Forgot?')));
+    act(() => fireEvent.press(getByText('Forgot Password?')));
 
     expect(mockNavigation.navigate).toHaveBeenCalledWith('ForgotPassword');
   });

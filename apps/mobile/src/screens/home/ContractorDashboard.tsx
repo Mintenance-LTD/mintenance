@@ -146,11 +146,10 @@ export const ContractorDashboard: React.FC = () => {
     navigation.navigate('JobsTab', { screen: 'JobDetails', params: { jobId } });
   };
 
-  const userInitials =
-    user?.first_name && user?.last_name
-      ? `${user.first_name[0]}${user.last_name[0]}`.toUpperCase()
-      : undefined;
-
+  const userInitials = [user?.first_name, user?.last_name]
+    .map((part) => part?.trim()[0])
+    .join('')
+    .toUpperCase();
   const businessName =
     user?.company_name ||
     (user?.first_name
@@ -284,6 +283,9 @@ export const ContractorDashboard: React.FC = () => {
               }
               accessibilityRole='button'
               accessibilityLabel='Notifications'
+              accessibilityValue={
+                unreadCount ? { text: `${unreadCount} unread` } : undefined
+              }
             >
               <Ionicons name='notifications-outline' size={22} color={me.ink} />
               {unreadCount > 0 && (
@@ -294,16 +296,18 @@ export const ContractorDashboard: React.FC = () => {
                 </View>
               )}
             </TouchableOpacity>
-            {userInitials && (
-              <TouchableOpacity
-                style={styles.avatarButton}
-                onPress={() => setDropdownOpen(true)}
-                accessibilityRole='button'
-                accessibilityLabel='Open profile menu'
-              >
+            <TouchableOpacity
+              style={styles.avatarButton}
+              onPress={() => setDropdownOpen(true)}
+              accessibilityRole='button'
+              accessibilityLabel='Open profile menu'
+            >
+              {userInitials ? (
                 <Text style={styles.avatarText}>{userInitials}</Text>
-              </TouchableOpacity>
-            )}
+              ) : (
+                <Ionicons name='person-outline' size={20} color={me.onBrand} />
+              )}
+            </TouchableOpacity>
           </View>
         </View>
 
@@ -316,7 +320,8 @@ export const ContractorDashboard: React.FC = () => {
               accessibilityRole='header'
               numberOfLines={2}
             >
-              {getTimeGreeting()}, {businessName}
+              {getTimeGreeting()},{' '}
+              {user?.company_name || user?.first_name || businessName}
             </Text>
           </View>
         </FadeIn>
@@ -408,7 +413,8 @@ export const ContractorDashboard: React.FC = () => {
                 id: job.jobId,
                 title: `${job.type} — ${job.client}`,
                 time: job.time,
-                status: 'Upcoming',
+                status:
+                  job.status === 'in_progress' ? 'In progress' : 'Scheduled',
               }))}
               onViewAllPress={openMeetingSchedule}
               onJobDetailsPress={openJobDetails}

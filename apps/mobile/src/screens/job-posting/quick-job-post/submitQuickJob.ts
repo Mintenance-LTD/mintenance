@@ -3,18 +3,7 @@ import { validateJobDraft, type JobCategory } from '@mintenance/api-contracts';
 import { JobService } from '../../../services/JobService';
 import { normalizeJobCategory, urgencyToCanonical } from './theme/templates';
 
-/**
- * Submission pipeline extracted from QuickJobPostScreen 2026-05-09
- * (AUDIT_PUNCH_LIST P2 #44b). Pads the description to ≥50 chars, runs
- * the canonical `validateJobDraft` schema, then calls
- * `JobService.createJob` — same behaviour as the inline handler, just
- * testable in isolation.
- *
- * Returns:
- *   - `{ ok: true }` on success
- *   - `{ ok: false, code: 'VALIDATION', message }` if `validateJobDraft` rejects
- *   - `{ ok: false, code: 'API_ERROR', message }` on network / server failure
- */
+/** Validate the quick-post draft before handing it to the shared job service. */
 
 export type SubmitQuickJobResult =
   | { ok: true }
@@ -46,17 +35,19 @@ export async function submitQuickJob(
     roomIds,
   } = input;
 
-  let fullDescription = description || title;
-  if (urgency === 'today')
-    fullDescription = `URGENT - Needed today! ${fullDescription}`;
-  else if (urgency === 'tomorrow')
-    fullDescription = `Needed tomorrow. ${fullDescription}`;
-  else if (urgency === 'this_week')
-    fullDescription = `Needed this week. ${fullDescription}`;
-
-  while (fullDescription.length < 50) {
-    fullDescription += ' - Please see title for details.';
-  }
+  // Jobs require a description. Preserve the requested window because
+  // both "this week" and flexible work map to the same API priority.
+  const timing =
+    urgency === 'today'
+      ? 'Requested for today.'
+      : urgency === 'tomorrow'
+        ? 'Requested for tomorrow.'
+        : urgency === 'this_week'
+          ? 'Requested for this week.'
+          : 'The timing is flexible.';
+  const fullDescription = [description.trim() || title.trim(), timing].join(
+    '\n\n'
+  );
 
   // 2026-05-01 audit P1 close-out (per-screen validateJobDraft adoption):
   // run the canonical schema before submitting so the user sees the same
