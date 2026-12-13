@@ -137,6 +137,12 @@ test('a fresh session defers optional prompts and requires the right dashboard',
       },
     }),
     waitFor: ({ value }) => ({
+      toExist: () => ({
+        withTimeout() {
+          if (!visible(value) && value !== 'home-screen')
+            throw new Error('Private matcher details');
+        },
+      }),
       toBeVisible: () => ({
         withTimeout() {
           if (!visible(value)) throw new Error('Not visible: ' + value);
@@ -190,8 +196,17 @@ test('a fresh session defers optional prompts and requires the right dashboard',
   t.mock.method(Date, 'now', () => (clock += 10000));
   state.roleAction = 'Find jobs';
   await assert.rejects(loginAsHomeowner(), /Not visible: Post a job/);
+  const reports = () =>
+    console.info.mock.calls.map(({ arguments: args }) => args.join(' '));
+  assert.ok(
+    reports().includes('First launch marker: contractor-action (visible)')
+  );
   state.prompts = ['Enable'];
   await assert.rejects(loginAsHomeowner(), /Not visible: home-screen/);
+  assert.ok(
+    reports().includes('First launch marker: home-screen (mounted only)')
+  );
+  assert.doesNotMatch(reports().join(' '), /Private matcher|synthetic/);
   assert.deepEqual(selected, prompts);
 });
 

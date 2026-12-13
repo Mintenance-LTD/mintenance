@@ -18,16 +18,21 @@ export function reportAndroidFocus() {
   )
     return;
   try {
-    const windows = execFileSync(
-      'adb',
-      ['-s', device.id, 'shell', 'dumpsys', 'window', 'windows'],
-      {
-        encoding: 'utf8',
-        timeout: 5000,
-        stdio: 'pipe',
+    // Recent images put mCurrentFocus in the display section. Older
+    // images include it in the per-window dump.
+    for (const section of ['displays', 'windows']) {
+      const windows = execFileSync(
+        'adb',
+        ['-s', device.id, 'shell', 'dumpsys', 'window', section],
+        { encoding: 'utf8', timeout: 3000, stdio: 'pipe' }
+      );
+      const name = focusedPackage(windows);
+      if (name !== 'unknown') {
+        console.info('Android foreground package:', name);
+        return;
       }
-    );
-    console.info('Android foreground package:', focusedPackage(windows));
+    }
+    console.info('Android foreground package: unknown');
   } catch {
     console.info('Android foreground package unavailable');
   }

@@ -118,22 +118,40 @@ async function finishFirstLaunch(role: 'HOMEOWNER' | 'CONTRACTOR') {
   );
   if (!settled) {
     reportAndroidFocus();
-    // Only report fixed UI identifiers. Never print form values or raw UI trees.
-    for (const id of [
-      'login-screen',
-      'login-error-banner',
-      'onboarding-skip',
-      'home-screen',
-    ]) {
-      if (await visibleWithin(element(by.id(id)), 500))
-        console.info(`Visible screen marker: ${id}`);
-    }
+    await reportFirstLaunchMarkers();
   }
   // A timeout, unexpected modal or wrong role must still fail acceptance.
   await waitFor(element(by.id('home-screen')))
     .toBeVisible()
     .withTimeout(10000);
   await waitFor(roleAction).toBeVisible().withTimeout(10000);
+}
+
+// Diagnose a missing screen separately from one that is mounted but
+// obscured. Never log matcher errors, form values or view hierarchies.
+async function reportFirstLaunchMarkers() {
+  const markers = {
+    'login-screen': by.id('login-screen'),
+    'login-error-banner': by.id('login-error-banner'),
+    'onboarding-skip': by.id('onboarding-skip'),
+    'home-screen': by.id('home-screen'),
+    'homeowner-action': by.label('Post a job'),
+    'contractor-action': by.label('Find jobs'),
+    'screen-error': by.text('Screen Error'),
+    'app-error': by.text('Oops! Something went wrong'),
+  };
+  for (const [name, matcher] of Object.entries(markers)) {
+    const target = element(matcher);
+    try {
+      await waitFor(target).toExist().withTimeout(300);
+    } catch {
+      continue;
+    }
+    const status = (await visibleWithin(target, 350))
+      ? 'visible'
+      : 'mounted only';
+    console.info(`First launch marker: ${name} (${status})`);
+  }
 }
 
 async function visibleWithin(
