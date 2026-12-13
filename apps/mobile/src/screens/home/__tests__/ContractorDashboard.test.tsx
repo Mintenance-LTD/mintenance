@@ -286,6 +286,7 @@ jest.mock('../../../../assets/icon.png', () => 1, { virtual: true });
 const fullStats = {
   nextAppointment: {
     jobId: 'appt-1',
+    homeownerId: 'owner-1',
     type: 'Boiler service',
     client: 'Bob',
     location: '12 High St',
@@ -516,8 +517,14 @@ describe('ContractorDashboard — NextUpCard / HotLeadsRail handlers', () => {
     render(<ContractorDashboard />);
     fireEvent.press(screen.getByTestId('next-up-message'));
     expect(mockNavigate).toHaveBeenCalledWith('MessagingTab', {
-      screen: 'MessageThread',
-      params: { jobId: 'next-job-1' },
+      screen: 'Messaging',
+      initial: false,
+      params: {
+        conversationId: 'next-job-1',
+        jobTitle: 'Boiler service',
+        recipientId: 'owner-1',
+        recipientName: 'Bob',
+      },
     });
   });
 
@@ -565,11 +572,11 @@ describe('ContractorDashboard — QuickActions handlers', () => {
 });
 
 describe('ContractorDashboard — ScheduleSection handlers', () => {
-  it('view-all routes to BookingStatus', () => {
+  it('view-all routes to Calendar', () => {
     render(<ContractorDashboard />);
     fireEvent.press(screen.getByTestId('schedule-view-all'));
     expect(mockNavigate).toHaveBeenCalledWith('BusinessTab', {
-      screen: 'BookingStatus',
+      screen: 'Calendar',
     });
   });
 

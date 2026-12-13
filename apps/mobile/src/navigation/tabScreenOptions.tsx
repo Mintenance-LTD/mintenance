@@ -54,7 +54,7 @@ export function getJobsTabOptions(
   return {
     tabBarLabel: 'Jobs',
     tabBarIcon: ({ color, size }) => (
-      <Ionicons name='briefcase' size={size} color={color} />
+      <Ionicons name='clipboard' size={size} color={color} />
     ),
     tabBarAccessibilityLabel: 'Jobs tab',
     tabBarButton: createTabBarButton(
@@ -111,7 +111,7 @@ export function getBusinessTabOptions(
   return {
     tabBarLabel: 'Business',
     tabBarIcon: ({ color, size }) => (
-      <Ionicons name='grid' size={size} color={color} />
+      <Ionicons name='briefcase' size={size} color={color} />
     ),
     tabBarAccessibilityLabel: 'Business tools tab',
     tabBarButton: createTabBarButton(

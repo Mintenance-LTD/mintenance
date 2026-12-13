@@ -45,19 +45,13 @@ async function loginAs(role: 'HOMEOWNER' | 'CONTRACTOR') {
   await element(by.id('password-input')).clearText();
   await element(by.id('password-input')).typeText(password);
 
-  // Dismiss keyboard before tapping login
-  await element(by.id('password-input')).tapReturnKey();
-
   // Signed-in dashboards start recurring timers and animations. On iOS,
   // waiting for global idleness can block the first visible prompt forever.
   // Use bounded element waits for this process. Each suite starts a new one.
   if (device.getPlatform() === 'ios') {
     await device.disableSynchronization();
   }
-  await waitFor(element(by.id('login-submit')))
-    .toBeVisible()
-    .withTimeout(10000);
-  await element(by.id('login-submit')).tap();
+  await element(by.id('password-input')).tapReturnKey();
 
   await finishFirstLaunch(role);
 }
@@ -66,6 +60,7 @@ async function loginAs(role: 'HOMEOWNER' | 'CONTRACTOR') {
 // Use only the UI's explicit deferral actions. Never grant a permission,
 // enroll biometrics, start a job or change the fixture's verification state.
 async function finishFirstLaunch(role: 'HOMEOWNER' | 'CONTRACTOR') {
+  const skipIntro = element(by.id('onboarding-skip'));
   const defer = element(
     by.label(
       /^(Skip onboarding|Skip for now|Skip setup for now|Not now|Remind me later|Explore the app first)$/
@@ -80,11 +75,16 @@ async function finishFirstLaunch(role: 'HOMEOWNER' | 'CONTRACTOR') {
   let settled = false;
   let dismissed = 0;
   while (Date.now() < deadline && dismissed < 15) {
-    const prompt = (await visibleWithin(defer, 900))
-      ? defer
-      : (await visibleWithin(declineBiometrics, 400))
-        ? declineBiometrics
-        : null;
+    if (await visibleWithin(element(by.id('login-error-banner')), 300)) {
+      throw new Error(`Sign-in failed for ${role} on the login screen`);
+    }
+    const prompt = (await visibleWithin(skipIntro, 500))
+      ? skipIntro
+      : (await visibleWithin(defer, 600))
+        ? defer
+        : (await visibleWithin(declineBiometrics, 400))
+          ? declineBiometrics
+          : null;
     if (!prompt) {
       const ready = await visibleWithin(roleAction, 750);
       if (settled && ready) break;
@@ -116,6 +116,19 @@ async function finishFirstLaunch(role: 'HOMEOWNER' | 'CONTRACTOR') {
   console.info(
     `First launch for ${role} deferred ${dismissed} optional prompts`
   );
+  if (!settled) {
+    reportAndroidFocus();
+    // Only report fixed UI identifiers. Never print form values or raw UI trees.
+    for (const id of [
+      'login-screen',
+      'login-error-banner',
+      'onboarding-skip',
+      'home-screen',
+    ]) {
+      if (await visibleWithin(element(by.id(id)), 500))
+        console.info(`Visible screen marker: ${id}`);
+    }
+  }
   // A timeout, unexpected modal or wrong role must still fail acceptance.
   await waitFor(element(by.id('home-screen')))
     .toBeVisible()

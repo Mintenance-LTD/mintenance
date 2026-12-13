@@ -21,7 +21,6 @@ import {
   StyleSheet,
   useWindowDimensions,
   ScrollView,
-  Animated,
   TouchableOpacity,
   Platform,
   ImageSourcePropType,
@@ -92,13 +91,11 @@ export function OnboardingSwiper({
   const styles = createStyles(me, width);
   const [currentIndex, setCurrentIndex] = useState(0);
   const swiperRef = useRef<Swiper>(null);
-  const progressAnim = useRef(new Animated.Value(0)).current;
 
   const isLastSlide = currentIndex === slides.length - 1;
 
   const handleIndexChanged = (index: number) => {
     setCurrentIndex(index);
-    progressAnim.setValue(index);
   };
 
   const handleNext = () => {
@@ -120,11 +117,23 @@ export function OnboardingSwiper({
   return (
     <SafeAreaView style={styles.container}>
       <View style={styles.header}>
-        <View style={styles.progressTrack}>
+        <View
+          style={styles.progressTrack}
+          accessible
+          accessibilityRole='progressbar'
+          accessibilityLabel='Introduction'
+          accessibilityValue={{
+            min: 1,
+            max: slides.length,
+            now: currentIndex + 1,
+            text: `Step ${currentIndex + 1} of ${slides.length}`,
+          }}
+        >
           <View style={[styles.progressFill, { width: `${progress}%` }]} />
         </View>
         {!isLastSlide && (
           <TouchableOpacity
+            testID='onboarding-skip'
             onPress={handleSkip}
             style={styles.skipButton}
             accessibilityRole='button'
@@ -222,7 +231,7 @@ const createStyles = (
       paddingTop: 8,
       paddingBottom: 12,
       gap: 14,
-      height: 56,
+      minHeight: 64,
     },
     progressTrack: {
       flex: 1,
@@ -237,11 +246,13 @@ const createStyles = (
       borderRadius: 2,
     },
     skipButton: {
-      paddingHorizontal: 4,
-      paddingVertical: 4,
+      minHeight: 44,
+      minWidth: 48,
+      alignItems: 'center',
+      justifyContent: 'center',
     },
     skipText: {
-      fontSize: 13,
+      fontSize: 15,
       color: me.ink2,
       fontWeight: '600',
     },

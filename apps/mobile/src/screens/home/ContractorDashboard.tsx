@@ -31,6 +31,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { FullScreenLoading } from '../../components/LoadingSpinner';
 import type { HeaderMenuItem } from '../../components/navigation/NavigationHeader';
 import { QuickActions } from './QuickActions';
+import { DashboardRetry } from './components/DashboardRetry';
 import { TodayRow } from './components/TodayRow';
 import { ScheduleSection } from './ScheduleSection';
 import { GettingStartedCard } from '../../components/onboarding/GettingStartedCard';
@@ -96,13 +97,28 @@ export const ContractorDashboard: React.FC = () => {
     enabled: !!user,
     refetchInterval: 30000,
   });
-  const { data: activeContractorJobs, refetch: refetchActions } = useContractorJobActions(
+  const {
+    data: activeContractorJobs,
+    isError: actionsError,
+    isFetching: actionsFetching,
+    refetch: refetchActions,
+  } = useContractorJobActions(
     user?.role === 'contractor' ? user.id : undefined
   );
-  const disputedJobs = activeContractorJobs?.filter((job) => job.contractor_action?.kind === 'dispute') ?? [];
+  const next = contractorStats?.nextAppointment;
+  const disputedJobs =
+    activeContractorJobs?.filter(
+      (job) => job.contractor_action?.kind === 'dispute'
+    ) ?? [];
 
   const handleRefresh = () => {
     queryClient.invalidateQueries({ queryKey: ['contractorStats', user?.id] });
+    queryClient.invalidateQueries({
+      queryKey: ['unreadNotifications', user?.id],
+    });
+    queryClient.invalidateQueries({
+      queryKey: ['contractor-bids', 'pending', user?.id],
+    });
     if (user?.role === 'contractor') void refetchActions?.();
   };
 
@@ -123,11 +139,7 @@ export const ContractorDashboard: React.FC = () => {
   };
 
   const openMeetingSchedule = () => {
-    // 2026-04-30 audit: MeetingSchedule modal requires `contractorId`,
-    // which a contractor's own dashboard does not have. Until a calendar
-    // surface is wired in, route to the canonical Booking Status screen
-    // so the contractor sees their existing/upcoming meetings.
-    navigation.navigate('BusinessTab', { screen: 'BookingStatus' });
+    navigation.navigate('BusinessTab', { screen: 'Calendar' });
   };
 
   const openJobDetails = (jobId: string) => {
@@ -216,11 +228,11 @@ export const ContractorDashboard: React.FC = () => {
     return <FullScreenLoading message='Loading dashboard...' />;
   }
 
-  if (isError) {
+  if (isError && !contractorStats) {
     return (
       <View style={styles.errorContainer}>
         <View style={[styles.errorIconWrap, { backgroundColor: me.errBg }]}>
-          <Text style={styles.errorEmoji}>!</Text>
+          <Ionicons name='alert-circle-outline' size={32} color={me.errFg} />
         </View>
         <Text style={styles.errorText}>Failed to load dashboard</Text>
         <TouchableOpacity
@@ -249,7 +261,7 @@ export const ContractorDashboard: React.FC = () => {
         showsVerticalScrollIndicator={false}
         refreshControl={
           <RefreshControl
-            refreshing={isFetching}
+            refreshing={isFetching || !!actionsFetching}
             onRefresh={handleRefresh}
             tintColor={me.brand}
             colors={[me.brand]}
@@ -299,19 +311,20 @@ export const ContractorDashboard: React.FC = () => {
         <FadeIn duration={400}>
           <View style={styles.greetingBlock}>
             <Text style={styles.greetingCaption}>{getCaptionDate()}</Text>
-            <Text style={styles.greetingTitle} numberOfLines={1}>
+            <Text
+              style={styles.greetingTitle}
+              accessibilityRole='header'
+              numberOfLines={2}
+            >
               {getTimeGreeting()}, {businessName}
             </Text>
           </View>
         </FadeIn>
 
-        {/* Today snapshot — slim two-number row (jobs in pipeline +
-            expected cash). Replaces the legacy `<StatsSection>` heavy
-            "ACTIVE PORTFOLIO" hero + 4-up bento that was still mounting
-            after the 2026-05-22 editorial redesign. The full
-            performance bento (Earnings/Completed/Rating/Success Rate)
-            now lives on the Profile screen — the dashboard is for
-            action, the profile is for retrospective metrics. */}
+        {isError && <DashboardRetry section='job totals' onRetry={refetch} />}
+        {actionsError && (
+          <DashboardRetry section='job actions' onRetry={refetchActions} />
+        )}
         <TodayRow stats={contractorStats} />
 
         {/* Content below hero */}
@@ -319,35 +332,32 @@ export const ContractorDashboard: React.FC = () => {
           {user?.role === 'contractor' && (
             <AgencyPrivateWorkShortcut viewer='contractor' />
           )}
-          {/* 2026-05-21 — Mint Editorial "Next up" dark card above
-              everything else, plus a warm-bids rail. Both self-hide
-              when there's no data (no next appointment / no pending
-              bids) so the dashboard stays calm. */}
           <FadeIn duration={400}>
             <NextUpCard
-              next={
-                contractorStats?.nextAppointment
-                  ? {
-                      jobId: contractorStats.nextAppointment.jobId,
-                      type: contractorStats.nextAppointment.type,
-                      client: contractorStats.nextAppointment.client,
-                      location: contractorStats.nextAppointment.location,
-                      time: contractorStats.nextAppointment.time,
-                    }
-                  : null
-              }
+              key={next?.jobId}
+              next={next ?? null}
               onOpenJob={openJobDetails}
-              onMessage={(jobId) =>
-                navigation.navigate('MessagingTab', {
-                  screen: 'MessageThread',
-                  params: { jobId },
-                })
+              onMessage={
+                next?.homeownerId
+                  ? (jobId) =>
+                      navigation.navigate('MessagingTab', {
+                        screen: 'Messaging',
+                        initial: false,
+                        params: {
+                          conversationId: jobId,
+                          jobTitle: next.type,
+                          recipientId: next.homeownerId,
+                          recipientName: next.client,
+                        },
+                      })
+                  : undefined
               }
             />
           </FadeIn>
 
           <FadeIn duration={400} delay={120}>
             <HotLeadsRail
+              contractorId={user?.id}
               onOpenJob={openJobDetails}
               onSeeAll={() =>
                 navigation.navigate('JobsTab', { screen: 'JobsList' })
@@ -367,15 +377,28 @@ export const ContractorDashboard: React.FC = () => {
           </FadeIn>
 
           {disputedJobs.map((job) => (
-            <TouchableOpacity key={job.id} accessibilityRole='button'
+            <TouchableOpacity
+              key={job.id}
+              accessibilityRole='button'
               style={{ padding: 16, borderRadius: 12, backgroundColor: me.bg2 }}
-              onPress={() => job.contractor_action?.escrowId
-                ? navigation.navigate('JobsTab', { screen: 'DisputeDetails', params: { escrowId: job.contractor_action.escrowId } })
-                : openJobDetails(job.id)}
+              onPress={() =>
+                job.contractor_action?.escrowId
+                  ? navigation.navigate('JobsTab', {
+                      screen: 'DisputeDetails',
+                      params: { escrowId: job.contractor_action.escrowId },
+                    })
+                  : openJobDetails(job.id)
+              }
             >
-              <Text style={{ fontWeight: '700', color: me.ink }}>{job.title}</Text>
-              <Text style={{ color: me.warnFg }}>Dispute under review · payment paused</Text>
-              <Text style={{ color: me.brand }}>{job.contractor_action?.escrowId ? 'View dispute' : 'View job'}</Text>
+              <Text style={{ fontWeight: '700', color: me.ink }}>
+                {job.title}
+              </Text>
+              <Text style={{ color: me.warnFg }}>
+                Dispute under review · payment paused
+              </Text>
+              <Text style={{ color: me.brand }}>
+                {job.contractor_action?.escrowId ? 'View dispute' : 'View job'}
+              </Text>
             </TouchableOpacity>
           ))}
           <SlideIn direction='up' distance={20} duration={400} delay={300}>

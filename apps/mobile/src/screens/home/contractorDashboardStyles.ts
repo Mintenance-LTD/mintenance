@@ -149,18 +149,18 @@ export const styles = StyleSheet.create({
   // Editorial v2: icon button is now a transparent affordance on
   // the paper top bar — no fill, just hitbox + ink-coloured icon.
   headerIconBtn: {
-    width: 40,
-    height: 40,
+    width: 44,
+    height: 44,
     alignItems: 'center',
     justifyContent: 'center',
   },
   // Editorial v2: solid brand fill on the avatar pill so the
   // identity is unmissable against the light top bar.
   avatarButton: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: me.brand,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: me.brand2,
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -200,7 +200,6 @@ export const styles = StyleSheet.create({
     justifyContent: 'center',
     marginBottom: 16,
   },
-  errorEmoji: { fontSize: 28, fontWeight: '700', color: me.errFg },
   errorText: {
     fontSize: 16,
     color: me.ink,

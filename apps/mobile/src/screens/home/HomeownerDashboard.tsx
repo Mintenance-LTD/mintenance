@@ -33,7 +33,7 @@ import { NotificationService } from '../../services/NotificationService';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { mobileApiClient } from '../../utils/mobileApiClient';
 
-import { logger } from '../../utils/logger';
+import { DashboardRetry } from './components/DashboardRetry';
 import { goToTab } from '../../navigation/hooks';
 import { RecentJobs } from './RecentJobs';
 import { BidsReceived } from './BidsReceived';
@@ -87,18 +87,19 @@ export const HomeownerDashboard: React.FC = () => {
     .filter(Boolean) as string[];
 
   // Bids query
-  const { data: recentBids = [], isLoading: bidsLoading } = useQuery({
-    queryKey: ['homeownerBids', bidJobIds.slice(0, 10).join(',')],
+  const {
+    data: recentBids = [],
+    isLoading: bidsLoading,
+    isError: bidsError,
+    isFetching: bidsFetching,
+    refetch: refetchBids,
+  } = useQuery({
+    queryKey: ['homeownerBids', user?.id, bidJobIds.slice(0, 10).join(',')],
     queryFn: async () => {
       const bids = await BidService.getBidsByJobs(
         bidJobIds.slice(0, 10),
         'pending'
-      ).catch((err: unknown) => {
-        logger.warn('Failed to fetch bids for jobs', {
-          error: err instanceof Error ? err.message : String(err),
-        });
-        return [];
-      });
+      );
       return bids.slice(0, 5).map((b) => ({
         id: b.id,
         contractorName: b.contractor
@@ -125,7 +126,12 @@ export const HomeownerDashboard: React.FC = () => {
   });
 
   // Appointments
-  const { data: appointments } = useQuery({
+  const {
+    data: appointments,
+    isError: appointmentsError,
+    isFetching: appointmentsFetching,
+    refetch: refetchAppointments,
+  } = useQuery({
     queryKey: ['appointments', user?.id],
     queryFn: async () => {
       if (!user) throw new Error('Not signed in');
@@ -160,6 +166,9 @@ export const HomeownerDashboard: React.FC = () => {
       queryKey: ['homeownerBids'],
       exact: false,
     });
+    queryClient.invalidateQueries({
+      queryKey: ['unreadNotifications', user?.id],
+    });
     queryClient.invalidateQueries({ queryKey: ['appointments', user?.id] });
   };
 
@@ -167,7 +176,7 @@ export const HomeownerDashboard: React.FC = () => {
     navigation.navigate('JobsTab', { screen: 'JobsList' });
   };
 
-  if (jobsError) {
+  if (jobsError && !jobsData) {
     return (
       <View style={styles.errorContainer}>
         <View style={styles.errorIconWrap}>
@@ -176,6 +185,8 @@ export const HomeownerDashboard: React.FC = () => {
         <Text style={styles.errorText}>Failed to load dashboard</Text>
         <TouchableOpacity
           style={styles.retryButton}
+          accessibilityRole='button'
+          accessibilityLabel='Retry loading dashboard'
           onPress={() => refetchJobs()}
         >
           <Text style={styles.retryButtonText}>Try Again</Text>
@@ -212,7 +223,7 @@ export const HomeownerDashboard: React.FC = () => {
         testID='home-scroll-view'
         refreshControl={
           <RefreshControl
-            refreshing={isFetching}
+            refreshing={!!(isFetching || bidsFetching || appointmentsFetching)}
             onRefresh={handleRefresh}
             tintColor={me.brand}
             colors={[me.brand]}
@@ -268,6 +279,7 @@ export const HomeownerDashboard: React.FC = () => {
           </View>
         </View>
 
+        {jobsError && <DashboardRetry section='jobs' onRetry={refetchJobs} />}
         <PropertyViewSwitcher showPropertyManagerQuotes />
 
         {/* Editorial greeting — caption + serif headline + subtitle */}
@@ -348,7 +360,7 @@ export const HomeownerDashboard: React.FC = () => {
                     icon: 'color-palette-outline',
                     label: 'Painting',
                   },
-                  { id: 'garden', icon: 'leaf-outline', label: 'Garden' },
+                  { id: 'gardening', icon: 'leaf-outline', label: 'Garden' },
                 ] as {
                   id: string;
                   icon: keyof typeof Ionicons.glyphMap;
@@ -365,7 +377,7 @@ export const HomeownerDashboard: React.FC = () => {
                     })
                   }
                   accessibilityRole='button'
-                  accessibilityLabel={`Post a ${trade.label.toLowerCase()} job`}
+                  accessibilityLabel={`Post ${trade.id === 'electrical' ? 'an' : 'a'} ${trade.label.toLowerCase()} job`}
                   activeOpacity={0.85}
                 >
                   <View style={styles.quickPostIconWrap}>
@@ -379,22 +391,24 @@ export const HomeownerDashboard: React.FC = () => {
         </SlideIn>
 
         <View style={styles.mainContent}>
-          {/* Bids */}
+          {bidsError && <DashboardRetry section='bids' onRetry={refetchBids} />}
           <FadeIn duration={400} delay={400}>
-            <BidsReceived
-              isLoading={bidsLoading}
-              bids={recentBids}
-              onViewAllPress={openJobsList}
-              onReviewPress={(bidId) => {
-                const bid = recentBids.find((b) => b.id === bidId);
-                if (bid?.jobId) {
-                  navigation.navigate('JobsTab', {
-                    screen: 'BidReview',
-                    params: { jobId: bid.jobId },
-                  });
-                }
-              }}
-            />
+            {(!bidsError || recentBids.length > 0) && (
+              <BidsReceived
+                isLoading={bidsLoading}
+                bids={recentBids}
+                onViewAllPress={openJobsList}
+                onReviewPress={(bidId) => {
+                  const bid = recentBids.find((b) => b.id === bidId);
+                  if (bid?.jobId) {
+                    navigation.navigate('JobsTab', {
+                      screen: 'BidReview',
+                      params: { jobId: bid.jobId },
+                    });
+                  }
+                }}
+              />
+            )}
           </FadeIn>
 
           {/* Phase 1.3 — Finish-setup checklist. Self-hides when done. */}
@@ -413,7 +427,15 @@ export const HomeownerDashboard: React.FC = () => {
           <PushPermissionRecoveryBanner />
 
           {/* Appointments */}
-          <DashboardAppointmentsSection appointments={appointments} />
+          {appointmentsError && (
+            <DashboardRetry
+              section='appointments'
+              onRetry={refetchAppointments}
+            />
+          )}
+          {(!appointmentsError || appointments) && (
+            <DashboardAppointmentsSection appointments={appointments} />
+          )}
 
           {/* Deferred #4 — landlord inbound payer card (self-hides when empty) */}
           <FadeIn duration={400} delay={420}>

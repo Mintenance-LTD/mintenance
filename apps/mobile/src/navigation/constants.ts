@@ -5,7 +5,6 @@
  */
 
 import { Ionicons } from '@expo/vector-icons';
-import { theme } from '../theme';
 
 export const NAVIGATION_CONSTANTS = {
   TAB_BAR_HEIGHT: 64,
@@ -21,8 +20,8 @@ export const TAB_CONFIG = {
     label: 'Home',
   },
   JobsTab: {
-    icon: 'briefcase-outline' as keyof typeof Ionicons.glyphMap,
-    activeIcon: 'briefcase' as keyof typeof Ionicons.glyphMap,
+    icon: 'clipboard-outline' as keyof typeof Ionicons.glyphMap,
+    activeIcon: 'clipboard' as keyof typeof Ionicons.glyphMap,
     label: 'Jobs',
   },
   AddTab: {
@@ -44,28 +43,5 @@ export const TAB_CONFIG = {
     icon: 'person-outline' as keyof typeof Ionicons.glyphMap,
     activeIcon: 'person' as keyof typeof Ionicons.glyphMap,
     label: 'Profile',
-  },
-};
-
-const TAB_STYLES = {
-  tabBarStyle: {
-    height: NAVIGATION_CONSTANTS.TAB_BAR_HEIGHT,
-    paddingBottom: NAVIGATION_CONSTANTS.TAB_BAR_PADDING,
-    paddingTop: NAVIGATION_CONSTANTS.TAB_BAR_PADDING,
-    backgroundColor: theme.colors.background,
-    borderTopWidth: 0,
-    shadowColor: theme.colors.black,
-    shadowOffset: { width: 0, height: -1 },
-    shadowOpacity: 0.05,
-    shadowRadius: 4,
-    elevation: 3,
-  },
-  tabBarLabelStyle: {
-    fontSize: 11,
-    fontWeight: theme.typography.fontWeight.regular,
-    marginTop: 2,
-  },
-  tabBarIconStyle: {
-    marginTop: 2,
   },
 };

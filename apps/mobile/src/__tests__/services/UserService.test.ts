@@ -70,6 +70,7 @@ describe('UserService', () => {
         todaysAppointments: [
           {
             id: 'job_today_1',
+            homeowner_id: 'owner-1',
             title: 'Plumbing Repair',
             location: '123 Main St, London',
             scheduled_start_date: '2024-01-15T08:00:00Z',
@@ -84,9 +85,9 @@ describe('UserService', () => {
       const result = await UserService.getContractorStats(contractorId);
 
       const expectedTime = new Date('2024-01-15T08:00:00Z').toLocaleTimeString(
-        'en-US',
+        'en-GB',
         {
-          hour: 'numeric',
+          hour: '2-digit',
           minute: '2-digit',
         }
       );
@@ -97,6 +98,7 @@ describe('UserService', () => {
         location: '123 Main St, London',
         type: 'Plumbing Repair',
         jobId: 'job_today_1',
+        homeownerId: 'owner-1',
       };
 
       expect(result).toEqual({
@@ -147,24 +149,12 @@ describe('UserService', () => {
       });
     });
 
-    it('should return zero-default stats on error', async () => {
+    it('should report a failed stats read so the dashboard can retry', async () => {
       const dbError = new Error('Database connection failed');
       mockFetchContractorStats.mockRejectedValueOnce(dbError);
-
-      const result = await UserService.getContractorStats(contractorId);
-
-      expect(result).toEqual({
-        activeJobs: 0,
-        monthlyEarnings: 0,
-        rating: 0,
-        completedJobs: 0,
-        totalJobs: 0,
-        totalJobsCompleted: 0,
-        responseTime: '< 2h',
-        successRate: 0,
-        todaysAppointments: 0,
-        todaysJobs: [],
-      });
+      await expect(UserService.getContractorStats(contractorId)).rejects.toBe(
+        dbError
+      );
 
       expect(logger.error).toHaveBeenCalledWith(
         'Error fetching contractor stats:',

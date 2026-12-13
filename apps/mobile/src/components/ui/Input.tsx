@@ -20,6 +20,7 @@ interface InputProps extends TextInputProps {
   label?: string;
   leftIcon?: string;
   rightIcon?: string;
+  rightIconAccessibilityLabel?: string;
   onRightIconPress?: () => void;
   size?: string;
   fullWidth?: boolean;
@@ -38,13 +39,13 @@ const MINT_FIELD = {
   borderColor: me.line,
   backgroundColor: me.surface,
   color: me.ink,
-  placeholderTextColor: me.ink4,
+  placeholderTextColor: me.ink2,
 };
 const MINT_FIELD_ERROR = {
   borderColor: me.errFg,
   backgroundColor: me.errBg,
   color: me.ink,
-  placeholderTextColor: me.ink4,
+  placeholderTextColor: me.ink2,
 };
 
 const VARIANT_STYLES: Record<
@@ -97,6 +98,7 @@ export const Input = forwardRef<TextInput, InputProps>(
       label,
       leftIcon,
       rightIcon,
+      rightIconAccessibilityLabel,
       onRightIconPress,
       size,
       fullWidth,
@@ -142,6 +144,7 @@ export const Input = forwardRef<TextInput, InputProps>(
           ) : null}
           <TextInput
             ref={ref}
+            accessibilityLabel={label}
             style={[styles.input, { color: v.color }, style]}
             placeholderTextColor={v.placeholderTextColor}
             {...props}
@@ -150,9 +153,11 @@ export const Input = forwardRef<TextInput, InputProps>(
             onRightIconPress ? (
               <TouchableOpacity
                 onPress={onRightIconPress}
-                style={styles.rightIcon}
+                style={styles.rightAction}
                 accessibilityRole='button'
-                accessibilityLabel={`${rightIcon} button`}
+                accessibilityLabel={
+                  rightIconAccessibilityLabel ?? `${rightIcon} button`
+                }
                 hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
               >
                 <Ionicons
@@ -188,7 +193,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderRadius: 12,
     paddingHorizontal: 16,
-    height: 52,
+    minHeight: 52,
   },
   input: {
     flex: 1,
@@ -197,6 +202,13 @@ const styles = StyleSheet.create({
   },
   leftIcon: {
     marginRight: 10,
+  },
+  rightAction: {
+    minHeight: 44,
+    minWidth: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: -10,
   },
   rightIcon: {
     marginLeft: 10,

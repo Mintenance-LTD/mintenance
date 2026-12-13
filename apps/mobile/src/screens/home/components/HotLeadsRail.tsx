@@ -1,20 +1,8 @@
-/**
- * HotLeadsRail — "your bids that are still warm" rail for the
- * contractor dashboard, from contractor-mobile-audit.html screen 01.
- *
- * Reads pending bids from /api/contractor/bids?status=pending and
- * surfaces the three most recently updated. The brand-coloured "Hot"
- * pill + matching left rail indicates a bid the homeowner has touched
- * recently (job updated_at within the last 24h is the proxy until we
- * track explicit view events).
- *
- * Tapping a row navigates to the job detail; tapping the section title
- * jumps to the My Bids list.
- */
+/** Most recently updated pending bids. An update does not imply homeowner interest. */
+import { DashboardRetry } from './DashboardRetry';
 import React, { useMemo } from 'react';
 import { View, Text, TouchableOpacity } from 'react-native';
 import { useQuery } from '@tanstack/react-query';
-import { me } from '../../../design-system/mint-editorial';
 import { mobileApiClient } from '../../../utils/mobileApiClient';
 import { styles } from './HotLeadsRail.styles';
 
@@ -35,6 +23,7 @@ interface ContractorBid {
 }
 
 interface Props {
+  contractorId?: string;
   onOpenJob: (jobId: string) => void;
   onSeeAll: () => void;
 }
@@ -55,8 +44,8 @@ const freshness = (iso: string | null | undefined): string => {
   const ms = Date.now() - new Date(iso).getTime();
   if (Number.isNaN(ms)) return '';
   const hours = ms / (1000 * 60 * 60);
-  if (hours < 1) return 'Now';
-  if (hours < 24) return `${Math.round(hours)}h`;
+  if (hours < 1) return 'Just now';
+  if (hours < 24) return `${Math.floor(hours)}h`;
   const days = Math.floor(hours / 24);
   return `${days}d`;
 };
@@ -67,9 +56,18 @@ const isHot = (iso: string | null | undefined): boolean => {
   return !Number.isNaN(ms) && ms < HOT_WINDOW_HOURS * 60 * 60 * 1000;
 };
 
-export const HotLeadsRail: React.FC<Props> = ({ onOpenJob, onSeeAll }) => {
-  const { data: bids = [], isLoading } = useQuery({
-    queryKey: ['contractor-bids', 'pending'],
+export const HotLeadsRail: React.FC<Props> = ({
+  contractorId,
+  onOpenJob,
+  onSeeAll,
+}) => {
+  const {
+    data: bids = [],
+    isLoading,
+    isError,
+    refetch,
+  } = useQuery({
+    queryKey: ['contractor-bids', 'pending', contractorId],
     queryFn: async () => {
       const res = await mobileApiClient.get<{ bids: ContractorBid[] }>(
         '/api/contractor/bids?status=pending&limit=10'
@@ -92,34 +90,35 @@ export const HotLeadsRail: React.FC<Props> = ({ onOpenJob, onSeeAll }) => {
       .slice(0, MAX_ROWS);
   }, [bids]);
 
-  // Don't render the section at all while loading or when there's
-  // nothing pending — the dashboard already has plenty going on, and
-  // an empty "Hot leads · 0" header would just be noise.
-  if (isLoading || rows.length === 0) return null;
-
-  const hotCount = rows.filter((r) =>
-    isHot(r.jobs?.updated_at || r.updated_at)
-  ).length;
+  const retry = isError ? (
+    <DashboardRetry section='active bids' onRetry={refetch} />
+  ) : null;
+  if (isLoading || rows.length === 0) return retry;
 
   return (
     <View style={styles.section}>
+      {retry}
       <TouchableOpacity
         onPress={onSeeAll}
         style={styles.headerRow}
         accessibilityRole='button'
         accessibilityLabel='See all active bids'
       >
-        <Text style={styles.eyebrow}>
-          Active bids · {rows.length}
-          {hotCount > 0 ? ` · ${hotCount} warm` : ''}
-        </Text>
+        <Text style={styles.eyebrow}>Recent bids</Text>
         <Text style={styles.seeAll}>See all →</Text>
       </TouchableOpacity>
 
       {rows.map((row) => {
-        const updated = row.jobs?.updated_at || row.updated_at;
+        const updated =
+          row.jobs?.updated_at || row.updated_at || row.created_at;
+        const age = freshness(updated);
+        const amount = fmtAmount(row.amount);
+        const title = row.jobs?.title || 'Job';
         const hot = isHot(updated);
-        const subline = [row.jobs?.location, freshness(updated) + ' ago']
+        const subline = [
+          row.jobs?.location,
+          age && age !== 'Just now' ? `${age} ago` : age,
+        ]
           .filter(Boolean)
           .join(' · ');
         return (
@@ -129,12 +128,13 @@ export const HotLeadsRail: React.FC<Props> = ({ onOpenJob, onSeeAll }) => {
             onPress={() => onOpenJob(row.job_id)}
             style={[styles.row, hot && styles.rowHot]}
             accessibilityRole='button'
-            accessibilityLabel={`${row.jobs?.title || 'Job'} bid for ${fmtAmount(row.amount)}`}
+            accessibilityLabel={`${title} bid${amount ? ` for ${amount}` : ''}${subline ? `, ${subline}` : ''}`}
           >
             <View style={[styles.leftRail, hot && styles.leftRailHot]} />
             <View style={styles.rowBody}>
               <Text style={styles.rowTitle} numberOfLines={1}>
-                {row.jobs?.title || 'Job'} · {fmtAmount(row.amount)}
+                {title}
+                {amount ? ` · ${amount}` : ''}
               </Text>
               {!!subline && (
                 <Text style={styles.rowSubtitle} numberOfLines={1}>
@@ -149,7 +149,7 @@ export const HotLeadsRail: React.FC<Props> = ({ onOpenJob, onSeeAll }) => {
                   hot ? styles.pillTextHot : styles.pillTextCool,
                 ]}
               >
-                {hot ? 'Warm' : freshness(updated)}
+                Pending
               </Text>
             </View>
           </TouchableOpacity>

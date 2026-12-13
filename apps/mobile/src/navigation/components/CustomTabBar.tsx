@@ -1,15 +1,8 @@
-/**
- * Custom Tab Bar Component
- *
- * Airbnb-inspired bottom tab bar with clean icon states,
- * thin active indicator line, and prominent center action button.
- */
-
 import React from 'react';
 import {
   TouchableOpacity,
   StyleSheet,
-  Platform,
+  useWindowDimensions,
   View,
   Text,
 } from 'react-native';
@@ -19,6 +12,9 @@ import { StackActions } from '@react-navigation/native';
 import { BottomTabBarProps } from '@react-navigation/bottom-tabs';
 import { TAB_CONFIG } from '../constants';
 import { useAuth } from '../../contexts/AuthContext';
+
+import { me } from '../../design-system/mint-editorial';
+import { useTheme } from '../../design-system/theme';
 
 const TabBadge: React.FC<{ badge: number | string | boolean | undefined }> = ({
   badge,
@@ -43,7 +39,9 @@ const TabBadge: React.FC<{ badge: number | string | boolean | undefined }> = ({
 
   return (
     <View style={styles.badgeContainer}>
-      <Text style={styles.badgeText}>{displayText}</Text>
+      <Text maxFontSizeMultiplier={1.2} style={styles.badgeText}>
+        {displayText}
+      </Text>
     </View>
   );
 };
@@ -55,26 +53,38 @@ export const CustomTabBar: React.FC<BottomTabBarProps> = ({
 }) => {
   const insets = useSafeAreaInsets();
   const { user } = useAuth();
+  const { width, fontScale } = useWindowDimensions();
+  const { colorScheme, theme } = useTheme();
+  const dark = colorScheme === 'dark';
+  const compact =
+    (width - insets.left - insets.right) / state.routes.length < 66 * fontScale;
+  const active = dark ? me.brandSoft : me.brand2;
+  const secondary = dark ? theme.colors.text.secondary : me.ink2;
+  const contractor = user?.role === 'contractor';
 
   return (
     <View
-      style={[styles.tabBar, { paddingBottom: Math.max(insets.bottom, 4) }]}
+      style={[
+        styles.tabBar,
+        {
+          paddingBottom: Math.max(insets.bottom, 4),
+          paddingLeft: insets.left,
+          paddingRight: insets.right,
+          backgroundColor: dark ? theme.colors.surface.primary : me.surface,
+          borderTopColor: dark ? theme.colors.border.primary : me.line,
+        },
+      ]}
     >
-      {/* Top border line */}
-      <View style={styles.topBorder} />
-
       <View style={styles.tabRow}>
         {state.routes.map((route, index) => {
           const descriptor = descriptors[route.key];
           if (!descriptor) return null;
           const { options } = descriptor;
+          const config = TAB_CONFIG[route.name as keyof typeof TAB_CONFIG];
           const label =
-            options.tabBarLabel !== undefined
+            typeof options.tabBarLabel === 'string'
               ? options.tabBarLabel
-              : options.title !== undefined
-                ? options.title
-                : route.name;
-
+              : (options.title ?? config?.label ?? route.name);
           const isFocused = state.index === index;
           const isAddTab = route.name === 'AddTab';
           const badge = options.tabBarBadge;
@@ -92,6 +102,7 @@ export const CustomTabBar: React.FC<BottomTabBarProps> = ({
               // above the detail screen and leave a misleading back history.
               const nested = route.state;
               if (
+                !isAddTab &&
                 (isFocused || route.name === 'JobsTab') &&
                 nested?.key &&
                 ((nested.index ?? 0) > 0 ||
@@ -109,107 +120,84 @@ export const CustomTabBar: React.FC<BottomTabBarProps> = ({
             }
           };
 
-          // Center action tab — same style as other tabs, no protruding FAB
-          if (isAddTab) {
-            const isContractor = user?.role === 'contractor';
-            const handleAddPress = () => {
-              const event = navigation.emit({
-                type: 'tabPress',
-                target: route.key,
-                canPreventDefault: true,
-              });
-              if (!event.defaultPrevented) {
-                navigation.navigate(route.name);
-              }
-            };
-
-            return (
-              <TouchableOpacity
-                key={route.key}
-                accessibilityRole='tab'
-                accessibilityLabel={isContractor ? 'Find jobs' : 'Post a job'}
-                onPress={handleAddPress}
-                style={styles.tabItem}
-                activeOpacity={0.7}
-              >
-                <View
-                  style={[
-                    styles.activeIndicator,
-                    isFocused && styles.activeIndicatorVisible,
-                  ]}
-                />
-                <View style={styles.iconContainer}>
-                  <Ionicons
-                    name={
-                      isContractor
-                        ? isFocused
-                          ? 'search'
-                          : 'search-outline'
-                        : isFocused
-                          ? 'add-circle'
-                          : 'add-circle-outline'
-                    }
-                    size={24}
-                    color={isFocused ? '#222222' : '#B0B0B0'}
-                  />
-                </View>
-                <Text
-                  style={[
-                    styles.tabLabel,
-                    { color: isFocused ? '#222222' : '#B0B0B0' },
-                    isFocused && styles.tabLabelActive,
-                  ]}
-                >
-                  {isContractor ? 'Find Jobs' : 'Post Job'}
-                </Text>
-              </TouchableOpacity>
-            );
-          }
-
-          const tabConfig = TAB_CONFIG[route.name as keyof typeof TAB_CONFIG];
-          const iconName = isFocused ? tabConfig?.activeIcon : tabConfig?.icon;
-
+          const icon = isAddTab
+            ? contractor
+              ? 'search'
+              : 'add'
+            : isFocused
+              ? config?.activeIcon
+              : config?.icon;
+          const title = isAddTab
+            ? contractor
+              ? compact
+                ? 'Find'
+                : 'Find jobs'
+              : compact
+                ? 'Post'
+                : 'Post job'
+            : compact && route.name === 'MessagingTab'
+              ? 'Inbox'
+              : compact && route.name === 'BusinessTab'
+                ? 'Tools'
+                : label;
+          const color = isFocused || isAddTab ? active : secondary;
+          const count = Number(badge);
           return (
             <TouchableOpacity
               key={route.key}
-              accessibilityRole='tab'
+              accessibilityRole={isAddTab && !contractor ? 'button' : 'tab'}
               accessibilityState={isFocused ? { selected: true } : {}}
-              accessibilityLabel={options.tabBarAccessibilityLabel}
+              accessibilityLabel={
+                isAddTab
+                  ? contractor
+                    ? 'Find jobs'
+                    : 'Post a job'
+                  : (options.tabBarAccessibilityLabel ?? label)
+              }
+              accessibilityValue={
+                count > 0 ? { text: `${count} unread` } : undefined
+              }
               testID={
-                (options as Record<string, unknown>).tabBarTestID as
-                  | string
-                  | undefined
+                options.tabBarButtonTestID ??
+                (options as { tabBarTestID?: string }).tabBarTestID
               }
               onPress={onPress}
+              onLongPress={() =>
+                navigation.emit({ type: 'tabLongPress', target: route.key })
+              }
               style={styles.tabItem}
               activeOpacity={0.7}
             >
-              {/* Active indicator line */}
               <View
                 style={[
-                  styles.activeIndicator,
-                  isFocused && styles.activeIndicatorVisible,
-                ]}
-              />
-
-              <View style={styles.iconContainer}>
-                {React.createElement(Ionicons, {
-                  name: (iconName ||
-                    'help-outline') as keyof typeof Ionicons.glyphMap,
-                  size: 24,
-                  color: isFocused ? '#222222' : '#B0B0B0',
-                })}
-                <TabBadge badge={badge} />
-              </View>
-
-              <Text
-                style={[
-                  styles.tabLabel,
-                  { color: isFocused ? '#222222' : '#B0B0B0' },
-                  isFocused && styles.tabLabelActive,
+                  styles.iconContainer,
+                  isFocused && {
+                    backgroundColor: dark ? me.brand2 : me.brandSoft,
+                  },
+                  isAddTab && styles.action,
+                  isAddTab && isFocused && styles.selectedAction,
                 ]}
               >
-                {String(label)}
+                <Ionicons
+                  accessible={false}
+                  name={icon ?? 'help-outline'}
+                  size={isAddTab && !contractor ? 26 : 22}
+                  color={isAddTab ? me.onBrand : color}
+                />
+                <TabBadge badge={badge} />
+              </View>
+              <Text
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.85}
+                maxFontSizeMultiplier={1.35}
+                style={[
+                  styles.tabLabel,
+                  { color },
+                  (isFocused || isAddTab) && styles.tabLabelActive,
+                ]}
+              >
+                {title}
               </Text>
             </TouchableOpacity>
           );
@@ -220,126 +208,52 @@ export const CustomTabBar: React.FC<BottomTabBarProps> = ({
 };
 
 const styles = StyleSheet.create({
-  tabBar: {
-    backgroundColor: '#FFFFFF',
-    ...Platform.select({
-      ios: {
-        shadowColor: '#000000',
-        shadowOffset: { width: 0, height: -1 },
-        shadowOpacity: 0.04,
-        shadowRadius: 8,
-      },
-      android: {
-        elevation: 8,
-      },
-    }),
-  },
-  topBorder: {
-    height: StyleSheet.hairlineWidth,
-    backgroundColor: '#EBEBEB',
-  },
-  tabRow: {
-    flexDirection: 'row',
-    alignItems: 'flex-end',
-    justifyContent: 'space-around',
-    paddingTop: 6,
-  },
+  tabBar: { borderTopWidth: StyleSheet.hairlineWidth },
+  tabRow: { flexDirection: 'row', alignItems: 'stretch' },
   tabItem: {
     flex: 1,
     alignItems: 'center',
-    justifyContent: 'flex-start',
-    paddingTop: 2,
-    paddingBottom: 2,
-    minHeight: 52,
-  },
-  activeIndicator: {
-    width: 20,
-    height: 2,
-    borderRadius: 1,
-    backgroundColor: 'transparent',
-    marginBottom: 6,
-  },
-  activeIndicatorVisible: {
-    backgroundColor: '#222222',
+    justifyContent: 'center',
+    paddingTop: 7,
+    paddingBottom: 4,
+    minHeight: 60,
+    gap: 3,
   },
   iconContainer: {
-    position: 'relative',
-    width: 28,
-    height: 28,
+    width: 44,
+    height: 30,
+    borderRadius: 16,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  tabLabel: {
-    fontSize: 10,
-    fontWeight: '400',
-    marginTop: 2,
-    letterSpacing: 0.1,
+  action: { backgroundColor: me.brand2 },
+  selectedAction: {
+    backgroundColor: me.okFg,
+    borderWidth: 2,
+    borderColor: me.brandSoft,
   },
-  tabLabelActive: {
-    fontWeight: '600',
-  },
+  tabLabel: { fontSize: 11, fontWeight: '500', textAlign: 'center' },
+  tabLabelActive: { fontWeight: '700' },
   badgeContainer: {
     position: 'absolute',
-    top: -5,
-    right: -10,
-    backgroundColor: '#FF385C',
+    right: -3,
+    top: -4,
+    backgroundColor: me.errFg,
+    borderRadius: 10,
     minWidth: 18,
-    height: 18,
-    borderRadius: 9,
-    alignItems: 'center',
-    justifyContent: 'center',
+    minHeight: 18,
     paddingHorizontal: 4,
-    borderWidth: 2,
-    borderColor: '#FFFFFF',
+    justifyContent: 'center',
+    alignItems: 'center',
   },
-  badgeText: {
-    color: '#FFFFFF',
-    fontSize: 10,
-    fontWeight: '700',
-    lineHeight: 12,
-    textAlign: 'center',
-  },
+  badgeText: { fontSize: 10, fontWeight: '700', color: me.onBrand },
   badgeDot: {
     position: 'absolute',
-    top: -2,
-    right: -4,
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: '#FF385C',
-    borderWidth: 2,
-    borderColor: '#FFFFFF',
-  },
-  addTabContainer: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginTop: -18,
-    paddingBottom: 2,
-  },
-  addButton: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    backgroundColor: '#10B981',
-    alignItems: 'center',
-    justifyContent: 'center',
-    ...Platform.select({
-      ios: {
-        shadowColor: '#059669',
-        shadowOffset: { width: 0, height: 4 },
-        shadowOpacity: 0.3,
-        shadowRadius: 8,
-      },
-      android: {
-        elevation: 6,
-      },
-    }),
-  },
-  addLabel: {
-    fontSize: 10,
-    fontWeight: '600',
-    color: '#10B981',
-    marginTop: 4,
+    top: 0,
+    right: 4,
+    width: 9,
+    height: 9,
+    borderRadius: 5,
+    backgroundColor: me.errFg,
   },
 });

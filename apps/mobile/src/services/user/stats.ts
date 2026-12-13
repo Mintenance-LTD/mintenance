@@ -22,18 +22,26 @@ export async function getContractorStats(
     // Map today's scheduled jobs to the mobile format
     const scheduledJobs: ScheduledJob[] = (
       stats.todaysAppointments as DatabaseTodaysJobRow[]
-    ).map((job) => ({
-      time: new Date(job.scheduled_start_date).toLocaleTimeString('en-US', {
-        hour: 'numeric',
-        minute: '2-digit',
-      }),
-      client:
-        `${job.homeowner?.first_name || ''} ${job.homeowner?.last_name || ''}`.trim() ||
-        'Client',
-      location: job.location,
-      type: job.title,
-      jobId: job.id,
-    }));
+    )
+      .slice()
+      .sort(
+        (a, b) =>
+          Date.parse(a.scheduled_start_date) -
+          Date.parse(b.scheduled_start_date)
+      )
+      .map((job) => ({
+        time: new Date(job.scheduled_start_date).toLocaleTimeString('en-GB', {
+          hour: '2-digit',
+          minute: '2-digit',
+        }),
+        client:
+          `${job.homeowner?.first_name || ''} ${job.homeowner?.last_name || ''}`.trim() ||
+          'Client',
+        location: job.location,
+        type: job.title,
+        jobId: job.id,
+        homeownerId: job.homeowner_id,
+      }));
 
     return {
       activeJobs: stats.activeJobs,
@@ -52,18 +60,6 @@ export async function getContractorStats(
     const errorInstance =
       error instanceof Error ? error : new Error(String(error));
     logger.error('Error fetching contractor stats:', errorInstance);
-    // Return default values on error
-    return {
-      activeJobs: 0,
-      monthlyEarnings: 0,
-      rating: 0,
-      completedJobs: 0,
-      totalJobs: 0,
-      totalJobsCompleted: 0,
-      responseTime: '< 2h',
-      successRate: 0,
-      todaysAppointments: 0,
-      todaysJobs: [],
-    };
+    throw errorInstance;
   }
 }

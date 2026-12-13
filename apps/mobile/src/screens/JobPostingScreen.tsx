@@ -10,7 +10,6 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { Button } from '../components/ui/Button';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import type { JobsStackParamList } from '../navigation/types';
 import { useAuth } from '../contexts/AuthContext';
@@ -39,16 +38,23 @@ import { PhoneVerificationModal } from '../components/verification/PhoneVerifica
 import { PhoneVerificationBanner } from '../components/verification/PhoneVerificationBanner';
 
 interface Props {
+  route?: { params?: JobsStackParamList['JobPosting'] };
   navigation: NativeStackNavigationProp<JobsStackParamList, 'JobPosting'>;
 }
 
-const JobPostingScreen: React.FC<Props> = ({ navigation }) => {
+const JobPostingScreen: React.FC<Props> = ({ navigation, route }) => {
   const insets = useSafeAreaInsets();
   const { user } = useAuth();
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [location, setLocation] = useState('');
-  const [category, setCategory] = useState('handyman');
+  const [initialCategory] = useState(
+    () =>
+      JOB_CATEGORIES.find(
+        (option) => option.value === route?.params?.presetCategory
+      )?.value ?? 'handyman'
+  );
+  const [category, setCategory] = useState(initialCategory);
   const [urgency, setUrgency] = useState<'low' | 'medium' | 'high'>('medium');
   const [aiPricingAnalysis, setAIPricingAnalysis] =
     useState<PricingAnalysis | null>(null);
@@ -82,6 +88,8 @@ const JobPostingScreen: React.FC<Props> = ({ navigation }) => {
   // content (incl. selecting a non-default category, urgency, or
   // adding a photo) marks the form dirty.
   const isDirty = !!(
+    category !== initialCategory ||
+    urgency !== 'medium' ||
     title ||
     description ||
     location ||

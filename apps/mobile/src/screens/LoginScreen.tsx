@@ -12,7 +12,7 @@
  *   - Primary mint Sign in button + footer "New here? Sign up →".
  */
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -20,6 +20,8 @@ import {
   StyleSheet,
   ScrollView,
   KeyboardAvoidingView,
+  Keyboard,
+  TextInput,
   Platform,
   TouchableOpacity,
 } from 'react-native';
@@ -70,6 +72,9 @@ const LoginScreen: React.FC<Props> = ({ navigation, route }) => {
   useScreenCaptureGuard();
 
   const [email, setEmail] = useState(route?.params?.email ?? '');
+  const passwordRef = useRef<TextInput>(null);
+  const submitting = useRef(false);
+  const emailEdited = useRef(false);
   const [password, setPassword] = useState('');
   const [passwordVisible, setPasswordVisible] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -87,7 +92,12 @@ const LoginScreen: React.FC<Props> = ({ navigation, route }) => {
         if (cancelled) return;
         const optIn = optInRaw === 'true';
         setRememberEmail(optIn);
-        if (optIn && savedEmail && !route?.params?.email) {
+        if (
+          !emailEdited.current &&
+          optIn &&
+          savedEmail &&
+          !route?.params?.email
+        ) {
           setEmail(savedEmail);
         }
       } catch {
@@ -110,10 +120,11 @@ const LoginScreen: React.FC<Props> = ({ navigation, route }) => {
   const { t, auth, getErrorMessage } = useI18n();
 
   const handleLogin = async () => {
-    haptics.buttonPress();
+    if (loading || submitting.current) return;
+    Keyboard.dismiss();
     setErrorMessage(null);
 
-    if (!email || !password) {
+    if (!email.trim() || !password) {
       haptics.error();
       setErrorMessage(
         String(
@@ -123,6 +134,7 @@ const LoginScreen: React.FC<Props> = ({ navigation, route }) => {
       return;
     }
 
+    submitting.current = true;
     try {
       haptics.formSubmit();
       await signIn(email.trim(), password);
@@ -159,6 +171,8 @@ const LoginScreen: React.FC<Props> = ({ navigation, route }) => {
           )
         )
       );
+    } finally {
+      submitting.current = false;
     }
   };
 
@@ -214,7 +228,11 @@ const LoginScreen: React.FC<Props> = ({ navigation, route }) => {
             </SlideIn>
 
             {errorMessage ? (
-              <View style={styles.bannerWrap}>
+              <View
+                style={styles.bannerWrap}
+                accessibilityLiveRegion='polite'
+                accessibilityRole='alert'
+              >
                 <Banner
                   mint
                   message={errorMessage}
@@ -225,13 +243,20 @@ const LoginScreen: React.FC<Props> = ({ navigation, route }) => {
             ) : null}
 
             <View style={styles.formContainer}>
+              <Text style={[styles.fieldLabel, { marginBottom: 6 }]}>
+                {String(auth.email())}
+              </Text>
               <Input
                 mint
                 testID='email-input'
-                label={String(auth.email())}
+                accessibilityLabel={String(auth.email())}
+                returnKeyType='next'
+                submitBehavior='submit'
+                onSubmitEditing={() => passwordRef.current?.focus()}
                 placeholder='you@home.uk'
                 value={email}
                 onChangeText={(value) => {
+                  emailEdited.current = true;
                   setEmail(value);
                   if (errorMessage) setErrorMessage(null);
                 }}
@@ -275,6 +300,15 @@ const LoginScreen: React.FC<Props> = ({ navigation, route }) => {
               <Input
                 mint
                 testID='password-input'
+                ref={passwordRef}
+                accessibilityLabel={String(auth.password())}
+                autoCapitalize='none'
+                autoCorrect={false}
+                returnKeyType='go'
+                onSubmitEditing={handleLogin}
+                rightIconAccessibilityLabel={
+                  passwordVisible ? 'Hide password' : 'Show password'
+                }
                 placeholder='••••••••'
                 value={password}
                 onChangeText={(value) => {
@@ -462,7 +496,8 @@ const styles = StyleSheet.create({
     color: me.ink2,
   },
   forgotPasswordLink: {
-    paddingVertical: 2,
+    minHeight: 36,
+    justifyContent: 'center',
   },
   forgotPasswordText: {
     color: me.brand,

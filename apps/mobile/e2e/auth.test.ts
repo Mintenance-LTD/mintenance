@@ -24,8 +24,6 @@ describe('Public authentication', () => {
     await element(by.id('password-input')).typeText('badpassword');
     await element(by.id('password-input')).tapReturnKey();
 
-    await element(by.id('login-submit')).tap();
-
     // Should show an error banner
     await waitFor(element(by.id('login-error-banner')))
       .toBeVisible()

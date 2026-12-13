@@ -4,19 +4,20 @@ import { me } from '../../../design-system/mint-editorial';
 export const styles = StyleSheet.create({
   section: { marginBottom: 14 },
   headerRow: {
+    minHeight: 44,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     marginBottom: 8,
   },
   eyebrow: {
-    fontSize: 11,
-    color: me.ink3,
+    fontSize: 12,
+    color: me.ink2,
     textTransform: 'uppercase',
     letterSpacing: 0.9,
     fontWeight: '700',
   },
-  seeAll: { fontSize: 11, color: me.brand, fontWeight: '600' },
+  seeAll: { fontSize: 12, color: me.brand2, fontWeight: '600' },
 
   row: {
     flexDirection: 'row',
@@ -39,7 +40,7 @@ export const styles = StyleSheet.create({
   leftRailHot: { backgroundColor: me.brand },
   rowBody: { flex: 1, gap: 2 },
   rowTitle: { fontSize: 14, fontWeight: '600', color: me.ink },
-  rowSubtitle: { fontSize: 11, color: me.ink3 },
+  rowSubtitle: { fontSize: 12, color: me.ink2 },
 
   pill: {
     paddingHorizontal: 8,
@@ -48,9 +49,9 @@ export const styles = StyleSheet.create({
     minWidth: 38,
     alignItems: 'center',
   },
-  pillHot: { backgroundColor: me.brand },
+  pillHot: { backgroundColor: me.brandSoft },
   pillCool: { backgroundColor: me.bg3 },
-  pillText: { fontSize: 11, fontWeight: '700' },
-  pillTextHot: { color: me.onBrand },
-  pillTextCool: { color: me.ink3 },
+  pillText: { fontSize: 12, fontWeight: '700' },
+  pillTextHot: { color: me.brand2 },
+  pillTextCool: { color: me.ink2 },
 });

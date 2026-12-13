@@ -3,7 +3,13 @@
  * Extracted to keep JobPostingScreen under 600 lines.
  */
 import React from 'react';
-import { View, Text, TextInput, TouchableOpacity, StyleSheet } from 'react-native';
+import {
+  View,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  StyleSheet,
+} from 'react-native';
 import { Input } from '../../components/ui/Input';
 import { Picker } from '@react-native-picker/picker';
 import { AIPricingWidget } from '../../components/AIPricingWidget';
@@ -109,6 +115,7 @@ export const JobPostingFormFields: React.FC<JobPostingFormFieldsProps> = ({
       <View style={styles.pickerContainer}>
         <Picker
           testID='job-category-select'
+          accessibilityLabel='Job category'
           selectedValue={category}
           onValueChange={onCategoryChange}
           style={styles.picker}
@@ -118,17 +125,6 @@ export const JobPostingFormFields: React.FC<JobPostingFormFieldsProps> = ({
           ))}
         </Picker>
       </View>
-
-      {/* Hidden test-accessible category options */}
-      {jobCategories.map((cat) => (
-        <TouchableOpacity
-          key={`test-${cat.value}`}
-          style={{ opacity: 0, position: 'absolute', left: -9999 }}
-          onPress={() => onCategoryChange(cat.value)}
-        >
-          <Text testID={`category-option-${cat.value}`}>{cat.label}</Text>
-        </TouchableOpacity>
-      ))}
 
       <Text style={labelStyle}>Description *</Text>
       <TextInput

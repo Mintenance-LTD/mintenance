@@ -7,8 +7,7 @@
  *   - I'm on my way → POST /api/contractor/trips (starts the live
  *     location share + notifies the homeowner via the en-route push).
  *   - Chat → navigate to the job's messaging thread.
- *   - Call → tel: link if we have a phone number, otherwise a no-op
- *     fall-through that opens the thread instead.
+ *   - Call → only when a homeowner phone number is available.
  */
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
@@ -44,7 +43,7 @@ interface NextAppointment {
 interface Props {
   next: NextAppointment | null | undefined;
   onOpenJob: (jobId: string) => void;
-  onMessage: (jobId: string) => void;
+  onMessage?: (jobId: string) => void;
 }
 
 const formatBudget = (n?: number): string | null => {
@@ -177,38 +176,34 @@ export const NextUpCard: React.FC<Props> = ({ next, onOpenJob, onMessage }) => {
       Linking.openURL(`tel:${next.clientPhone}`).catch(() => {
         Alert.alert('Phone unavailable', `Couldn’t open the dialler.`);
       });
-    } else {
-      // No number on file — drop into the thread instead of the dialler
-      // so the contractor still gets in touch with one tap.
-      onMessage(next.jobId);
     }
-  }, [next, onMessage]);
+  }, [next]);
 
   if (!next) return null;
 
   return (
-    <TouchableOpacity
-      activeOpacity={0.92}
-      onPress={() => onOpenJob(next.jobId)}
-      style={styles.card}
-      accessibilityRole='button'
-      accessibilityLabel={`Open ${next.type} for ${next.client} at ${next.time}`}
-    >
-      <View style={styles.glow} />
+    <View style={styles.card}>
+      <View style={styles.glow} pointerEvents='none' />
       <View style={styles.inner}>
-        <View style={styles.eyebrowRow}>
-          <View style={styles.pulse} />
-          <Text style={styles.eyebrow}>Next up · {next.time}</Text>
-        </View>
-        <Text style={styles.title} numberOfLines={2}>
-          {next.type} · {next.client}
-        </Text>
-        <Text style={styles.subtitle} numberOfLines={1}>
-          {[next.location, formatBudget(next.budget)]
-            .filter(Boolean)
-            .join(' · ')}
-        </Text>
-
+        <TouchableOpacity
+          activeOpacity={0.92}
+          onPress={() => onOpenJob(next.jobId)}
+          accessibilityRole='button'
+          accessibilityLabel={`Open ${next.type} for ${next.client} at ${next.time}`}
+        >
+          <View style={styles.eyebrowRow}>
+            <View style={styles.pulse} />
+            <Text style={styles.eyebrow}>Next up · {next.time}</Text>
+          </View>
+          <Text style={styles.title} numberOfLines={2}>
+            {next.type} · {next.client}
+          </Text>
+          <Text style={styles.subtitle} numberOfLines={1}>
+            {[next.location, formatBudget(next.budget)]
+              .filter(Boolean)
+              .join(' · ')}
+          </Text>
+        </TouchableOpacity>
         <View style={styles.actionRow}>
           <TouchableOpacity
             style={[
@@ -216,12 +211,15 @@ export const NextUpCard: React.FC<Props> = ({ next, onOpenJob, onMessage }) => {
               (tripStarted || tripMutation.isPending) && styles.primaryBtnDone,
             ]}
             disabled={tripStarted || tripMutation.isPending}
-            onPress={(e) => {
-              e.stopPropagation?.();
+            onPress={() => {
               if (!tripStarted) tripMutation.mutate(next.jobId);
             }}
             accessibilityRole='button'
-            accessibilityLabel='Going to site'
+            accessibilityLabel={tripStarted ? 'On the way' : 'Going to site'}
+            accessibilityState={{
+              busy: tripMutation.isPending,
+              disabled: tripStarted || tripMutation.isPending,
+            }}
           >
             {tripMutation.isPending ? (
               <ActivityIndicator color={me.onBrand} size='small' />
@@ -231,31 +229,37 @@ export const NextUpCard: React.FC<Props> = ({ next, onOpenJob, onMessage }) => {
               </Text>
             )}
           </TouchableOpacity>
-          <TouchableOpacity
-            style={styles.iconBtn}
-            onPress={(e) => {
-              e.stopPropagation?.();
-              onMessage(next.jobId);
-            }}
-            accessibilityRole='button'
-            accessibilityLabel='Message homeowner'
-          >
-            <Ionicons name='chatbubble-outline' size={14} color={me.onBrand} />
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={styles.iconBtn}
-            onPress={(e) => {
-              e.stopPropagation?.();
-              handleCall();
-            }}
-            accessibilityRole='button'
-            accessibilityLabel='Call homeowner'
-          >
-            <Ionicons name='call-outline' size={14} color={me.onBrand} />
-          </TouchableOpacity>
+          {onMessage && (
+            <TouchableOpacity
+              style={styles.iconBtn}
+              onPress={() => {
+                onMessage(next.jobId);
+              }}
+              accessibilityRole='button'
+              accessibilityLabel='Message homeowner'
+            >
+              <Ionicons
+                name='chatbubble-outline'
+                size={20}
+                color={me.onBrand}
+              />
+            </TouchableOpacity>
+          )}
+          {!!next.clientPhone?.trim() && (
+            <TouchableOpacity
+              style={styles.iconBtn}
+              onPress={() => {
+                handleCall();
+              }}
+              accessibilityRole='button'
+              accessibilityLabel='Call homeowner'
+            >
+              <Ionicons name='call-outline' size={20} color={me.onBrand} />
+            </TouchableOpacity>
+          )}
         </View>
       </View>
-    </TouchableOpacity>
+    </View>
   );
 };
 

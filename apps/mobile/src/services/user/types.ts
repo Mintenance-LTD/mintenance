@@ -1,6 +1,5 @@
 import { User } from '@mintenance/types';
 
-
 export interface DatabaseReviewRow {
   rating: number;
   comment: string;
@@ -34,6 +33,7 @@ export interface DatabaseTodaysJobRow {
   title: string;
   location: string;
   scheduled_start_date: string;
+  homeowner_id?: string;
   homeowner?: {
     first_name?: string;
     last_name?: string;
@@ -49,6 +49,7 @@ export interface DatabaseContractorRow {
   contractor_skills?: DatabaseSkillRow[];
 }
 export interface ScheduledJob {
+  homeownerId?: string;
   time: string;
   client: string;
   location: string;
