@@ -42,7 +42,6 @@ import { ExploreMapScreen } from '../screens/explore-map/ExploreMapScreen';
 // Import context and utilities
 import { useAuth } from '../contexts/AuthContext';
 import { useHaptics } from '../utils/haptics';
-import { OnboardingGateStack } from '../components/onboarding/OnboardingGateStack';
 import { theme } from '../theme';
 import { useTheme } from '../design-system/theme';
 import {
@@ -212,7 +211,6 @@ const TabNavigator: React.FC = () => {
   return (
     <>
       <OfflineSyncStatus showWhenOnline compact position='top' />
-      <OnboardingGateStack key={user?.id} />
       <QuickJobModal
         key={user?.id}
         visible={showQuickJobModal}

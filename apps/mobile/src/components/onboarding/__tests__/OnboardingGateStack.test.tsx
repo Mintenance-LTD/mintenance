@@ -1,9 +1,9 @@
 import React from 'react';
-import { render } from '@testing-library/react-native';
+import { fireEvent, render } from '@testing-library/react-native';
 import { OnboardingGateStack } from '../OnboardingGateStack';
 
-const mockIntro = { ready: true, shouldShow: true };
-const mockPush = { shouldShow: true };
+const mockIntro = { ready: true, shouldShow: true, dismiss: jest.fn() };
+const mockPush = { shouldShow: true, dismiss: jest.fn() };
 jest.mock('../../../contexts/AuthContext', () => ({
   useAuth: () => ({ user: { id: 'test', role: 'homeowner' } }),
 }));
@@ -86,19 +86,38 @@ jest.mock('../WelcomeFirstJobModal', () => ({
   WelcomeFirstJobModal: () => null,
 }));
 
-it('waits for onboarding and allows only one optional prompt until the next sign-in', () => {
+it('opens only after an explicit tap and keeps later permission checks off screen', () => {
   mockIntro.ready = false;
   const screen = render(<OnboardingGateStack key='a' />);
   expect(screen.toJSON()).toBeNull();
   mockIntro.ready = true;
   screen.rerender(<OnboardingGateStack key='a' />);
+  expect(screen.getByText('Take a quick tour')).toBeTruthy();
+  expect(screen.queryByLabelText('Review job notifications')).toBeNull();
+  fireEvent.press(screen.getByLabelText('Take a quick tour'));
   expect(screen.toJSON()).toBe('OnboardingModal');
   mockIntro.shouldShow = false;
   screen.rerender(<OnboardingGateStack key='a' />);
   expect(screen.toJSON()).toBeNull();
-  screen.rerender(<OnboardingGateStack key='b' />);
-  expect(screen.toJSON()).toBe('PushSoftAskModal');
+  screen.unmount();
+  const next = render(<OnboardingGateStack key='b' />);
+  expect(next.getByText('Review job notifications')).toBeTruthy();
+  fireEvent.press(next.getByLabelText('Review job notifications'));
+  expect(next.toJSON()).toBe('PushSoftAskModal');
   mockPush.shouldShow = false;
-  screen.rerender(<OnboardingGateStack key='b' />);
+  next.rerender(<OnboardingGateStack key='b' />);
+  expect(next.toJSON()).toBeNull();
+});
+
+it('lets a homeowner dismiss a suggestion without opening a permission sheet', () => {
+  mockIntro.ready = true;
+  mockIntro.shouldShow = false;
+  mockPush.shouldShow = true;
+  const screen = render(<OnboardingGateStack />);
+  fireEvent.press(
+    screen.getByLabelText('Dismiss suggestion, Review job notifications')
+  );
+  expect(mockPush.dismiss).toHaveBeenCalledTimes(1);
+  expect(mockIntro.dismiss).not.toHaveBeenCalled();
   expect(screen.toJSON()).toBeNull();
 });

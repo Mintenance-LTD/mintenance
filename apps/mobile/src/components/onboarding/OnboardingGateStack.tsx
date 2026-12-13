@@ -1,5 +1,6 @@
-/** AppNavigator keys this stack by account so a new sign-in starts fresh. */
+/** The dashboard keys this suggestion by account so a new sign-in starts fresh. */
 import React, { useEffect, useState } from 'react';
+import { SetupSuggestion } from './SetupSuggestion';
 import { useAuth } from '../../contexts/AuthContext';
 import { useOnboardingGate } from '../../hooks/useOnboardingGate';
 import { usePushSoftAskGate } from '../../hooks/usePushSoftAskGate';
@@ -33,6 +34,7 @@ import { WelcomeFirstJobModal } from './WelcomeFirstJobModal';
 
 export const OnboardingGateStack: React.FC = () => {
   const { user } = useAuth();
+  const [opened, setOpened] = useState(false);
   const [setupAccount, setSetupAccount] = useState<string | null>(null);
   const pauseForSetup = () => setSetupAccount(user?.id ?? null);
   const audience = useOnboardingAudience();
@@ -50,8 +52,8 @@ export const OnboardingGateStack: React.FC = () => {
   const homeownerSetup = useHomeownerSetupGate();
   const welcomeFirstJob = useWelcomeFirstJobGate();
 
-  // Show one optional prompt per session. A late permission check must
-  // never replace a visible form or open another prompt after "Not now".
+  // Offer one setup step. A late permission check must never interrupt
+  // the dashboard or replace a form the user has chosen to open.
   const eligible = {
     Onboarding: onboarding.shouldShow,
     PushSoftAsk: pushSoftAsk.shouldShow,
@@ -84,6 +86,33 @@ export const OnboardingGateStack: React.FC = () => {
     setupAccount === user?.id
   )
     return null;
+
+  if (!opened) {
+    const dismiss = {
+      Onboarding: onboarding.dismiss,
+      PushSoftAsk: pushSoftAsk.dismiss,
+      FirstProperty: firstProperty.dismiss,
+      LocationSoftAsk: locationSoftAsk.dismiss,
+      ServiceArea: serviceArea.dismiss,
+      IdentitySetup: identitySetup.dismiss,
+      BackgroundCheck: backgroundCheck.dismiss,
+      SelfieCapture: selfieCapture.dismiss,
+      StripeConnect: stripeConnect.dismiss,
+      AlwaysLocation: alwaysLocation.dismiss,
+      HomeownerSetup: homeownerSetup.dismiss,
+      WelcomeFirstJob: welcomeFirstJob.dismiss,
+    }[selected];
+    return (
+      <SetupSuggestion
+        step={selected}
+        onOpen={() => setOpened(true)}
+        onDismiss={() => {
+          pauseForSetup();
+          void dismiss();
+        }}
+      />
+    );
+  }
 
   return (
     <>
@@ -124,7 +153,7 @@ export const OnboardingGateStack: React.FC = () => {
       <SelfieCapturePromptModal
         visible={selected === 'SelfieCapture'}
         onDismiss={selfieCapture.dismiss}
-        onAfterNavigate={selfieCapture.refresh}
+        onAfterNavigate={pauseForSetup}
       />
       <PushSoftAskModal
         userRole={user?.role}
@@ -137,7 +166,7 @@ export const OnboardingGateStack: React.FC = () => {
       <StripeConnectPromptModal
         visible={selected === 'StripeConnect'}
         onDismiss={stripeConnect.dismiss}
-        onAfterNavigate={stripeConnect.refresh}
+        onAfterNavigate={pauseForSetup}
       />
       <AlwaysLocationSoftAskModal
         visible={selected === 'AlwaysLocation'}
