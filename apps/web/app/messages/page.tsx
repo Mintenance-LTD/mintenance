@@ -162,18 +162,27 @@ function MessagesPageContent() {
       },
     });
 
+  const [dismissedJob, setDismissedJob] = useState<string | null>(null);
+  const closeConversation = () => {
+    const target = searchParams.get('jobId');
+    setDismissedJob(target);
+    setSelectedConversation(null);
+    if (target) router.replace('/messages', { scroll: false });
+  };
+
   // Auto-select conversation from URL params when conversations load
   useEffect(() => {
     if (conversations.length > 0 && !selectedConversation) {
       const targetJobId = searchParams.get('jobId');
-      if (targetJobId) {
+      if (!targetJobId && dismissedJob) setDismissedJob(null);
+      if (targetJobId && targetJobId !== dismissedJob) {
         const match = conversations.find(
           (c: Conversation) => c.id === targetJobId
         );
         if (match) setSelectedConversation(match);
       }
     }
-  }, [conversations, searchParams, selectedConversation]);
+  }, [conversations, searchParams, selectedConversation, dismissedJob]);
 
   // Fetch messages for selected conversation via React Query
   const { data: messages = [], isLoading: loadingMessages } = useQuery<
@@ -365,6 +374,8 @@ function MessagesPageContent() {
           </div>
         </div>
         <div
+          className='me-inbox'
+          data-open={!!selectedConversation}
           style={{
             display: 'flex',
             height: 'calc(100vh - 220px)',
@@ -384,6 +395,7 @@ function MessagesPageContent() {
           />
           {selectedConversation ? (
             <MintEditorialMessagesChat
+              onBack={closeConversation}
               conversation={selectedConversation}
               messages={messages}
               currentUserId={user.id}
@@ -449,7 +461,7 @@ function MessagesPageContent() {
             <>
               {/* Mobile back button */}
               <button
-                onClick={() => setSelectedConversation(null)}
+                onClick={closeConversation}
                 className='md:hidden flex items-center gap-2 px-4 py-3 border-b border-gray-200 text-gray-600 hover:text-gray-900'
               >
                 <ArrowLeft className='w-5 h-5' />
