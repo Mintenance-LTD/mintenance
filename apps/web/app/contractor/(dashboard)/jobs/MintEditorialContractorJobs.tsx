@@ -282,7 +282,7 @@ export function MintEditorialContractorJobs({
       <div
         style={{
           display: 'grid',
-          gridTemplateColumns: 'repeat(4, minmax(0, 1fr))',
+          gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 145px), 1fr))',
           gap: 14,
           marginBottom: 22,
         }}
@@ -391,7 +391,7 @@ export function MintEditorialContractorJobs({
         <div
           style={{
             display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))',
+            gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 300px), 1fr))',
             gap: 16,
           }}
         >

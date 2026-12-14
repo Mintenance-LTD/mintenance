@@ -1,3 +1,5 @@
+import Link from 'next/link';
+import { ShoppingBag } from 'lucide-react';
 import type { JSX } from 'react';
 import type { Metadata } from 'next';
 import { cookies } from 'next/headers';
@@ -6,8 +8,8 @@ import { ErrorBoundary } from '@/components/ui/ErrorBoundary';
 import {
   Card,
   CardContent,
-  CardDescription,
   CardHeader,
+  CardDescription,
   CardTitle,
 } from '@/components/ui/Card';
 
@@ -48,47 +50,31 @@ export default async function CheckoutPage({
     cookieStore.get('mintenance-theme')?.value === 'mint-editorial';
 
   if (!priceId) {
-    if (isMintEditorial) {
-      return (
-        <div
-          className='col'
-          style={{
-            gap: 20,
-            maxWidth: 640,
-            margin: '32px auto',
-            padding: '0 16px',
-          }}
-        >
-          <div className='col' style={{ gap: 4 }}>
-            <h1 className='t-h1'>Checkout</h1>
-            <p className='t-body'>Missing Price ID.</p>
-          </div>
-          <div className='card card-pad'>
-            <p className='t-body'>
-              Please provide a Price ID in the URL:
-              <br />
-              <code style={{ color: 'var(--me-brand)', fontWeight: 600 }}>
-                /checkout?priceId=price_xxx
-              </code>
-            </p>
-          </div>
-        </div>
-      );
-    }
     return (
-      <div className='container mx-auto p-8'>
-        <Card>
-          <CardHeader>
-            <CardTitle>Checkout</CardTitle>
-            <CardDescription>Missing Price ID</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <p className='text-sm text-muted-foreground'>
-              Please provide a Price ID in the URL: /checkout?priceId=price_xxx
-            </p>
-          </CardContent>
-        </Card>
-      </div>
+      <main className='mx-auto max-w-lg px-5 py-16'>
+        <section className='rounded-2xl border border-emerald-950/10 bg-white p-6 shadow-sm'>
+          <ShoppingBag className='mb-4 text-teal-800' aria-hidden />
+          <h1 className='text-2xl font-semibold'>Choose what to pay for</h1>
+          <p className='my-4 text-slate-600'>
+            This checkout link is incomplete. Open the job you want to pay for,
+            or choose a subscription plan.
+          </p>
+          <div className='flex flex-wrap gap-3'>
+            <Link
+              className='rounded-xl bg-teal-800 px-4 py-3 font-semibold text-white'
+              href='/jobs'
+            >
+              View jobs
+            </Link>
+            <Link
+              className='rounded-xl border px-4 py-3 font-semibold text-teal-800'
+              href='/pricing'
+            >
+              View plans
+            </Link>
+          </div>
+        </section>
+      </main>
     );
   }
 

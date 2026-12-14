@@ -24,6 +24,7 @@
  */
 
 import React from 'react';
+import Link from 'next/link';
 import { Map as MapIcon, List as ListIcon, MapPin, Star } from 'lucide-react';
 import { DynamicGoogleMap } from '@/components/maps';
 import { MintEditorialEmptyState } from '@/components/mint-editorial/MintEditorialEmptyState';
@@ -254,6 +255,7 @@ export function MintEditorialJobsNearYouView({
 
       {/* Map + list grid */}
       <div
+        className={viewMode === 'map' ? 'me-nearby-map' : undefined}
         style={{
           display: 'grid',
           gridTemplateColumns: viewMode === 'list' ? '1fr' : '2fr 1fr',
@@ -317,7 +319,7 @@ export function MintEditorialJobsNearYouView({
                   Location not available
                 </p>
                 <p className='t-body' style={{ maxWidth: 360 }}>
-                  Please update your profile location to see jobs near you.
+                  Check your profile location or try again later.
                 </p>
               </div>
             )}
@@ -345,6 +347,17 @@ export function MintEditorialJobsNearYouView({
               }}
             >
               Loading jobs…
+            </div>
+          ) : !contractorCoords ? (
+            <div className='card card-pad col'>
+              <h2 className='t-h3'>Distance unavailable</h2>
+              <p className='t-body'>
+                We couldn’t locate your starting point. You can still browse
+                jobs without a distance filter.
+              </p>
+              <Link className='btn btn-primary' href='/contractor/discover'>
+                Browse jobs
+              </Link>
             </div>
           ) : filteredAndSortedJobs.length === 0 ? (
             <MintEditorialEmptyState
@@ -399,7 +412,8 @@ export function MintEditorialJobsNearYouView({
           <div
             style={{
               display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))',
+              gridTemplateColumns:
+                'repeat(auto-fill, minmax(min(320px, 100%), 1fr))',
               gap: 16,
             }}
           >

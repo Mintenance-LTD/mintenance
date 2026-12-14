@@ -15,6 +15,10 @@ export default async function JobsNearYouPage() {
     redirect('/login');
   }
 
+  // Nearby results require distance calculations. Keep the live job browser
+  // available on deployments that cannot geocode addresses.
+  if (!process.env.GOOGLE_MAPS_API_KEY) redirect('/contractor/discover');
+
   // Fetch contractor location
   const { data: contractor } = await serverSupabase
     .from('profiles')

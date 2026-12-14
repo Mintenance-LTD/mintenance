@@ -180,7 +180,7 @@ export default function ContractorUploadPage() {
       <div
         style={{
           display: 'grid',
-          gridTemplateColumns: '1fr 320px',
+          gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 350px), 1fr))',
           gap: 24,
           alignItems: 'flex-start',
         }}

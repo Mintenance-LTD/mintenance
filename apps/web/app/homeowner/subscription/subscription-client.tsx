@@ -306,7 +306,7 @@ export function HomeownerSubscriptionClient({
             editorial; legacy rounded-xl border header otherwise. */}
         {isMintEditorial ? (
           <div className='card card-pad'>
-            <div className='row' style={{ gap: 14, alignItems: 'center' }}>
+            <div className='row max-sm:flex-col' style={{ gap: 14, alignItems: 'center' }}>
               <span
                 style={{
                   width: 48,
@@ -322,8 +322,8 @@ export function HomeownerSubscriptionClient({
               >
                 <TierIcon className='h-6 w-6' />
               </span>
-              <div className='col' style={{ gap: 4, flex: 1 }}>
-                <div className='row' style={{ gap: 10, alignItems: 'center' }}>
+              <div className='col' style={{ gap: 4, flex: 1, minWidth: 0 }}>
+                <div className='row flex-wrap' style={{ gap: 10, alignItems: 'center' }}>
                   <h1 className='t-h1' style={{ margin: 0 }}>
                     Subscription
                   </h1>

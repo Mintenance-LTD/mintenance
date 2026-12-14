@@ -139,7 +139,7 @@ export function MintEditorialQuoteDetailView({
     >
       {/* Header */}
       <div className='between' style={{ alignItems: 'flex-start', gap: 24 }}>
-        <div className='col' style={{ gap: 10, flex: 1, minWidth: 0 }}>
+        <div className='col' style={{ gap: 10, flex: '1 1 340px', minWidth: 0 }}>
           <div className='row' style={{ gap: 12, alignItems: 'center' }}>
             {statusChip(quote.status)}
             <span className='t-meta'>
@@ -171,7 +171,7 @@ export function MintEditorialQuoteDetailView({
         </div>
 
         {/* Actions row — printable bar on the right; hidden on print */}
-        <div className='row no-print' style={{ gap: 8, flexShrink: 0 }}>
+        <div className='row no-print' style={{ gap: 8, flexWrap: 'wrap', maxWidth: '100%' }}>
           <button
             type='button'
             className='btn btn-secondary btn-sm'

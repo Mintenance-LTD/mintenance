@@ -339,7 +339,8 @@ export function MintEditorialJobDetailView({
       <div
         style={{
           display: 'grid',
-          gridTemplateColumns: 'minmax(0, 2fr) minmax(280px, 1fr)',
+          gridTemplateColumns:
+            'repeat(auto-fit, minmax(min(100%, 390px), 1fr))',
           gap: 20,
           alignItems: 'start',
         }}
@@ -353,7 +354,8 @@ export function MintEditorialJobDetailView({
               <div
                 style={{
                   display: 'grid',
-                  gridTemplateColumns: `repeat(${steps.length}, 1fr)`,
+                  gridTemplateColumns: `repeat(${steps.length}, minmax(0,1fr))`,
+                  overflowWrap: 'anywhere',
                   gap: 6,
                 }}
               >
@@ -400,8 +402,14 @@ export function MintEditorialJobDetailView({
                 <div className='col' style={{ gap: 4 }}>
                   <h2 className='t-h2'>{stageTitle}</h2>
                   <p className='t-body'>{stageSubtitle}</p>
-                  {pastVisit && <p className='rounded-lg bg-amber-50 p-3 text-sm text-amber-950'>Visit window passed. {pastVisit}</p>}
-                  {disputeAction && <p className='t-body'>{disputeAction.detail}</p>}
+                  {pastVisit && (
+                    <p className='rounded-lg bg-amber-50 p-3 text-sm text-amber-950'>
+                      Visit window passed. {pastVisit}
+                    </p>
+                  )}
+                  {disputeAction && (
+                    <p className='t-body'>{disputeAction.detail}</p>
+                  )}
                   <div id='payment-status' className='scroll-mt-24'>
                     {caseHref && (
                       <Link href={caseHref} className='t-meta underline'>
@@ -435,14 +443,16 @@ export function MintEditorialJobDetailView({
                 {(currentStage === 'ready_to_start' ||
                   currentStage === 'in_progress' ||
                   currentStage === 'completed') && (
-                  <div id='before-photos'><JobPhotoUpload
-                    jobId={job.id}
-                    jobStatus={job.status || 'posted'}
-                    existingBeforePhotosCount={existingBeforePhotosCount}
-                    latitude={job.latitude ?? undefined}
-                    longitude={job.longitude ?? undefined}
-                    location={job.location ?? undefined}
-                  /></div>
+                  <div id='before-photos'>
+                    <JobPhotoUpload
+                      jobId={job.id}
+                      jobStatus={job.status || 'posted'}
+                      existingBeforePhotosCount={existingBeforePhotosCount}
+                      latitude={job.latitude ?? undefined}
+                      longitude={job.longitude ?? undefined}
+                      location={job.location ?? undefined}
+                    />
+                  </div>
                 )}
 
                 {currentStage === 'contract_preparing' && (

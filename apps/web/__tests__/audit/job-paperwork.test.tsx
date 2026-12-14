@@ -10,6 +10,9 @@ import { afterEach, expect, it, vi } from 'vitest';
 import PaperworkPage from '@/app/documents/page';
 import AgreementPage from '@/app/documents/contracts/[contractId]/page';
 
+vi.mock('@/hooks/useCurrentUser', () => ({
+  useCurrentUser: () => ({ user: { role: 'homeowner' }, loading: false }),
+}));
 vi.mock('next/navigation', () => ({
   redirect: (url: string) => {
     throw new Error(`Unexpected redirect to ${url}`);

@@ -275,14 +275,14 @@ export default function PaymentMethodsPage() {
               {paymentMethods.map((method) => (
                 <div
                   key={method.id}
-                  className='bg-white rounded-xl border border-gray-200 p-6 flex items-center justify-between gap-4 hover:border-gray-300 transition-colors'
+                  className='bg-white rounded-xl border border-gray-200 p-4 sm:p-6 flex flex-col md:flex-row md:items-center justify-between gap-4 hover:border-gray-300 transition-colors'
                 >
-                  <div className='flex items-center gap-4 flex-1'>
+                  <div className='flex flex-wrap items-center gap-3 flex-1 min-w-0 [overflow-wrap:anywhere]'>
                     <div className='w-14 h-10 rounded-lg bg-gray-100 flex items-center justify-center'>
                       <CreditCard className='w-6 h-6 text-gray-500' />
                     </div>
                     <div>
-                      <div className='flex items-center gap-2'>
+                      <div className='flex flex-wrap items-center gap-2'>
                         <span className='font-semibold text-gray-900'>
                           {method.card
                             ? `${method.card.brand.charAt(0).toUpperCase() + method.card.brand.slice(1)} **** ${method.card.last4}`
@@ -313,7 +313,7 @@ export default function PaymentMethodsPage() {
                       )}
                     </div>
                   </div>
-                  <div className='flex gap-2 items-center'>
+                  <div className='flex flex-wrap gap-2 items-center'>
                     {!method.isDefault && (
                       <button
                         onClick={() => handleSetDefault(method.id)}

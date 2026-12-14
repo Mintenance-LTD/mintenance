@@ -143,7 +143,7 @@ export function CardEditorClient({
       <div
         style={{
           display: 'grid',
-          gridTemplateColumns: '1fr 1fr',
+          gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 350px), 1fr))',
           gap: theme.spacing[6],
           alignItems: 'start',
         }}
@@ -225,7 +225,7 @@ export function CardEditorClient({
           <div
             style={{
               display: 'grid',
-              gridTemplateColumns: '1fr 1fr',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 155px), 1fr))',
               gap: theme.spacing[4],
             }}
           >
