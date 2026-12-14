@@ -1,6 +1,9 @@
 'use client';
 
-import { usePathname } from 'next/navigation';
+import {
+  useContractorMenuPath,
+  contractorMenuHref,
+} from '../layout/useContractorMenuPath';
 import Link from 'next/link';
 import Image from 'next/image';
 import { useNavSections } from '@/components/layouts/sidebar/sidebarNavConfig';
@@ -30,7 +33,7 @@ function NavLink({
         .split('/')
         .pop()
         ?.replace('dashboard-enhanced', 'dashboard')}
-      href={item.href}
+      href={contractorMenuHref(item.href)}
       className={'me-nav-item ' + (active ? 'active' : '')}
       aria-current={active ? 'page' : undefined}
     >
@@ -66,7 +69,7 @@ export function MintEditorialContractorSidebar({
   city?: string | null;
   profileImageUrl?: string | null;
 }) {
-  const pathname = usePathname();
+  const pathname = useContractorMenuPath();
   const sections = useNavSections('contractor') as NavSection[];
   const { ref, current } = useSidebarPosition(sections, pathname, 'contractor');
   const { getBadgeCount } = useBadgeCounts();

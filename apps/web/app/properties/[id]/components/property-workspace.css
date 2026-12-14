@@ -945,3 +945,97 @@
     overflow-wrap: anywhere;
   }
 }
+
+/* Layout depends on card width: the dashboard rail can use a third of the screen. */
+.property-workspace .me-prop-overview > .col,
+.property-workspace .pw-summary,
+.property-workspace .pw-systems,
+.property-workspace .pw-recent {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.property-workspace .pw-summary,
+.property-workspace .pw-systems,
+.property-workspace .pw-recent {
+  container-type: inline-size;
+  padding: 0;
+}
+.property-workspace .pw-summary {
+  padding: clamp(16px, 3vw, 24px);
+}
+.property-workspace .pw-summary .me-prop-stats > div > .col {
+  min-width: 0;
+}
+.property-workspace .pw-recent .job-row .row {
+  flex-wrap: wrap;
+}
+.property-workspace .pw-systems .badge,
+.property-workspace .pw-recent .badge {
+  white-space: normal;
+  width: fit-content;
+  max-width: 100%;
+  height: auto;
+}
+.property-workspace .pw-systems .badge {
+  max-width: 140px;
+}
+@container (max-width: 760px) {
+  .property-workspace .pw-summary .me-prop-stats {
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  }
+  .property-workspace .me-prop-stats-cta {
+    grid-column: 1 / -1;
+    justify-content: center;
+  }
+}
+@container (max-width: 480px) {
+  .property-workspace .pw-summary .me-prop-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 12px !important;
+  }
+  .property-workspace .me-prop-stats > div:nth-child(3) {
+    grid-column: 1/-1;
+  }
+  .property-workspace .me-prop-stats > div > span:first-child {
+    width: 30px !important;
+    height: 30px !important;
+  }
+  .property-workspace .pw-recent .job-row {
+    grid-template-columns: 36px minmax(0, 1fr);
+    gap: 8px 12px;
+  }
+  .property-workspace .pw-recent .job-thumb {
+    width: 36px;
+    height: 36px;
+    align-self: start;
+  }
+  .property-workspace .pw-recent .me-list-amount {
+    grid-column: 2;
+  }
+}
+@container (max-width: 600px) {
+  .property-workspace .pw-systems > .row {
+    display: grid;
+    grid-template-columns: 36px minmax(0, 1fr);
+    gap: 8px 12px !important;
+    align-items: start !important;
+    padding: 16px !important;
+  }
+  .property-workspace .pw-systems .badge,
+  .property-workspace .pw-systems .btn {
+    grid-column: 2;
+    justify-self: start;
+    max-width: 100%;
+  }
+  .property-workspace .pw-systems .btn {
+    padding-inline: 0;
+  }
+}
+@media (max-width: 760px) {
+  .property-workspace .me-prop-overview {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+  .property-workspace .me-prop-overview > aside {
+    position: static !important;
+  }
+}

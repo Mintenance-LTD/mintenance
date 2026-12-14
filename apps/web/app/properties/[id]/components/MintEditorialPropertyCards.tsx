@@ -128,7 +128,7 @@ export function PropertyHeader({
   stats: Stats;
 }) {
   return (
-    <div className='card card-pad-lg' style={{ marginBottom: 18 }}>
+    <div className='card card-pad-lg pw-summary' style={{ marginBottom: 18 }}>
       <div className='between' style={{ marginBottom: 16, gap: 16 }}>
         <div className='col' style={{ gap: 4, minWidth: 0 }}>
           <h1 className='t-h1'>{property.name}</h1>
@@ -272,7 +272,7 @@ export function RecentJobsCard({
 }) {
   const recent = jobs.slice(0, 6);
   return (
-    <div className='card'>
+    <div className='card pw-recent'>
       <div
         className='between'
         style={{

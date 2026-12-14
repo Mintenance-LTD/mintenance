@@ -9,6 +9,10 @@ import Image from 'next/image';
 import { motion, AnimatePresence } from 'framer-motion';
 import { NotificationDropdown } from '@/components/notifications/NotificationDropdown';
 import { useLayoutState } from './layout/useLayoutState';
+import {
+  useContractorMenuPath,
+  contractorMenuHref,
+} from './layout/useContractorMenuPath';
 import { useRouter } from 'next/navigation';
 import {
   Search,
@@ -47,7 +51,6 @@ export function ProfessionalContractorLayout({
 }: ProfessionalContractorLayoutProps) {
   const {
     mounted,
-    pathname,
     isMobile,
     isMobileOpen,
     setIsMobileOpen,
@@ -69,7 +72,7 @@ export function ProfessionalContractorLayout({
   const router = useRouter();
   const { ref: menuRef, current } = useSidebarPosition(
     navSections,
-    pathname,
+    useContractorMenuPath(),
     'classic-contractor',
     mounted
   );
@@ -239,7 +242,7 @@ export function ProfessionalContractorLayout({
                           </>
                         ) : (
                           <Link
-                            href={item.href}
+                            href={contractorMenuHref(item.href)}
                             aria-current={itemActive ? 'page' : undefined}
                             data-tutorial={item.label
                               .toLowerCase()

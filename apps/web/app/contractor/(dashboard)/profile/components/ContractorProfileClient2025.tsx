@@ -4,7 +4,7 @@ import { ContractorPageWrapper } from '@/app/contractor/components/ContractorPag
 import React, { useState, useRef, useEffect } from 'react';
 import toast from 'react-hot-toast';
 import { useCSRF } from '@/lib/hooks/useCSRF';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { SkillsManagementModal } from './SkillsManagementModal';
 import { ProfileHeroSection } from './ProfileHeroSection';
 import { ProfileTabPanels } from './ProfileTabPanels';
@@ -66,14 +66,7 @@ export function ContractorProfileClient2025({
     );
   }, []);
 
-  const [activeTab, setActiveTab] = useState<
-    | 'overview'
-    | 'company'
-    | 'services'
-    | 'portfolio'
-    | 'reviews'
-    | 'certifications'
-  >(initialTab);
+  const params = useSearchParams();
   const [isEditMode, setIsEditMode] = useState(false);
   const [showAddSkillModal, setShowAddSkillModal] = useState(false);
   const [showAddPortfolioModal, setShowAddPortfolioModal] = useState(false);
@@ -294,6 +287,17 @@ export function ContractorProfileClient2025({
     { id: 'certifications' as const, label: 'Certifications', icon: Shield },
   ];
 
+  const requested = params.get('tab');
+  const activeTab =
+    tabs.find((tab) => tab.id === requested)?.id ??
+    (requested === null ? 'overview' : initialTab);
+  function setActiveTab(id: (typeof tabs)[number]['id']) {
+    if (id === activeTab) return;
+    const url = new URL(window.location.href);
+    if (id === 'overview') url.searchParams.delete('tab');
+    else url.searchParams.set('tab', id);
+    window.history.pushState(null, '', url);
+  }
   return (
     <ContractorPageWrapper>
       <div className='max-w-7xl mx-auto pb-12'>
