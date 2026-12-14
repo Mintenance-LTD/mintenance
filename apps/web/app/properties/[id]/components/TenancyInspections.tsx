@@ -123,7 +123,7 @@ function TenancyWorkspace({
 }) {
   const [revision, setRevision] = useState(0);
   const [page, setPage] = useState(0);
-  const [selectedFolder, setFolder] = useState<TenancyFolder | null>(null);
+  const [selectedFolderId, setFolderId] = useState<string | null>(null);
   const [create, setCreate] = useState(false);
   const [editing, setEditing] = useState<TenancyFolder | null>(null);
   const [draft, setDraft] = useState({ label: '', starts_on: '', ends_on: '' });
@@ -153,7 +153,6 @@ function TenancyWorkspace({
     isInspectionDate(draft.starts_on) &&
     isInspectionDate(draft.ends_on) &&
     draft.ends_on < draft.starts_on;
-  const [savedFolderId, setSavedFolderId] = useState<string | null>(null);
   const [saveMessage, setSaveMessage] = useState('');
   const folders = useRecords<InspectionPage<TenancyFolder>>(
     '/api/properties/' +
@@ -164,18 +163,13 @@ function TenancyWorkspace({
         : 'offset=' + page),
     revision
   );
-  const folder = initialFolderId
-    ? (folders.data?.items.find((item) => item.id === initialFolderId) ?? null)
-    : selectedFolder;
-  useEffect(() => {
-    if (!savedFolderId || !folders.data || folders.loadedRevision !== revision)
-      return;
-    const saved = folders.data.items.find((item) => item.id === savedFolderId);
-    if (saved) {
-      setFolder(saved);
-      setSavedFolderId(null);
-    }
-  }, [folders.data, folders.loadedRevision, revision, savedFolderId]);
+  // Resolve the selection from the current response so reopening the editor
+  // cannot reuse the pre-save label, dates or optimistic-lock revision.
+  const folderId = initialFolderId || selectedFolderId;
+  const folder =
+    folders.loadedRevision === revision
+      ? (folders.data?.items.find((item) => item.id === folderId) ?? null)
+      : null;
   async function saveFolder(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (
@@ -219,7 +213,7 @@ function TenancyWorkspace({
           'The folder save was not confirmed. Reload folders before retrying.'
         );
       setCreate(false);
-      setSavedFolderId(result.id);
+      setFolderId(result.id);
       setSaveMessage(
         editing ? 'Tenancy folder changes saved.' : 'Tenancy folder created.'
       );
@@ -323,7 +317,7 @@ function TenancyWorkspace({
               if (error.includes('changed')) {
                 setCreate(false);
                 setEditing(null);
-                setFolder(null);
+                setFolderId(null);
               }
               setError('');
               setRevision((v) => v + 1);
@@ -498,11 +492,7 @@ function TenancyWorkspace({
                   value={folder?.id ?? ''}
                   onChange={(e) => {
                     if (reportDirty && !window.confirm(leavePrompt)) return;
-                    setFolder(
-                      folders.data?.items.find(
-                        (f) => f.id === e.target.value
-                      ) ?? null
-                    );
+                    setFolderId(e.target.value || null);
                   }}
                 >
                   <option value=''>Choose a tenancy</option>
@@ -526,7 +516,7 @@ function TenancyWorkspace({
                 disabled={busy || reportSaving}
                 onClick={() => {
                   if (reportDirty && !window.confirm(leavePrompt)) return;
-                  setFolder(null);
+                  setFolderId(null);
                   setPage((v) => Math.max(0, v - 25));
                 }}
               >
@@ -539,7 +529,7 @@ function TenancyWorkspace({
                 disabled={busy || reportSaving}
                 onClick={() => {
                   if (reportDirty && !window.confirm(leavePrompt)) return;
-                  setFolder(null);
+                  setFolderId(null);
                   setPage((v) => v + 25);
                 }}
               >
