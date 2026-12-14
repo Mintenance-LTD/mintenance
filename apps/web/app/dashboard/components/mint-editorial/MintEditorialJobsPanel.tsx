@@ -71,7 +71,7 @@ function ProjectRow({ job }: { job: ActiveJob }) {
             Number.isFinite(date.getTime()) &&
             ['assigned', 'in_progress'].includes(job.status) && (
               <span>
-                <CalendarDays size={14} /> Planned start
+                <CalendarDays size={14} /> Planned start{' '}
                 {date.toLocaleDateString('en-GB', {
                   day: 'numeric',
                   month: 'short',

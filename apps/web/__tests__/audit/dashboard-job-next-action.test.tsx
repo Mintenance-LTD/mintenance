@@ -72,3 +72,26 @@ it('puts disputes and pending bids first and keeps actions usable when a signed 
     '/jobs/b'
   );
 });
+
+it('labels a planned start and links to the schedule without promising a future visit', () => {
+  render(
+    <MintEditorialJobsPanel
+      activeJobs={[
+        {
+          id: 'scheduled',
+          title: 'Repair fence',
+          status: 'assigned',
+          scheduledDate: '2026-11-20',
+          budget: 100,
+          bidsCount: 0,
+          progress: 0,
+        },
+      ]}
+    />
+  );
+  expect(screen.getByText('Planned start 20 Nov 2026')).toBeVisible();
+  expect(screen.getByRole('link', { name: 'Review schedule' })).toHaveAttribute(
+    'href',
+    '/jobs/scheduled'
+  );
+});
