@@ -35,6 +35,7 @@ interface PropertyInsertData {
   country?: string;
   bedrooms?: number;
   bathrooms?: number;
+  square_footage?: number;
   // R6 step 13 (2026-04-29): mobile sends device GPS or Mapbox
   // geocoding result; persisted so map / nearby-contractor /
   // geo-pricing features have coords on first load.
@@ -295,8 +296,10 @@ export const POST = withApiHandler(
     if (body.city) insertData.city = sanitizeText(body.city, 100);
     if (body.postcode) insertData.postcode = sanitizeText(body.postcode, 20);
     if (body.country) insertData.country = sanitizeText(body.country, 50);
-    if (body.bedrooms) insertData.bedrooms = body.bedrooms;
-    if (body.bathrooms) insertData.bathrooms = body.bathrooms;
+    if (body.bedrooms !== undefined) insertData.bedrooms = body.bedrooms;
+    if (body.bathrooms !== undefined) insertData.bathrooms = body.bathrooms;
+    if (body.square_footage !== undefined)
+      insertData.square_footage = body.square_footage;
 
     // 2026-05-28 audit-91 P1: server-authoritative geocode.
     //

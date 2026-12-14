@@ -104,6 +104,19 @@ export function MintEditorialPropertyDetail({
           <ArrowLeft size={14} strokeWidth={1.75} /> Properties
         </Link>
 
+        <label className='pw-mobile-sections'>
+          Property section
+          <select
+            value={activeTab}
+            onChange={(event) => selectTab(event.target.value as Tab)}
+          >
+            {tabs.map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.label}
+              </option>
+            ))}
+          </select>
+        </label>
         <div className='pw-tabs' role='tablist' aria-label='Property sections'>
           {tabs.map((t) => (
             <button
@@ -251,7 +264,10 @@ export function MintEditorialPropertyDetail({
           ) : null}
 
           {activeTab === 'assessments' ? (
-            <PropertyAssessments propertyId={property.id} />
+            <PropertyAssessments
+              propertyId={property.id}
+              portfolioLinked={property.portfolioLinked}
+            />
           ) : null}
 
           {activeTab === 'manage' ? (

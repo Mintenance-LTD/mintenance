@@ -4,7 +4,6 @@ import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import toast from 'react-hot-toast';
-import { HomeownerPageWrapper } from '@/app/dashboard/components/HomeownerPageWrapper';
 import { LoadingSpinner } from '@/components/ui';
 import { useConfirm } from '@/components/ui/confirm-dialog';
 import {
@@ -145,7 +144,7 @@ export default function NotificationsPage() {
   }
 
   return (
-    <HomeownerPageWrapper>
+    <>
       {inbox.isError && !inbox.data ? (
         <div
           className='rounded-xl border border-amber-200 bg-amber-50 p-4 text-amber-950'
@@ -205,6 +204,6 @@ export default function NotificationsPage() {
           </button>
         </div>
       )}
-    </HomeownerPageWrapper>
+    </>
   );
 }

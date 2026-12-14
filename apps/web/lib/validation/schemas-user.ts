@@ -241,6 +241,7 @@ export const createPropertySchema = z
       .optional(),
     bedrooms: z.number().int().min(0).optional(),
     bathrooms: z.number().int().min(0).optional(),
+    square_footage: z.number().int().positive().max(100000).optional(),
     // 2026-05-27 audit-74 P1: dropped the dead `notes` key. Live
     // `public.properties` has no notes column (only access_notes,
     // which is access-instructions, not generic notes). The route

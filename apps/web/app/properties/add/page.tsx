@@ -7,14 +7,16 @@ import {
   Crown,
   Home,
   Lock,
-  Upload,
   X,
   Building2,
   Building,
 } from 'lucide-react';
+import { PropertyPhotoPicker } from '../components/PropertyPhotoPicker';
+import { uploadPropertyPhotos } from '../components/uploadPropertyPhotos';
 import toast from 'react-hot-toast';
 import { useFeatureAccess } from '@/hooks/useFeatureAccess';
 import { useCSRF } from '@/lib/hooks/useCSRF';
+import Image from 'next/image';
 import Link from 'next/link';
 import { MintEditorialAddProperty } from './MintEditorialAddProperty';
 
@@ -86,11 +88,7 @@ export default function AddPropertyPage2025() {
     setFormData((prev) => ({ ...prev, [field]: value }));
   };
 
-  const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const files = e.target.files;
-    if (!files) return;
-
-    const newFiles = Array.from(files);
+  const handleImageUpload = (newFiles: File[]) => {
     const newPreviews = newFiles.map((file) => URL.createObjectURL(file));
 
     setFormData((prev) => ({
@@ -120,31 +118,10 @@ export default function AddPropertyPage2025() {
     setIsSubmitting(true);
 
     try {
-      let photoUrls: string[] = [];
-
-      // Step 1: Upload images if any
-      if (formData.images.length > 0) {
-        const uploadFormData = new FormData();
-        formData.images.forEach((file) => {
-          uploadFormData.append('photos', file);
-        });
-
-        const uploadRes = await fetch('/api/properties/upload-photos', {
-          method: 'POST',
-          headers: { ...getCsrfHeaders() },
-          body: uploadFormData,
-        });
-
-        if (!uploadRes.ok) {
-          const uploadErr = await uploadRes
-            .json()
-            .catch(() => ({ error: 'Upload failed' }));
-          throw new Error(uploadErr.error || 'Failed to upload photos');
-        }
-
-        const uploadData = await uploadRes.json();
-        photoUrls = uploadData.urls || [];
-      }
+      const photoUrls = await uploadPropertyPhotos(
+        formData.images,
+        getCsrfHeaders()
+      );
 
       // Step 2: Create the property
       const createRes = await fetch('/api/properties', {
@@ -164,6 +141,9 @@ export default function AddPropertyPage2025() {
             : undefined,
           bathrooms: formData.bathrooms
             ? parseInt(formData.bathrooms, 10)
+            : undefined,
+          square_footage: formData.squareFeet
+            ? Number(formData.squareFeet)
             : undefined,
           photos: photoUrls.length > 0 ? photoUrls : undefined,
         }),
@@ -387,14 +367,14 @@ export default function AddPropertyPage2025() {
                     handleInputChange('bathrooms', e.target.value)
                   }
                   min='0'
-                  step='0.5'
+                  step='1'
                   className='w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-teal-500 focus:border-teal-500 text-base'
                   placeholder='0'
                 />
               </div>
               <div>
                 <label className='block text-sm font-medium text-gray-600 mb-2'>
-                  Square metres
+                  Floor area (sq ft)
                 </label>
                 <input
                   type='number'
@@ -402,7 +382,8 @@ export default function AddPropertyPage2025() {
                   onChange={(e) =>
                     handleInputChange('squareFeet', e.target.value)
                   }
-                  min='0'
+                  min='1'
+                  max='100000'
                   className='w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-teal-500 focus:border-teal-500 text-base'
                   placeholder='0'
                 />
@@ -415,34 +396,20 @@ export default function AddPropertyPage2025() {
             <label className='block text-base font-medium text-gray-900 mb-3'>
               Add photos
             </label>
-            <div className='border-2 border-dashed border-gray-300 rounded-xl p-8 hover:border-teal-500 transition-colors'>
-              <div className='text-center'>
-                <Upload className='w-12 h-12 text-gray-400 mx-auto mb-3' />
-                <label className='cursor-pointer'>
-                  <span className='text-teal-600 font-medium hover:underline'>
-                    Upload photos
-                  </span>
-                  <span className='text-gray-600'> or drag and drop</span>
-                  <input
-                    type='file'
-                    multiple
-                    accept='image/*'
-                    onChange={handleImageUpload}
-                    className='hidden'
-                  />
-                </label>
-                <p className='text-sm text-gray-500 mt-1'>
-                  PNG, JPG up to 10MB
-                </p>
-              </div>
-            </div>
+            <PropertyPhotoPicker
+              onFiles={handleImageUpload}
+              count={imagePreviews.length}
+              disabled={isSubmitting}
+            />
 
             {/* Image Previews */}
             {imagePreviews.length > 0 && (
               <div className='grid grid-cols-2 sm:grid-cols-4 gap-4 mt-4'>
                 {imagePreviews.map((preview, index) => (
                   <div key={index} className='relative group aspect-square'>
-                    <img
+                    <Image
+                      fill
+                      unoptimized
                       src={preview}
                       alt={`Preview ${index + 1}`}
                       className='w-full h-full object-cover rounded-xl'
@@ -450,7 +417,8 @@ export default function AddPropertyPage2025() {
                     <button
                       type='button'
                       onClick={() => handleRemoveImage(index)}
-                      className='absolute top-2 right-2 p-1.5 bg-white rounded-full shadow-md opacity-0 group-hover:opacity-100 transition-opacity hover:bg-gray-100'
+                      aria-label={`Remove photo ${index + 1}`}
+                      className='absolute top-2 right-2 p-1.5 bg-white rounded-full shadow-md hover:bg-gray-100'
                     >
                       <X className='w-4 h-4 text-gray-700' />
                     </button>
@@ -464,7 +432,7 @@ export default function AddPropertyPage2025() {
           <div className='flex items-center justify-between pt-6 border-t border-gray-200'>
             <button
               type='button'
-              onClick={() => router.back()}
+              onClick={() => router.push('/properties')}
               className='px-6 py-3 text-gray-700 font-medium hover:bg-gray-100 rounded-xl transition-colors'
             >
               Cancel

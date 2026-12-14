@@ -91,7 +91,7 @@ export default function ContractorSettingsPage() {
     { key: 'payments' as SectionKey, label: 'Payments', icon: CreditCard },
     {
       key: 'automation' as SectionKey,
-      label: 'AI Agent Automation',
+      label: 'AI & Automation',
       icon: Bot,
     },
     { key: 'privacy' as SectionKey, label: 'Privacy', icon: Shield },
@@ -232,7 +232,7 @@ export default function ContractorSettingsPage() {
               />
             )}
             {activeSection === 'notifications' && (
-              <NotificationPreferencesForm />
+              <NotificationPreferencesForm role='contractor' />
             )}
             {activeSection === 'payments' && (
               <PaymentsSection

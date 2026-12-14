@@ -21,6 +21,7 @@ export interface PropertyShape {
   type: string;
   bedrooms: number;
   bathrooms: number;
+  portfolioLinked?: boolean;
   squareFeet: number;
   yearBuilt: number;
   images: string[];

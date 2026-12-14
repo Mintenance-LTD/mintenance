@@ -65,6 +65,7 @@ interface Property {
   type: string;
   bedrooms: number;
   bathrooms: number;
+  portfolioLinked?: boolean;
   squareFeet: number;
   yearBuilt: number;
   images: string[];
@@ -724,7 +725,7 @@ export default function PropertyDetailsClient({
                     <div>
                       <div className='text-xs text-gray-500 mb-1'>Size</div>
                       <div className='font-medium text-gray-900'>
-                        {property.squareFeet.toLocaleString()} sq m
+                        {property.squareFeet.toLocaleString()} sq ft
                       </div>
                     </div>
                   )}
@@ -927,7 +928,10 @@ export default function PropertyDetailsClient({
 
         {/* Assessments Tab — Building assessments captured on web/mobile */}
         {activeTab === 'assessments' && (
-          <PropertyAssessments propertyId={property.id} />
+          <PropertyAssessments
+            propertyId={property.id}
+            portfolioLinked={property.portfolioLinked}
+          />
         )}
 
         {/* Manage Tab — Premium Features */}

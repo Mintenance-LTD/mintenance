@@ -32,7 +32,12 @@ export function useSidebarPosition(
   role: string
 ) {
   const ref = useRef<HTMLElement>(null);
-  const current = currentSidebarHref(sections, pathname);
+  const current = currentSidebarHref(
+    sections,
+    role === 'contractor' && pathname === '/settings/notifications'
+      ? '/contractor/settings'
+      : pathname
+  );
   const key =
     'mintenance:sidebar:' + role + ':' + sections.map((s) => s.name).join('-');
   useLayoutEffect(() => {

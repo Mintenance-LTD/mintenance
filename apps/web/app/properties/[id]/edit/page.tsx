@@ -1,3 +1,4 @@
+import { HomeownerPageWrapper } from '@/app/dashboard/components/HomeownerPageWrapper';
 import type { Metadata } from 'next';
 import React from 'react';
 import { notFound, redirect } from 'next/navigation';
@@ -7,10 +8,15 @@ import PropertyEditClient from './components/PropertyEditClient';
 
 export const metadata: Metadata = {
   title: 'Edit Property | Mintenance',
-  description: 'Update your property details including address, type, size, and photos.',
+  description:
+    'Update your property details including address, type, size, and photos.',
 };
 
-export default async function PropertyEditPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function PropertyEditPage({
+  params,
+}: {
+  params: Promise<{ id: string }>;
+}) {
   const resolvedParams = await params;
   const user = await getCurrentUserFromCookies();
 
@@ -41,9 +47,14 @@ export default async function PropertyEditPage({ params }: { params: Promise<{ i
     bedrooms: property.bedrooms || 0,
     bathrooms: property.bathrooms || 0,
     squareFeet: property.square_footage || 0,
-    yearBuilt: property.year_built || new Date().getFullYear(),
-    photos: property.photos && property.photos.length > 0 ? property.photos : [],
+    yearBuilt: property.year_built ?? 0,
+    photos:
+      property.photos && property.photos.length > 0 ? property.photos : [],
   };
 
-  return <PropertyEditClient property={formattedProperty} />;
+  return (
+    <HomeownerPageWrapper>
+      <PropertyEditClient property={formattedProperty} />
+    </HomeownerPageWrapper>
+  );
 }

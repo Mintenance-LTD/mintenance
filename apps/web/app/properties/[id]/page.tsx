@@ -114,6 +114,7 @@ export default async function PropertyDetailPage({
 
   // Format property data
   const formattedProperty = {
+    portfolioLinked: Boolean(property.org_id),
     id: property.id,
     name: property.property_name || 'My Property',
     address: property.address || '',
@@ -217,11 +218,13 @@ export default async function PropertyDetailPage({
           user.role === 'homeowner' &&
           PropertyTeamService.canPerform(access.role, 'create_job')
         }
-        jobs={formattedJobs.filter((job) => job.status !== 'draft').map(({ id, title, status }) => ({
-          id,
-          title,
-          status,
-        }))}
+        jobs={formattedJobs
+          .filter((job) => job.status !== 'draft')
+          .map(({ id, title, status }) => ({
+            id,
+            title,
+            status,
+          }))}
         schedules={schedules}
         certificates={certificates || []}
       />
