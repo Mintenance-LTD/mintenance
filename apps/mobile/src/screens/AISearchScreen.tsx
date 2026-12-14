@@ -188,7 +188,6 @@ export const AISearchScreen: React.FC = () => {
           onApply={(next) => {
             if (searchTimeoutRef.current)
               clearTimeout(searchTimeoutRef.current);
-            setShowFilters(false);
             setFilters(next);
             performSearch(query, next);
           }}
