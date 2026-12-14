@@ -1,3 +1,4 @@
+import { specificTrade } from './trade-context';
 /**
  * Keyword-based job draft classifier (V1).
  *
@@ -291,6 +292,8 @@ function parseBudget(text: string): { min: number; max: number } | undefined {
 
 function inferCategory(text: string): Category {
   const t = text.toLowerCase();
+  const trade = specificTrade(t);
+  if (trade && JOB_CATEGORIES.some((c) => c.value === trade)) return trade;
   for (const [cat, keywords] of CATEGORY_KEYWORDS) {
     if (keywords.some((k) => t.includes(k))) return cat;
   }

@@ -2,6 +2,7 @@
  * Photo verification for escrow release.
  * Uses OpenAI GPT-4 Vision to analyze completion photos.
  */
+import { z } from 'zod';
 import { serverSupabase } from '@/lib/api/supabaseServer';
 import { logger } from '@mintenance/shared';
 import { AgentLogger } from '../AgentLogger';
@@ -54,6 +55,24 @@ function calculateVerificationScore(
   score -= Math.min(0.3, concerns.length * 0.1);
 
   return Math.max(0, Math.min(1, score));
+}
+
+/** Missing inference is not evidence of incomplete work. A numerical
+ * score must never override a manual-review decision. */
+export function verificationStatus(
+  analysis: AIAnalysisResult
+): PhotoVerificationResult['status'] {
+  if (analysis.recommendation === 'manual_review') return 'manual_review';
+  if (analysis.recommendation === 'failed') return 'failed';
+  if (
+    !analysis.matchesDescription ||
+    analysis.concerns.length ||
+    analysis.qualityScore <= 0
+  )
+    return 'manual_review';
+  return calculateVerificationScore(analysis, { description: '' }) >= 0.7
+    ? 'verified'
+    : 'manual_review';
 }
 
 /**
@@ -167,11 +186,9 @@ async function analyzePhotosWithAI(
     });
 
     if (!response.ok) {
-      const errorText = await response.text();
       logger.error('OpenAI API error', {
         service: 'EscrowReleaseAgent',
         status: response.status,
-        error: errorText,
       });
       return generateFallbackAnalysis(job);
     }
@@ -180,11 +197,18 @@ async function analyzePhotosWithAI(
     const content = data.choices[0]?.message?.content || '{}';
 
     try {
-      return JSON.parse(content);
+      return z
+        .object({
+          completionIndicators: z.array(z.string()),
+          matchesDescription: z.boolean(),
+          concerns: z.array(z.string()),
+          recommendation: z.enum(['verified', 'failed', 'manual_review']),
+          qualityScore: z.number().min(0).max(1),
+        })
+        .parse(JSON.parse(content));
     } catch {
       logger.error('Failed to parse OpenAI response', {
         service: 'EscrowReleaseAgent',
-        content,
       });
       return generateFallbackAnalysis(job);
     }
@@ -256,32 +280,26 @@ export async function verifyCompletionPhotos(
 
     const aiAnalysis = await analyzePhotosWithAI(photoUrls, job);
     const verificationScore = calculateVerificationScore(aiAnalysis, job);
-    const qualityScore = aiAnalysis.qualityScore || 0.7;
+    const qualityScore = aiAnalysis.qualityScore;
     const completionIndicators = extractCompletionIndicators(aiAnalysis);
-    const matchesJobDescription = verificationScore >= 0.6;
-
-    let status: 'verified' | 'failed' | 'manual_review' = 'manual_review';
-    if (verificationScore >= 0.7 && matchesJobDescription) {
-      status = 'verified';
-    } else if (verificationScore < 0.4 || !matchesJobDescription) {
-      status = 'failed';
-    }
+    const matchesJobDescription = aiAnalysis.matchesDescription;
+    const status = verificationStatus(aiAnalysis);
 
     for (const photoUrl of photoUrls) {
       const { error: verificationInsertError } = await serverSupabase
         .from('escrow_photo_verification')
         .insert({
-        escrow_id: escrowId,
-        job_id: jobId,
-        photo_url: photoUrl,
-        verification_score: verificationScore,
-        verification_status: status,
-        verification_method: 'ai_analysis',
-        ai_analysis: aiAnalysis,
-        matches_job_description: matchesJobDescription,
-        completion_indicators: completionIndicators,
-        quality_score: qualityScore,
-        verified_at: status === 'verified' ? new Date().toISOString() : null,
+          escrow_id: escrowId,
+          job_id: jobId,
+          photo_url: photoUrl,
+          verification_score: verificationScore,
+          verification_status: status,
+          verification_method: 'ai_analysis',
+          ai_analysis: aiAnalysis,
+          matches_job_description: matchesJobDescription,
+          completion_indicators: completionIndicators,
+          quality_score: qualityScore,
+          verified_at: status === 'verified' ? new Date().toISOString() : null,
         });
       if (verificationInsertError) {
         throw verificationInsertError;
@@ -290,20 +308,23 @@ export async function verifyCompletionPhotos(
 
     const { data: updatedEscrow, error: escrowUpdateError } =
       await serverSupabase
-      .from('escrow_transactions')
-      .update({
-        photo_verification_status: status,
-        photo_verification_score: verificationScore,
-        updated_at: new Date().toISOString(),
-      })
-      .eq('id', escrowId)
-      .eq('job_id', jobId)
-      .in('status', ['held', 'awaiting_homeowner_approval'])
-      .select('id')
-      .maybeSingle();
+        .from('escrow_transactions')
+        .update({
+          photo_verification_status: status,
+          photo_verification_score: verificationScore,
+          updated_at: new Date().toISOString(),
+        })
+        .eq('id', escrowId)
+        .eq('job_id', jobId)
+        .in('status', ['held', 'awaiting_homeowner_approval'])
+        .select('id')
+        .maybeSingle();
 
     if (escrowUpdateError || !updatedEscrow) {
-      throw escrowUpdateError ?? new Error('Escrow state changed during photo verification');
+      throw (
+        escrowUpdateError ??
+        new Error('Escrow state changed during photo verification')
+      );
     }
 
     await AgentLogger.logDecision({

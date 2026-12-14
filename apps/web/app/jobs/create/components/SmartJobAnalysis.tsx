@@ -70,24 +70,13 @@ export function SmartJobAnalysis({
   const [showSuggestions, setShowSuggestions] = useState(false);
 
   // Debounced analysis
+  const hasImages = !!imageUrls?.length;
   useEffect(() => {
-    // Analyze if we have text OR images
-    const hasText = (title + description).trim().length > 0;
-    const hasImages = imageUrls && imageUrls.length > 0;
-
-    if (!hasText && !hasImages) {
-      setAnalysis(null);
-      setShowSuggestions(false);
-      return;
-    }
-
-    // For text-only, require at least 20 characters
-    if (hasText && !hasImages && (title + description).length < 20) {
-      setAnalysis(null);
-      setShowSuggestions(false);
-      return;
-    }
-
+    let active = true;
+    setAnalysis(null);
+    setShowSuggestions(false);
+    setLoading(false);
+    if ((title + ' ' + description).trim().length < 20) return;
     const timer = setTimeout(
       async () => {
         setLoading(true);
@@ -103,12 +92,13 @@ export function SmartJobAnalysis({
               title,
               description,
               location,
-              imageUrls: imageUrls || [],
+              imageUrls: [],
             }),
           });
 
           if (response.ok) {
             const data = await response.json();
+            if (!active) return;
             setAnalysis(data);
             setShowSuggestions(true);
           }
@@ -117,14 +107,17 @@ export function SmartJobAnalysis({
             service: 'smart-job-analysis',
           });
         } finally {
-          setLoading(false);
+          if (active) setLoading(false);
         }
       },
       hasImages ? 500 : 1000
     ); // Faster response when images are provided
 
-    return () => clearTimeout(timer);
-  }, [title, description, location, imageUrls]);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [title, description, location, hasImages]);
 
   if (!showSuggestions || !analysis) {
     return null;
@@ -144,12 +137,6 @@ export function SmartJobAnalysis({
     handyman: 'Handyman',
   };
 
-  const getConfidenceColor = (confidence: number) => {
-    if (confidence >= 70) return '#10B981'; // Green
-    if (confidence >= 50) return '#F59E0B'; // Amber
-    return '#EF4444'; // Red
-  };
-
   const getUrgencyColor = (urgency: string) => {
     switch (urgency) {
       case 'high':
@@ -165,7 +152,7 @@ export function SmartJobAnalysis({
     <div
       style={{
         backgroundColor: theme.colors.backgroundSecondary,
-        border: `2px solid ${getConfidenceColor(analysis.confidence)}40`,
+        border: '1px solid #cdded8',
         borderRadius: theme.borderRadius.lg,
         padding: theme.spacing[4],
         marginTop: theme.spacing[4],
@@ -212,35 +199,9 @@ export function SmartJobAnalysis({
               color: theme.colors.textSecondary,
             }}
           >
-            {analysis.imageAnalysis
-              ? 'AI suggestions based on your description and images'
-              : 'AI suggestions based on your description'}
+            Suggestions from keywords in your description. Check the trade
+            before applying it.
           </p>
-        </div>
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: theme.spacing[1],
-          }}
-        >
-          <div
-            style={{
-              width: '8px',
-              height: '8px',
-              borderRadius: '50%',
-              backgroundColor: getConfidenceColor(analysis.confidence),
-            }}
-          />
-          <span
-            style={{
-              fontSize: theme.typography.fontSize.xs,
-              color: theme.colors.textSecondary,
-              fontWeight: theme.typography.fontWeight.semibold,
-            }}
-          >
-            {analysis.confidence}% confidence
-          </span>
         </div>
       </div>
 
@@ -556,7 +517,7 @@ export function SmartJobAnalysis({
                         </div>
                       )}
 
-                      {/* Confidence (only show for non-database materials) */}
+                      {/* Source of material estimate */}
                       {!material.source || material.source !== 'database' ? (
                         <div
                           style={{
@@ -565,7 +526,7 @@ export function SmartJobAnalysis({
                             marginTop: theme.spacing[1],
                           }}
                         >
-                          {Math.round(material.confidence * 100)}% confidence
+                          Suggested from your description
                         </div>
                       ) : null}
                     </div>

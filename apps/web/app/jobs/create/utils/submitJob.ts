@@ -58,31 +58,13 @@ async function geocodeAddress(
   }
 }
 
-interface BuildingAssessmentData {
-  damageAssessment: {
-    damageType: string;
-    severity: string;
-    confidence: number;
-    description: string;
-  };
-  safetyHazards: {
-    hasSafetyHazards: boolean;
-    overallSafetyScore: number;
-    criticalFlags: string[];
-  };
-  urgency?: {
-    urgency: string;
-    reasoning: string;
-  };
-}
-
 interface SubmitJobOptions {
   submissionId?: string;
   tenantReportId?: string;
   formData: JobFormData;
   photoUrls: string[];
   csrfToken: string;
-  aiAssessment?: BuildingAssessmentData;
+  aiAssessmentId?: string;
   /** ISO date (YYYY-MM-DD) — homeowner's preferred start date from the
    *  Budget step. Stashed in `requirements.preferred_start_date` until
    *  the jobs table grows a dedicated column. */
@@ -115,7 +97,7 @@ export async function submitJob({
   formData,
   photoUrls,
   csrfToken,
-  aiAssessment,
+  aiAssessmentId,
   preferredDate,
   preferredContractorId,
   extraRequirements,
@@ -218,16 +200,9 @@ export async function submitJob({
     requestBody.room_ids = formData.room_ids;
   }
 
-  // AI assessment + preferred date are stashed inside `requirements`
-  // (a generic jsonb on the jobs table — the schema accepts any keys
-  // under it). The previous version sent `aiAssessmentMetadata` as a
-  // top-level key, which the strict schema in @mintenance/api-contracts
-  // REJECTED with "Unrecognized key" — every photo-bearing submit that
-  // ran the AI assessment failed with a generic 400. Bug confirmed
-  // 2026-05-12 user report (the "selectors don't work" / "post job"
-  // appears stuck symptom).
+  // Only reference the private assessment. Never publish a signed photo URL or model output in requirements.
   const reqs: Record<string, unknown> = { ...(extraRequirements ?? {}) };
-  if (aiAssessment) reqs.ai_assessment_metadata = aiAssessment;
+  if (aiAssessmentId) reqs.ai_assessment_id = aiAssessmentId;
   if (preferredDate) reqs.preferred_start_date = preferredDate;
   if (Object.keys(reqs).length > 0) {
     requestBody.requirements = reqs;
@@ -315,31 +290,8 @@ export async function submitJob({
 
     // logger.info('Job created successfully with ID:', jobId, { service: 'app' });
 
-    // Trigger AI assessment if photos were uploaded (non-blocking)
-    if (photoUrls && photoUrls.length > 0 && jobId) {
-      fetch('/api/building-surveyor/assess', {
-        method: 'POST',
-        credentials: 'include',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-csrf-token': tokenToUse,
-        },
-        body: JSON.stringify({
-          imageUrls: photoUrls,
-          jobId: jobId, // Pass the job ID to link assessment
-          context: {
-            location: formData.location,
-            propertyType: 'residential',
-          },
-        }),
-      }).catch((error) => {
-        // Don't fail job creation if assessment fails
-        logger.warn(`Failed to trigger AI assessment: ${error}`, {
-          service: 'app',
-        });
-      });
-    }
-
+    // Photo analysis is opt-in during the photo step. Never launch a second
+    // assessment on submit or put private assessment contents on a job.
     return {
       success: true,
       jobId: jobId,

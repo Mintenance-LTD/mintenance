@@ -13,8 +13,7 @@ import { Ionicons } from '@expo/vector-icons';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import type { JobsStackParamList } from '../navigation/types';
 import { useAuth } from '../contexts/AuthContext';
-import type { PricingAnalysis } from '../services/AIPricingEngine';
-import type { BuildingAssessment } from '@mintenance/ai-core';
+import { readPhotoDraft, forgetPhotoDraft } from './ai/photoJobDraft';
 import { useCreateJob } from '../hooks/useJobs';
 import { validateJobDraft } from '@mintenance/api-contracts';
 import { logger } from '../utils/logger';
@@ -46,7 +45,13 @@ const JobPostingScreen: React.FC<Props> = ({ navigation, route }) => {
   const insets = useSafeAreaInsets();
   const { user } = useAuth();
   const [title, setTitle] = useState('');
-  const [description, setDescription] = useState('');
+  const [draft] = useState(() =>
+    readPhotoDraft(route?.params?.photoDraftKey, user?.id)
+  );
+  useEffect(() => {
+    forgetPhotoDraft(draft?.key);
+  }, [draft]);
+  const [description, setDescription] = useState(draft?.description ?? '');
   const [location, setLocation] = useState('');
   const [initialCategory] = useState(
     () =>
@@ -56,14 +61,10 @@ const JobPostingScreen: React.FC<Props> = ({ navigation, route }) => {
   );
   const [category, setCategory] = useState(initialCategory);
   const [urgency, setUrgency] = useState<'low' | 'medium' | 'high'>('medium');
-  const [aiPricingAnalysis, setAIPricingAnalysis] =
-    useState<PricingAnalysis | null>(null);
   const [validationErrors, setValidationErrors] = useState<
     Record<string, string>
   >({});
-  const [photos, setPhotos] = useState<string[]>([]);
-  const [buildingAssessment, setBuildingAssessment] =
-    useState<BuildingAssessment | null>(null);
+  const [photos, setPhotos] = useState<string[]>(draft ? [draft.uri] : []);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submissionError, setSubmissionError] = useState<string | null>(null);
   const [submissionSuccess, setSubmissionSuccess] = useState(false);
@@ -94,8 +95,6 @@ const JobPostingScreen: React.FC<Props> = ({ navigation, route }) => {
     description ||
     location ||
     photos.length > 0 ||
-    buildingAssessment ||
-    aiPricingAnalysis ||
     tenancy.isRentalProperty ||
     tenancy.payerEmail
   );
@@ -107,10 +106,6 @@ const JobPostingScreen: React.FC<Props> = ({ navigation, route }) => {
     }
   }, [user, navigation]);
 
-  const handlePricingUpdate = (analysis: PricingAnalysis) => {
-    setAIPricingAnalysis(analysis);
-  };
-
   const handleAddPhoto = async () => {
     if (photos.length >= 3) {
       ErrorManager.handleValidationError(['Maximum 3 photos allowed']);
@@ -118,14 +113,14 @@ const JobPostingScreen: React.FC<Props> = ({ navigation, route }) => {
     }
     try {
       PerformanceOptimizer.startMetric('photo-selection');
-      const ImagePicker = require('expo-image-picker');
+      const ImagePicker = await import('expo-image-picker');
       const result = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: ['images'],
         allowsEditing: true,
         aspect: [4, 3],
         quality: 1,
       });
-      if (!result.canceled && result.assets && result.assets.length > 0) {
+      if (!result.canceled && result.assets?.[0]) {
         const newPhotoUri = result.assets[0].uri;
         if (
           newPhotoUri.startsWith('file://') ||
@@ -142,14 +137,10 @@ const JobPostingScreen: React.FC<Props> = ({ navigation, route }) => {
       }
       PerformanceOptimizer.endMetric('photo-selection');
     } catch (error) {
-      if (typeof error === 'string' && error.includes('testing')) {
-        setPhotos((prev) => [...prev, `photo-${photos.length}`]);
-      } else {
-        ErrorManager.handleError(error as Error, {
-          category: ErrorCategory.SYSTEM,
-          severity: ErrorSeverity.MEDIUM,
-        });
-      }
+      ErrorManager.handleError(error as Error, {
+        category: ErrorCategory.SYSTEM,
+        severity: ErrorSeverity.MEDIUM,
+      });
     }
   };
 
@@ -359,26 +350,22 @@ const JobPostingScreen: React.FC<Props> = ({ navigation, route }) => {
           category={category}
           urgency={urgency}
           photos={photos}
-          buildingAssessment={buildingAssessment}
-          aiPricingAnalysis={aiPricingAnalysis}
+          checkedPhoto={
+            draft &&
+            draft.userId === user?.id &&
+            photos.length === 1 &&
+            photos[0] === draft.uri
+              ? (draft.result ?? undefined)
+              : undefined
+          }
           validationErrors={validationErrors}
           jobCategories={JOB_CATEGORIES}
           silverMode={silverMode}
           onFieldChange={handleFieldChange}
           onCategoryChange={setCategory}
           onUrgencyChange={setUrgency}
-          onPricingUpdate={handlePricingUpdate}
           onAddPhoto={handleAddPhoto}
           onRemovePhoto={handleRemovePhoto}
-          onAssessmentComplete={(assessment) => {
-            setBuildingAssessment(assessment);
-          }}
-          onAssessmentCorrection={(assessmentId, corrections) => {
-            logger.info('Training data corrections submitted', {
-              assessmentId,
-              correctionsCount: corrections.length,
-            });
-          }}
         />
 
         {/* R6 #19 landlord / tenancy optional fields */}

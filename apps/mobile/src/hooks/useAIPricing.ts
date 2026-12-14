@@ -13,8 +13,6 @@ interface PricingState {
   error: string | null;
 }
 
-
-
 export const useAIPricing = () => {
   const [pricingState, setPricingState] = useState<PricingState>({
     analysis: null,
@@ -43,7 +41,6 @@ export const useAIPricing = () => {
       });
       logger.info('AI pricing analysis successful', {
         optimal: analysis.suggestedPrice.optimal,
-        confidence: analysis.confidence,
       });
     },
     onError: (error) => {
@@ -100,7 +97,6 @@ export const useAIPricing = () => {
         return {
           priceRange: `£${analysis.suggestedPrice.min} - £${analysis.suggestedPrice.max}`,
           optimal: analysis.suggestedPrice.optimal,
-          confidence: analysis.confidence,
         };
       } catch (error) {
         logger.warn('Quick estimate fallback', error);
@@ -122,7 +118,6 @@ export const useAIPricing = () => {
         return {
           priceRange: `£${Math.round(basePrice * 0.8)} - £${Math.round(basePrice * 1.3)}`,
           optimal: basePrice,
-          confidence: 0.6,
         };
       }
     },
@@ -134,11 +129,10 @@ export const useAIPricing = () => {
     return {
       priceRange: `£${analysis.suggestedPrice.min} - £${analysis.suggestedPrice.max}`,
       optimal: `£${analysis.suggestedPrice.optimal}`,
-      confidence: `${Math.round(analysis.confidence * 100)}%`,
       complexityLabel:
         analysis.complexity.charAt(0).toUpperCase() +
         analysis.complexity.slice(1),
-      topFactors: analysis.factors
+      topFactors: [...analysis.factors]
         .sort((a, b) => Math.abs(b.impact) - Math.abs(a.impact))
         .slice(0, 3)
         .map((factor) => ({
@@ -171,10 +165,6 @@ export const useAIPricing = () => {
         );
       }
 
-      if (analysis.confidence < 0.6) {
-        recommendations.push('Request more job details for accurate pricing');
-      }
-
       return recommendations;
     },
     []
@@ -188,18 +178,17 @@ export const useAIPricing = () => {
       if (userBudget && userBudget < analysis.suggestedPrice.min) {
         insights.push({
           type: 'warning',
-          message: `Your budget may be below market rate. Consider £${analysis.suggestedPrice.min}+`,
+          message: `Your budget is below this guide. Consider £${analysis.suggestedPrice.min}+`,
         });
       } else if (userBudget && userBudget > analysis.suggestedPrice.max) {
         insights.push({
           type: 'success',
-          message:
-            'Your budget is generous and should attract quality contractors',
+          message: 'Your budget is above the guide. Compare itemised quotes.',
         });
-      } else {
+      } else if (userBudget) {
         insights.push({
           type: 'info',
-          message: 'Your budget is within the expected market range',
+          message: 'Your budget is within the guide range',
         });
       }
 
@@ -211,13 +200,6 @@ export const useAIPricing = () => {
           type: 'info',
           message:
             'This job requires specialized skills - expect premium pricing',
-        });
-      }
-
-      if (analysis.marketData.demandLevel === 'high') {
-        insights.push({
-          type: 'warning',
-          message: 'High demand for this service may result in higher quotes',
         });
       }
 

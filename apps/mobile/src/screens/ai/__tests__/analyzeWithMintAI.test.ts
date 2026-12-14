@@ -40,9 +40,9 @@ describe('toAnalysisResult', () => {
       },
     });
 
-    expect(result.confidence).toBe(0);
-    expect(result.estimatedCostMin).toBe(50);
-    expect(result.estimatedCostMax).toBe(200);
+    expect(result.confidence).toBeUndefined();
+    expect(result.estimatedCostMin).toBeUndefined();
+    expect(result.estimatedCostMax).toBeUndefined();
   });
 });
 
@@ -74,4 +74,20 @@ describe('observation-only mobile response', () => {
     ])
       expect(result).not.toHaveProperty(field);
   });
+});
+
+it('does not invent findings for incomplete or uncertain evidence', () => {
+  expect(() => toMobileResult({})).toThrow(/evidence/);
+  expect(() =>
+    toMobileResult({
+      evidenceSufficient: false,
+      damageAssessment: { damageType: 'crack' },
+    })
+  ).toThrow(/evidence/);
+  const value = toAnalysisResult({
+    needsOnsiteInspection: true,
+    contractorAdvice: { estimatedCost: { min: 30, max: 80 } },
+  });
+  expect(value.severity).toBeUndefined();
+  expect(value.estimatedCostMax).toBeUndefined();
 });

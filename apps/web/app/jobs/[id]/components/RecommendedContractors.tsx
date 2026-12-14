@@ -73,8 +73,8 @@ export function RecommendedContractors({ jobId }: { jobId: string }) {
       <h2 className='t-h4'>Contractors to consider</h2>
       <p className='t-meta' style={{ marginTop: 6, maxWidth: 560 }}>
         Suggested for this job using skills, service area, ratings and
-        availability. These are suggestions, not bids. Review their profiles and
-        choose from the quotes you receive.
+        availability. Paid contractor plans can improve placement. Review
+        profiles and compare the quotes you receive.
       </p>
       <ul style={{ listStyle: 'none', padding: 0, margin: '16px 0 0' }}>
         {matches.map((match) => {

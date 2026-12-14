@@ -160,14 +160,21 @@ describe('AIPricingWidget Component', () => {
   it('refreshes automatic pricing when location, urgency or budget changes', () => {
     const ui = render(<AIPricingWidget jobInput={mockJobInput} autoAnalyze />);
     expect(mockAnalyzePricing).toHaveBeenCalledTimes(1);
-    const revised = { ...mockJobInput, location: 'York', urgency: 'high' as const, homeownerBudget: 350 };
+    const revised = {
+      ...mockJobInput,
+      location: 'York',
+      urgency: 'high' as const,
+      homeownerBudget: 350,
+    };
     ui.rerender(<AIPricingWidget jobInput={revised} autoAnalyze />);
     expect(mockAnalyzePricing).toHaveBeenLastCalledWith(revised);
     expect(mockAnalyzePricing).toHaveBeenCalledTimes(2);
   });
 
   it('does not repeat pricing for a new object containing the same values', () => {
-    const ui = render(<AIPricingWidget jobInput={{ ...mockJobInput }} autoAnalyze />);
+    const ui = render(
+      <AIPricingWidget jobInput={{ ...mockJobInput }} autoAnalyze />
+    );
     ui.rerender(<AIPricingWidget jobInput={{ ...mockJobInput }} autoAnalyze />);
     expect(mockAnalyzePricing).toHaveBeenCalledTimes(1);
   });
@@ -304,9 +311,9 @@ describe('AIPricingWidget Component', () => {
 
       expect(getByText('Suggested Price Range')).toBeTruthy();
       expect(getByText('£150 - £250')).toBeTruthy();
-      expect(getByText('Optimal: £200')).toBeTruthy();
+      expect(getByText(/Rough guide based on trade/)).toBeTruthy();
       expect(getByText('Moderate')).toBeTruthy();
-      expect(getByText('85% confident')).toBeTruthy();
+      expect(() => getByText('85% confident')).toThrow();
     });
 
     it('should toggle expanded state when header is pressed', () => {
@@ -342,7 +349,7 @@ describe('AIPricingWidget Component', () => {
       expect(getByText('Urgency')).toBeTruthy();
     });
 
-    it('should show market context when expanded', () => {
+    it('does not present sample data as local market evidence', () => {
       const { getByText } = render(
         <AIPricingWidget jobInput={mockJobInput} showDetails />
       );
@@ -350,11 +357,8 @@ describe('AIPricingWidget Component', () => {
       // Expand
       fireEvent.press(getByText('Pricing Estimate'));
 
-      expect(getByText('Market Context')).toBeTruthy();
-      expect(getByText('Average Price')).toBeTruthy();
-      expect(getByText('£190')).toBeTruthy();
-      expect(getByText('Demand Level')).toBeTruthy();
-      expect(getByText('Medium')).toBeTruthy();
+      expect(() => getByText('Market Context')).toThrow();
+      expect(() => getByText('Demand Level')).toThrow();
     });
 
     it('should show homeowner insights when expanded', () => {
@@ -491,7 +495,7 @@ describe('AIPricingWidget Component', () => {
   });
 
   describe('Confidence Color Logic', () => {
-    it('should use success color for high confidence (>= 0.8)', () => {
+    it('does not display uncalibrated high confidence (>= 0.8)', () => {
       const highConfidenceAnalysis = { ...mockAnalysis, confidence: 0.9 };
 
       (useAIPricing as jest.Mock).mockReturnValue({
@@ -509,10 +513,10 @@ describe('AIPricingWidget Component', () => {
 
       const { getByText } = render(<AIPricingWidget jobInput={mockJobInput} />);
 
-      expect(getByText('90% confident')).toBeTruthy();
+      expect(() => getByText('90% confident')).toThrow();
     });
 
-    it('should use warning color for medium confidence (0.6-0.8)', () => {
+    it('does not display uncalibrated medium confidence (0.6-0.8)', () => {
       const mediumConfidenceAnalysis = { ...mockAnalysis, confidence: 0.7 };
 
       (useAIPricing as jest.Mock).mockReturnValue({
@@ -530,10 +534,10 @@ describe('AIPricingWidget Component', () => {
 
       const { getByText } = render(<AIPricingWidget jobInput={mockJobInput} />);
 
-      expect(getByText('70% confident')).toBeTruthy();
+      expect(() => getByText('70% confident')).toThrow();
     });
 
-    it('should use error color for low confidence (< 0.6)', () => {
+    it('does not display uncalibrated low confidence (< 0.6)', () => {
       const lowConfidenceAnalysis = { ...mockAnalysis, confidence: 0.5 };
 
       (useAIPricing as jest.Mock).mockReturnValue({
@@ -551,7 +555,7 @@ describe('AIPricingWidget Component', () => {
 
       const { getByText } = render(<AIPricingWidget jobInput={mockJobInput} />);
 
-      expect(getByText('50% confident')).toBeTruthy();
+      expect(() => getByText('50% confident')).toThrow();
     });
   });
 
@@ -595,7 +599,7 @@ describe('AIPricingWidget Component', () => {
       ['medium', 'Medium', 'warning'],
       ['low', 'Low', 'success'],
     ])(
-      'should display %s demand level correctly',
+      'ignores obsolete %s demand data',
       (demandLevel, displayText, colorType) => {
         const analysisWithDemand = {
           ...mockAnalysis,
@@ -617,7 +621,7 @@ describe('AIPricingWidget Component', () => {
         // Expand to see market context
         fireEvent.press(getByText('Pricing Estimate'));
 
-        expect(getByText(displayText)).toBeTruthy();
+        expect(() => getByText('Demand Level')).toThrow();
       }
     );
   });

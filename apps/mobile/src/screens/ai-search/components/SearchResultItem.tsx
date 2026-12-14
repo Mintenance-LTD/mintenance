@@ -7,18 +7,21 @@ import { formatCurrency } from '../../../utils/formatCurrency';
 import { styles } from '../theme/styles';
 import { getTypeConfig } from '../theme/typeConfig';
 
-/**
- * One search result row — icon, title/description, location/price/rating
- * metadata, and a relevance-score badge.
- * Extracted 2026-05-09 (AUDIT_PUNCH_LIST P2 #44e).
- */
-export function SearchResultItem({ result }: { result: SearchResult }) {
+export function SearchResultItem({
+  result,
+  onPress,
+}: {
+  result: SearchResult;
+  onPress: () => void;
+}) {
   const config = getTypeConfig(result.type);
   return (
     <TouchableOpacity
       style={styles.resultItem}
+      onPress={onPress}
+      accessibilityHint='View contractor profile'
       accessibilityRole='button'
-      accessibilityLabel={`${result.type}: ${result.title}. ${result.description}. ${Math.round(result.relevanceScore * 100)}% match`}
+      accessibilityLabel={`${result.type}: ${result.title}. ${result.description}`}
     >
       <View style={[styles.resultIconWrap, { backgroundColor: config.bg }]}>
         <Ionicons name={config.icon} size={20} color={config.color} />
@@ -37,15 +40,15 @@ export function SearchResultItem({ result }: { result: SearchResult }) {
               </Text>
             </View>
           )}
-          {result.metadata.price && (
+          {!!result.metadata.price && (
             <View style={styles.metadataItem}>
               <Ionicons name='cash-outline' size={13} color={me.ink3} />
               <Text style={styles.metadataText}>
-                {formatCurrency(Number(result.metadata.price))}
+                {formatCurrency(Number(result.metadata.price))}/hr
               </Text>
             </View>
           )}
-          {result.metadata.rating && (
+          {!!result.metadata.rating && (
             <View style={styles.metadataItem}>
               <Ionicons name='star' size={13} color={me.accent} />
               <Text style={styles.metadataText}>
@@ -55,11 +58,7 @@ export function SearchResultItem({ result }: { result: SearchResult }) {
           )}
         </View>
       </View>
-      <View style={styles.relevanceScore}>
-        <Text style={styles.scoreText}>
-          {Math.round(result.relevanceScore * 100)}%
-        </Text>
-      </View>
+      <Ionicons name='chevron-forward' size={20} color={me.ink2} />
     </TouchableOpacity>
   );
 }

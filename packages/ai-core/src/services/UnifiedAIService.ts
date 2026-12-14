@@ -134,13 +134,6 @@ export class UnifiedAIService {
       if (this.config.performance.cacheEnabled) {
         this.saveToCache(cacheKey, assessment);
       }
-      // Collect training data if enabled
-      if (
-        this.config.features.enableTrainingDataCollection &&
-        assessment.trainingData
-      ) {
-        await this.submitTrainingData(assessment.trainingData);
-      }
       return {
         success: true,
         data: assessment,
@@ -306,98 +299,87 @@ export class UnifiedAIService {
    * Submit training data for model improvement
    */
   async submitTrainingData(
-    data: TrainingDataEntry
+    _data: TrainingDataEntry
   ): Promise<AIServiceResponse<boolean>> {
-    try {
-      const response = await this.apiClient.post('/api/training/submit', data);
-      return {
-        success: true,
-        data: true,
-        metadata: createMetadata(response),
-      };
-    } catch (error) {
-      return this.handleError(error, 'Training data submission failed');
-    }
+    return {
+      success: false,
+      error: {
+        code: 'UNSUPPORTED_ACTION',
+        message: 'Training is disabled during beta.',
+        retryable: false,
+        fallbackUsed: false,
+      },
+      metadata: createEmptyMetadata(),
+    };
   }
   /**
-   * Submit user corrections for training
+   * Legacy correction calls cannot establish photo provenance or training consent.
    */
   async submitCorrections(
-    assessmentId: string,
-    corrections: UserCorrection[]
+    _assessmentId: string,
+    _corrections: UserCorrection[]
   ): Promise<AIServiceResponse<boolean>> {
-    try {
-      const response = await this.apiClient.post('/api/training/corrections', {
-        assessmentId,
-        corrections,
-      });
-      return {
-        success: true,
-        data: true,
-        metadata: createMetadata(response),
-      };
-    } catch (error) {
-      return this.handleError(error, 'Correction submission failed');
-    }
+    return {
+      success: false,
+      error: {
+        code: 'UNSUPPORTED_ACTION',
+        message: 'Report corrections through the saved assessment activity.',
+        retryable: false,
+        fallbackUsed: false,
+      },
+      metadata: createEmptyMetadata(),
+    };
   }
   /**
    * Get AI usage metrics
    */
   async getUsageMetrics(
-    period: 'daily' | 'weekly' | 'monthly'
+    _period: 'daily' | 'weekly' | 'monthly'
   ): Promise<AIServiceResponse<UsageMetrics[]>> {
-    try {
-      const response = await this.apiClient.get<UsageMetrics[]>(
-        '/api/ai/metrics',
-        { params: { period } }
-      );
-      return {
-        success: true,
-        data: response.data,
-        metadata: createMetadata(response),
-      };
-    } catch (error) {
-      return this.handleError(error, 'Failed to fetch usage metrics');
-    }
+    return {
+      success: false,
+      error: {
+        code: 'UNSUPPORTED_ACTION',
+        message: 'Usage metrics are unavailable in this client.',
+        retryable: false,
+        fallbackUsed: false,
+      },
+      metadata: createEmptyMetadata(),
+    };
   }
   /**
    * Start model training (admin only)
    */
   async startModelTraining(
-    config: ModelTrainingConfig
+    _config: ModelTrainingConfig
   ): Promise<AIServiceResponse<{ trainingId: string }>> {
-    try {
-      const response = await this.apiClient.post<{ trainingId: string }>(
-        '/api/training/start',
-        config
-      );
-      return {
-        success: true,
-        data: response.data,
-        metadata: createMetadata(response),
-      };
-    } catch (error) {
-      return this.handleError(error, 'Failed to start model training');
-    }
+    return {
+      success: false,
+      error: {
+        code: 'UNSUPPORTED_ACTION',
+        message: 'Training is disabled during beta.',
+        retryable: false,
+        fallbackUsed: false,
+      },
+      metadata: createEmptyMetadata(),
+    };
   }
   /**
    * Get training progress
    */
   async getTrainingProgress(
-    trainingId: string
+    _trainingId: string
   ): Promise<AIServiceResponse<TrainingProgress>> {
-    try {
-      const response = await this.apiClient.get<TrainingProgress>(
-        `/api/training/${trainingId}/progress`
-      );
-      return {
-        success: true,
-        data: response.data,
-        metadata: createMetadata(response),
-      };
-    } catch (error) {
-      return this.handleError(error, 'Failed to fetch training progress');
-    }
+    return {
+      success: false,
+      error: {
+        code: 'UNSUPPORTED_ACTION',
+        message: 'Training is disabled during beta.',
+        retryable: false,
+        fallbackUsed: false,
+      },
+      metadata: createEmptyMetadata(),
+    };
   }
   /**
    * Complete agent actions
@@ -407,22 +389,18 @@ export class UnifiedAIService {
     action: string,
     context: unknown
   ): Promise<AIServiceResponse<unknown>> {
-    const agentEndpoints: { [key: string]: string } = {
-      BidAcceptanceAgent: '/api/agents/bid-acceptance',
-      SchedulingAgent: '/api/agents/scheduling',
-      NotificationAgent: '/api/agents/notification',
-      DisputeResolutionAgent: '/api/agents/dispute-resolution',
-      EscrowReleaseAgent: '/api/agents/escrow-release',
-      JobStatusAgent: '/api/agents/job-status',
-      PredictiveAgent: '/api/agents/predictive',
-    };
-    const endpoint = agentEndpoints[agentName];
+    // Never send actions to nonexistent routes or accept bids automatically.
+    const endpoint =
+      agentName === 'BidAcceptanceAgent' &&
+      ['evaluate', 'recommend'].includes(action)
+        ? '/api/agents/bid-acceptance'
+        : null;
     if (!endpoint) {
       return {
         success: false,
         error: {
-          code: 'INVALID_AGENT',
-          message: `Unknown agent: ${agentName}`,
+          code: 'UNSUPPORTED_ACTION',
+          message: 'Use the dedicated job workflow for this action.',
           retryable: false,
           fallbackUsed: false,
         },

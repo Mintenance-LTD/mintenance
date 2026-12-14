@@ -86,7 +86,7 @@ export type JobsStackParamList = {
   QuoteAmendments: { jobId: string };
   JobsList: undefined;
   JobDetails: { jobId: string };
-  JobPosting: { presetCategory?: string } | undefined;
+  JobPosting: { presetCategory?: string; photoDraftKey?: string } | undefined;
   // 2026-05-23: PostJobWizard route retired. Silver-mode users no
   // longer need a separate screen — JobPostingScreen now plumbs
   // `silverMode` down to JobPostingFormFields (1.35× scale +

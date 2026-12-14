@@ -1,26 +1,6 @@
 import { logger } from '../utils/logger';
 
-/**
- * AUDIT_PUNCH_LIST P1 #18 (B6-P1-1) — DEPRECATED-NAMING WARNING.
- *
- * Despite the name, this service does NOT call any AI / LLM / model.
- * It is a deterministic, client-side heuristic that combines:
- *   - A static `BASE_RATES` lookup table (~£140-£250 by category)
- *   - An urgency multiplier (low / medium / high)
- *   - A rough complexity heuristic from description length + keywords
- *
- * The server's `PricingAgent` is the actual AI surface and may
- * disagree with this client-side estimate — homeowners should not
- * be told the suggestion is "AI-powered" since they'll trust it
- * more than warranted, and contractors will be confused when their
- * server-side score diverges.
- *
- * Renaming the file/class is invasive (8 importers + a __mocks__).
- * The class name is kept for now; user-facing strings have been
- * toned down ("Pricing Estimate" / "Estimated price" instead of "AI
- * Suggestion" / "AI-powered"). A full rename + server-routed
- * estimator is tracked as a follow-up.
- */
+/** Offline budget guide. Fixed category rates, urgency and scope only. */
 
 // Types previously in ./pricing/types - inlined since pricing/ was removed
 export interface JobPricingInput {
@@ -38,12 +18,6 @@ export interface PricingFactor {
   description: string;
 }
 
-export interface MarketData {
-  averagePrice: number;
-  demandLevel: 'low' | 'medium' | 'high';
-  competitorCount: number;
-}
-
 export interface SuggestedPrice {
   min: number;
   max: number;
@@ -52,9 +26,9 @@ export interface SuggestedPrice {
 
 export interface PricingAnalysis {
   suggestedPrice: SuggestedPrice;
-  confidence: number;
+
   factors: PricingFactor[];
-  marketData: MarketData;
+
   recommendations: string[];
   complexity: 'simple' | 'moderate' | 'complex' | 'specialist';
 }
@@ -114,21 +88,17 @@ class AIPricingEngine {
       const max = Math.round(optimal * 1.35);
 
       const factors = this.generateFactors(input, urgencyMult, complexityMult);
-      const marketData = this.estimateMarketData(input, baseRate);
       const recommendations = this.generateRecommendations(input, optimal);
 
       const analysis: PricingAnalysis = {
         suggestedPrice: { min, max, optimal },
-        confidence: 0.7,
         factors,
-        marketData,
         recommendations,
         complexity,
       };
 
       logger.info('Pricing analysis completed', {
         optimal,
-        confidence: analysis.confidence,
         complexity,
       });
 
@@ -209,26 +179,10 @@ class AIPricingEngine {
     factors.push({
       name: 'Category Rate',
       impact: 0,
-      description: `Based on average ${input.category} rates in your area`,
+      description: `Based on a fixed guide rate for ${input.category}`,
     });
 
     return factors;
-  }
-
-  private estimateMarketData(
-    input: JobPricingInput,
-    baseRate: number
-  ): MarketData {
-    return {
-      averagePrice: baseRate,
-      demandLevel:
-        input.urgency === 'high'
-          ? 'high'
-          : input.urgency === 'low'
-            ? 'low'
-            : 'medium',
-      competitorCount: Math.floor(Math.random() * 10) + 5,
-    };
   }
 
   private generateRecommendations(
@@ -241,7 +195,7 @@ class AIPricingEngine {
 
     if (input.homeownerBudget && input.homeownerBudget < optimal * 0.8) {
       recommendations.push(
-        'Your budget is below the market average - consider increasing for quality work'
+        'Your budget is below this rough guide. Compare written quotes.'
       );
     }
 
@@ -264,19 +218,13 @@ class AIPricingEngine {
         max: Math.round(baseRate * 1.35),
         optimal: baseRate,
       },
-      confidence: 0.5,
       factors: [
         {
           name: 'Category Base Rate',
           impact: 0,
-          description: 'Estimated from category averages',
+          description: 'Based on a fixed category rate',
         },
       ],
-      marketData: {
-        averagePrice: baseRate,
-        demandLevel: 'medium',
-        competitorCount: 8,
-      },
       recommendations: ['Add more details for a more accurate estimate'],
       complexity: 'moderate',
     };

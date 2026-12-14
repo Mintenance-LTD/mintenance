@@ -1,3 +1,5 @@
+import { workflowCoverage } from '@/lib/ai/workflow-coverage';
+import { isTrainingReuseAllowed } from '@/lib/services/building-surveyor/training-reuse-policy';
 import { NextResponse } from 'next/server';
 import { withApiHandler } from '@/lib/api/with-api-handler';
 import { RATE_LIMIT_TIERS } from '@/lib/api/rate-limit-tiers';
@@ -13,6 +15,7 @@ export const GET = withApiHandler(
   async () => {
     const supabase = serverSupabase;
 
+    const since = new Date(Date.now() - 30 * 86400000).toISOString();
     // Run all queries in parallel
     const [
       shadowRes,
@@ -21,6 +24,8 @@ export const GET = withApiHandler(
       calibrationRes,
       assessmentStatsRes,
       routingRes,
+      recentChecks,
+      recentForecasts,
     ] = await Promise.all([
       // Shadow comparisons stats
       supabase
@@ -70,6 +75,20 @@ export const GET = withApiHandler(
         )
         .order('created_at', { ascending: false })
         .limit(200),
+      supabase
+        .from('building_assessments')
+        .select(
+          'validation_status, state:assessment_data->analysis->>state, outcome:assessment_data->>outcome'
+        )
+        .gte('created_at', since)
+        .order('created_at', { ascending: false })
+        .limit(500),
+      supabase
+        .from('risk_predictions')
+        .select('job_id,outcome_occurred')
+        .gte('created_at', since)
+        .order('created_at', { ascending: false })
+        .limit(500),
     ]);
 
     // Process shadow stats
@@ -159,7 +178,9 @@ export const GET = withApiHandler(
         .map(([category, count]) => ({ category, count }))
         .sort((a, b) => b.count - a.count),
       trainingThreshold: 200,
-      readyForTraining: buffer.filter((b) => !b.used_in_training).length >= 200,
+      readyForTraining:
+        isTrainingReuseAllowed() &&
+        buffer.filter((b) => !b.used_in_training).length >= 200,
     };
 
     // Process training jobs
@@ -268,6 +289,13 @@ export const GET = withApiHandler(
     };
 
     return NextResponse.json({
+      coverage:
+        recentChecks.error || recentForecasts.error
+          ? null
+          : workflowCoverage(
+              recentChecks.data ?? [],
+              recentForecasts.data ?? []
+            ),
       shadow: shadowStats,
       buffer: bufferStats,
       training: trainingStats,

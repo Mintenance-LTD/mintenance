@@ -22,7 +22,7 @@ const draftSchema = z.object({
   payer_email: z.string().optional(),
   room_ids: z.array(z.string()).optional(),
 });
-/** Session-only, account-scoped recovery. Files must be reselected after reload. */
+/** Session-only, account-scoped recovery. Only the assessment ID can be recovered, never a signed URL. */
 export function useJobDraft(
   userId: string | undefined,
   context: string,
@@ -34,12 +34,14 @@ export function useJobDraft(
   const [loaded, setLoaded] = useState<string | null>(null);
   const request = useRef<string | null>(null);
   const submitted = useRef(false);
+  const [checkId, saveCheckId] = useState<string>();
   const [restored, setRestored] = useState(false);
   useEffect(() => {
     if (!key || loaded === key) return;
     submitted.current = false;
     request.current = null;
     setRestored(false);
+    saveCheckId(undefined);
     let restoredForm =
       sourceForm ?? initialFormDataFromParams(new URLSearchParams(context));
     try {
@@ -55,6 +57,8 @@ export function useJobDraft(
             }
           : parsed.data;
         setRestored(true);
+        if (z.uuid().safeParse(saved.checkId).success)
+          saveCheckId(saved.checkId);
         if (z.uuid().safeParse(saved.requestId).success)
           request.current = saved.requestId;
       }
@@ -72,24 +76,26 @@ export function useJobDraft(
       try {
         sessionStorage.setItem(
           key,
-          JSON.stringify({ form, requestId: request.current })
+          JSON.stringify({ form, requestId: request.current, checkId })
         );
       } catch {
         /* Keep the in-memory draft. */
       }
     }, 300);
     return () => clearTimeout(timer);
-  }, [key, loaded, form]);
+  }, [key, loaded, form, checkId]);
   return {
     ready: !!key && loaded === key,
     restored,
+    checkId,
+    saveCheckId,
     submissionId: () => {
       request.current ||= crypto.randomUUID();
       if (key)
         try {
           sessionStorage.setItem(
             key,
-            JSON.stringify({ form, requestId: request.current })
+            JSON.stringify({ form, requestId: request.current, checkId })
           );
         } catch {
           /* Keep the same in-memory request ID. */

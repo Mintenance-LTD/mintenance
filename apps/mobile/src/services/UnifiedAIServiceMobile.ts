@@ -7,11 +7,23 @@
  * Mobile AI Service Wrapper
  * Provides all AI functionality to mobile app using the unified service
  */
-import { UnifiedAIService, BuildingAssessment, PricingRecommendation, AgentDecision, SearchResult, SearchFilters, ESGScore, ImageAnalysis, SemanticSearchQuery, AgentContext, AIServiceConfig, UserCorrection } from '@mintenance/ai-core';
+import {
+  UnifiedAIService,
+  BuildingAssessment,
+  PricingRecommendation,
+  AgentDecision,
+  SearchResult,
+  SearchFilters,
+  ESGScore,
+  ImageAnalysis,
+  SemanticSearchQuery,
+  AgentContext,
+  AIServiceConfig,
+  UserCorrection,
+} from '@mintenance/ai-core';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { config } from '../config/environment';
 import { logger } from '@mintenance/shared';
-import { buildFallbackAssessment } from './aiFallbacks';
 
 // Mobile-specific configuration
 const mobileConfig: AIServiceConfig = {
@@ -35,8 +47,8 @@ const mobileConfig: AIServiceConfig = {
     enableSAM3: false,
     enableShadowMode: false, // Testing in production
     enableABTesting: true,
-    enableContinuousLearning: true,
-    enableTrainingDataCollection: true,
+    enableContinuousLearning: false,
+    enableTrainingDataCollection: false,
   },
   performance: {
     timeout: 30000,
@@ -110,11 +122,10 @@ class UnifiedAIServiceMobile {
         return response.data;
       }
 
-      // Use fallback if API fails
-      return this.getFallbackAssessment(images, jobDetails);
+      return null;
     } catch (error) {
       logger.error('Building assessment failed:', error, { service: 'mobile' });
-      return this.getFallbackAssessment(images, jobDetails);
+      return null;
     }
   }
 
@@ -235,7 +246,7 @@ class UnifiedAIServiceMobile {
   }
 
   /**
-   * Submit corrections for training
+   * Legacy client entry point. Use photo-linked activity for corrections.
    */
   async submitCorrections(
     assessmentId: string,
@@ -377,17 +388,6 @@ class UnifiedAIServiceMobile {
         service: 'mobile',
       });
     }
-  }
-
-  /**
-   * Fallback assessment for offline/error scenarios.
-   * Delegates to the extracted helper in ./aiFallbacks.
-   */
-  private getFallbackAssessment(
-    images: string[],
-    jobDetails?: { category?: string }
-  ): BuildingAssessment | null {
-    return buildFallbackAssessment(images, jobDetails);
   }
 
   /**

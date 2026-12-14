@@ -3,7 +3,9 @@
 // Reads AI-prefill query params via useSearchParams — per-request.
 export const dynamic = 'force-dynamic';
 
-import React, { useState, useEffect, useRef } from 'react';
+import { RestoreCheckedPhotos } from './_components/restore-checked-photos';
+import { VisibleEvidenceCard } from '@/components/building-surveyor/VisibleEvidenceCard';
+import React, { useState, useEffect } from 'react';
 import { logger } from '@mintenance/shared';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
@@ -35,57 +37,6 @@ import { ReviewStep } from './_components/review-step';
 import { StepNavigation } from './_components/step-navigation';
 import { useTenantJobSource } from './hooks/useTenantJobSource';
 import { ReportPhotoPicker } from './_components/report-photo-picker';
-
-/** Map AI damage type to job service category */
-function mapDamageTypeToCategory(damageType: string): string | null {
-  const t = damageType.toLowerCase().replace(/[_-]/g, ' ');
-  const map: [string, string[]][] = [
-    [
-      'plumbing',
-      ['water', 'pipe', 'leak', 'plumbing', 'drain', 'burst', 'flood', 'damp'],
-    ],
-    [
-      'electrical',
-      ['electrical', 'wiring', 'circuit', 'power', 'socket', 'light'],
-    ],
-    ['heating', ['heating', 'boiler', 'radiator', 'gas', 'thermostat']],
-    ['roofing', ['roof', 'tile', 'gutter', 'chimney', 'flashing', 'slate']],
-    [
-      'carpentry',
-      ['wood', 'timber', 'door', 'window', 'frame', 'rot', 'carpentry'],
-    ],
-    ['painting', ['paint', 'decorat', 'render', 'plaster']],
-    ['flooring', ['floor', 'laminate', 'carpet', 'vinyl']],
-    ['hvac', ['hvac', 'ventilation', 'air condition', 'ductwork']],
-    [
-      'handyman',
-      ['structural', 'foundation', 'crack', 'subsidence', 'general', 'minor'],
-    ],
-  ];
-  for (const [cat, keywords] of map) {
-    if (keywords.some((kw) => t.includes(kw))) return cat;
-  }
-  return null;
-}
-
-/** Map AI urgency string to form urgency value */
-function mapAIUrgency(
-  aiUrgency: string
-): 'low' | 'medium' | 'high' | 'emergency' | null {
-  const u = aiUrgency.toLowerCase();
-  if (
-    ['emergency', 'critical', 'immediate', 'dangerous'].some((k) =>
-      u.includes(k)
-    )
-  )
-    return 'emergency';
-  if (['urgent', 'high'].some((k) => u.includes(k))) return 'high';
-  if (['moderate', 'medium', 'soon'].some((k) => u.includes(k)))
-    return 'medium';
-  if (['low', 'minor', 'routine', 'flexible'].some((k) => u.includes(k)))
-    return 'low';
-  return null;
-}
 
 export default function CreateJobPage2025() {
   const searchParams = useSearchParams();
@@ -146,18 +97,13 @@ function CreateJobForm({
     Record<string, string>
   >({});
   const [preferredDate, setPreferredDate] = useState('');
-  const aiAutoFilledRef = useRef(false);
 
   const imageUpload = useImageUpload({
     maxImages: 10,
     onError: (error) => toast.error(error),
   });
 
-  const buildingAssessment = useBuildingAssessment({
-    onError: (error) => {
-      toast.error(`AI Assessment unavailable: ${error}`, { duration: 5000 });
-    },
-  });
+  const buildingAssessment = useBuildingAssessment();
 
   // The account-scoped draft hook also handles URL context changes.
 
@@ -237,60 +183,32 @@ function CreateJobForm({
       ? selectedProperty
       : undefined;
   usePhotoAssessmentTrigger({
-    images: imageUpload.uploadedImages,
+    images: imageUpload.assessmentImages,
     isAssessing: buildingAssessment.isAssessing,
     location: formData.location || selectedProperty?.address || undefined,
     propertyType: selectedProperty?.property_type || undefined,
     assess: buildingAssessment.assessBuilding,
   });
-  // Auto-fill form fields from AI assessment results.
-  //
-  // AUDIT_PUNCH_LIST P2 #66 (A-P2-4) — `mapDamageTypeToCategory` and
-  // `mapAIUrgency` are top-level function declarations (lines 33+65)
-  // so they have stable identity across renders. `setFormData` and
-  // `aiAutoFilledRef` are React-stable. The only meaningful dep is
-  // `buildingAssessment.assessment` — this is the trigger AND the
-  // only mutable input. The previous `// eslint-disable-line` was
-  // a leftover from a refactor and the disable is no longer needed.
+  // Never submit an old response for photos that have since changed.
+  const currentPhotos =
+    imageUpload.assessmentImages.length > 0 &&
+    buildingAssessment.assessedKey ===
+      JSON.stringify(imageUpload.assessmentImages);
+  const currentAssessment = currentPhotos
+    ? buildingAssessment.assessment
+    : null;
+  const currentObservation = currentPhotos
+    ? buildingAssessment.observation
+    : null;
+
+  const checkedId =
+    currentAssessment?.assessmentId ?? currentObservation?.assessmentId;
+  const { saveCheckId } = draft;
   useEffect(() => {
-    if (!buildingAssessment.assessment || aiAutoFilledRef.current) return;
-    aiAutoFilledRef.current = true;
-
-    const assessment = buildingAssessment.assessment;
-    const suggestions: string[] = [];
-    const suggestedCategory = mapDamageTypeToCategory(
-      assessment.damageAssessment.damageType
-    );
-    const suggestedUrgency = mapAIUrgency(assessment.urgency.urgency);
-
-    setFormData((prev) => {
-      const updates: Partial<JobFormData> = {};
-
-      if (!prev.category && suggestedCategory) {
-        updates.category = suggestedCategory;
-      }
-
-      if (suggestedUrgency) {
-        updates.urgency = suggestedUrgency;
-      }
-
-      // 2026-05-22: AI cost estimate is shown read-only in BudgetStep
-      // as a homeowner hint — it is no longer written back to the form
-      // state since budget input was removed.
-
-      if (Object.keys(updates).length === 0) return prev;
-      return { ...prev, ...updates };
-    });
-
-    if (suggestedCategory) suggestions.push(suggestedCategory);
-    if (suggestedUrgency) suggestions.push(suggestedUrgency);
-
-    if (suggestions.length > 0) {
-      toast.success(`Mint AI suggested: ${suggestions.join(' · ')}`, {
-        duration: 5000,
-      });
-    }
-  }, [buildingAssessment.assessment]);
+    if (typeof checkedId === 'string') saveCheckId(checkedId);
+    else if (imageUpload.imagePreviews.length && !currentPhotos)
+      saveCheckId(undefined);
+  }, [checkedId, imageUpload.imagePreviews, currentPhotos, saveCheckId]);
 
   const handleSubmit = async () => {
     if (reportId && (!sourceForm || !draft.ready)) return;
@@ -360,7 +278,7 @@ function CreateJobForm({
         formData: submissionForm,
         photoUrls: imageUrls,
         csrfToken: csrfToken || '',
-        aiAssessment: buildingAssessment.assessment || undefined,
+        aiAssessmentId: typeof checkedId === 'string' ? checkedId : undefined,
         // 2026-05-12 fix: preferredDate was collected by BudgetStep
         // but never persisted. Now flows into `requirements.preferred_start_date`
         // (see submitJob.ts) so the value at least survives until a
@@ -501,7 +419,7 @@ function CreateJobForm({
     formData.description.length >= VALIDATION.MIN_DESCRIPTION_LENGTH
   );
   // Photos are required on every job (2026-05-22).
-  const canProceedStep2 = hasImages;
+  const canProceedStep2 = hasImages && !imageUpload.isUploading;
   const canProceedStep3 = !!formData.urgency;
 
   const canProceedNext =
@@ -537,8 +455,10 @@ function CreateJobForm({
             />
             {draft.restored && (
               <p role='status' className='mb-4 text-sm'>
-                Saved job details restored. Re-select your photos before
-                submitting.
+                Saved job details restored.{' '}
+                {draft.checkId
+                  ? 'You can restore checked photos in the photos step.'
+                  : 'Re-select your photos before submitting.'}
               </p>
             )}
             <ProgressBar currentStep={currentStep} steps={STEPS} />
@@ -580,13 +500,88 @@ function CreateJobForm({
                       reload={retryReport}
                     />
                   )}
+                  {draft.ready && draft.checkId && !hasImages && (
+                    <RestoreCheckedPhotos
+                      key={draft.checkId}
+                      id={draft.checkId}
+                      addFiles={imageUpload.addFiles}
+                    />
+                  )}
                   <PhotosStep
                     imagePreviews={imageUpload.imagePreviews}
                     onFileChange={handleFileChange}
                     onRemoveImage={imageUpload.removeImage}
                     isAssessing={buildingAssessment.isAssessing}
-                    assessment={buildingAssessment.assessment}
+                    assessment={currentAssessment}
                   />
+                  {hasImages &&
+                    !currentPhotos &&
+                    !buildingAssessment.isAssessing && (
+                      <div className='mt-5 rounded-xl bg-emerald-50 p-4 text-sm text-emerald-950'>
+                        <p>
+                          Optional. Upload a private copy for a photo check
+                          before posting. Review any findings alongside your own
+                          description.
+                        </p>
+                        <button
+                          type='button'
+                          className='mt-2 min-h-11 rounded-lg bg-emerald-800 px-5 font-semibold text-white disabled:opacity-60'
+                          disabled={imageUpload.isUploading}
+                          onClick={() =>
+                            void imageUpload.uploadForAssessment().catch(() => {
+                              /* The upload hook shows the error. */
+                            })
+                          }
+                        >
+                          {imageUpload.isUploading
+                            ? 'Uploading…'
+                            : 'Check photos'}
+                        </button>
+                      </div>
+                    )}
+                  {currentObservation && (
+                    <VisibleEvidenceCard
+                      evidence={currentObservation.visualEvidence}
+                    />
+                  )}
+                  {currentPhotos &&
+                    buildingAssessment.assessmentError &&
+                    !buildingAssessment.isAssessing && (
+                      <div
+                        className='mt-4 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950'
+                        role='status'
+                      >
+                        <p className='font-semibold'>
+                          We couldn’t complete the photo check
+                        </p>
+                        <p className='my-2'>
+                          {buildingAssessment.assessmentError}
+                        </p>
+                        <p>
+                          Use a well-lit overview and a close-up. You can
+                          continue with your written description.
+                        </p>
+                        <button
+                          className='mt-2 min-h-11 font-semibold underline'
+                          type='button'
+                          onClick={() =>
+                            void buildingAssessment.assessBuilding(
+                              imageUpload.assessmentImages,
+                              {
+                                location:
+                                  formData.location ||
+                                  selectedProperty?.address ||
+                                  undefined,
+                                propertyType:
+                                  selectedProperty?.property_type || undefined,
+                              }
+                            )
+                          }
+                        >
+                          Retry photo check
+                        </button>
+                      </div>
+                    )}
                 </>
               )}
 
@@ -597,9 +592,7 @@ function CreateJobForm({
                   hasImages={hasImages}
                   preferredDate={preferredDate}
                   setPreferredDate={setPreferredDate}
-                  aiSuggestedBudget={
-                    buildingAssessment.assessment?.estimatedCost || null
-                  }
+                  aiSuggestedBudget={currentAssessment?.estimatedCost || null}
                 />
               )}
 
@@ -608,7 +601,7 @@ function CreateJobForm({
                   formData={formData}
                   selectedProperty={selectedProperty}
                   imagePreviews={imageUpload.imagePreviews}
-                  assessment={buildingAssessment.assessment}
+                  assessment={currentAssessment}
                   onEditStep={setCurrentStep}
                 />
               )}

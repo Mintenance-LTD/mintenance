@@ -1,8 +1,4 @@
-import {
-  VisibleEvidenceCard,
-  isObservationResult,
-  type ObservationResult,
-} from '../../components/ai/VisibleEvidenceCard';
+import { type ObservationResult } from '../../components/ai/VisibleEvidenceCard';
 import React, { useEffect, useState } from 'react';
 import {
   View,
@@ -24,42 +20,33 @@ import { useTranslation } from 'react-i18next';
 import { ScreenHeader } from '../../components/shared';
 import { Button } from '../../components/ui/Button';
 import { Card } from '../../components/ui/Card';
-import { Badge } from '../../components/ui/Badge';
+import { PhotoFindings } from '../../components/ai/BuildingAssessmentCard';
+import { preparePhotoDraft } from './photoJobDraft';
+import { useAuth } from '../../contexts/AuthContext';
 import type { RootStackParamList } from '../../navigation/types';
 import { me } from '../../design-system/mint-editorial';
-import { analyzeWithMintAI, type AnalysisResult } from './analyzeWithMintAI';
+import {
+  analyzeWithMintAI,
+  photoCheckError,
+  type AnalysisResult,
+} from './analyzeWithMintAI';
 
 export const AIAssessmentScreen: React.FC = () => {
   const navigation = useNavigation<NavigationProp<RootStackParamList>>();
   const { t } = useTranslation();
+  const { user } = useAuth();
   const [imageUri, setImageUri] = useState<string | null>(null);
   const [result, setResult] = useState<
     AnalysisResult | ObservationResult | null
   >(null);
-  // Tracks how long the current analysis has been running. Mint AI on
-  // scale-to-zero infra has a ~60-90s cold start on the first request of
-  // the day; we update the label after 10s / 30s so the user understands
-  // the wait is expected behaviour, not a stuck request.
   const [analysisElapsedMs, setAnalysisElapsedMs] = useState(0);
 
   const analyzeMutation = useMutation({
-    // Routes through /api/building-surveyor/assess → AssessmentGenerator
-    // → Mint AI (shadow mode) + GPT-4o fallback. See analyzeWithMintAI.ts.
     mutationFn: analyzeWithMintAI,
     onSuccess: (data) => {
       setResult(data);
     },
-    onError: (err: Error) => {
-      const isAuth =
-        err.message?.includes('401') ||
-        err.message?.toLowerCase().includes('unauthorized');
-      Alert.alert(
-        isAuth ? 'Session Expired' : 'Analysis Failed',
-        isAuth
-          ? 'Please sign in again to run an AI assessment.'
-          : err.message || 'Could not analyze the image. Please try again.'
-      );
-    },
+    retry: false,
   });
 
   // Tick the elapsed counter every second while analysis is pending.
@@ -125,17 +112,13 @@ export const AIAssessmentScreen: React.FC = () => {
   };
 
   const handleCreateJob = () => {
-    // 2026-04-30 audit P1: replaces `as never` cast. Navigates to the
-    // Jobs tab's JobPosting screen — the typed root navigator accepts
-    // this nested shape directly.
+    if (!user?.id || !imageUri) return;
+    const photoDraftKey = preparePhotoDraft(user.id, imageUri, result);
     navigation.navigate('Main', {
       screen: 'JobsTab',
-      params: { screen: 'JobPosting' },
+      params: { screen: 'JobPosting', params: { photoDraftKey } },
     });
   };
-
-  const formatCost = (amount: number) =>
-    `\u00A3${amount.toLocaleString('en-GB', { minimumFractionDigits: 0 })}`;
 
   return (
     <SafeAreaView style={styles.container}>
@@ -157,8 +140,8 @@ export const AIAssessmentScreen: React.FC = () => {
             </View>
             <Text style={styles.uploadTitle}>Analyze Property Damage</Text>
             <Text style={styles.uploadDescription}>
-              Take a photo or choose from your gallery to get an AI-powered
-              damage assessment with cost estimates.
+              Start with a clear, well-lit photo of the whole area. You can
+              review the findings before posting a job.
             </Text>
             <View style={styles.buttonRow}>
               <Button
@@ -180,9 +163,11 @@ export const AIAssessmentScreen: React.FC = () => {
             <Card variant='elevated' padding='sm' style={styles.imageCard}>
               <Image source={{ uri: imageUri }} style={styles.previewImage} />
               <Button
+                disabled={analyzeMutation.isPending}
                 variant='ghost'
                 size='sm'
                 onPress={() => {
+                  analyzeMutation.reset();
                   setImageUri(null);
                   setResult(null);
                 }}
@@ -197,133 +182,44 @@ export const AIAssessmentScreen: React.FC = () => {
                 <Ionicons name='sparkles' size={24} color={me.brand} />
                 <Text style={styles.loadingText}>
                   {analysisElapsedMs < 10_000
-                    ? 'Analyzing image...'
+                    ? 'Checking your photo…'
                     : analysisElapsedMs < 30_000
-                      ? 'Still analyzing — first request of the session takes longer...'
-                      : 'Warming up the AI (this only happens once per hour) — hang on...'}
+                      ? 'Still checking your photo…'
+                      : 'This check is taking longer than usual. Keep this screen open.'}
                 </Text>
               </Card>
             )}
 
-            {result && isObservationResult(result) && (
-              <VisibleEvidenceCard assessment={result} />
+            {result && (
+              <Card variant='elevated' padding='md' style={styles.resultCard}>
+                <PhotoFindings result={result} />
+              </Card>
             )}
-            {result && !isObservationResult(result) && (
-              <>
-                {result.needsOnsiteInspection && (
-                  <Card
-                    variant='elevated'
-                    padding='md'
-                    style={styles.resultCard}
-                  >
-                    <View style={styles.resultHeader}>
-                      <Ionicons name='search' size={20} color={me.brand} />
-                      <Text style={styles.resultTitle}>
-                        Onsite inspection recommended
-                      </Text>
-                    </View>
-                    <Text style={styles.actionText}>
-                      The AI could not diagnose this reliably from the photo
-                      alone
-                      {result.onsiteInspectionReason
-                        ? `: ${result.onsiteInspectionReason}`
-                        : '.'}{' '}
-                      Treat the result below as indicative only.
-                    </Text>
-                  </Card>
-                )}
-
-                <Card variant='elevated' padding='md' style={styles.resultCard}>
-                  <View style={styles.resultHeader}>
-                    <Text style={styles.resultTitle}>Assessment Result</Text>
-                    {result.ricsConditionRating && (
-                      <Badge
-                        variant={
-                          result.ricsConditionRating === 1
-                            ? 'success'
-                            : result.ricsConditionRating === 2
-                              ? 'warning'
-                              : 'error'
-                        }
-                        size='sm'
-                      >
-                        {`CONDITION ${result.ricsConditionRating}`}
-                      </Badge>
-                    )}
-                    <Badge
-                      variant={
-                        result.severity === 'early'
-                          ? 'success'
-                          : result.severity === 'dangerous'
-                            ? 'error'
-                            : 'warning'
-                      }
-                      size='sm'
-                    >
-                      {result.severity.toUpperCase()}
-                    </Badge>
-                  </View>
-
-                  <View style={styles.resultRow}>
-                    <Text style={styles.resultLabel}>Damage Type</Text>
-                    <Text style={styles.resultValue}>{result.damageType}</Text>
-                  </View>
-                  <View style={styles.resultRow}>
-                    <Text style={styles.resultLabel}>Category</Text>
-                    <Text style={styles.resultValue}>{result.category}</Text>
-                  </View>
-                  {result.probableCause && (
-                    <View style={styles.resultRow}>
-                      <Text style={styles.resultLabel}>Probable Cause</Text>
-                      <Text style={[styles.resultValue, { flexShrink: 1 }]}>
-                        {result.probableCause}
-                      </Text>
-                    </View>
-                  )}
-                  <View style={styles.resultRow}>
-                    <Text style={styles.resultLabel}>Estimated Cost</Text>
-                    <Text style={[styles.resultValue, { color: me.ink }]}>
-                      {formatCost(result.estimatedCostMin)} -{' '}
-                      {formatCost(result.estimatedCostMax)}
-                    </Text>
-                  </View>
-                  <View style={styles.resultRow}>
-                    <Text style={styles.resultLabel}>Confidence</Text>
-                    <Text style={styles.resultValue}>
-                      {/* confidence is already a 0-100 percentage */}
-                      {Math.round(result.confidence)}%
-                    </Text>
-                  </View>
-                </Card>
-
-                {result.recommendedActions.length > 0 && (
-                  <Card
-                    variant='elevated'
-                    padding='md'
-                    style={styles.actionsCard}
-                  >
-                    <Text style={styles.actionsTitle}>Recommended Actions</Text>
-                    {result.recommendedActions.map((action, idx) => (
-                      <View key={idx} style={styles.actionItem}>
-                        <Ionicons
-                          name='checkmark-circle'
-                          size={18}
-                          color={me.brand}
-                        />
-                        <Text style={styles.actionText}>{action}</Text>
-                      </View>
-                    ))}
-                  </Card>
-                )}
-
+            {analyzeMutation.isError && !result && (
+              <Card variant='elevated' padding='md' style={styles.resultCard}>
+                <Text style={styles.actionText}>
+                  {photoCheckError(analyzeMutation.error)} Your photo is still
+                  selected.
+                </Text>
                 <Button
-                  variant='primary'
-                  fullWidth
-                  onPress={handleCreateJob}
-                  title='Create Job from Assessment'
-                  style={styles.createJobBtn as ViewStyle}
+                  variant='secondary'
+                  title='Retry photo check'
+                  onPress={() => analyzeMutation.mutate(imageUri)}
                 />
-              </>
+              </Card>
+            )}
+            {!analyzeMutation.isPending && (
+              <Button
+                variant='primary'
+                fullWidth
+                onPress={handleCreateJob}
+                title={
+                  result
+                    ? 'Create job with this photo'
+                    : 'Continue without analysis'
+                }
+                style={styles.createJobBtn as ViewStyle}
+              />
             )}
           </>
         )}

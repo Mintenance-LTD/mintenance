@@ -71,12 +71,6 @@ export const AIPricingWidget: React.FC<AIPricingWidgetProps> = ({
     }
   }, [analysis, onPricingUpdate]);
 
-  const getConfidenceColor = (confidence: number) => {
-    if (confidence >= 0.8) return theme.colors.primary;
-    if (confidence >= 0.6) return theme.colors.accent;
-    return theme.colors.error;
-  };
-
   const getComplexityIcon = (complexity: string) => {
     switch (complexity) {
       case 'simple':
@@ -96,7 +90,7 @@ export const AIPricingWidget: React.FC<AIPricingWidgetProps> = ({
     return (
       <View style={styles.container}>
         <View style={styles.header}>
-          <Ionicons name='analytics' size={24} color='#8B5CF6' />
+          <Ionicons name='analytics' size={24} color={theme.colors.primary} />
           <Text style={styles.headerText}>Pricing Estimate</Text>
         </View>
 
@@ -151,7 +145,7 @@ export const AIPricingWidget: React.FC<AIPricingWidgetProps> = ({
         onPress={() => setExpanded(!expanded)}
       >
         <View style={styles.headerLeft}>
-          <Ionicons name='analytics' size={24} color='#8B5CF6' />
+          <Ionicons name='analytics' size={24} color={theme.colors.primary} />
           <Text style={styles.headerText}>Pricing Estimate</Text>
         </View>
         <Ionicons
@@ -165,7 +159,10 @@ export const AIPricingWidget: React.FC<AIPricingWidgetProps> = ({
       <View style={styles.pricingContainer}>
         <Text style={styles.priceLabel}>Suggested Price Range</Text>
         <Text style={styles.priceRange}>{formatted.priceRange}</Text>
-        <Text style={styles.optimalPrice}>Optimal: {formatted.optimal}</Text>
+        <Text style={styles.optimalPrice}>
+          Rough guide based on trade, urgency and scope. Compare local quotes
+          before deciding.
+        </Text>
 
         <View style={styles.metaInfo}>
           <View style={styles.metaItem}>
@@ -175,22 +172,6 @@ export const AIPricingWidget: React.FC<AIPricingWidgetProps> = ({
               color={theme.colors.textSecondary}
             />
             <Text style={styles.metaText}>{formatted.complexityLabel}</Text>
-          </View>
-
-          <View style={styles.metaItem}>
-            <Ionicons
-              name='checkmark-circle'
-              size={16}
-              color={getConfidenceColor(analysis.confidence)}
-            />
-            <Text
-              style={[
-                styles.metaText,
-                { color: getConfidenceColor(analysis.confidence) },
-              ]}
-            >
-              {formatted.confidence} confident
-            </Text>
           </View>
         </View>
       </View>
@@ -227,38 +208,6 @@ export const AIPricingWidget: React.FC<AIPricingWidgetProps> = ({
               ))}
             </View>
           )}
-
-          {/* Market Context */}
-          <View style={styles.section}>
-            <Text style={styles.sectionTitle}>Market Context</Text>
-            <View style={styles.marketGrid}>
-              <View style={styles.marketItem}>
-                <Text style={styles.marketLabel}>Average Price</Text>
-                <Text style={styles.marketValue}>
-                  £{Math.round(analysis.marketData.averagePrice)}
-                </Text>
-              </View>
-              <View style={styles.marketItem}>
-                <Text style={styles.marketLabel}>Demand Level</Text>
-                <Text
-                  style={[
-                    styles.marketValue,
-                    {
-                      color:
-                        analysis.marketData.demandLevel === 'high'
-                          ? theme.colors.error
-                          : analysis.marketData.demandLevel === 'low'
-                            ? theme.colors.primary
-                            : theme.colors.accent,
-                    },
-                  ]}
-                >
-                  {analysis.marketData.demandLevel.charAt(0).toUpperCase() +
-                    analysis.marketData.demandLevel.slice(1)}
-                </Text>
-              </View>
-            </View>
-          </View>
 
           {/* Insights for Homeowners */}
           {insights.length > 0 && (

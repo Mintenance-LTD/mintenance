@@ -14,8 +14,6 @@ import { Input } from '../../components/ui/Input';
 import { Picker } from '@react-native-picker/picker';
 import { AIPricingWidget } from '../../components/AIPricingWidget';
 import { BuildingAssessmentCard } from '../../components/ai/BuildingAssessmentCard';
-import type { PricingAnalysis } from '../../services/AIPricingEngine';
-import type { BuildingAssessment } from '@mintenance/ai-core';
 import { me } from '../../design-system/mint-editorial';
 import { SILVER_SCALE } from '../../theme/silverModeState';
 
@@ -31,8 +29,9 @@ interface JobPostingFormFieldsProps {
   category: string;
   urgency: 'low' | 'medium' | 'high';
   photos: string[];
-  buildingAssessment: BuildingAssessment | null;
-  aiPricingAnalysis: PricingAnalysis | null;
+  checkedPhoto?: React.ComponentProps<
+    typeof BuildingAssessmentCard
+  >['initialResult'];
   validationErrors: Record<string, string>;
   jobCategories: JobCategory[];
   /**
@@ -47,14 +46,8 @@ interface JobPostingFormFieldsProps {
   onFieldChange: (name: string, value: string) => void;
   onCategoryChange: (value: string) => void;
   onUrgencyChange: (level: 'low' | 'medium' | 'high') => void;
-  onPricingUpdate: (analysis: PricingAnalysis) => void;
   onAddPhoto: () => void;
   onRemovePhoto: (index: number) => void;
-  onAssessmentComplete: (assessment: BuildingAssessment) => void;
-  onAssessmentCorrection: (
-    assessmentId: string,
-    corrections: unknown[]
-  ) => void;
 }
 
 export const JobPostingFormFields: React.FC<JobPostingFormFieldsProps> = ({
@@ -64,18 +57,15 @@ export const JobPostingFormFields: React.FC<JobPostingFormFieldsProps> = ({
   category,
   urgency,
   photos,
-  aiPricingAnalysis,
+  checkedPhoto,
   validationErrors,
   jobCategories,
   silverMode = false,
   onFieldChange,
   onCategoryChange,
   onUrgencyChange,
-  onPricingUpdate,
   onAddPhoto,
   onRemovePhoto,
-  onAssessmentComplete,
-  onAssessmentCorrection,
 }) => {
   // 2026-05-23: in-place silver scaling. Multiplier matches
   // theme/silverModeState.ts (1.35×). Touch targets bumped to ≥56pt
@@ -197,7 +187,6 @@ export const JobPostingFormFields: React.FC<JobPostingFormFieldsProps> = ({
             location: location.trim(),
             urgency,
           }}
-          onPricingUpdate={onPricingUpdate}
           autoAnalyze={true}
         />
       )}
@@ -236,24 +225,11 @@ export const JobPostingFormFields: React.FC<JobPostingFormFieldsProps> = ({
 
       {photos.length > 0 && (
         <BuildingAssessmentCard
+          key={JSON.stringify(photos)}
           images={photos}
-          jobDetails={{ title, description, category, location }}
-          onAssessmentComplete={onAssessmentComplete}
-          onCorrection={onAssessmentCorrection}
+          initialResult={checkedPhoto}
+          description={description}
         />
-      )}
-
-      {aiPricingAnalysis && (
-        <View style={styles.budgetComparisonContainer}>
-          <Text style={styles.budgetComparisonText}>
-            AI estimate: £{aiPricingAnalysis.suggestedPrice.min} - £
-            {aiPricingAnalysis.suggestedPrice.max}
-          </Text>
-          <Text style={styles.hintText}>
-            For your reference only. Contractors will quote based on the job —
-            you choose the bid that suits you best.
-          </Text>
-        </View>
       )}
     </View>
   );
@@ -333,17 +309,6 @@ const styles = StyleSheet.create({
     flex: 1,
     fontSize: 15,
     color: me.ink,
-  },
-  budgetComparisonContainer: {
-    backgroundColor: me.brandSoft,
-    padding: 12,
-    borderRadius: 12,
-    marginTop: 8,
-  },
-  budgetComparisonText: {
-    fontSize: 14,
-    color: me.brand2,
-    fontWeight: '600',
   },
   budgetHint: {
     backgroundColor: me.bg2,

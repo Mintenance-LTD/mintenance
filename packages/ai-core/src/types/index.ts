@@ -163,16 +163,13 @@ export type AgentDecisionMetadataValue =
 
 export type AgentDecisionMetadata = Record<string, AgentDecisionMetadataValue>;
 
+/** Advisory response from /api/agents/decision. No job mutation is implied. */
 export interface AgentDecision {
+  success: true;
   agentName: string;
-  decisionType: string;
-  actionTaken: string;
-  confidence: number;
-  reasoning: string;
-  metadata: AgentDecisionMetadata;
+  decision: AgentDecisionMetadata | AgentDecisionMetadata[];
+  requiresApproval: boolean;
   timestamp: string;
-  userId?: string;
-  automated: boolean;
 }
 export interface AgentContext {
   userId: string;
@@ -226,7 +223,7 @@ export interface SearchResult {
   type: 'job' | 'contractor' | 'service' | 'property';
   title: string;
   description: string;
-  relevanceScore: number;
+  relevanceScore?: number;
   highlights?: string[];
   metadata: {
     location?: string;

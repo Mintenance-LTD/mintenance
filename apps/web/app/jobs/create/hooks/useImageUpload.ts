@@ -23,6 +23,8 @@ interface UseImageUploadOptions {
 interface UseImageUploadReturn {
   imagePreviews: ImagePreview[];
   uploadedImages: string[];
+  assessmentImages: string[];
+  uploadForAssessment: () => Promise<string[]>;
   isUploading: boolean;
   handleImageSelect: (e: React.ChangeEvent<HTMLInputElement>) => void;
   addFiles: (files: File[]) => boolean;
@@ -41,6 +43,7 @@ export function useImageUpload({
 }: UseImageUploadOptions = {}): UseImageUploadReturn {
   const [imagePreviews, setImagePreviews] = useState<ImagePreview[]>([]);
   const [uploadedImages, setUploadedImages] = useState<string[]>([]);
+  const [assessmentImages, setAssessmentImages] = useState<string[]>([]);
   const [isUploading, setIsUploading] = useState(false);
 
   const previewsRef = useRef<ImagePreview[]>([]);
@@ -77,6 +80,7 @@ export function useImageUpload({
       previewsRef.current = [...previewsRef.current, ...newPreviews];
       setImagePreviews(previewsRef.current);
       setUploadedImages([]);
+      setAssessmentImages([]);
       return true;
     },
     [maxImages, onError]
@@ -95,10 +99,11 @@ export function useImageUpload({
     selectionVersion.current += 1;
     setImagePreviews(previewsRef.current);
     setUploadedImages([]);
+    setAssessmentImages([]);
   }, []);
 
   const uploadImages = useCallback(
-    async (_csrfToken?: string): Promise<string[]> => {
+    async (_csrfToken?: string, forAssessment = false): Promise<string[]> => {
       if (imagePreviews.length === 0) return [];
 
       if (uploadPending.current)
@@ -121,12 +126,17 @@ export function useImageUpload({
           const formData = new FormData();
           batch.forEach((file) => formData.append('photos', file));
 
-          const response = await fetch('/api/jobs/upload-photos', {
-            method: 'POST',
-            headers,
-            body: formData,
-            credentials: 'include', // CRITICAL: Include cookies (including CSRF cookie) in the request
-          });
+          const response = await fetch(
+            forAssessment
+              ? '/api/assessments/photo-upload'
+              : '/api/jobs/upload-photos',
+            {
+              method: 'POST',
+              headers,
+              body: formData,
+              credentials: 'include', // CRITICAL: Include cookies (including CSRF cookie) in the request
+            }
+          );
 
           if (response.status === 413)
             throw new Error(
@@ -158,7 +168,8 @@ export function useImageUpload({
             );
           allUrls.push(...urls);
         }
-        setUploadedImages(allUrls);
+        if (forAssessment) setAssessmentImages(allUrls);
+        else setUploadedImages(allUrls);
 
         return allUrls;
       } catch (error) {
@@ -191,11 +202,14 @@ export function useImageUpload({
     selectionVersion.current += 1;
     setImagePreviews([]);
     setUploadedImages([]);
+    setAssessmentImages([]);
   }, [imagePreviews]);
 
   return {
     imagePreviews,
     uploadedImages,
+    assessmentImages,
+    uploadForAssessment: () => uploadImages(undefined, true),
     isUploading,
     handleImageSelect,
     addFiles,

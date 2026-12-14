@@ -7,7 +7,7 @@
  *   - ../config/environment (apiBaseUrl used to build endpoints)
  *   - @mintenance/shared (logger)
  *   - @react-native-async-storage/async-storage
- *   - ./aiFallbacks (fallback assessment builder)
+
  *
  * The wrapper is a singleton created at import time, so we capture the
  * mocked UnifiedAIService instance via the constructor mock.
@@ -19,7 +19,6 @@
 import aiService from '../UnifiedAIServiceMobile';
 import AsyncStorageDefault from '@react-native-async-storage/async-storage';
 import { logger } from '@mintenance/shared';
-import { buildFallbackAssessment } from '../aiFallbacks';
 
 jest.mock('@mintenance/ai-core', () => ({
   UnifiedAIService: jest.fn().mockImplementation(function (cfg: unknown) {
@@ -54,10 +53,6 @@ jest.mock('@mintenance/shared', () => ({
   },
 }));
 
-jest.mock('../aiFallbacks', () => ({
-  buildFallbackAssessment: jest.fn(),
-}));
-
 jest.mock('@react-native-async-storage/async-storage', () => ({
   __esModule: true,
   default: {
@@ -74,7 +69,7 @@ const mockAsyncStorage = AsyncStorageDefault as unknown as {
   removeItem: jest.Mock;
 };
 const mockLogger = logger as unknown as { error: jest.Mock };
-const mockBuildFallbackAssessment = buildFallbackAssessment as jest.Mock;
+
 const capturedConfig = (global as any).__capturedAiConfig;
 
 // The singleton's underlying service instance (returned by the constructor mock).
@@ -93,8 +88,6 @@ const mockServiceMethods = (aiService as unknown as { service: any })
   getCacheStats: jest.Mock;
 };
 
-const FALLBACK: any = { id: 'fallback_1', confidence: 60 };
-
 beforeEach(() => {
   // jest.config has clearMocks:true, but be explicit for the persistent
   // module-level mocks and AsyncStorage default behaviours.
@@ -102,7 +95,6 @@ beforeEach(() => {
   mockAsyncStorage.setItem.mockResolvedValue(undefined);
   mockAsyncStorage.getItem.mockResolvedValue(null);
   mockAsyncStorage.removeItem.mockResolvedValue(undefined);
-  mockBuildFallbackAssessment.mockReturnValue(FALLBACK);
 });
 
 describe('UnifiedAIServiceMobile construction', () => {
@@ -210,7 +202,7 @@ describe('assessBuilding', () => {
     });
   });
 
-  it('returns the fallback when the API reports failure', async () => {
+  it('returns no assessment when the API reports failure', async () => {
     mockServiceMethods.assessBuilding.mockResolvedValue({
       success: false,
       data: null,
@@ -218,15 +210,12 @@ describe('assessBuilding', () => {
 
     const result = await aiService.assessBuilding(images, jobDetails);
 
-    expect(result).toBe(FALLBACK);
-    expect(mockBuildFallbackAssessment).toHaveBeenCalledWith(
-      images,
-      jobDetails
-    );
+    expect(result).toBeNull();
+
     expect(mockAsyncStorage.setItem).not.toHaveBeenCalled();
   });
 
-  it('returns the fallback when success is true but data is missing', async () => {
+  it('returns no assessment when success is true but data is missing', async () => {
     mockServiceMethods.assessBuilding.mockResolvedValue({
       success: true,
       data: null,
@@ -234,16 +223,16 @@ describe('assessBuilding', () => {
 
     const result = await aiService.assessBuilding(images, jobDetails);
 
-    expect(result).toBe(FALLBACK);
+    expect(result).toBeNull();
   });
 
-  it('logs and returns the fallback when the service throws', async () => {
+  it('logs and returns no assessment when the service throws', async () => {
     const err = new Error('network down');
     mockServiceMethods.assessBuilding.mockRejectedValue(err);
 
     const result = await aiService.assessBuilding(images, jobDetails);
 
-    expect(result).toBe(FALLBACK);
+    expect(result).toBeNull();
     expect(mockLogger.error).toHaveBeenCalledWith(
       'Building assessment failed:',
       err,

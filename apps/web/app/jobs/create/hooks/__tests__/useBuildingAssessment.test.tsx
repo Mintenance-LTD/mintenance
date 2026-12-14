@@ -178,3 +178,61 @@ describe('building assessment response handling', () => {
     expect(ui.result.current.assessmentError).not.toContain('Unexpected token');
   });
 });
+
+it('renders visible findings separately and clears them on a malformed replacement', async () => {
+  const observation = {
+    protocol: 'observation-only-v1',
+    assessmentId: 'id',
+    visualEvidence: {
+      photos: [
+        {
+          photoIndex: 0,
+          observation: {
+            outcome: 'visible_defect',
+            observations: [{ description: 'Visible mark' }],
+            limitations: [],
+          },
+        },
+      ],
+    },
+  };
+  vi.stubGlobal(
+    'fetch',
+    vi
+      .fn()
+      .mockResolvedValueOnce({ ok: true, json: async () => observation })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          ...observation,
+          visualEvidence: { photos: [{}] },
+        }),
+      })
+  );
+  const ui = renderHook(() => useBuildingAssessment());
+  await act(async () => {
+    await ui.result.current.assessBuilding(['a']);
+  });
+  expect(ui.result.current.assessment).toBeNull();
+  expect(ui.result.current.observation).toEqual(observation);
+  await act(async () => {
+    await ui.result.current.assessBuilding(['b']);
+  });
+  expect(ui.result.current.observation).toBeNull();
+  expect(ui.result.current.assessmentError).toContain('incomplete result');
+});
+it.each([
+  { ...valid, outcome: 'insufficient_evidence' },
+  { ...valid, needsOnsiteInspection: true },
+])('does not turn uncertain evidence into a diagnosis', async (response) => {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn().mockResolvedValueOnce({ ok: true, json: async () => response })
+  );
+  const ui = renderHook(() => useBuildingAssessment());
+  await act(async () => {
+    await ui.result.current.assessBuilding(['photo']);
+  });
+  expect(ui.result.current.assessment).toBeNull();
+  expect(ui.result.current.assessmentError).toBeTruthy();
+});

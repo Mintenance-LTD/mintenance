@@ -227,12 +227,9 @@ function AssessmentResults({
         <div style={{ flex: 1 }}>
           <h3 className='t-h4'>Building damage assessment</h3>
           <p style={{ margin: 0, fontSize: 13, color: 'var(--me-ink-2)' }}>
-            AI-powered analysis complete
+            Check these findings before posting. A photo cannot confirm safety.
           </p>
         </div>
-        <span className='badge badge-brand'>
-          {assessment.damageAssessment.confidence}% confidence
-        </span>
       </div>
 
       <div

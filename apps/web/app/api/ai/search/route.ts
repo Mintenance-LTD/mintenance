@@ -56,7 +56,6 @@ export const POST = withApiHandler(
       type: 'contractor',
       title: person.company_name || [person.first_name, person.last_name].filter(Boolean).join(' ') || 'Contractor',
       description: person.bio || '',
-      relevanceScore: 1,
       metadata: {
         location: person.city || undefined,
         rating: person.rating ?? undefined,
