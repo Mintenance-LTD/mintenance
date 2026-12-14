@@ -217,6 +217,9 @@ export function MintEditorialMessagesChat({
 
       {/* Body */}
       <div
+        role='region'
+        aria-label='Conversation history'
+        tabIndex={0}
         style={{
           flex: 1,
           padding: 24,

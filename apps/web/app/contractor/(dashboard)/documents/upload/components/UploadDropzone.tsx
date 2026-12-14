@@ -55,16 +55,8 @@ export function UploadDropzone({
 
   return (
     <div
-      onClick={() => fileInputRef.current?.click()}
-      role='button'
-      tabIndex={0}
-      onKeyDown={(e) => {
-        if (e.key === 'Enter' || e.key === ' ') {
-          e.preventDefault();
-          fileInputRef.current?.click();
-        }
-      }}
       style={{
+        position: 'relative',
         background: dragHover ? 'var(--me-brand-soft)' : 'var(--me-surface)',
         border: '2px dashed var(--me-brand)',
         borderRadius: 22,
@@ -118,7 +110,8 @@ export function UploadDropzone({
       >
         <button
           type='button'
-          className='btn btn-primary btn-sm'
+          className="btn btn-primary btn-sm after:absolute after:inset-0 after:content-['']"
+          style={{ position: 'static' }}
           onClick={(e) => {
             e.stopPropagation();
             fileInputRef.current?.click();
@@ -129,6 +122,7 @@ export function UploadDropzone({
         <button
           type='button'
           className='btn btn-secondary btn-sm'
+          style={{ position: 'relative' }}
           onClick={(e) => {
             e.stopPropagation();
             if (fileInputRef.current) {

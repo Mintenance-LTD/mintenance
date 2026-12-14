@@ -226,16 +226,8 @@ function NotificationRow({
   const isUnread = !notification.is_read;
   return (
     <div
-      role='button'
-      tabIndex={0}
-      onClick={onClick}
-      onKeyDown={(e) => {
-        if (e.key === 'Enter' || e.key === ' ') {
-          e.preventDefault();
-          onClick();
-        }
-      }}
       style={{
+        position: 'relative',
         display: 'grid',
         gridTemplateColumns: '44px 1fr auto',
         gap: 14,
@@ -245,6 +237,20 @@ function NotificationRow({
         cursor: 'pointer',
       }}
     >
+      <button
+        type='button'
+        aria-label={`${isUnread ? 'Unread. ' : ''}${notification.title}${notification.message ? ' — ' + notification.message : ''}`}
+        onClick={onClick}
+        style={{
+          position: 'absolute',
+          inset: 0,
+          width: '100%',
+          background: 'transparent',
+          borderRadius: 'inherit',
+          border: 0,
+          cursor: 'pointer',
+        }}
+      />
       <IconForType type={notification.type} />
       <div
         style={{
@@ -349,7 +355,7 @@ function NotificationRow({
             e.stopPropagation();
             onDelete();
           }}
-          style={{ padding: '4px 6px' }}
+          style={{ position: 'relative', padding: '4px 6px' }}
         >
           <Trash2
             size={14}

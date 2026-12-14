@@ -501,6 +501,7 @@ export default function ContractorCalendarPage() {
                       <label className='relative inline-flex items-center cursor-pointer'>
                         <input
                           type='checkbox'
+                          aria-label={`Available on ${day}`}
                           checked={settings.enabled}
                           onChange={(e) =>
                             setAvailability({
@@ -517,6 +518,7 @@ export default function ContractorCalendarPage() {
                       <div className='flex items-center gap-2 text-sm'>
                         <input
                           type='time'
+                          aria-label={`${day} start time`}
                           value={settings.start}
                           onChange={(e) =>
                             setAvailability({
@@ -524,11 +526,12 @@ export default function ContractorCalendarPage() {
                               [day]: { ...settings, start: e.target.value },
                             })
                           }
-                          className='flex-1 px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-teal-500 focus:border-transparent'
+                          className='min-w-0 flex-1 px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-teal-500 focus:border-transparent'
                         />
                         <span className='text-gray-500'>-</span>
                         <input
                           type='time'
+                          aria-label={`${day} end time`}
                           value={settings.end}
                           onChange={(e) =>
                             setAvailability({
@@ -536,7 +539,7 @@ export default function ContractorCalendarPage() {
                               [day]: { ...settings, end: e.target.value },
                             })
                           }
-                          className='flex-1 px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-teal-500 focus:border-transparent'
+                          className='min-w-0 flex-1 px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-teal-500 focus:border-transparent'
                         />
                       </div>
                     )}

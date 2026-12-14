@@ -19,11 +19,17 @@ export const TablesSection: React.FC<TablesSectionProps> = ({ analytics }) => {
             Detailed Category Breakdown
           </h2>
           <p className='text-sm text-gray-500'>
-            Average divides released earnings by distinct jobs paid in this period.
+            Average divides released earnings by distinct jobs paid in this
+            period.
           </p>
         </div>
 
-        <div className='overflow-x-auto'>
+        <div
+          role='region'
+          aria-label='Category breakdown'
+          tabIndex={0}
+          className='overflow-x-auto'
+        >
           <table className='w-full'>
             <thead className='bg-gray-50'>
               <tr>
@@ -56,7 +62,9 @@ export const TablesSection: React.FC<TablesSectionProps> = ({ analytics }) => {
                       ? (category.revenue / analytics.totalRevenue) * 100
                       : 0;
                   const avgValue =
-                    category.paidJobs > 0 ? category.revenue / category.paidJobs : null;
+                    category.paidJobs > 0
+                      ? category.revenue / category.paidJobs
+                      : null;
 
                   return (
                     <tr
@@ -84,7 +92,9 @@ export const TablesSection: React.FC<TablesSectionProps> = ({ analytics }) => {
                       <td className='py-4 px-6 text-right text-gray-700 font-medium'>
                         {category.count}
                       </td>
-                      <td className='py-4 px-6 text-right text-gray-700'>{category.paidJobs}</td>
+                      <td className='py-4 px-6 text-right text-gray-700'>
+                        {category.paidJobs}
+                      </td>
                       <td className='py-4 px-6 text-right font-semibold text-teal-600'>
                         {formatMoney(category.revenue, 'GBP')}
                       </td>
@@ -114,7 +124,12 @@ export const TablesSection: React.FC<TablesSectionProps> = ({ analytics }) => {
             </p>
           </div>
 
-          <div className='overflow-x-auto'>
+          <div
+            role='region'
+            aria-label='Top clients'
+            tabIndex={0}
+            className='overflow-x-auto'
+          >
             <table className='w-full'>
               <thead className='bg-gray-50'>
                 <tr>

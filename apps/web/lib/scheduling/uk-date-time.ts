@@ -40,6 +40,15 @@ export function formatUKSchedule(value: string | null): string {
     year: 'numeric',
     hour: '2-digit',
     minute: '2-digit',
-    timeZoneName: 'short',
-  }).format(date);
+    // Locale data differs across Node and browsers for short zone names.
+    timeZoneName: 'shortOffset',
+  })
+    .formatToParts(date)
+    .map((part) => {
+      if (part.type !== 'timeZoneName') return part.value;
+      const offset = part.value.replace(/^UTC/, 'GMT');
+      if (/^GMT[+-]00?(:00)?$/.test(offset)) return 'GMT';
+      return /^GMT\+0?1(:00)?$/.test(offset) ? 'BST' : offset;
+    })
+    .join('');
 }
