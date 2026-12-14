@@ -290,7 +290,12 @@ it('resumes only the signed-in account’s draft in the folder where it was writ
     fireEvent.click(
       await screen.findByRole('button', { name: 'Resume draft' })
     );
-    expect(screen.getByLabelText('Inspection type')).toHaveValue('check_out');
+    expect(
+      screen.getByRole('button', {
+        name: 'Create Check-out report',
+        pressed: true,
+      })
+    ).toBeVisible();
     expect(screen.getByLabelText('Report title')).toHaveValue(
       'November close-out'
     );
@@ -520,6 +525,8 @@ it('warns before leaving a changed report and records an outside-tenancy reason'
     );
     render(
       <>
+        {/* Plain anchor exercises the document-level unsaved draft guard. */}
+        {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
         <a href='/properties/property?tab=manage&manage=records'>
           Back to property records
         </a>

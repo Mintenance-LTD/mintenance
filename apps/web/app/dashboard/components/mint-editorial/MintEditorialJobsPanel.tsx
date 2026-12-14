@@ -1,133 +1,90 @@
-/* eslint-disable @next/next/no-img-element */
 import Link from 'next/link';
 import {
-  Briefcase,
-  Check,
-  ShieldCheck,
   ArrowRight,
-  Droplet,
-  Zap,
-  Trees,
-  Brush,
   Plus,
+  ShieldCheck,
+  CalendarDays,
+  ClipboardList,
 } from 'lucide-react';
+import { JobThumbnail } from '@/components/jobs/JobThumbnail';
 import { formatGBP, type ActiveJob } from './dashboardHelpers';
+import styles from '../HomeownerDashboard.module.css';
 
-// `next/image` would need an allow-list for every signed Supabase host,
-// and Job-storage signed URLs rotate. The dashboard already serves these
-// URLs via the legacy layout with plain <img>, so we stay consistent
-// here and disable the lint rule rather than adding remotePatterns.
-
-function CategoryIcon({ category }: { category?: string }) {
-  const map: Record<string, { Icon: typeof Droplet; key: string }> = {
-    plumbing: { Icon: Droplet, key: 'plumbing' },
-    electrical: { Icon: Zap, key: 'electrical' },
-    landscaping: { Icon: Trees, key: 'landscape' },
-    painting: { Icon: Brush, key: 'painting' },
-  };
-  const m = map[(category || '').toLowerCase()] || {
-    Icon: Briefcase,
-    key: 'default',
-  };
-  const Icon = m.Icon;
-  return (
-    <div
-      className='fallback'
-      style={{
-        background: `var(--me-cat-${m.key}-bg)`,
-        color: `var(--me-cat-${m.key}-fg)`,
-      }}
-    >
-      <Icon size={48} strokeWidth={1.5} />
-    </div>
-  );
-}
-
-function statusBadge(status: string, bidsCount: number) {
-  const s = status.toLowerCase();
-  if (bidsCount > 0 && (s === 'posted' || s === 'pending')) {
-    return <span className='badge badge-info'>{bidsCount} new bids</span>;
-  }
-  if (s === 'posted' || s === 'pending') {
-    return <span className='badge badge-warn'>Awaiting bids</span>;
-  }
-  if (s === 'disputed') {
-    return <span className='badge badge-warn'>Dispute under review</span>;
-  }
-  if (s === 'assigned') {
-    return (
-      <span className='badge badge-info'>Assigned — work not started</span>
-    );
-  }
-  if (s === 'in_progress') {
-    return <span className='badge badge-info'>In progress</span>;
-  }
-  if (s === 'completed') {
-    return (
-      <span className='badge badge-ok'>
-        <Check size={11} strokeWidth={2.5} /> Completed
-      </span>
-    );
-  }
-  return <span className='badge badge-mute'>{status}</span>;
-}
-
-function ProjectCard({ job }: { job: ActiveJob }) {
+function nextStep(job: ActiveJob) {
   const status = job.status.toLowerCase();
-  const action =
-    status === 'disputed'
-      ? 'Review dispute'
-      : (status === 'posted' || status === 'pending') && job.bidsCount > 0
-        ? 'Compare bids'
-        : status === 'assigned'
-          ? 'Review upcoming work'
-          : status === 'in_progress'
-            ? 'Track progress'
-            : status === 'completed'
-              ? 'Review completed work'
-              : 'View details';
-  // Only show the badge when real escrow rows exist for this job
-  // (page.tsx sums payments.status='in_escrow' into job.escrowAmount).
-  // Previously this was a job.budget proxy that lied when escrow was
-  // never funded — and disagreed with the KPI total.
-  const held = job.escrowAmount ?? 0;
-  const showHeldBadge = held > 0;
+  if (status === 'disputed')
+    return ['Dispute under review', 'Review dispute', 'danger', 0] as const;
+  if (['open', 'posted', 'pending'].includes(status)) {
+    if (job.bidsCount > 0)
+      return [
+        `${job.bidsCount} new ${job.bidsCount === 1 ? 'bid' : 'bids'}`,
+        'Compare bids',
+        'ready',
+        1,
+      ] as const;
+    return ['Awaiting bids', 'View details', 'waiting', 3] as const;
+  }
+  if (status === 'in_progress')
+    return ['In progress', 'Track progress', 'ready', 2] as const;
+  if (status === 'assigned')
+    return ['Assigned', 'Review upcoming work', 'assigned', 2] as const;
+  if (status === 'completed')
+    return ['Completed', 'Review completed work', 'ready', 4] as const;
+  return [status.replace(/_/g, ' '), 'View details', 'other', 4] as const;
+}
 
+function ProjectRow({ job }: { job: ActiveJob }) {
+  const [label, action, tone] = nextStep(job);
+  const date = job.scheduledDate && new Date(job.scheduledDate);
+  const held = job.escrowAmount ?? 0;
+  const category = job.category
+    ?.replace(/_/g, ' ')
+    .replace(/^./, (l) => l.toUpperCase());
   return (
-    <article className='me-project-card'>
-      <div className='me-project-photo'>
-        {job.photoUrl ? (
-          <img src={job.photoUrl} alt={job.title} />
-        ) : (
-          <CategoryIcon category={job.category} />
-        )}
-        <div className='status-pin'>
-          {statusBadge(job.status, job.bidsCount)}
-        </div>
-      </div>
-      <div className='me-project-body'>
-        <div>
-          <h3 className='me-project-title'>{job.title}</h3>
-          <div className='me-project-sub me-project-sub-row'>
-            <span className='who'>
-              {job.contractor?.name
-                ? job.contractor.name
-                : (job.category ?? 'Awaiting contractor')}
+    <article className={styles.project}>
+      <JobThumbnail
+        title={job.title}
+        category={job.category}
+        photo={job.photoUrl}
+      />
+      <div className={styles.body}>
+        <div className={styles.tags}>
+          <span data-tone={tone}>{label}</span>
+          {held > 0 && (
+            <span data-tone='ready'>
+              <ShieldCheck size={13} />
+              {formatGBP(held)} held
             </span>
-            {showHeldBadge ? (
-              <span className='badge badge-brand'>
-                <ShieldCheck size={11} strokeWidth={2} /> {formatGBP(held)} held
-              </span>
-            ) : null}
-          </div>
+          )}
         </div>
-        {/* 2026-05-22: Budget block hidden — contractors price each bid
-            themselves. When escrow is held, the locked amount is
-            already surfaced in the held-badge above. */}
-        <Link href={`/jobs/${job.id}`} className='btn btn-primary btn-block'>
-          {action} <ArrowRight size={14} strokeWidth={1.75} />
-        </Link>
+        <h3 id={`project-${job.id}`}>{job.title}</h3>
+        <div className={styles.meta}>
+          <span>
+            {job.contractor?.name || category || 'Awaiting contractor'}
+          </span>
+          {date &&
+            Number.isFinite(date.getTime()) &&
+            ['assigned', 'in_progress'].includes(job.status) && (
+              <span>
+                <CalendarDays size={14} />
+                {date.toLocaleDateString('en-GB', {
+                  day: 'numeric',
+                  month: 'short',
+                  year: 'numeric',
+                  timeZone: 'Europe/London',
+                })}
+              </span>
+            )}
+        </div>
       </div>
+      <Link
+        className={styles.action}
+        href={`/jobs/${job.id}`}
+        aria-describedby={`project-${job.id}`}
+      >
+        {action}
+        <ArrowRight size={16} aria-hidden />
+      </Link>
     </article>
   );
 }
@@ -137,57 +94,35 @@ export function MintEditorialJobsPanel({
 }: {
   activeJobs: ActiveJob[];
 }) {
-  const visible = [...activeJobs]
-    .sort(
-      (a, b) =>
-        Number(b.status === 'disputed') - Number(a.status === 'disputed')
-    )
-    .slice(0, 4);
-
-  if (visible.length === 0) {
-    return (
-      <section>
-        <header className='me-section-head'>
-          <div className='left'>
-            <h2 className='t-h2'>Active projects</h2>
-            <p>Track progress on your home improvement projects</p>
-          </div>
-        </header>
-        <div
-          className='card'
-          style={{
-            padding: '48px 24px',
-            textAlign: 'center',
-          }}
-        >
-          <p className='t-body' style={{ marginBottom: 12 }}>
-            Nothing posted yet. Start with a job and local tradespeople will
-            typically respond within 24–48h.
-          </p>
-          <Link href='/jobs/create' className='btn btn-primary'>
-            <Plus size={14} strokeWidth={2} /> Post your first job
-          </Link>
-        </div>
-      </section>
-    );
-  }
-
+  const ordered = [...activeJobs].sort(
+    (a, b) => nextStep(a)[3] - nextStep(b)[3]
+  );
   return (
-    <section>
-      <header className='me-section-head'>
-        <div className='left'>
-          <h2 className='t-h2'>Active projects</h2>
-          <p>Track progress on your home improvement projects</p>
-        </div>
+    <section className={styles.jobs}>
+      <header className={styles.head}>
+        <h2>Active projects</h2>
         <Link href='/jobs'>
-          View all <ArrowRight size={13} strokeWidth={2} />
+          All jobs <ArrowRight size={15} />
         </Link>
       </header>
-      <div className='me-projects-grid'>
-        {visible.map((job) => (
-          <ProjectCard key={job.id} job={job} />
-        ))}
-      </div>
+      {ordered.length ? (
+        ordered.slice(0, 6).map((job) => <ProjectRow key={job.id} job={job} />)
+      ) : (
+        <div className={styles.empty}>
+          <ClipboardList size={30} />
+          <h3>No active projects</h3>
+          <p>Post a job to start receiving bids from local tradespeople.</p>
+          <Link className='btn btn-primary' href='/jobs/create'>
+            <Plus size={16} /> Post a job
+          </Link>
+        </div>
+      )}
+      {ordered.length > 6 && (
+        <Link className={styles.more} href='/jobs'>
+          Showing 6 of {ordered.length} active projects · View all jobs{' '}
+          <ArrowRight size={15} />
+        </Link>
+      )}
     </section>
   );
 }

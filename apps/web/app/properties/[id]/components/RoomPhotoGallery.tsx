@@ -91,6 +91,7 @@ function RoomPhotos({ propertyId }: RoomPhotoGalleryProps) {
       );
       if (!mounted.current) return;
       toast.success(`${ids.length} photo${ids.length > 1 ? 's' : ''} uploaded`);
+      if (ids.length) setSelectedDate('all');
       if (failed) toast.error(`${failed} file(s) failed`);
       await fetchPhotos();
     } catch (error) {
@@ -160,8 +161,11 @@ function RoomPhotos({ propertyId }: RoomPhotoGalleryProps) {
         ? -1
         : b.date.localeCompare(a.date)
   );
+  const dateFilter = albums.some((album) => album.date === selectedDate)
+    ? selectedDate
+    : 'all';
   const visibleAlbums = albums.filter(
-    (album) => selectedDate === 'all' || album.date === selectedDate
+    (album) => dateFilter === 'all' || album.date === dateFilter
   );
   const totalPhotos = photos.length;
 
@@ -178,38 +182,47 @@ function RoomPhotos({ propertyId }: RoomPhotoGalleryProps) {
       </div>
 
       <p className='pw-record-note text-sm text-gray-600'>
-        Albums use the upload date (UTC). When a photo was taken is not
-        recorded.
+        Grouped by upload date (UTC). When a photo was taken is not recorded.
       </p>
-      <div
-        className='mb-4 flex flex-wrap items-center gap-1 rounded-xl bg-slate-50 p-1'
-        role='group'
-        aria-label='Quick room filters'
-      >
-        {[
-          { value: '', label: 'All rooms' },
-          ...ROOM_TYPES.filter((room) =>
-            ['kitchen', 'living_room', 'bedroom'].includes(room.value)
-          ),
-        ].map(({ value, label }) => (
-          <button
-            key={value}
-            type='button'
-            disabled={uploading || !!deleting}
-            aria-pressed={(selectedRoom ?? '') === value}
-            className='px-3 text-sm font-medium text-slate-600 hover:bg-white aria-pressed:bg-white aria-pressed:shadow-sm aria-pressed:text-emerald-900'
-            onClick={() => {
-              setSelectedRoom(value || null);
-              setSelectedDate('all');
-            }}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
+      {!!photos.length && (
+        <div
+          className='pw-room-filters'
+          role='group'
+          aria-label='Quick room filters'
+        >
+          {[
+            { value: '', label: 'All rooms' },
+            ...ROOM_TYPES.filter(
+              (room) =>
+                selectedRoom === room.value ||
+                photos.some((photo) => photo.room_type === room.value)
+            ),
+          ].map(({ value, label }) => (
+            <button
+              key={value}
+              type='button'
+              disabled={uploading || !!deleting}
+              aria-label={label}
+              aria-pressed={(selectedRoom ?? '') === value}
+              className='px-3 text-sm font-medium text-slate-600 hover:bg-white aria-pressed:bg-white aria-pressed:shadow-sm aria-pressed:text-emerald-900'
+              onClick={() => {
+                setSelectedRoom(value || null);
+                setSelectedDate('all');
+              }}
+            >
+              {label}
+              <span aria-hidden>
+                {value
+                  ? photos.filter((p) => p.room_type === value).length
+                  : totalPhotos}
+              </span>
+            </button>
+          ))}
+        </div>
+      )}
       <div className='mb-4 flex flex-wrap items-end gap-3'>
         <label className='min-w-0 flex-1 basis-36 text-xs font-semibold text-gray-700'>
-          Room
+          Room for upload or filtering
           <select
             aria-label='Room'
             disabled={uploading || !!deleting}
@@ -220,7 +233,7 @@ function RoomPhotos({ propertyId }: RoomPhotoGalleryProps) {
             }}
             className='mt-1 block min-h-11 w-full rounded-lg border border-gray-300 bg-white px-3 text-sm'
           >
-            <option value=''>Choose a room to upload</option>
+            <option value=''>All rooms</option>
             {ROOM_TYPES.map((room) => {
               const count = photos.filter(
                 (photo) => photo.room_type === room.value
@@ -238,7 +251,7 @@ function RoomPhotos({ propertyId }: RoomPhotoGalleryProps) {
           <label className='min-w-0 flex-1 basis-40 text-xs font-semibold text-gray-700'>
             Upload date (UTC)
             <select
-              value={selectedDate}
+              value={dateFilter}
               onChange={(event) => setSelectedDate(event.target.value)}
               className='mt-1 block min-h-11 w-full rounded-lg border border-gray-300 bg-white px-3 text-sm'
             >
@@ -313,7 +326,11 @@ function RoomPhotos({ propertyId }: RoomPhotoGalleryProps) {
       {!loading &&
         !error &&
         visibleAlbums.map((album) => (
-          <section key={album.date} className='mb-5' aria-label={album.label}>
+          <section
+            key={album.date}
+            className='pw-photo-album mb-5'
+            aria-label={album.label}
+          >
             <h5 className='mb-3 text-sm font-semibold text-gray-900'>
               {album.label} · {album.photos.length} photo
               {album.photos.length === 1 ? '' : 's'}

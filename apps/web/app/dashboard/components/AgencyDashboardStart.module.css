@@ -32,9 +32,8 @@
 }
 
 .actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(125px, 100%), 1fr));
   gap: 6px 8px;
   margin-top: 12px;
 }
@@ -45,7 +44,7 @@
   justify-content: center;
   gap: 6px;
   min-height: 44px;
-  padding: 6px 12px;
+  padding: 6px 8px;
   border-radius: 8px;
   font-size: 0.875rem;
   font-weight: 600;
@@ -54,6 +53,7 @@
 }
 
 .primary {
+  grid-column: 1/-1;
   background: var(--me-brand, #2f6f5f);
   color: var(--me-on-brand, #fff);
 }

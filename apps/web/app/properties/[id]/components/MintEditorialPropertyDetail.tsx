@@ -7,15 +7,8 @@ import { PropertyMaintenanceWorkspace } from './PropertyMaintenanceWorkspace';
 /**
  * Mint Editorial /properties/[id] orchestrator.
  *
- * Canonical mock (property-management.html "PROPERTY DETAIL — RICH"
- * lines 186-340) expects 6 sub-sections: Overview, Systems (rolled
- * into Overview as the Major Systems table), Documents, Timeline,
- * Access & contacts, plus the Assessments / Manage premium tabs.
- *
- * Each tab body lives in its own component to keep this file under
- * the 500-line MDC cap. Overview shows: photo hero → header → Mint
- * Says advice card → details + recent jobs → systems table → right
- * rail with health score.
+ * The overview combines the photo gallery and summary with a filterable
+ * work history. Each tab owns its own content and access checks.
  */
 
 import React from 'react';
@@ -39,7 +32,6 @@ import {
   PropertyDetailsCard,
   PropertyHeader,
   PropertyHealthCard,
-  RecentJobsCard,
   type JobItem,
   type PropertyShape,
   type Stats,
@@ -182,47 +174,31 @@ export function MintEditorialPropertyDetail({
         >
           {activeTab === 'overview' && (
             <>
-              <PhotoHero property={property} />
-              <PropertyHeader property={property} stats={stats} />
+              <div className='pw-identity'>
+                <PhotoHero key={property.id} property={property} />
+                <PropertyHeader property={property} stats={stats} />
+              </div>
             </>
           )}
 
           {activeTab === 'overview' ? (
-            <div
-              className='me-prop-overview'
-              style={{
-                display: 'grid',
-                gridTemplateColumns: 'minmax(0, 1.6fr) minmax(0, 1fr)',
-                gap: 18,
-              }}
-            >
-              <div className='col' style={{ gap: 18 }}>
+            <div className='pw-overview-grid'>
+              <PropertyHealthCard
+                property={property}
+                jobs={jobs}
+                stats={stats}
+              />
+              <aside className='pw-stack'>
+                <PropertyDetailsCard property={property} />
                 <MintEditorialPropertyMintSays
                   property={property}
                   jobs={jobs}
                 />
-                <PropertyDetailsCard property={property} />
-                <MintEditorialPropertySystemsTable
-                  propertyId={property.id}
-                  jobs={jobs}
-                />
-                <RecentJobsCard jobs={jobs} propertyId={property.id} />
-              </div>
-              <aside
-                className='col'
-                style={{
-                  gap: 18,
-                  position: 'sticky',
-                  top: 84,
-                  alignSelf: 'start',
-                }}
-              >
-                <PropertyHealthCard
-                  property={property}
-                  jobs={jobs}
-                  stats={stats}
-                />
               </aside>
+              <MintEditorialPropertySystemsTable
+                propertyId={property.id}
+                jobs={jobs}
+              />
             </div>
           ) : null}
 
