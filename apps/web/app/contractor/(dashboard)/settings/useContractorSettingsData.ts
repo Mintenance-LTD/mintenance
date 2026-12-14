@@ -19,7 +19,12 @@ type UserWithLocation = { address?: string; city?: string; postcode?: string };
 
 export function useContractorSettingsData() {
   const confirm = useConfirm();
-  const { user, loading: loadingUser, refresh } = useCurrentUser();
+  const {
+    user,
+    loading: loadingUser,
+    error: sessionError,
+    refresh,
+  } = useCurrentUser();
   const [activeSection, showSection] = useState<SectionKey>('profile');
 
   // 2026-05-13 polish pass: hydration-safe theme detection. Under
@@ -438,6 +443,8 @@ export function useContractorSettingsData() {
   return {
     user,
     loadingUser,
+    retrySession: refresh,
+    sessionError,
     activeSection,
     setActiveSection,
     isMintEditorial,

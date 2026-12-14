@@ -94,3 +94,58 @@ it('does not turn invalid session JSON into unauthenticated success', async () =
     expect(result.current.error).toBe('Unable to load current user')
   );
 });
+
+it('shares a mount read without caching a previous account or sharing cancellation', async () => {
+  const request = vi.fn().mockImplementation(() => new Promise(() => {}));
+  vi.stubGlobal('fetch', request);
+  const first = renderHook(() => useCurrentUser());
+  const second = renderHook(() => useCurrentUser());
+  expect(request).toHaveBeenCalledTimes(1);
+  const signal = request.mock.calls[0][1].signal;
+  first.unmount();
+  expect(signal.aborted).toBe(false);
+  await Promise.resolve();
+  renderHook(() => useCurrentUser());
+  expect(request).toHaveBeenCalledTimes(2);
+  second.unmount();
+  expect(signal.aborted).toBe(true);
+  expect(request.mock.calls[1][1].signal.aborted).toBe(false);
+});
+
+it('shows a retryable error if a mounted session read is interrupted', async () => {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn().mockRejectedValue(new DOMException('Aborted', 'AbortError'))
+  );
+  const { result } = renderHook(() => useCurrentUser());
+  await waitFor(() => expect(result.current.loading).toBe(false));
+  expect(result.current.error).toBeTruthy();
+});
+
+it('honours a temporary session outage once, unless navigation cancels the read', async () => {
+  vi.useFakeTimers();
+  try {
+    const unavailable = {
+      status: 503,
+      ok: false,
+      headers: new Headers({ 'Retry-After': '2' }),
+    };
+    const request = vi.fn().mockResolvedValue(unavailable);
+    vi.stubGlobal('fetch', request);
+    const controller = new AbortController();
+    const read = fetchCurrentUser(controller.signal);
+    await vi.advanceTimersByTimeAsync(1999);
+    expect(request).toHaveBeenCalledTimes(1);
+    controller.abort();
+    const stopped = expect(read).rejects.toMatchObject({ name: 'AbortError' });
+    await vi.advanceTimersByTimeAsync(1);
+    await stopped;
+    expect(request).toHaveBeenCalledTimes(1);
+    const failed = expect(fetchCurrentUser()).rejects.toThrow('HTTP 503');
+    await vi.advanceTimersByTimeAsync(2000);
+    await failed;
+    expect(request).toHaveBeenCalledTimes(3);
+  } finally {
+    vi.useRealTimers();
+  }
+});

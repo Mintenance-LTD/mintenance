@@ -44,7 +44,12 @@ function parseSection(raw: string | null): SectionKey {
 export function useSettingsState() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { user, loading: loadingUser, refresh } = useCurrentUser();
+  const {
+    user,
+    loading: loadingUser,
+    error: sessionError,
+    refresh,
+  } = useCurrentUser();
   const { csrfToken } = useCSRF();
 
   const tab = searchParams?.get('tab');
@@ -123,10 +128,10 @@ export function useSettingsState() {
 
   // Redirect to login if not authenticated
   useEffect(() => {
-    if (!loadingUser && !user) {
+    if (!loadingUser && !sessionError && !user) {
       router.push('/login?redirect=/settings');
     }
-  }, [loadingUser, user, router]);
+  }, [loadingUser, user, sessionError, router]);
 
   // Load privacy settings from profiles.settings JSONB
   useEffect(() => {
@@ -277,6 +282,8 @@ export function useSettingsState() {
     router,
     user,
     loadingUser,
+    retrySession: refresh,
+    sessionError,
     activeSection,
     setActiveSection,
     isExporting,

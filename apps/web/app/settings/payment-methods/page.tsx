@@ -1,5 +1,6 @@
 'use client';
 
+import { SessionRetry } from '@/components/auth/SessionRetry';
 import React from 'react';
 import { useRouter } from 'next/navigation';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
@@ -42,7 +43,12 @@ interface PaymentMethod {
 export default function PaymentMethodsPage() {
   const router = useRouter();
   const confirm = useConfirm();
-  const { user, loading: loadingUser } = useCurrentUser();
+  const {
+    user,
+    loading: loadingUser,
+    error: sessionError,
+    refresh: retrySession,
+  } = useCurrentUser();
   const [paymentMethods, setPaymentMethods] = React.useState<PaymentMethod[]>(
     []
   );
@@ -171,6 +177,8 @@ export default function PaymentMethodsPage() {
     return `${month.toString().padStart(2, '0')}/${year.toString().slice(-2)}`;
   };
 
+  if (!loadingUser && !user && sessionError)
+    return <SessionRetry retry={retrySession} />;
   if (loadingUser) {
     return (
       <div className='flex items-center justify-center min-h-screen bg-gray-50'>

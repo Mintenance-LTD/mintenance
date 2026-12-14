@@ -1,5 +1,6 @@
 'use client';
 
+import { SessionRetry } from '@/components/auth/SessionRetry';
 import React, { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { AnimatePresence } from 'framer-motion';
@@ -30,7 +31,12 @@ import { MintEditorialContractorJobs } from './MintEditorialContractorJobs';
  */
 export default function ContractorJobsPage2025() {
   const router = useRouter();
-  const { user, loading: loadingUser } = useCurrentUser();
+  const {
+    user,
+    loading: loadingUser,
+    error: sessionError,
+    refresh: retrySession,
+  } = useCurrentUser();
   const [jobs, setJobs] = useState<Job[]>([]);
   const [loadingJobs, setLoadingJobs] = useState(true);
   const [filter, setFilter] = useState<JobsFilter>('active');
@@ -85,11 +91,17 @@ export default function ContractorJobsPage2025() {
   // Server-side gate already in `/contractor/layout.tsx`. This is
   // belt-and-braces for the brief client-hydration window.
   useEffect(() => {
-    if (!loadingUser && (!user || user.role !== 'contractor')) {
+    if (
+      !loadingUser &&
+      !sessionError &&
+      (!user || user.role !== 'contractor')
+    ) {
       router.push('/login');
     }
-  }, [user, loadingUser, router]);
+  }, [user, loadingUser, sessionError, router]);
 
+  if (!loadingUser && !user && sessionError)
+    return <SessionRetry retry={retrySession} />;
   if (loadingUser) {
     return <LoadingSpinner fullScreen />;
   }

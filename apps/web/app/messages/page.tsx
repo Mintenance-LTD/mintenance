@@ -1,4 +1,5 @@
 'use client';
+import { SessionRetry } from '@/components/auth/SessionRetry';
 import {
   fetchThreadMessages,
   type Message,
@@ -111,7 +112,12 @@ function MessagesPageContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const queryClient = useQueryClient();
-  const { user, loading: loadingUser } = useCurrentUser();
+  const {
+    user,
+    loading: loadingUser,
+    error: sessionError,
+    refresh: retrySession,
+  } = useCurrentUser();
   const { csrfToken } = useCSRF();
   const [selectedConversation, setSelectedConversation] =
     useState<Conversation | null>(null);
@@ -311,10 +317,10 @@ function MessagesPageContent() {
 
   // Redirect if not logged in
   useEffect(() => {
-    if (!loadingUser && !user) {
+    if (!loadingUser && !sessionError && !user) {
       router.push('/login?redirect=/messages');
     }
-  }, [user, loadingUser, router]);
+  }, [user, loadingUser, sessionError, router]);
 
   // Phase-2 chrome fit: when Mint Editorial is active, the sidebar
   // already has a "Messages" entry, so the per-page "Back to Dashboard"
@@ -335,6 +341,8 @@ function MessagesPageContent() {
     );
   }, []);
 
+  if (!loadingUser && !user && sessionError)
+    return <SessionRetry retry={retrySession} />;
   if (loadingUser) {
     return <LoadingSpinner fullScreen message='Loading messages...' />;
   }

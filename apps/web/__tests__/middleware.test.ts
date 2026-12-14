@@ -14,6 +14,7 @@
  * - The middleware does NOT set x-frame-options, x-content-type-options, or referrer-policy
  * - The middleware does NOT implement role-based route restrictions (any valid JWT passes)
  */
+import { SessionUnavailableError } from '@/lib/auth/session-read';
 import { NextRequest } from 'next/server';
 
 // ALL mock functions MUST be created via vi.hoisted() so their identity is
@@ -156,6 +157,37 @@ describe('Middleware Security', () => {
   });
 
   describe('Authentication', () => {
+    it.each(['/properties/work-queue', '/api/jobs'])(
+      'blocks %s without clearing credentials during an outage',
+      async (path) => {
+        mockVerifyJWT.mockResolvedValue({
+          sub: 'user-123',
+          role: 'homeowner',
+          email: 'test@example.com',
+        });
+        mockIsLiveWebSession.mockRejectedValueOnce(
+          new SessionUnavailableError()
+        );
+        const response = await proxy(
+          new NextRequest('https://example.com' + path, {
+            headers: { cookie: 'mintenance-auth=valid-jwt-token' },
+          })
+        );
+        expect(response.status).toBe(503);
+        expect(response.headers.get('location')).toBeNull();
+        expect(response.headers.get('set-cookie')).toBeNull();
+        expect(response.headers.get('cache-control')).toContain('no-store');
+        expect(
+          response.headers.get('x-middleware-request-x-user-id')
+        ).toBeNull();
+        if (path.startsWith('/api/'))
+          expect(await response.json()).toMatchObject({
+            code: 'SESSION_UNAVAILABLE',
+          });
+        else expect(await response.text()).toContain('Try again');
+      }
+    );
+
     it('blocks a signed web cookie for a deactivated profile before forwarding user headers', async () => {
       mockVerifyJWT.mockResolvedValue({
         sub: 'user-123',

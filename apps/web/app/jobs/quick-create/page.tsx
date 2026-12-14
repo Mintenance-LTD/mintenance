@@ -1,5 +1,6 @@
 'use client';
 
+import { SessionRetry } from '@/components/auth/SessionRetry';
 import React, { useState, useEffect, useCallback } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { toast } from 'react-hot-toast';
@@ -28,7 +29,12 @@ import { QuickJobForm, type QuickJobFormData } from './components/QuickJobForm';
 export default function QuickJobPage() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { user, loading: loadingUser } = useCurrentUser();
+  const {
+    user,
+    loading: loadingUser,
+    error: sessionError,
+    refresh: retrySession,
+  } = useCurrentUser();
   const { csrfToken } = useCSRF();
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [primaryProperty, setPrimaryProperty] =
@@ -117,10 +123,10 @@ export default function QuickJobPage() {
   // (added 2026-05-09 for AUDIT_PUNCH_LIST P1 #13). This client-side
   // redirect is belt-and-braces for hydration edge cases.
   useEffect(() => {
-    if (!loadingUser && (!user || user.role !== 'homeowner')) {
+    if (!loadingUser && !sessionError && (!user || user.role !== 'homeowner')) {
       router.push('/login');
     }
-  }, [user, loadingUser, router]);
+  }, [user, loadingUser, sessionError, router]);
 
   const handleTemplateSelect = (template: RepairTemplate) => {
     setSelectedTemplate(template.id);
@@ -176,6 +182,8 @@ export default function QuickJobPage() {
     toast.error(result.message);
   };
 
+  if (!loadingUser && !user && sessionError)
+    return <SessionRetry retry={retrySession} />;
   if (loadingUser) {
     return (
       <div className='flex items-center justify-center min-h-screen'>

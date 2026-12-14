@@ -1,5 +1,6 @@
 'use client';
 
+import { SessionRetry } from '@/components/auth/SessionRetry';
 import React from 'react';
 import { AccountBackLink } from '@/components/account/AccountBackLink';
 import { AssistanceOptions } from '@/components/account/AssistanceOptions';
@@ -22,8 +23,17 @@ export default function SettingsPage2025({
   // Note: params and searchParams are Promises in Next.js 16, but we use hooks instead
   // Accepting them here prevents React DevTools serialization errors
   const settings = useSettingsState();
-  const { user, loadingUser, activeSection, setActiveSection } = settings;
+  const {
+    user,
+    sessionError,
+    retrySession,
+    loadingUser,
+    activeSection,
+    setActiveSection,
+  } = settings;
 
+  if (!loadingUser && !user && sessionError)
+    return <SessionRetry retry={retrySession} />;
   if (loadingUser) {
     return (
       <div

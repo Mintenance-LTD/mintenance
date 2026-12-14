@@ -1,5 +1,6 @@
 'use client';
 
+import { SessionRetry } from '@/components/auth/SessionRetry';
 import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
@@ -24,7 +25,12 @@ export default function NotificationsPage() {
   const router = useRouter();
   const confirm = useConfirm();
   const queryClient = useQueryClient();
-  const { user, loading: loadingUser } = useCurrentUser();
+  const {
+    user,
+    loading: loadingUser,
+    error: sessionError,
+    refresh: retrySession,
+  } = useCurrentUser();
   const [filter, setFilter] = useState<FilterType>('all');
   const [isMintEditorial, setIsMintEditorial] = useState(false);
   const queryKey = ['notifications', 'web-inbox', user?.id] as const;
@@ -43,8 +49,9 @@ export default function NotificationsPage() {
   }, []);
 
   useEffect(() => {
-    if (!loadingUser && !user) router.push('/login?redirect=/notifications');
-  }, [user, loadingUser, router]);
+    if (!loadingUser && !sessionError && !user)
+      router.push('/login?redirect=/notifications');
+  }, [user, loadingUser, sessionError, router]);
 
   const refreshInbox = () => {
     void queryClient.invalidateQueries({ queryKey });
@@ -54,6 +61,8 @@ export default function NotificationsPage() {
   };
   useNotificationsRealtime(user?.id, refreshInbox);
 
+  if (!loadingUser && !user && sessionError)
+    return <SessionRetry retry={retrySession} />;
   if (loadingUser) return <LoadingSpinner fullScreen />;
   if (!user) return null;
 

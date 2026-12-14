@@ -1,3 +1,7 @@
+import {
+  readSessionDependency,
+  SessionUnavailableError,
+} from './auth/session-read';
 import { cookies } from 'next/headers';
 import { NextRequest } from 'next/server';
 import { DatabaseManager } from './database';
@@ -364,8 +368,9 @@ export async function verifyToken(token: string): Promise<JWTPayload | null> {
   const payload = await verifyJWT(token, secret);
   if (!payload?.sub) return null;
   try {
-    const { data: identity, error } =
-      await serverSupabase.auth.admin.getUserById(payload.sub);
+    const { data: identity, error } = await readSessionDependency(() =>
+      serverSupabase.auth.admin.getUserById(payload.sub)
+    );
     if (
       error ||
       !identity.user?.email_confirmed_at ||
@@ -373,6 +378,7 @@ export async function verifyToken(token: string): Promise<JWTPayload | null> {
     )
       return null;
   } catch (error) {
+    if (error instanceof SessionUnavailableError) throw error;
     logger.error('Unable to verify the current web session', error, {
       service: 'auth',
     });
@@ -573,11 +579,14 @@ export async function getCurrentUserFromCookies(
     // Reconfirm it against the profile before exposing the session to route
     // authorization; otherwise a downgraded admin/contractor keeps elevated
     // access until the access token expires.
-    const { data: profile, error: profileError } = await serverSupabase
-      .from('profiles')
-      .select('role, first_name, last_name, deleted_at')
-      .eq('id', jwtPayload.sub)
-      .single();
+    const { data: profile, error: profileError } = await readSessionDependency(
+      () =>
+        serverSupabase
+          .from('profiles')
+          .select('role, first_name, last_name, deleted_at')
+          .eq('id', jwtPayload.sub)
+          .single()
+    );
     if (
       profileError ||
       !profile?.role ||
@@ -600,6 +609,7 @@ export async function getCurrentUserFromCookies(
       last_name: profile.last_name || jwtPayload.last_name || '',
     };
   } catch (error) {
+    if (error instanceof SessionUnavailableError) throw error;
     logger.error('Failed to get user from cookies', error);
     return null;
   }

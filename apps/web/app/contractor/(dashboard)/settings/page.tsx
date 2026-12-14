@@ -1,5 +1,6 @@
 'use client';
 
+import { SessionRetry } from '@/components/auth/SessionRetry';
 import React from 'react';
 import { useRouter } from 'next/navigation';
 import toast from 'react-hot-toast';
@@ -35,6 +36,8 @@ export default function ContractorSettingsPage() {
   const router = useRouter();
   const {
     user,
+    sessionError,
+    retrySession,
     loadingUser,
     activeSection,
     setActiveSection,
@@ -64,6 +67,8 @@ export default function ContractorSettingsPage() {
     handleExportData,
   } = useContractorSettingsData();
 
+  if (!loadingUser && !user && sessionError)
+    return <SessionRetry retry={retrySession} />;
   if (loadingUser) {
     return (
       <div className='flex items-center justify-center min-h-screen bg-gray-50'>

@@ -1,5 +1,6 @@
 'use client';
 
+import { SessionRetry } from '@/components/auth/SessionRetry';
 import { ContractorPageWrapper } from '@/app/contractor/components/ContractorPageWrapper';
 import React, { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
@@ -49,7 +50,12 @@ interface ActiveBid {
 
 export default function ContractorBidsOverviewPage() {
   const router = useRouter();
-  const { user, loading: loadingUser } = useCurrentUser();
+  const {
+    user,
+    loading: loadingUser,
+    error: sessionError,
+    refresh: retrySession,
+  } = useCurrentUser();
   const [activeBids, setActiveBids] = useState<ActiveBid[]>([]);
   const [loading, setLoading] = useState(true);
   const [stats, setStats] = useState({
@@ -99,6 +105,8 @@ export default function ContractorBidsOverviewPage() {
     fetchActiveBids();
   }, [user]);
 
+  if (!loadingUser && !user && sessionError)
+    return <SessionRetry retry={retrySession} />;
   if (loadingUser || loading) {
     return <LoadingSpinner fullScreen message='Loading your bids...' />;
   }

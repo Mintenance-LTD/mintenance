@@ -1,5 +1,6 @@
 'use client';
 
+import { SessionRetry } from '@/components/auth/SessionRetry';
 import { useEffect, useState } from 'react';
 import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'next/navigation';
@@ -24,7 +25,12 @@ export default function ContractorNotificationsPage() {
   const router = useRouter();
   const confirm = useConfirm();
   const queryClient = useQueryClient();
-  const { user, loading } = useCurrentUser();
+  const {
+    user,
+    loading,
+    error: sessionError,
+    refresh: retrySession,
+  } = useCurrentUser();
   const [filter, setFilter] = useState<InboxFilter>('all');
   const [isMintEditorial, setIsMintEditorial] = useState(false);
   const queryKey = ['notifications', 'web-inbox', user?.id] as const;
@@ -47,9 +53,9 @@ export default function ContractorNotificationsPage() {
   }, []);
 
   useEffect(() => {
-    if (!loading && !user)
+    if (!loading && !sessionError && !user)
       router.push('/login?redirect=/contractor/notifications');
-  }, [loading, router, user]);
+  }, [loading, router, user, sessionError]);
 
   function refreshInbox() {
     void queryClient.invalidateQueries({ queryKey });
@@ -136,6 +142,8 @@ export default function ContractorNotificationsPage() {
     }
   }
 
+  if (!loading && !user && sessionError)
+    return <SessionRetry retry={retrySession} />;
   if (loading) return <LoadingSpinner fullScreen />;
   if (user?.role !== 'contractor') return null;
 

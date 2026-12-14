@@ -3,6 +3,7 @@
 // Reads AI-prefill query params via useSearchParams — per-request.
 export const dynamic = 'force-dynamic';
 
+import { SessionRetry } from '@/components/auth/SessionRetry';
 import { RestoreCheckedPhotos } from './_components/restore-checked-photos';
 import { VisibleEvidenceCard } from '@/components/building-surveyor/VisibleEvidenceCard';
 import React, { useState, useEffect } from 'react';
@@ -41,6 +42,8 @@ import { ReportPhotoPicker } from './_components/report-photo-picker';
 export default function CreateJobPage2025() {
   const searchParams = useSearchParams();
   const account = useCurrentUser();
+  if (!account.loading && !account.user && account.error)
+    return <SessionRetry retry={account.refresh} />;
   return (
     <CreateJobForm
       key={`${account.user?.id ?? ''}:${searchParams?.get('tenant_report_id') ?? ''}`}

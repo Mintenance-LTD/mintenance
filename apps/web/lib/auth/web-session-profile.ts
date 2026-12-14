@@ -1,3 +1,4 @@
+import { readSessionDependency, SessionUnavailableError } from './session-read';
 import type { JWTPayload } from '@mintenance/types';
 import { serverSupabase } from '@/lib/api/supabaseServer';
 
@@ -15,16 +16,19 @@ export async function isLiveWebSession(payload: JWTPayload): Promise<boolean> {
     return false;
 
   try {
-    const { data: profile, error } = await serverSupabase
-      .from('profiles')
-      .select('deleted_at, tokens_revoked_at')
-      .eq('id', payload.sub)
-      .maybeSingle();
+    const { data: profile, error } = await readSessionDependency(() =>
+      serverSupabase
+        .from('profiles')
+        .select('deleted_at, tokens_revoked_at')
+        .eq('id', payload.sub)
+        .maybeSingle()
+    );
     if (error || !profile || profile.deleted_at) return false;
     if (!profile.tokens_revoked_at) return true;
     const cutoff = new Date(profile.tokens_revoked_at).getTime();
     return Number.isFinite(cutoff) && startedAt >= cutoff;
-  } catch {
+  } catch (error) {
+    if (error instanceof SessionUnavailableError) throw error;
     return false;
   }
 }

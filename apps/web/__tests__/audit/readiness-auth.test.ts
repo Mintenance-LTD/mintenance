@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { beforeEach, expect, it, vi } from 'vitest';
+import { SessionUnavailableError } from '@/lib/auth/session-read';
 import { NextRequest, NextResponse } from 'next/server';
 const mocks = vi.hoisted(() => ({
   cookie: vi.fn(),
@@ -50,6 +51,19 @@ beforeEach(() => {
   mocks.csrf.mockResolvedValue(undefined);
   mocks.admin.mockResolvedValue(true);
   mocks.limit.mockResolvedValue({ allowed: true });
+});
+it('does not run a mutation or clear the session if authentication is unavailable', async () => {
+  mocks.cookie.mockRejectedValueOnce(new SessionUnavailableError());
+  const handler = vi.fn(async () => NextResponse.json({ ok: true }));
+  const response = await withApiHandler({ rateLimit: false }, handler)(
+    request(),
+    context
+  );
+  expect(response.status).toBe(503);
+  expect(response.headers.get('retry-after')).toBe('2');
+  expect(response.headers.get('set-cookie')).toBeNull();
+  expect(await response.json()).toMatchObject({ code: 'SESSION_UNAVAILABLE' });
+  expect(handler).not.toHaveBeenCalled();
 });
 it('keeps CSRF protection for cookie mutations', async () => {
   mocks.csrf.mockRejectedValue(new ForbiddenError('Missing CSRF'));

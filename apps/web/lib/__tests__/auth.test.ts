@@ -649,6 +649,75 @@ describe('Auth Library', () => {
   });
 
   describe('getCurrentUserFromCookies', () => {
+    const signedRequest = async () =>
+      new NextRequest('https://example.test/api/auth/session', {
+        headers: { cookie: `mintenance-auth=${await createToken(mockUser)}` },
+      });
+
+    it('recovers from a single aborted identity read without another login', async () => {
+      supabaseChain.getUserById.mockRejectedValueOnce(
+        new DOMException('The operation was aborted', 'AbortError')
+      );
+      expect((await getCurrentUserFromCookies(await signedRequest()))?.id).toBe(
+        mockUser.id
+      );
+      expect(supabaseChain.getUserById).toHaveBeenCalledTimes(2);
+    });
+
+    it.each(['maybeSingle', 'single'] as const)(
+      'fails closed without signing out when %s keeps timing out',
+      async (step) => {
+        const aborted = {
+          data: null,
+          error: { message: 'AbortError: This operation was aborted' },
+          status: 0,
+        };
+        supabaseChain[step]
+          .mockResolvedValueOnce(aborted)
+          .mockResolvedValueOnce(aborted);
+        const req = await signedRequest();
+        await expect(getCurrentUserFromCookies(req)).rejects.toMatchObject({
+          name: 'SessionUnavailableError',
+        });
+        expect(supabaseChain[step]).toHaveBeenCalledTimes(2);
+        expect((await getCurrentUserFromCookies(req))?.id).toBe(mockUser.id);
+      }
+    );
+
+    it('still rejects a revoked session on the second read', async () => {
+      supabaseChain.maybeSingle
+        .mockResolvedValueOnce({
+          data: null,
+          error: { message: 'offline' },
+          status: 503,
+        })
+        .mockResolvedValueOnce({
+          data: {
+            tokens_revoked_at: new Date(Date.now() + 60000).toISOString(),
+          },
+          error: null,
+        });
+      expect(await getCurrentUserFromCookies(await signedRequest())).toBeNull();
+      expect(supabaseChain.maybeSingle).toHaveBeenCalledTimes(2);
+    });
+
+    it.each([403, 404, 429])(
+      'never retries an identity response with status %i',
+      async (status) => {
+        supabaseChain.getUserById.mockResolvedValueOnce({
+          data: { user: null },
+          error: { status },
+        });
+        const read = getCurrentUserFromCookies(await signedRequest());
+        if (status === 429)
+          await expect(read).rejects.toMatchObject({
+            name: 'SessionUnavailableError',
+          });
+        else expect(await read).toBeNull();
+        expect(supabaseChain.getUserById).toHaveBeenCalledTimes(1);
+      }
+    );
+
     it('should return user data from valid cookie', async () => {
       const token = await createToken(mockUser);
 

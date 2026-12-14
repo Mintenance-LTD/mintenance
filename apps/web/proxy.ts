@@ -1,3 +1,5 @@
+import { SessionUnavailableError } from '@/lib/auth/session-read';
+import { sessionUnavailableResponse } from '@/lib/auth/session-unavailable-response';
 import { NextRequest, NextResponse } from 'next/server';
 import { logger } from '@mintenance/shared';
 import { shouldSkipCors, addCorsHeaders } from '@/lib/cors';
@@ -234,11 +236,17 @@ export async function proxy(request: NextRequest) {
       pathname,
       bearerPayload.sub
     );
-    if (
-      isBlacklisted ||
-      (webPayload && !(await isLiveWebSession(webPayload)))
-    ) {
-      return NextResponse.json({ error: 'Token revoked' }, { status: 401 });
+    try {
+      if (
+        isBlacklisted ||
+        (webPayload && !(await isLiveWebSession(webPayload)))
+      ) {
+        return NextResponse.json({ error: 'Token revoked' }, { status: 401 });
+      }
+    } catch (error) {
+      if (error instanceof SessionUnavailableError)
+        return sessionUnavailableResponse(error);
+      throw error;
     }
 
     // Exp check.
@@ -391,6 +399,12 @@ export async function proxy(request: NextRequest) {
 
     return response;
   } catch (error) {
+    if (error instanceof SessionUnavailableError) {
+      return sessionUnavailableResponse(
+        error,
+        !pathname.startsWith('/api/') && request.method === 'GET'
+      );
+    }
     logger.error('JWT verification failed', error, {
       service: 'middleware',
       pathname: request.nextUrl.pathname,
