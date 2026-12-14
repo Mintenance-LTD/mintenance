@@ -27,7 +27,12 @@ function nextStep(job: ActiveJob) {
   if (status === 'in_progress')
     return ['In progress', 'Track progress', 'ready', 2] as const;
   if (status === 'assigned')
-    return ['Assigned', 'Review upcoming work', 'assigned', 2] as const;
+    return [
+      'Assigned',
+      job.scheduledDate ? 'Review schedule' : 'Review upcoming work',
+      'assigned',
+      2,
+    ] as const;
   if (status === 'completed')
     return ['Completed', 'Review completed work', 'ready', 4] as const;
   return [status.replace(/_/g, ' '), 'View details', 'other', 4] as const;
@@ -66,7 +71,7 @@ function ProjectRow({ job }: { job: ActiveJob }) {
             Number.isFinite(date.getTime()) &&
             ['assigned', 'in_progress'].includes(job.status) && (
               <span>
-                <CalendarDays size={14} />
+                <CalendarDays size={14} /> Planned start
                 {date.toLocaleDateString('en-GB', {
                   day: 'numeric',
                   month: 'short',

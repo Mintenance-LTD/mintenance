@@ -492,6 +492,7 @@ function TenancyWorkspace({
               <label className='min-w-0 flex-1 text-sm font-semibold'>
                 Tenancy folder
                 <select
+                  aria-label='Tenancy folder'
                   disabled={busy || reportSaving || !!initialFolderId}
                   className={control}
                   value={folder?.id ?? ''}
@@ -1226,7 +1227,7 @@ function ReportForm({
   return (
     <form
       onSubmit={submit}
-      className='my-4 grid gap-3 rounded-lg bg-gray-50 p-4'
+      className='pw-report-form my-4 grid gap-3 rounded-lg bg-gray-50 p-4'
     >
       <fieldset disabled={busy || uploading} className='min-w-0 grid gap-3'>
         {correction && (
@@ -1292,6 +1293,7 @@ function ReportForm({
           Observations
           <textarea
             name='notes'
+            aria-label='Observations'
             value={notes}
             onChange={(e) => {
               setNotes(e.target.value);

@@ -44,7 +44,7 @@ const formatGBP = (n: number) =>
   }).format(n);
 
 const formatJobs = (active: number, done: number): string => {
-  if (active === 0 && done === 0) return 'No jobs yet';
+  if (active === 0 && done === 0) return 'No active jobs';
   const parts: string[] = [];
   if (active > 0) parts.push(`${active} active`);
   if (done > 0) parts.push(`${done} done`);

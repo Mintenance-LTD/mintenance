@@ -1041,6 +1041,7 @@
 }
 
 .property-workspace .pw-identity {
+  margin-top: 16px;
   display: grid;
   grid-template-columns: minmax(210px, 30%) minmax(0, 1fr);
   border: 1px solid var(--pw-line);
@@ -1059,7 +1060,8 @@
   min-height: 44px;
 }
 .pw-summary .between {
-  flex-wrap: wrap;
+  align-items: flex-start;
+  flex-wrap: nowrap;
 }
 .pw-summary .t-meta svg {
   flex: none;
@@ -1396,4 +1398,8 @@
   .pw-report-fields {
     grid-template-columns: minmax(0, 1fr);
   }
+}
+
+.pw-folder-picker select {
+  text-overflow: ellipsis;
 }

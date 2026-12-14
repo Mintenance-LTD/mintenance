@@ -47,6 +47,7 @@ import { PropertyFileHub } from './PropertyFileHub';
 import './property-workspace.css';
 
 interface Job {
+  archived?:boolean;
   id: string;
   title: string;
   status: 'completed' | 'in_progress' | 'posted' | 'cancelled';
@@ -899,7 +900,7 @@ export default function PropertyDetailsClient({
                           <span
                             className={`px-2.5 py-0.5 rounded-full text-xs font-medium ${getStatusBadge(job.status)}`}
                           >
-                            {job.status === 'in_progress'
+                            {job.archived && 'Archived · '}{job.status === 'in_progress'
                               ? 'In Progress'
                               : job.status.charAt(0).toUpperCase() +
                                 job.status.slice(1)}

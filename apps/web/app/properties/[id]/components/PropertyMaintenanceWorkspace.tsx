@@ -26,7 +26,10 @@ export function PropertyMaintenanceWorkspace({
         <WorkspaceStat
           icon={Briefcase}
           label='Open jobs'
-          value={jobs.filter((j) => isOpenPropertyJob(j.status)).length}
+          value={
+            jobs.filter((j) => !j.archived && isOpenPropertyJob(j.status))
+              .length
+          }
         />
         <WorkspaceStat
           icon={Check}

@@ -11,6 +11,7 @@ import { formatGBP } from '@/app/dashboard/components/mint-editorial/dashboardHe
 import styles from './PropertyWorkSummary.module.css';
 
 interface WorkItem {
+  archived?: boolean;
   id: string;
   title: string;
   status: string;
@@ -26,9 +27,13 @@ export function PropertyWorkSummary({
   jobs: WorkItem[];
   propertyId?: string;
 }) {
-  const [filter, setFilter] = useState('open');
+  const open = jobs.filter(
+    (job) => !job.archived && isOpenPropertyJob(job.status)
+  );
+  const [filter, setFilter] = useState(
+    open.length || !jobs.length ? 'open' : 'all'
+  );
   const [expanded, setExpanded] = useState(false);
-  const open = jobs.filter((job) => isOpenPropertyJob(job.status));
   const visible = filter === 'all' ? jobs : open;
 
   return (
@@ -37,7 +42,7 @@ export function PropertyWorkSummary({
         <h2 id='property-work-heading'>Work at this property</h2>
         {propertyId && (
           <Link href={`/jobs?property_id=${encodeURIComponent(propertyId)}`}>
-            Jobs page <ArrowRight size={15} />
+            View jobs <ArrowRight size={15} />
           </Link>
         )}
       </header>
@@ -74,6 +79,7 @@ export function PropertyWorkSummary({
               PROPERTY_JOB_STATUS_LABELS[job.status] ?? 'Status unavailable';
             const date = job.date && new Date(job.date);
             const meta = [
+              job.archived ? 'Archived' : null,
               job.contractor,
               date && Number.isFinite(date.getTime())
                 ? 'Posted ' +
@@ -104,7 +110,10 @@ export function PropertyWorkSummary({
                     <strong>{job.title}</strong>
                     {meta && <small>{meta}</small>}
                   </span>
-                  <span className={styles.status} data-status={job.status}>
+                  <span
+                    className={styles.status}
+                    data-status={job.archived ? 'archived' : job.status}
+                  >
                     {label}
                   </span>
                   <ChevronRight size={16} aria-hidden />

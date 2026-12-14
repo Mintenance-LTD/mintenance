@@ -43,6 +43,7 @@ export interface PropertyShape {
 }
 
 export interface JobItem {
+  archived?: boolean;
   id: string;
   title: string;
   status: string;

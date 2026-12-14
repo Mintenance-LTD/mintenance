@@ -23,6 +23,7 @@ import TenancyInspections from './TenancyInspections';
 import { PropertyWorkQueue } from './PropertyWorkQueue';
 import type { PropertyCertificateRecord } from './MintEditorialPropertyDocuments';
 interface ManageJob {
+  archived?: boolean;
   id: string;
   title: string;
   status: string;
@@ -135,7 +136,10 @@ export function MintEditorialPropertyManage({
           {showPropertyTool(view, 'team') ? (
             <div className='pw-legacy'>
               <FeatureGateCard featureId='HOMEOWNER_BULK_OPERATIONS'>
-                <BulkOperations propertyId={propertyId} jobs={jobs} />
+                <BulkOperations
+                  propertyId={propertyId}
+                  jobs={jobs.filter((job) => !job.archived)}
+                />
               </FeatureGateCard>
             </div>
           ) : (

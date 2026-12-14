@@ -79,6 +79,7 @@ export function MintEditorialPropertyDetail({
   certificates = [],
 }: Props) {
   const search = useSearchParams();
+  const currentJobs = jobs.filter((job) => !job.archived);
   const requestedTab = search.get('tab');
   const activeTab =
     tabs.find(({ id }) => id === requestedTab)?.id ?? 'overview';
@@ -192,12 +193,12 @@ export function MintEditorialPropertyDetail({
                 <PropertyDetailsCard property={property} />
                 <MintEditorialPropertyMintSays
                   property={property}
-                  jobs={jobs}
+                  jobs={currentJobs}
                 />
               </aside>
               <MintEditorialPropertySystemsTable
                 propertyId={property.id}
-                jobs={jobs}
+                jobs={currentJobs}
               />
             </div>
           ) : null}
@@ -226,7 +227,7 @@ export function MintEditorialPropertyDetail({
           {activeTab === 'access' ? (
             <MintEditorialPropertyAccess
               propertyId={property.id}
-              jobs={jobs}
+              jobs={currentJobs}
               entrySecretUnavailable={property.entry_secret_unavailable}
               initialAccess={{
                 access_mode: property.access_mode ?? null,
