@@ -61,8 +61,11 @@ export function toAnalysisResult(
   mintResp: BuildingAssessmentResponse
 ): AnalysisResult {
   const damage = mintResp.damageAssessment;
-  const unsure = mintResp.needsOnsiteInspection === true;
   const damageType = damage?.damageType?.trim() || 'Unclassified';
+  const generic = /^(general[ _-]damage|unknown|unclassified)$/i.test(
+    damageType
+  );
+  const unsure = mintResp.needsOnsiteInspection === true || generic;
   const confidence = damage?.confidence;
   const price = mintResp.contractorAdvice?.estimatedCost;
   const priced =
@@ -80,7 +83,7 @@ export function toAnalysisResult(
   }
   if (mintResp.contractorAdvice?.recommendedTrades?.length) {
     recommendedActions.push(
-      `Recommended trades: ${mintResp.contractorAdvice.recommendedTrades.join(', ')}`
+      `Recommended trades: ${mintResp.contractorAdvice.recommendedTrades.map((trade) => trade.replace(/_/g, ' ')).join(', ')}`
     );
   }
   if (mintResp.homeownerExplanation?.whatToDo) {
@@ -123,8 +126,12 @@ export function toAnalysisResult(
         : undefined,
     ricsConditionRating: unsure ? undefined : mintResp.ricsConditionRating,
     probableCause: unsure ? undefined : mintResp.probableCause,
-    needsOnsiteInspection: mintResp.needsOnsiteInspection,
-    onsiteInspectionReason: mintResp.onsiteInspectionReason,
+    needsOnsiteInspection: generic || mintResp.needsOnsiteInspection,
+    onsiteInspectionReason:
+      mintResp.onsiteInspectionReason ||
+      (generic
+        ? 'This photo did not identify a specific issue. Ask a contractor to inspect the area before deciding on repairs.'
+        : undefined),
   };
 }
 
@@ -137,6 +144,17 @@ export function photoCheckError(error: unknown) {
   if (error instanceof RecaptureRequired || status === 422)
     return 'More evidence is needed. Take a well-lit overview and a close-up.';
   if (status === 401) return 'Sign in again to check your photos.';
+  if (
+    status === 408 ||
+    status === 504 ||
+    (error instanceof Error &&
+      (error.name === 'AbortError' ||
+        error.name === 'TimeoutError' ||
+        error.message === 'Request timeout'))
+  )
+    return 'The photo check timed out. Please try again.';
+  if (typeof status === 'number' && status >= 500)
+    return 'Photo checks are temporarily unavailable. Try again later.';
   if (status === 429) return 'Photo checks are busy. Please try again later.';
   if (status === 413) return 'This upload is too large. Try a smaller photo.';
   return 'Photo check unavailable. Check your connection and retry.';

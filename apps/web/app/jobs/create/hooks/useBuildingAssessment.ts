@@ -189,6 +189,10 @@ export function useBuildingAssessment({
             throw new Error(
               'More evidence is needed. Add a clear overview and a close-up.'
             );
+          if (response.status >= 500)
+            throw new Error(
+              'Photo checks are temporarily unavailable. Your photos are still selected. Try again later.'
+            );
           const errorMessage = clientErrorMessage(
             errorData,
             response.status === 401
@@ -232,10 +236,22 @@ export function useBuildingAssessment({
           );
         const parsed = assessmentSchema.safeParse(data);
         if (!parsed.success) throw new Error(invalidAssessmentMessage);
-        if (parsed.data.needsOnsiteInspection === true)
+        if (
+          parsed.data.needsOnsiteInspection === true ||
+          /^(general[ _-]damage|unknown|unclassified)$/i.test(
+            parsed.data.damageAssessment.damageType.trim()
+          )
+        ) {
+          const warnings = parsed.data.safetyHazards.criticalFlags.join(' ');
           throw new Error(
-            'An on-site inspection is recommended. Describe what you can see and ask a contractor to inspect it.'
+            [
+              'An on-site inspection is recommended. Describe what you can see and ask a contractor to inspect it.',
+              warnings && 'Possible safety concerns. ' + warnings,
+            ]
+              .filter(Boolean)
+              .join(' ')
           );
+        }
         setAssessment(parsed.data);
         return parsed.data;
       } catch (error) {

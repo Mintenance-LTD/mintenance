@@ -5,6 +5,7 @@
  * for OpenAI API requests.
  */
 
+import { ServiceUnavailableError } from '@/lib/errors/api-error';
 import { logger } from '@mintenance/shared';
 
 interface OpenAIRateLimitInfo {
@@ -335,7 +336,20 @@ export async function fetchWithOpenAIRetry(
     // If it's a 429, parse rate limit headers for better retry timing
     if (response.status === 429) {
       const rateLimitInfo = parseRateLimitHeaders(response.headers);
-      const errorText = await response.text();
+      // Billing failures also arrive as 429. Waiting cannot replenish a balance.
+      // Never include provider billing details or raw messages in the response.
+      const body = await response.json().catch(() => null);
+      const nonTransient = [
+        'insufficient_quota',
+        'credit_balance_exhausted',
+        'billing_hard_limit_reached',
+      ];
+      if (
+        nonTransient.includes(body?.error?.type) ||
+        nonTransient.includes(body?.error?.code)
+      ) {
+        throw new ServiceUnavailableError('AI analysis');
+      }
       const error = new Error(`AI assessment failed: ${response.status}`);
 
       // Attach rate limit info to error for better retry handling

@@ -12,6 +12,7 @@ import { LRUCache } from 'lru-cache';
 import { withApiHandler } from '@/lib/api/with-api-handler';
 import { getClientIp } from '@/lib/request-ip';
 import { canonicalizeDamageType } from '@/lib/services/building-surveyor/normalization-utils';
+import { ServiceUnavailableError } from '@/lib/errors/api-error';
 import { checkAICostBudget } from '@/lib/ai/cost-budget';
 import { loadDependencies } from './_deps';
 import { validateImageUrls } from './_image-validation';
@@ -468,6 +469,46 @@ export const POST = withApiHandler(
 
     // Standard flow
     const config = deps.getConfig();
+    // The same assessment can be retried after an outage. Keep each source
+    // index once so correction references survive a successful retry.
+    const preservePhotos = async (assessmentId: string) => {
+      try {
+        const { data: savedImages, error: readImagesError } =
+          await deps.serverSupabase
+            .from('assessment_images')
+            .select('image_index')
+            .eq('assessment_id', assessmentId);
+        if (!readImagesError) {
+          const existingIndexes = new Set(
+            (savedImages ?? []).map((image) => image.image_index)
+          );
+          const missingImages = imageUrls
+            .map((url, index) => ({
+              assessment_id: assessmentId,
+              image_url: url,
+              image_index: index,
+            }))
+            .filter((image) => !existingIndexes.has(image.image_index));
+          if (missingImages.length) {
+            const { error: imageSaveError } = await deps.serverSupabase
+              .from('assessment_images')
+              .insert(missingImages);
+            if (imageSaveError)
+              deps.logger.error(
+                'Unable to save assessment source photos',
+                imageSaveError
+              );
+          }
+        } else
+          deps.logger.error(
+            'Unable to read assessment source photos',
+            readImagesError
+          );
+      } catch (error) {
+        deps.logger.error('Unable to preserve assessment photos', error);
+      }
+    };
+
     let assessment: Phase1BuildingAssessment;
     let assessmentIdForImages: string | null = null;
 
@@ -590,7 +631,25 @@ export const POST = withApiHandler(
           domain,
         })
         .catch(async (error: unknown) => {
-          if (error instanceof InsufficientEvidenceError) {
+          if (error instanceof ServiceUnavailableError) {
+            const { error: saveError } = await deps.serverSupabase
+              .from('building_assessments')
+              .update({
+                validation_status: 'ai_analysis_failed',
+                assessment_data: {
+                  analysis: {
+                    state: 'failed',
+                    retryable: true,
+                    errorCode: error.code,
+                  },
+                },
+              })
+              .eq('id', assessmentId)
+              .eq('user_id', user.id);
+            if (saveError)
+              deps.logger.error('Unable to save service outage', saveError);
+            await preservePhotos(assessmentId);
+          } else if (error instanceof InsufficientEvidenceError) {
             const { error: saveError } = await deps.serverSupabase
               .from('building_assessments')
               .update({
@@ -615,39 +674,7 @@ export const POST = withApiHandler(
                 'Unable to save insufficient evidence outcome',
                 saveError
               );
-            // Rejected evidence still needs its original photos for human review.
-            // The successful-result image insert below is never reached here.
-            const { data: savedImages, error: readImagesError } =
-              await deps.serverSupabase
-                .from('assessment_images')
-                .select('image_index')
-                .eq('assessment_id', assessmentId);
-            if (!readImagesError) {
-              const existingIndexes = new Set(
-                (savedImages ?? []).map((image) => image.image_index)
-              );
-              const missingImages = imageUrls
-                .map((url, index) => ({
-                  assessment_id: assessmentId,
-                  image_url: url,
-                  image_index: index,
-                }))
-                .filter((image) => !existingIndexes.has(image.image_index));
-              if (missingImages.length) {
-                const { error: imageSaveError } = await deps.serverSupabase
-                  .from('assessment_images')
-                  .insert(missingImages);
-                if (imageSaveError)
-                  deps.logger.error(
-                    'Unable to save rejected source photos',
-                    imageSaveError
-                  );
-              }
-            } else
-              deps.logger.error(
-                'Unable to read rejected source photos',
-                readImagesError
-              );
+            await preservePhotos(assessmentId);
           }
           throw error;
         });
@@ -695,25 +722,9 @@ export const POST = withApiHandler(
       });
     }
 
-    // Save assessment_images immediately (before any early return)
-    // This fixes the gap where automated assessments skipped image persistence
     if (assessmentIdForImages) {
       assessment.assessmentId = assessmentIdForImages;
-      try {
-        await deps.serverSupabase.from('assessment_images').insert(
-          imageUrls.map((url, index) => ({
-            assessment_id: assessmentIdForImages,
-            image_url: url,
-            image_index: index,
-          }))
-        );
-      } catch (imgErr) {
-        deps.logger.warn('Failed to save assessment images', {
-          service: 'building-surveyor-api',
-          error: imgErr,
-          assessmentId: assessmentIdForImages,
-        });
-      }
+      await preservePhotos(assessmentIdForImages);
     }
 
     const shadowModeEnabled = process.env.SHADOW_MODE_ENABLED === 'true';

@@ -40,6 +40,31 @@ describe('assessment response contract', () => {
       ).confidence
     ).toBe(87);
   });
+  it.each([true, false])(
+    'accepts a null reason and preserves the inspection flag (%s)',
+    (needsOnsiteInspection) => {
+      const parsed = parseAssessmentResponse(
+        JSON.stringify({
+          ...flat,
+          needsOnsiteInspection,
+          onsiteInspectionReason: null,
+        })
+      );
+      expect(parsed.onsiteInspectionReason).toBeUndefined();
+      expect(parsed.needsOnsiteInspection).toBe(needsOnsiteInspection);
+      expect(parsed.safetyHazards).toEqual(flat.safetyHazards);
+    }
+  );
+  it('rejects malformed inspection reasons', () => {
+    expect(() =>
+      parseAssessmentResponse(
+        JSON.stringify({
+          ...flat,
+          onsiteInspectionReason: { unexpected: true },
+        })
+      )
+    ).toThrow('invalid_schema');
+  });
   it('preserves low confidence and compliance seriousness across both schemas', () => {
     const parsed = parseAssessmentResponse(
       JSON.stringify({

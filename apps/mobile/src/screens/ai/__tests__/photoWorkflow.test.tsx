@@ -128,7 +128,22 @@ it('requires photo-linked corrections and retries with the same request ID', asy
   );
 });
 
+it.each([
+  Object.assign(new Error('aborted'), { name: 'AbortError' }),
+  new Error('Request timeout'),
+  { statusCode: 408 },
+  { statusCode: 504 },
+])('recognises an upload or analysis timeout (%j)', (error) => {
+  expect(photoCheckError(error)).toMatch(/timed out/);
+});
+
 it('distinguishes recapture from an unavailable service', () => {
+  expect(photoCheckError({ statusCode: 503 })).toMatch(
+    /temporarily unavailable/
+  );
+  expect(photoCheckError({ statusCode: 503 })).not.toMatch(
+    /connection|evidence|lighting/
+  );
   expect(photoCheckError({ statusCode: 422 })).toMatch(/More evidence/);
   expect(photoCheckError(new Error('offline'))).toMatch(/unavailable/);
 });

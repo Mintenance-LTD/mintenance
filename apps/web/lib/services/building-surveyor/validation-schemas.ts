@@ -187,7 +187,12 @@ export const AI_ASSESSMENT_SCHEMA = z.object({
     (val) => (typeof val === 'boolean' ? val : undefined),
     z.boolean().optional()
   ),
-  onsiteInspectionReason: z.string().max(1000).optional(),
+  // The VLM can return null when it has no reason to add. Preserve the
+  // separate inspection decision and reject non-string explanations.
+  onsiteInspectionReason: z.preprocess(
+    (value) => (value === null ? undefined : value),
+    z.string().max(1000).optional()
+  ),
   // Multi-finding: all distinct defects across visible elements. Singular
   // fields are the derived "primary" finding (see assessment-structurer).
   findings: z.array(findingSchema).max(20).optional().default([]),

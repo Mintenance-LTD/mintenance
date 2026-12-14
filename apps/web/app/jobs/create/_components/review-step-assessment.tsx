@@ -2,7 +2,7 @@ import React from 'react';
 import type { BuildingAssessmentData } from './types';
 
 /**
- * Mint AI assessment summary block for the job-creation review step —
+ * Mint AI photo check summary block for the job-creation review step —
  * Direction A · Mint Editorial. Extracted from review-step.tsx to keep
  * that file under the 500-line per-file cap.
  */
@@ -98,11 +98,10 @@ export function AssessmentSummary({
                 .replace(/\b\w/g, (l) => l.toUpperCase())}
             </div>
             <div style={{ fontSize: 13, color: 'var(--me-ink-2)' }}>
-              Severity:{' '}
+              Suggested severity{' '}
               <span style={{ fontWeight: 600, textTransform: 'capitalize' }}>
                 {assessment.damageAssessment.severity}
-              </span>{' '}
-              · {assessment.damageAssessment.confidence}% confidence
+              </span>
             </div>
           </div>
           {assessment.safetyHazards.hasSafetyHazards && (
@@ -129,31 +128,30 @@ export function AssessmentSummary({
           }}
         >
           <AssessmentTile
-            label='Urgency'
-            value={assessment.urgency.urgency}
+            label='Suggested urgency'
+            value={assessment.urgency.urgency.replace(/_/g, ' ')}
             sub={assessment.urgency.reasoning}
             capitalize
           />
-          {assessment.estimatedCost && (
+          {assessment.estimatedCost &&
+            assessment.estimatedCost.min >= 0 &&
+            assessment.estimatedCost.max > 0 &&
+            assessment.estimatedCost.max >= assessment.estimatedCost.min && (
+              <AssessmentTile
+                label='Indicative cost'
+                value={`£${Math.round(
+                  assessment.estimatedCost.min
+                ).toLocaleString()} – £${Math.round(
+                  assessment.estimatedCost.max
+                ).toLocaleString()}`}
+                sub='Ask for a contractor quote before budgeting.'
+              />
+            )}
+          {assessment.compliance && assessment.compliance.flags.length > 0 && (
             <AssessmentTile
-              label='Estimated cost'
-              value={`£${Math.round(
-                assessment.estimatedCost.min
-              ).toLocaleString()} – £${Math.round(
-                assessment.estimatedCost.max
-              ).toLocaleString()}`}
-              sub={`${assessment.estimatedCost.confidence}% confidence`}
-            />
-          )}
-          {assessment.compliance && (
-            <AssessmentTile
-              label='Compliance score'
-              value={`${assessment.compliance.complianceScore}%`}
-              sub={
-                assessment.compliance.flags.length > 0
-                  ? assessment.compliance.flags.join(', ')
-                  : undefined
-              }
+              label='Points to verify'
+              value={assessment.compliance.flags.join(', ')}
+              sub='Photos alone cannot establish compliance.'
             />
           )}
         </div>
@@ -177,7 +175,7 @@ export function AssessmentSummary({
                   marginBottom: 2,
                 }}
               >
-                Safety hazards
+                Possible safety concerns
               </div>
               <div style={{ fontSize: 12, color: 'var(--me-err-fg)' }}>
                 {assessment.safetyHazards.criticalFlags.join(', ')}

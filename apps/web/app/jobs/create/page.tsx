@@ -453,7 +453,7 @@ function CreateJobForm({
                 searchParams?.get('preferredContractor') ?? null
               }
             />
-            {draft.restored && (
+            {draft.restored && !hasImages && (
               <p role='status' className='mb-4 text-sm'>
                 Saved job details restored.{' '}
                 {draft.checkId
@@ -558,8 +558,8 @@ function CreateJobForm({
                           {buildingAssessment.assessmentError}
                         </p>
                         <p>
-                          Use a well-lit overview and a close-up. You can
-                          continue with your written description.
+                          You can continue with your written description without
+                          a photo check.
                         </p>
                         <button
                           className='mt-2 min-h-11 font-semibold underline'

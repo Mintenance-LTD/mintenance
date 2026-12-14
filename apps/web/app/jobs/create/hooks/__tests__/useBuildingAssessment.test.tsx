@@ -236,3 +236,49 @@ it.each([
   expect(ui.result.current.assessment).toBeNull();
   expect(ui.result.current.assessmentError).toBeTruthy();
 });
+
+it('does not blame the photo or disclose billing when the provider is unavailable', async () => {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn().mockResolvedValueOnce({
+      ok: false,
+      status: 503,
+      json: async () => ({ error: { message: 'internal billing error' } }),
+    })
+  );
+  const ui = renderHook(() => useBuildingAssessment());
+  await act(async () => {
+    await ui.result.current.assessBuilding(['photo']);
+  });
+  expect(ui.result.current.assessment).toBeNull();
+  expect(ui.result.current.assessmentError).toMatch(/temporarily unavailable/);
+  expect(ui.result.current.assessmentError).not.toMatch(/clearer|billing/);
+});
+
+it('shows hazard warnings instead of speculative estimates for unspecific damage', async () => {
+  const response = {
+    ...valid,
+    damageAssessment: {
+      ...valid.damageAssessment,
+      damageType: 'general_damage',
+    },
+    safetyHazards: {
+      ...valid.safetyHazards,
+      hasSafetyHazards: true,
+      criticalFlags: ['Check attachment'],
+    },
+    estimatedCost: { min: 50, max: 100, confidence: 80 },
+  };
+  vi.stubGlobal(
+    'fetch',
+    vi.fn().mockResolvedValueOnce({ ok: true, json: async () => response })
+  );
+  const ui = renderHook(() => useBuildingAssessment());
+  await act(async () => {
+    await ui.result.current.assessBuilding(['photo']);
+  });
+  expect(ui.result.current.assessment).toBeNull();
+  expect(ui.result.current.assessmentError).toMatch(
+    /inspection.*Check attachment/
+  );
+});

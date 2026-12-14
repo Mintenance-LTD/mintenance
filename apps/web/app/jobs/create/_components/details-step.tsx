@@ -200,6 +200,7 @@ export function DetailsStep({
                       src={property.photos?.[0] || '/placeholder-property.svg'}
                       alt={property.property_name || 'Property'}
                       fill
+                      sizes='72px'
                       style={{ objectFit: 'cover' }}
                       onError={(e) => {
                         e.currentTarget.src = '/placeholder-property.svg';
