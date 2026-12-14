@@ -1,12 +1,5 @@
-/**
- * /settings/notifications — user-facing notification-preferences page.
- * R2 from docs/RETENTION_ROADMAP_2026.md.
- *
- * Wrapped in <HomeownerPageWrapper className='me-legacy-fit'> to keep
- * the Mint Editorial chrome present when users navigate here from the
- * main /settings page. See /settings/accessibility for the same fix.
- */
-
+import { AccountBackLink } from '@/components/account/AccountBackLink';
+import { ContractorAccountShell } from '@/app/contractor/components/ContractorAccountShell';
 import { getCurrentUserFromCookies } from '@/lib/auth';
 import type { Metadata } from 'next';
 import { HomeownerPageWrapper } from '@/app/dashboard/components/HomeownerPageWrapper';
@@ -18,19 +11,27 @@ export const metadata: Metadata = {
 
 export default async function NotificationSettingsPage() {
   const user = await getCurrentUserFromCookies();
-  return (
-    <HomeownerPageWrapper className='me-legacy-fit'>
-      <div className='max-w-3xl mx-auto px-6 py-10'>
-        <header className='mb-8'>
-          <h1 className='text-2xl font-bold text-gray-900'>
-            Notification settings
-          </h1>
-          <p className='text-sm text-gray-500 mt-1'>
-            Choose how and when Mintenance reaches you.
-          </p>
-        </header>
-        <NotificationPreferencesForm role={user?.role} />
-      </div>
-    </HomeownerPageWrapper>
+  const contractor = user?.role === 'contractor';
+  const content = (
+    <div className='mx-auto max-w-5xl'>
+      <AccountBackLink
+        href={contractor ? '/contractor/settings' : '/settings'}
+        label='Back to settings'
+      />
+      <header className='mb-8'>
+        <h1 className='t-h1 text-3xl font-bold text-gray-900'>
+          Notification settings
+        </h1>
+        <p className='text-sm text-gray-500 mt-1'>
+          Choose how and when Mintenance reaches you.
+        </p>
+      </header>
+      <NotificationPreferencesForm role={user?.role} />
+    </div>
   );
+  if (user && contractor)
+    return (
+      <ContractorAccountShell authUser={user}>{content}</ContractorAccountShell>
+    );
+  return <HomeownerPageWrapper>{content}</HomeownerPageWrapper>;
 }

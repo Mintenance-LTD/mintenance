@@ -34,36 +34,10 @@ export interface PasswordData {
   confirmPassword: string;
 }
 
-export interface NotificationPrefs {
-  emailJobs: boolean;
-  emailMessages: boolean;
-  emailPayments: boolean;
-  emailMarketing: boolean;
-  smsJobs: boolean;
-  smsMessages: boolean;
-  smsPayments: boolean;
-  smsMarketing: boolean;
-  pushJobs: boolean;
-  pushMessages: boolean;
-  pushPayments: boolean;
-  pushMarketing: boolean;
-}
-
 interface SidebarSection {
   key: SectionKey;
   label: string;
-  /**
-   * Optional external href. When present, the sidebar renders a link
-   * to that URL instead of switching the in-page `activeSection`.
-   * Used to redirect "Notifications" to the canonical
-   * `/settings/notifications` page (audit follow-up 2026-04-29) —
-   * the in-page `<NotificationsSection>` posts to the legacy
-   * `/api/users/notification-preferences` JSONB column, while the
-   * dedicated page uses the canonical
-   * `/api/user/notification-preferences` table. Mobile is already
-   * routed at the canonical screen; this stops the two surfaces
-   * drifting back apart.
-   */
+  /** Dedicated page for channel, quiet hours and event preferences. */
   href?: string;
 }
 

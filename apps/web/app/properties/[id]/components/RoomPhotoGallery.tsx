@@ -167,46 +167,47 @@ function RoomPhotos({ propertyId }: RoomPhotoGalleryProps) {
 
   return (
     <div className='p-5 bg-white border border-gray-200 rounded-xl h-full'>
-      <div className='flex items-center gap-2 mb-3'>
-        <Camera className='w-4 h-4 text-teal-600' />
+      <div className='pw-record-title'>
+        <span className='pw-icon'>
+          <Camera size={20} />
+        </span>
         <h4 className='text-sm font-semibold text-gray-900'>Room Photos</h4>
-        <span className='text-xs text-gray-600 ml-auto'>
+        <span className='rounded-full bg-emerald-50 px-3 py-1 text-xs text-emerald-900 ml-auto'>
           {totalPhotos} photo{totalPhotos !== 1 ? 's' : ''}
         </span>
       </div>
 
-      <p className='text-xs text-gray-500 mb-3'>
-        Albums group photos by upload date (UTC). When a photo was taken is not
+      <p className='pw-record-note text-sm text-gray-600'>
+        Albums use the upload date (UTC). When a photo was taken is not
         recorded.
       </p>
-
-      <div className='pw-actions' style={{ marginBottom: 16 }}>
+      <div
+        className='mb-4 flex flex-wrap items-center gap-1 rounded-xl bg-slate-50 p-1'
+        role='group'
+        aria-label='Quick room filters'
+      >
         {[
           { value: '', label: 'All rooms' },
           ...ROOM_TYPES.filter((room) =>
             ['kitchen', 'living_room', 'bedroom'].includes(room.value)
           ),
-        ].map((room) => (
+        ].map(({ value, label }) => (
           <button
-            key={room.value}
+            key={value}
             type='button'
-            className='pw-btn pw-btn-small'
-            aria-pressed={(selectedRoom ?? '') === room.value}
             disabled={uploading || !!deleting}
+            aria-pressed={(selectedRoom ?? '') === value}
+            className='px-3 text-sm font-medium text-slate-600 hover:bg-white aria-pressed:bg-white aria-pressed:shadow-sm aria-pressed:text-emerald-900'
             onClick={() => {
-              setSelectedRoom(room.value || null);
+              setSelectedRoom(value || null);
               setSelectedDate('all');
             }}
-            style={{
-              background:
-                (selectedRoom ?? '') === room.value ? '#e6f0e9' : undefined,
-            }}
           >
-            {room.label}
+            {label}
           </button>
         ))}
       </div>
-      <div className='mb-4 flex flex-wrap items-end gap-2'>
+      <div className='mb-4 flex flex-wrap items-end gap-3'>
         <label className='min-w-0 flex-1 basis-36 text-xs font-semibold text-gray-700'>
           Room
           <select
@@ -219,7 +220,7 @@ function RoomPhotos({ propertyId }: RoomPhotoGalleryProps) {
             }}
             className='mt-1 block min-h-11 w-full rounded-lg border border-gray-300 bg-white px-3 text-sm'
           >
-            <option value=''>All rooms — choose one to upload</option>
+            <option value=''>Choose a room to upload</option>
             {ROOM_TYPES.map((room) => {
               const count = photos.filter(
                 (photo) => photo.room_type === room.value
@@ -313,11 +314,11 @@ function RoomPhotos({ propertyId }: RoomPhotoGalleryProps) {
         !error &&
         visibleAlbums.map((album) => (
           <section key={album.date} className='mb-5' aria-label={album.label}>
-            <h5 className='mb-2 text-sm font-semibold text-gray-900'>
+            <h5 className='mb-3 text-sm font-semibold text-gray-900'>
               {album.label} · {album.photos.length} photo
               {album.photos.length === 1 ? '' : 's'}
             </h5>
-            <div className='grid grid-cols-1 sm:grid-cols-2 gap-3'>
+            <div className='grid grid-cols-[repeat(auto-fill,minmax(min(100%,200px),1fr))] gap-3'>
               {album.photos.map((photo) => (
                 <figure
                   key={photo.id}

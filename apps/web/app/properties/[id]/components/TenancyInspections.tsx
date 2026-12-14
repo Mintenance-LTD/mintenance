@@ -1,6 +1,13 @@
 'use client';
 import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
+import {
+  FolderOpen,
+  FolderPlus,
+  ClipboardList,
+  DoorOpen,
+  DoorClosed,
+} from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import {
   INSPECTION_KINDS,
@@ -266,9 +273,14 @@ function TenancyWorkspace({
       aria-labelledby='tenancy-folders-title'
     >
       <div className='flex flex-wrap items-center justify-between gap-3'>
-        <h4 id='tenancy-folders-title' className='font-semibold'>
-          Tenancy & inspections
-        </h4>
+        <div className='pw-record-title'>
+          <span className='pw-icon'>
+            <FolderOpen size={20} />
+          </span>
+          <h4 id='tenancy-folders-title' className='font-semibold'>
+            Tenancy & inspections
+          </h4>
+        </div>
         {folders.data?.canCreate &&
           !initialFolderId &&
           (!!folders.data.items.length || create) && (
@@ -278,13 +290,14 @@ function TenancyWorkspace({
               onClick={toggleFolderForm}
               aria-expanded={create}
             >
+              {!create && <FolderPlus className='mr-2 inline' size={16} />}
               {create ? 'Cancel folder editing' : 'New tenancy folder'}
             </button>
           )}
       </div>
-      <p className='mt-2 text-sm text-gray-600'>
-        Keep check-in, routine and check-out reports together. Only current
-        property members can open report links.
+      <p className='pw-record-note text-sm text-gray-600'>
+        Keep check-in, routine and check-out reports in one folder per tenancy.
+        Only current property members can open report links.
       </p>
       {saveMessage && (
         <p role='status' className='my-3 text-sm text-teal-800'>
@@ -470,32 +483,35 @@ function TenancyWorkspace({
       {folders.data && (
         <>
           <div className='my-4 flex flex-wrap items-end gap-3'>
-            <label className='min-w-0 flex-1 text-sm'>
-              Tenancy folder
-              <select
-                disabled={busy || reportSaving || !!initialFolderId}
-                className={control}
-                value={folder?.id ?? ''}
-                onChange={(e) => {
-                  if (reportDirty && !window.confirm(leavePrompt)) return;
-                  setFolder(
-                    folders.data?.items.find((f) => f.id === e.target.value) ??
-                      null
-                  );
-                }}
-              >
-                <option value=''>Choose a tenancy</option>
-                {folders.data.items.map((f) => (
-                  <option key={f.id} value={f.id}>
-                    {f.label} · {tenancyStatus(f)} ·{' '}
-                    {tenancyPeriodLabel(f.starts_on, f.ends_on)}
-                    {f.check_out_recorded || recordedCheckouts.has(f.id)
-                      ? ' · Check-out recorded'
-                      : ''}
-                  </option>
-                ))}
-              </select>
-            </label>
+            {folders.data.items.length > 0 && (
+              <label className='min-w-0 flex-1 text-sm font-semibold'>
+                Tenancy folder
+                <select
+                  disabled={busy || reportSaving || !!initialFolderId}
+                  className={control}
+                  value={folder?.id ?? ''}
+                  onChange={(e) => {
+                    if (reportDirty && !window.confirm(leavePrompt)) return;
+                    setFolder(
+                      folders.data?.items.find(
+                        (f) => f.id === e.target.value
+                      ) ?? null
+                    );
+                  }}
+                >
+                  <option value=''>Choose a tenancy</option>
+                  {folders.data.items.map((f) => (
+                    <option key={f.id} value={f.id}>
+                      {f.label} · {tenancyStatus(f)} ·{' '}
+                      {tenancyPeriodLabel(f.starts_on, f.ends_on)}
+                      {f.check_out_recorded || recordedCheckouts.has(f.id)
+                        ? ' · Check-out recorded'
+                        : ''}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
             {page > 0 && (
               <button
                 className='min-h-11 px-3 underline'
@@ -567,7 +583,28 @@ function TenancyWorkspace({
                 Create your first tenancy folder
               </button>
             )}
-          <InspectionChoices disabled reason='Select a tenancy first' />
+          {folders.data.items.length > 0 && !create && (
+            <div className='pw-inspection-guide' aria-label='Inspection types'>
+              <strong>Select a tenancy to view its reports</strong>
+              <div>
+                {INSPECTION_KINDS.map(({ value, label }, i) => {
+                  const Icon =
+                    [DoorOpen, ClipboardList, DoorClosed][i] ?? ClipboardList;
+                  return (
+                    <button
+                      disabled
+                      type='button'
+                      key={value}
+                      aria-label={`Create ${label} report`}
+                    >
+                      <Icon size={16} />
+                      {label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
         </>
       )}
       {folder && folders.data && (
@@ -907,7 +944,7 @@ function ReportForm({
     revision
   );
   const initial = correction?.report;
-  const initialKind = useRef(kind);
+  const [initialKind] = useState(kind);
   const [selected, setSelected] = useState<string[]>(
     () =>
       draft?.photoIds ??
@@ -981,7 +1018,7 @@ function ReportForm({
     inspectedOn !== (initial?.inspected_on ?? '') ||
     notes !== (initial?.notes ?? '') ||
     reason !== (initial?.date_exception_reason ?? '') ||
-    kind !== initialKind.current ||
+    kind !== initialKind ||
     noIssues !== (initial?.outcome === 'no_issues_found') ||
     selected.length !== initialPhotos.length ||
     selected.some((id) => !initialPhotos.includes(id));

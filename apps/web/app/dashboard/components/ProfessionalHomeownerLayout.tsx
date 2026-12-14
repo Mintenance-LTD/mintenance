@@ -12,6 +12,7 @@ import React, {
 } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
+import { useSidebarPosition } from '@/components/layouts/sidebar/useSidebarPosition';
 import { usePathname, useRouter } from 'next/navigation';
 import { motion, AnimatePresence } from 'framer-motion';
 import { NotificationDropdown } from '@/components/notifications/NotificationDropdown';
@@ -106,6 +107,11 @@ export function ProfessionalHomeownerLayout({
   // full Landlord section and Notifications were missing from this
   // layout despite being real pages with full implementations.
   const navSections: NavSection[] = useNavSections('homeowner');
+  const { ref: menuRef, current } = useSidebarPosition(
+    navSections,
+    pathname,
+    'classic-homeowner'
+  );
 
   const toggleExpand = useCallback((label: string) => {
     setExpandedItems((prev) =>
@@ -222,7 +228,10 @@ export function ProfessionalHomeownerLayout({
           </div>
 
           {/* Navigation */}
-          <nav className='flex-1 overflow-y-auto px-3 py-2 space-y-1'>
+          <nav
+            ref={menuRef}
+            className='flex-1 overflow-y-auto overscroll-contain px-3 py-2 space-y-1'
+          >
             {navSections.map((section) => (
               <div key={section.name} className='mb-6'>
                 <div className='px-3 mb-2'>
@@ -232,7 +241,7 @@ export function ProfessionalHomeownerLayout({
                 </div>
                 <div className='space-y-1'>
                   {section.items.map((item) => {
-                    const itemActive = isActive(item.href);
+                    const itemActive = current === item.href.split('?')[0];
                     const isExpanded = expandedItems.includes(item.label);
                     return (
                       <div key={item.label}>
@@ -286,6 +295,7 @@ export function ProfessionalHomeownerLayout({
                         ) : (
                           <Link
                             href={item.href}
+                            aria-current={itemActive ? 'page' : undefined}
                             data-tutorial={item.label
                               .toLowerCase()
                               .replace(/\s+/g, '-')}

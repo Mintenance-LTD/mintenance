@@ -26,6 +26,8 @@ import {
   ClipboardCheck,
   Link2,
   RefreshCw,
+  ListChecks,
+  Inbox,
   Contact,
   FolderOpen,
   Megaphone,
@@ -128,9 +130,9 @@ export function useNavSections(
           {
             label: 'Action queue',
             href: '/properties/work-queue',
-            icon: RefreshCw,
+            icon: ListChecks,
           },
-          { label: 'Portfolio Inbox', href: '/portfolio', icon: RefreshCw },
+          { label: 'Portfolio Inbox', href: '/portfolio', icon: Inbox },
           { label: 'Contacts', href: '/landlord/contacts', icon: Contact },
           {
             label: 'Recurring Tasks',

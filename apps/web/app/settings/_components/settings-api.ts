@@ -1,7 +1,7 @@
 import { readAccountDeletionOutcome } from '@/lib/account-deletion-outcome';
 import { logger } from '@mintenance/shared';
 import toast from 'react-hot-toast';
-import type { ProfileData, PasswordData, NotificationPrefs } from './types';
+import type { ProfileData, PasswordData } from './types';
 
 /**
  * Save profile data to the server.
@@ -108,50 +108,6 @@ export async function changePassword(
   const { changeAccountPassword } =
     await import('@/lib/change-account-password');
   return changeAccountPassword(passwordData);
-}
-
-/**
- * Save notification preferences (legacy detailed flags).
- *
- * Hits /api/users/notification-preferences (plural) which stores the
- * 17-field camelCase JSONB blob on profiles.notification_preferences.
- *
- * NOT a duplicate of /api/user/notification-preferences (singular):
- * the singular endpoint stores a different shape (push_enabled,
- * disabled_types[], quiet_hours_start/end, timezone) on a dedicated
- * `user_notification_preferences` row, used by the newer R2 form at
- * apps/web/app/settings/notifications and the mobile inbox screen.
- *
- * Until the two are unified via a DB migration, both call sites are
- * intentional. Editing one will not affect the other.
- */
-export async function saveNotificationPreferences(
-  notificationPrefs: NotificationPrefs,
-  csrfToken: string | null
-): Promise<boolean> {
-  try {
-    const res = await fetch('/api/users/notification-preferences', {
-      method: 'PATCH',
-      headers: {
-        'Content-Type': 'application/json',
-        ...(csrfToken ? { 'x-csrf-token': csrfToken } : {}),
-      },
-      body: JSON.stringify(notificationPrefs),
-    });
-    if (!res.ok) {
-      const data = await res.json().catch(() => ({}));
-      throw new Error(data.error?.message || data.message || 'Failed to save');
-    }
-    toast.success('Notification preferences updated');
-    return true;
-  } catch (err) {
-    toast.error(
-      err instanceof Error
-        ? err.message
-        : 'Error updating notification preferences'
-    );
-    return false;
-  }
 }
 
 /** Export user data as downloadable JSON */

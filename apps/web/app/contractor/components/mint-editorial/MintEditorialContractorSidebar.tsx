@@ -11,27 +11,18 @@ import type {
 import { useBadgeCounts } from '@/components/layouts/sidebar/SidebarNotifications';
 import { MintEditorialSidebarUserMenu } from '@/app/dashboard/components/mint-editorial/MintEditorialSidebarUserMenu';
 
-function isActive(pathname: string | null, href: string): boolean {
-  if (!pathname) return false;
-  const clean = href.split('?')[0];
-  const cleanPath = pathname.split('?')[0];
-  if (clean === '/contractor/dashboard-enhanced') {
-    return cleanPath === clean || cleanPath.startsWith(clean + '/');
-  }
-  return cleanPath === clean || cleanPath.startsWith(clean + '/');
-}
+import { useSidebarPosition } from '@/components/layouts/sidebar/useSidebarPosition';
 
 function NavLink({
   item,
-  pathname,
+  active,
   badgeCount,
 }: {
   item: NavItem;
-  pathname: string | null;
+  active: boolean;
   badgeCount: number | null;
 }) {
   const Icon = item.icon;
-  const active = isActive(pathname, item.href);
   return (
     <Link
       data-tutorial={item.href
@@ -77,6 +68,7 @@ export function MintEditorialContractorSidebar({
 }) {
   const pathname = usePathname();
   const sections = useNavSections('contractor') as NavSection[];
+  const { ref, current } = useSidebarPosition(sections, pathname, 'contractor');
   const { getBadgeCount } = useBadgeCounts();
 
   // Subtitle priority: "Contractor · {city}" → "Contractor" → email.
@@ -96,7 +88,7 @@ export function MintEditorialContractorSidebar({
         Mintenance
       </Link>
 
-      <div className='me-sidebar-scroll'>
+      <nav ref={ref} aria-label='Main navigation' className='me-sidebar-scroll'>
         {sections.map((section: NavSection) => (
           <div key={section.name}>
             <div className='me-sidebar-section'>{section.name}</div>
@@ -104,13 +96,13 @@ export function MintEditorialContractorSidebar({
               <NavLink
                 key={item.label}
                 item={item}
-                pathname={pathname}
+                active={item.href.split('?')[0] === current}
                 badgeCount={getBadgeCount(item.badge)}
               />
             ))}
           </div>
         ))}
-      </div>
+      </nav>
 
       <MintEditorialSidebarUserMenu
         homeownerName={contractorName}

@@ -1,5 +1,6 @@
 import type { Dispatch, SetStateAction } from 'react';
 import Image from 'next/image';
+import Link from 'next/link';
 import { Check } from 'lucide-react';
 import type { ProfileData } from './types';
 
@@ -50,24 +51,32 @@ export function ProfileSection({
         Manage your personal information
       </p>
 
-      <div className='card' style={{ padding: 28 }}>
+      <div className='card' style={{ padding: 'clamp(16px, 3vw, 28px)' }}>
         {/* Avatar Upload */}
         <div style={{ marginBottom: 28 }}>
           <span style={labelStyle}>Profile photo</span>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 24 }}>
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 16,
+              flexWrap: 'wrap',
+            }}
+          >
             {profileData.profile_image_url ? (
               <Image
                 src={profileData.profile_image_url}
                 alt='Profile'
-                width={96}
-                height={96}
+                sizes='76px'
+                width={76}
+                height={76}
                 style={{ borderRadius: 9999, objectFit: 'cover' }}
               />
             ) : (
               <div
                 style={{
-                  width: 96,
-                  height: 96,
+                  width: 76,
+                  height: 76,
                   borderRadius: 9999,
                   background: 'var(--me-brand)',
                   color: 'var(--me-on-brand)',
@@ -83,15 +92,15 @@ export function ProfileSection({
             )}
             <div>
               <label
-                className='btn btn-secondary'
+                className='btn btn-secondary focus-within:ring-2'
                 style={{ cursor: 'pointer' }}
               >
                 Change photo
                 <input
                   type='file'
-                  accept='image/*'
+                  accept='image/jpeg,image/png,image/webp'
                   onChange={onAvatarUpload}
-                  style={{ display: 'none' }}
+                  className='sr-only'
                 />
               </label>
               <p style={hintStyle}>JPG, PNG or WEBP. Max 5MB.</p>
@@ -104,7 +113,8 @@ export function ProfileSection({
           <div
             style={{
               display: 'grid',
-              gridTemplateColumns: '1fr 1fr',
+              gridTemplateColumns:
+                'repeat(auto-fit, minmax(min(100%, 190px), 1fr))',
               gap: 16,
             }}
           >
@@ -162,7 +172,14 @@ export function ProfileSection({
               }}
             />
             <p style={hintStyle}>
-              Email cannot be changed. Contact support if you need to update it.
+              To update your sign-in email,{' '}
+              <Link
+                className='underline font-medium'
+                href='/account/help?from=/settings'
+              >
+                contact support
+              </Link>
+              .
             </p>
           </div>
 
@@ -237,7 +254,8 @@ export function ProfileSection({
               <div
                 style={{
                   display: 'grid',
-                  gridTemplateColumns: '1fr 1fr',
+                  gridTemplateColumns:
+                    'repeat(auto-fit, minmax(min(100%, 190px), 1fr))',
                   gap: 16,
                 }}
               >

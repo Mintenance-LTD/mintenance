@@ -78,8 +78,8 @@ export function MintEditorialPropertyManage({
     },
     {
       id: 'records',
-      title: 'Tenancy & inspections',
-      detail: 'Check-in, check-out and property records',
+      title: 'Property records',
+      detail: 'Inspections, room photos and files',
       icon: FolderOpen,
     },
   ];
@@ -218,7 +218,9 @@ export function MintEditorialPropertyManage({
         aria-labelledby='manage-records-title'
         className='pw-stack'
       >
-        <h2 id='manage-records-title'>Property records</h2>
+        <h2 id='manage-records-title' className='sr-only'>
+          Property records
+        </h2>
         <div className='pw-split'>
           <div className='pw-stack'>
             {visibleSection === 'records' && (
@@ -236,42 +238,71 @@ export function MintEditorialPropertyManage({
             {showPropertyTool(view, 'rental') && (
               <FeatureGateCard featureId='HOMEOWNER_PORTFOLIO_ANALYTICS'>
                 <section className='pw-card'>
-                  <h3>Compliance records</h3>
-                  <p className='pw-muted'>
-                    Track certificates and expiry dates.
-                  </p>
-                  <div className='pw-empty'>
+                  <div className='pw-record-title'>
                     <span className='pw-icon'>
-                      <Award size={32} />
+                      <Award size={20} />
                     </span>
-                    <p>
-                      {certificates.length
-                        ? certificates.length + ' certificate records'
-                        : 'No certificate records added'}
-                    </p>
-                    <Link
-                      className='pw-btn pw-btn-primary'
-                      href='/properties/compliance'
-                    >
-                      Add certificate
-                    </Link>
+                    <h3>Compliance records</h3>
                   </div>
+                  {certificates.length ? (
+                    <>
+                      <p className='pw-record-note'>
+                        {certificates.length} certificate
+                        {certificates.length === 1 ? '' : 's'} on file
+                      </p>
+                      <ul className='divide-y divide-slate-100'>
+                        {[...certificates]
+                          .sort((a, b) =>
+                            (a.expiry_date || '9999').localeCompare(
+                              b.expiry_date || '9999'
+                            )
+                          )
+                          .slice(0, 3)
+                          .map((cert) => (
+                            <li className='py-3 text-sm' key={cert.id}>
+                              <strong className='capitalize'>
+                                {cert.cert_type.replace(/_/g, ' ')}
+                              </strong>
+                              <div className='pw-muted'>
+                                {cert.expiry_date
+                                  ? 'Expiry ' +
+                                    new Date(
+                                      cert.expiry_date
+                                    ).toLocaleDateString('en-GB', {
+                                      day: 'numeric',
+                                      month: 'short',
+                                      year: 'numeric',
+                                      timeZone: 'UTC',
+                                    })
+                                  : 'No expiry date recorded'}
+                              </div>
+                            </li>
+                          ))}
+                      </ul>
+                    </>
+                  ) : (
+                    <p className='pw-record-note'>
+                      No certificates on file. Add your first certificate to
+                      track expiry dates.
+                    </p>
+                  )}
                   <Link
-                    className='pw-btn'
-                    style={{ width: '100%' }}
+                    className='pw-text-button pw-row'
                     href='/properties/compliance'
                   >
-                    View compliance dashboard
+                    View compliance dashboard <ArrowRight size={17} />
                   </Link>
                 </section>
               </FeatureGateCard>
             )}
             <section className='pw-card'>
-              <div className='pw-row'>
-                <FileText size={24} />
+              <div className='pw-record-title'>
+                <span className='pw-icon'>
+                  <FileText size={20} />
+                </span>
                 <h3>Related documents</h3>
               </div>
-              <p className='pw-muted' style={{ margin: '16px 0' }}>
+              <p className='pw-record-note'>
                 Find leases, warranties and supporting property files.
               </p>
               {onOpenDocuments ? (
