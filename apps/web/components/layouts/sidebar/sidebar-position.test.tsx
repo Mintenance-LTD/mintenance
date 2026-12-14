@@ -59,3 +59,29 @@ it('tolerates unavailable storage', () => {
   render(<Menu />);
   expect(screen.getByRole('navigation')).toBeInTheDocument();
 });
+
+it('restores a contractor menu rendered after hydration and highlights shared settings', () => {
+  function Classic({ mounted }: { mounted: boolean }) {
+    const { ref, current } = useSidebarPosition(
+      [
+        {
+          name: 'Account',
+          items: [{ href: '/contractor/settings' }, { href: '/notifications' }],
+        },
+      ],
+      '/settings/notifications',
+      'classic-contractor',
+      mounted
+    );
+    return mounted ? <nav ref={ref}>{current}</nav> : null;
+  }
+  sessionStorage.setItem(
+    'mintenance:sidebar:classic-contractor:Account',
+    '230'
+  );
+  const { rerender } = render(<Classic mounted={false} />);
+  rerender(<Classic mounted />);
+  const nav = screen.getByRole('navigation');
+  expect(nav).toHaveTextContent('/contractor/settings');
+  expect(nav.scrollTop).toBe(230);
+});

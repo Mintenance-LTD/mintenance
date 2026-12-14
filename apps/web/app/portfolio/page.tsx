@@ -1,5 +1,3 @@
-import { HomeownerPageWrapper } from '@/app/dashboard/components/HomeownerPageWrapper';
-import DashboardLayout from '@/app/dashboard/layout';
 import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
 import { getCurrentUserFromCookies } from '@/lib/auth';
@@ -52,7 +50,7 @@ export default async function PortfolioPage({
     [user.first_name, user.last_name].filter(Boolean).join(' ').trim() ||
     user.email;
 
-  const content = (
+  return (
     <PortfolioWorkspace
       crm={crm}
       targetOrgId={targetOrgId}
@@ -63,12 +61,5 @@ export default async function PortfolioPage({
         email: user.email,
       }}
     />
-  );
-  return user.role === 'homeowner' ? (
-    <DashboardLayout>
-      <HomeownerPageWrapper>{content}</HomeownerPageWrapper>
-    </DashboardLayout>
-  ) : (
-    content
   );
 }

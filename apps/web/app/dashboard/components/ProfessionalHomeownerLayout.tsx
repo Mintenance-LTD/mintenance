@@ -110,7 +110,8 @@ export function ProfessionalHomeownerLayout({
   const { ref: menuRef, current } = useSidebarPosition(
     navSections,
     pathname,
-    'classic-homeowner'
+    'classic-homeowner',
+    mounted
   );
 
   const toggleExpand = useCallback((label: string) => {

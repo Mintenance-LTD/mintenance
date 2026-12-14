@@ -1,7 +1,7 @@
 'use client';
 
 import { useLayoutEffect, useRef } from 'react';
-import type { NavSection } from './SidebarNavItems';
+type NavSection = { name: string; items: { href: string }[] };
 
 export function currentSidebarHref(
   sections: NavSection[],
@@ -29,12 +29,14 @@ export function currentSidebarHref(
 export function useSidebarPosition(
   sections: NavSection[],
   pathname: string | null,
-  role: string
+  role: string,
+  mounted = true
 ) {
   const ref = useRef<HTMLElement>(null);
   const current = currentSidebarHref(
     sections,
-    role === 'contractor' && pathname === '/settings/notifications'
+    (role === 'contractor' || role === 'classic-contractor') &&
+      pathname === '/settings/notifications'
       ? '/contractor/settings'
       : pathname
   );
@@ -42,7 +44,7 @@ export function useSidebarPosition(
     'mintenance:sidebar:' + role + ':' + sections.map((s) => s.name).join('-');
   useLayoutEffect(() => {
     const nav = ref.current;
-    if (!nav) return;
+    if (!mounted || !nav) return;
     try {
       const saved = sessionStorage.getItem(key);
       if (saved !== null) nav.scrollTop = Number(saved) || 0;
@@ -72,6 +74,6 @@ export function useSidebarPosition(
       nav.removeEventListener('click', remember, true);
       nav.removeEventListener('scroll', remember);
     };
-  }, [key, pathname, current]);
+  }, [key, pathname, current, mounted]);
   return { ref, current };
 }

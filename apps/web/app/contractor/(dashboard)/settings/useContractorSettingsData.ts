@@ -20,7 +20,7 @@ type UserWithLocation = { address?: string; city?: string; postcode?: string };
 export function useContractorSettingsData() {
   const confirm = useConfirm();
   const { user, loading: loadingUser, refresh } = useCurrentUser();
-  const [activeSection, setActiveSection] = useState<SectionKey>('profile');
+  const [activeSection, showSection] = useState<SectionKey>('profile');
 
   // 2026-05-13 polish pass: hydration-safe theme detection. Under
   // Mint Editorial the page chrome (header + sidebar + privacy /
@@ -39,7 +39,7 @@ export function useContractorSettingsData() {
   }, []);
 
   useEffect(() => {
-    if (typeof window !== 'undefined') {
+    const syncSection = () => {
       const params = new URLSearchParams(window.location.search);
       const sectionParam = params.get('section') as SectionKey | null;
       const validSections: SectionKey[] = [
@@ -51,10 +51,23 @@ export function useContractorSettingsData() {
         'privacy',
         'appearance',
       ];
-      if (sectionParam && validSections.includes(sectionParam))
-        setActiveSection(sectionParam);
-    }
+      showSection(
+        sectionParam && validSections.includes(sectionParam)
+          ? sectionParam
+          : 'profile'
+      );
+    };
+    syncSection();
+    window.addEventListener('popstate', syncSection);
+    return () => window.removeEventListener('popstate', syncSection);
   }, []);
+  function setActiveSection(section: SectionKey) {
+    if (section === activeSection) return;
+    const url = new URL(window.location.href);
+    url.searchParams.set('section', section);
+    window.history.pushState(null, '', url);
+    showSection(section);
+  }
 
   const [isExporting, setIsExporting] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);

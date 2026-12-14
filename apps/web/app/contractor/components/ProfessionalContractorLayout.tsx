@@ -1,5 +1,6 @@
 'use client';
 
+import { useSidebarPosition } from '@/components/layouts/sidebar/useSidebarPosition';
 import { AccountHelpLink } from '@/components/support/AccountHelpLink';
 
 import React, { ReactNode } from 'react';
@@ -46,6 +47,7 @@ export function ProfessionalContractorLayout({
 }: ProfessionalContractorLayoutProps) {
   const {
     mounted,
+    pathname,
     isMobile,
     isMobileOpen,
     setIsMobileOpen,
@@ -65,6 +67,12 @@ export function ProfessionalContractorLayout({
     handleLogout,
   } = useLayoutState(contractor, email);
   const router = useRouter();
+  const { ref: menuRef, current } = useSidebarPosition(
+    navSections,
+    pathname,
+    'classic-contractor',
+    mounted
+  );
 
   // Prevent hydration mismatch by not rendering until mounted
   if (!mounted) {
@@ -143,7 +151,11 @@ export function ProfessionalContractorLayout({
           </div>
 
           {/* Navigation */}
-          <nav className='flex-1 overflow-y-auto px-3 py-2 space-y-1'>
+          <nav
+            ref={menuRef}
+            aria-label='Main navigation'
+            className='flex-1 overflow-y-auto overscroll-contain px-3 py-2 space-y-1'
+          >
             {navSections.map((section) => (
               <div key={section.name} className='mb-6'>
                 <div className='px-3 mb-2'>
@@ -153,7 +165,7 @@ export function ProfessionalContractorLayout({
                 </div>
                 <div className='space-y-1'>
                   {section.items.map((item) => {
-                    const itemActive = isActive(item.href);
+                    const itemActive = current === item.href.split('?')[0];
                     const isExpanded = expandedItems.includes(item.label);
 
                     return (
@@ -203,6 +215,11 @@ export function ProfessionalContractorLayout({
                                       <Link
                                         key={child.href}
                                         href={child.href}
+                                        aria-current={
+                                          isActive(child.href)
+                                            ? 'page'
+                                            : undefined
+                                        }
                                         className={`
                                           flex items-center gap-2 px-3 py-2 rounded-lg text-sm transition-all
                                           ${
@@ -223,6 +240,7 @@ export function ProfessionalContractorLayout({
                         ) : (
                           <Link
                             href={item.href}
+                            aria-current={itemActive ? 'page' : undefined}
                             data-tutorial={item.label
                               .toLowerCase()
                               .replace(/\s+/g, '-')}
