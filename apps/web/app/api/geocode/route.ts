@@ -17,11 +17,10 @@ const GEOCODING_REQUEST_TIMEOUT_MS = 8_000;
  * - Input validation and sanitization
  * - All requests logged for abuse detection
  */
-// auth-check: ok — public geocoding proxy used by the landing page's
-// service-area search bar before sign-in. Server-side API key keeps
-// the credential off the client; per-IP rate limit prevents abuse.
+// The page middleware requires a session. Server-side callers should use
+// forwardGeocodeUk directly so they do not need to forward browser cookies.
 export const GET = withApiHandler(
-  { auth: false, rateLimit: false },
+  { rateLimit: false },
   async (request) => {
     const rateLimitResult = await checkPublicRateLimit(request, 'search');
 

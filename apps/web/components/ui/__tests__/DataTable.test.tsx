@@ -19,7 +19,9 @@ vi.mock('../EmptyState', () => ({
 
 vi.mock('../Card', () => ({
   default: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
-  Card: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+  Card: ({ children, onClick }: React.PropsWithChildren<{ onClick?: () => void }>) => (
+    <div data-testid="mobile-card" role={onClick ? 'button' : undefined}>{children}</div>
+  ),
 }));
 
 const columns = [
@@ -33,6 +35,17 @@ const data = [
 ];
 
 describe('DataTable', () => {
+  it('does not turn static cards into buttons around row actions', () => {
+    const { rerender } = render(<DataTable columns={columns} data={data} />);
+    expect(screen.getByRole('table').parentElement).toHaveClass('hidden', 'md:block');
+    expect(screen.getAllByTestId('mobile-card')[0]).not.toHaveAttribute('role');
+    rerender(<DataTable columns={columns} data={data} onRowClick={vi.fn()} />);
+    expect(screen.getAllByTestId('mobile-card')[0]).toHaveAttribute('role', 'button');
+    rerender(<DataTable columns={columns} data={data} responsive={false} />);
+    expect(screen.getByRole('table').parentElement).not.toHaveClass('hidden');
+    expect(screen.queryByTestId('mobile-card')).toBeNull();
+  });
+
   it('should render column headers', () => {
     render(<DataTable columns={columns} data={data} />);
     expect(screen.getByText('Name')).toBeInTheDocument();

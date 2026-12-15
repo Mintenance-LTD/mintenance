@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { fetchWithCsrf } from '@/lib/csrf-client';
 import { theme } from '@/lib/theme';
 import { MapPin, List, Map } from 'lucide-react';
@@ -8,8 +8,6 @@ import { Input } from '@/components/ui/Input';
 import { Button } from '@/components/ui/Button';
 import { NotificationBanner } from '@/components/ui/NotificationBanner';
 import { DataTable, Column } from '@/components/ui/DataTable';
-import { StatusBadge } from '@/components/ui/Badge.unified';
-import { Card } from '@/components/ui/Card.unified';
 import { ServiceAreasMap } from './ServiceAreasMap';
 import { findOverlappingAreas, getOverlapWarningMessage } from '@/lib/maps';
 
@@ -43,15 +41,6 @@ export function ServiceAreasClient({
   } | null>(null);
   const [viewMode, setViewMode] = useState<'table' | 'map'>('table');
   const [selectedAreaId, setSelectedAreaId] = useState<string | null>(null);
-  // Hydration-safe theme detection — Phase-4 contractor port pattern.
-  const [isMintEditorial, setIsMintEditorial] = useState(false);
-  useEffect(() => {
-    if (typeof document === 'undefined') return;
-    setIsMintEditorial(
-      document.documentElement.dataset.theme === 'mint-editorial'
-    );
-  }, []);
-
   const handleAddArea = async () => {
     if (!newLocation.trim()) {
       setNotification({
@@ -142,9 +131,7 @@ export function ServiceAreasClient({
     });
   };
 
-  const totalCoverage = serviceAreas
-    .filter((a) => a.is_active)
-    .reduce((sum, a) => sum + Math.PI * a.radius_km * a.radius_km, 0);
+  const activeCount = serviceAreas.filter((area) => area.is_active).length;
 
   // Detect overlapping service areas
   const overlaps = findOverlappingAreas(
@@ -197,7 +184,7 @@ export function ServiceAreasClient({
     },
     {
       key: 'radius_km',
-      label: 'Coverage Radius',
+      label: 'Radius',
       align: 'center' as const,
       render: (area) => (
         <span style={{ fontWeight: theme.typography.fontWeight.medium }}>
@@ -207,7 +194,7 @@ export function ServiceAreasClient({
     },
     {
       key: 'coverage' as keyof ServiceArea,
-      label: 'Total Area',
+      label: 'Zone size',
       align: 'center' as const,
       render: (area) => (
         <span
@@ -243,10 +230,11 @@ export function ServiceAreasClient({
       label: 'Status',
       align: 'center' as const,
       render: (area) => (
-        <StatusBadge
-          status={area.is_active ? 'active' : 'inactive'}
-          size='sm'
-        />
+        <span
+          className={`inline-flex rounded-full px-3 py-1 text-xs font-semibold ${area.is_active ? 'bg-emerald-50 text-emerald-900' : 'bg-slate-100 text-slate-800'}`}
+        >
+          {area.is_active ? 'Active' : 'Inactive'}
+        </span>
       ),
     },
     {
@@ -257,6 +245,7 @@ export function ServiceAreasClient({
         <Button
           variant={area.is_active ? 'outline' : 'primary'}
           size='sm'
+          aria-label={`${area.is_active ? 'Deactivate' : 'Activate'} ${area.location}`}
           disabled={updatingId !== null}
           onClick={() => handleToggleActive(area.id, area.is_active)}
         >
@@ -269,7 +258,7 @@ export function ServiceAreasClient({
   return (
     <div
       style={{
-        padding: theme.spacing[6],
+        padding: 'clamp(0px, 4vw - 14px, 24px)',
         display: 'flex',
         flexDirection: 'column',
         gap: theme.spacing[6],
@@ -291,121 +280,28 @@ export function ServiceAreasClient({
 
       {/* Overlap Detection Warnings */}
       {overlaps.length > 0 &&
-        overlaps.slice(0, 3).map((overlap, index) => (
-          <NotificationBanner
-            key={`overlap-${index}`}
-            tone='warning'
-            message={getOverlapWarningMessage(overlap)}
-            onDismiss={() => {
-              /* Keep showing until areas are adjusted */
-            }}
-          />
-        ))}
-
-      {isMintEditorial ? (
-        <header className='between' style={{ alignItems: 'flex-start' }}>
-          <div className='col' style={{ gap: 4 }}>
-            <h1 className='t-h1'>Service coverage areas</h1>
-            <p className='t-body'>
-              Define exactly where you accept work so the right homeowners can
-              find you faster.
-            </p>
-          </div>
-          <span
-            className='badge badge-info'
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 6,
-            }}
-          >
-            <MapPin size={12} strokeWidth={1.75} />
-            {serviceAreas.filter((a) => a.is_active).length} active zones
-          </span>
-        </header>
-      ) : (
-        <header
-          style={{
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'flex-start',
-            gap: theme.spacing[4],
-          }}
-        >
-          <div>
-            <h1
-              style={{
-                fontSize: theme.typography.fontSize['3xl'],
-                fontWeight: theme.typography.fontWeight.bold,
-                color: theme.colors.textPrimary,
-                marginBottom: theme.spacing[2],
-              }}
-            >
-              Service Coverage Areas
-            </h1>
-            <p
-              style={{
-                color: theme.colors.textSecondary,
-                fontSize: theme.typography.fontSize.sm,
-              }}
-            >
-              Define exactly where you accept work so the right homeowners can
-              find you faster.
-            </p>
-          </div>
-          <span
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: theme.spacing[2],
-              padding: `${theme.spacing[1]} ${theme.spacing[3]}`,
-              borderRadius: '12px',
-              border: `1px solid ${theme.colors.border}`,
-              backgroundColor: theme.colors.surface,
-              fontSize: theme.typography.fontSize.xs,
-              color: theme.colors.textSecondary,
-            }}
-          >
-            <MapPin
-              className='h-3.5 w-3.5'
-              style={{ color: theme.colors.textSecondary }}
+        overlaps
+          .slice(0, 3)
+          .map((overlap, index) => (
+            <NotificationBanner
+              key={`overlap-${index}`}
+              tone='warning'
+              message={getOverlapWarningMessage(overlap)}
             />
-            {serviceAreas.filter((a) => a.is_active).length} active zones
-          </span>
-        </header>
-      )}
+          ))}
 
-      <section
-        style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
-          gap: theme.spacing[4],
-        }}
-      >
-        <Card.Metric
-          label='Total Areas'
-          value={serviceAreas.length.toString()}
-          subtitle='Including inactive zones'
-          icon='mapPin'
-          color={theme.colors.primary}
-        />
-
-        <Card.Metric
-          label='Active Zones'
-          value={serviceAreas.filter((a) => a.is_active).length.toString()}
-          subtitle='Live regions receiving requests'
-          icon='checkCircle'
-          color={theme.colors.success}
-        />
-
-        <Card.Metric
-          label='Total Coverage'
-          value={`${totalCoverage.toFixed(0)} km²`}
-          subtitle='Based on active radius zones'
-          icon='globe'
-          color={theme.colors.info}
-        />
-      </section>
+      <header className='flex flex-wrap items-center justify-between gap-3'>
+        <div>
+          <h1 className='t-h1'>Service coverage areas</h1>
+          <p className='t-body'>
+            Choose where you work and how far you travel from each location.
+          </p>
+        </div>
+        <span className='inline-flex items-center gap-2 rounded-full bg-emerald-50 px-3 py-2 text-sm font-semibold text-emerald-900'>
+          <MapPin size={16} aria-hidden='true' />
+          {activeCount} of {serviceAreas.length} active
+        </span>
+      </header>
 
       <section
         style={{
@@ -442,14 +338,15 @@ export function ServiceAreasClient({
                 color: theme.colors.textSecondary,
               }}
             >
-              Define a city or postcode and choose how far you travel.
+              Use a full UK postcode for a closer match, or enter a major city.
+              The radius starts at the approximate centre.
             </p>
           </div>
         </header>
         <div
           style={{ display: 'flex', gap: theme.spacing[4], flexWrap: 'wrap' }}
         >
-          <div style={{ flex: '1 1 320px' }}>
+          <div style={{ flex: '1 1 250px', minWidth: 0 }}>
             <Input
               label='Location'
               disabled={isAdding}
@@ -458,8 +355,9 @@ export function ServiceAreasClient({
               placeholder='e.g. Bristol or BS1 5AH'
             />
           </div>
-          <div style={{ flex: '0 0 160px' }}>
+          <div style={{ flex: '1 1 110px', minWidth: 0 }}>
             <label
+              htmlFor='area-radius'
               style={{
                 display: 'block',
                 fontSize: theme.typography.fontSize.sm,
@@ -470,7 +368,7 @@ export function ServiceAreasClient({
               Radius (km)
             </label>
             <select
-              aria-label='Radius (km)'
+              id='area-radius'
               disabled={isAdding}
               value={newRadius}
               onChange={(e) => setNewRadius(parseInt(e.target.value))}
@@ -507,23 +405,26 @@ export function ServiceAreasClient({
           display: 'flex',
           gap: theme.spacing[2],
           justifyContent: 'flex-start',
+          flexWrap: 'wrap',
         }}
       >
         <Button
+          aria-pressed={viewMode === 'table'}
           variant={viewMode === 'table' ? 'primary' : 'outline'}
           size='md'
           onClick={() => setViewMode('table')}
           leftIcon={<List className='h-[18px] w-[18px]' />}
         >
-          Table View
+          List
         </Button>
         <Button
+          aria-pressed={viewMode === 'map'}
           variant={viewMode === 'map' ? 'primary' : 'outline'}
           size='md'
           onClick={() => setViewMode('map')}
           leftIcon={<Map className='h-[18px] w-[18px]' />}
         >
-          Map View
+          Map
         </Button>
       </div>
       {viewMode === 'map' ? (

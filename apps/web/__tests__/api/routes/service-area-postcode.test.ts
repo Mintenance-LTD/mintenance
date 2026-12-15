@@ -1,6 +1,8 @@
 import { vi, afterEach, beforeEach, expect, it } from 'vitest';
 import { NextRequest } from 'next/server';
 import { forwardGeocodeUk } from '@/lib/services/geocoding/forward-geocode';
+import { splitJobAddress } from '@/lib/utils/job-address';
+import { resolveJobAddressEdit } from '@/app/api/jobs/[id]/_handlers/job-address';
 import { POST } from '@/app/api/contractor/add-service-area/route';
 const mocks = vi.hoisted(() => ({ insert: vi.fn(), fetch: vi.fn() }));
 vi.mock('@/lib/api/with-api-handler', () => ({
@@ -88,3 +90,47 @@ it.each([{ postcode: 'BS1 4ST' }, { latitude: 0 }, { longitude: null }])(
     expect(await forwardGeocodeUk('BS1 5AH')).toBeNull();
   }
 );
+
+const existing = {
+  location: 'Flat 3, 1 Road, Bristol, BS1 1AA',
+  city: 'Bristol',
+  postcode: 'BS1 1AA',
+};
+it('resolves edited postcodes directly and preserves the rest of a legacy address', async () => {
+  expect(
+    await resolveJobAddressEdit(existing, { postcode: 'BS1 5AH' })
+  ).toEqual({
+    location: 'Flat 3, 1 Road, Bristol, BS1 5AH',
+    coordinates: { latitude: 51.45, longitude: -2.6 },
+  });
+  expect(mocks.fetch).toHaveBeenCalledTimes(1);
+  expect(mocks.fetch.mock.calls[0][0]).toBe(
+    'https://api.postcodes.io/postcodes/BS1%205AH'
+  );
+});
+it('leaves pins untouched for unchanged addresses, and drops stale coordinates after a move', async () => {
+  expect(
+    await resolveJobAddressEdit(existing, {
+      ...existing,
+      location: 'Flat 3, 1 Road',
+    })
+  ).toBeNull();
+  expect(await resolveJobAddressEdit(existing, {})).toBeNull();
+  expect(mocks.fetch).not.toHaveBeenCalled();
+  mocks.fetch.mockRejectedValue(new Error('provider unavailable'));
+  expect(
+    await resolveJobAddressEdit(existing, { postcode: 'BS1 5AH' })
+  ).toMatchObject({ coordinates: null });
+});
+
+it('opens historic flat addresses without moving the street into the town field', () => {
+  expect(splitJobAddress({ location: existing.location })).toEqual({
+    address: 'Flat 3, 1 Road',
+    city: 'Bristol',
+    postcode: 'BS1 1AA',
+  });
+  expect(
+    splitJobAddress({ ...existing, location: 'Flat 3, 1 Road, The Quay' })
+      .address
+  ).toBe('Flat 3, 1 Road, The Quay');
+});

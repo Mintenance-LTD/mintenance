@@ -77,7 +77,7 @@ export function DataTable<T extends { id: string | number }>({
         </div>
       )}
 
-      <div style={{ overflowX: 'auto' }}>
+      <div className={responsive ? "hidden md:block" : undefined} style={{ overflowX: 'auto' }}>
         <table
           role="table"
           style={{
@@ -113,7 +113,7 @@ export function DataTable<T extends { id: string | number }>({
               data.map((item) => (
                 <tr
                   key={item.id}
-                  onClick={() => onRowClick?.(item)}
+                  onClick={onRowClick ? () => onRowClick(item) : undefined}
                   onKeyDown={(e) => {
                     if (onRowClick && (e.key === 'Enter' || e.key === ' ')) {
                       e.preventDefault();
@@ -180,7 +180,7 @@ export function DataTable<T extends { id: string | number }>({
               key={item.id}
               variant="outlined"
               padding="md"
-              onClick={() => onRowClick?.(item)}
+              onClick={onRowClick ? () => onRowClick(item) : undefined}
               hover={!!onRowClick}
             >
               {columns.map((column, idx) => (
@@ -207,6 +207,8 @@ export function DataTable<T extends { id: string | number }>({
                     color: theme.colors.textPrimary,
                     textAlign: 'right',
                     flex: 1,
+                    minWidth: 0,
+                    overflowWrap: 'anywhere',
                     marginLeft: theme.spacing[2],
                   }}>
                     {column.render

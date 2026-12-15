@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import toast from 'react-hot-toast';
+import { splitJobAddress } from '@/lib/utils/job-address';
 import { getCsrfToken } from '@/lib/csrf-client';
 import { logger } from '@mintenance/shared';
 import { useConfirm } from '@/components/ui/confirm-dialog';
@@ -105,28 +106,6 @@ export function useJobEditForm(jobId: string) {
         // city/postcode at the top level). Without these fallbacks
         // the form would open with blank budget/timeline/photo
         // fields even when the job had data on every column.
-        let addressParts = { address: '', city: '', postcode: '' };
-        const locationString =
-          typeof job.location === 'string'
-            ? job.location
-            : (job.location?.address ?? '');
-        if (locationString) {
-          const parts = locationString.split(',').map((p: string) => p.trim());
-          if (parts.length >= 3) {
-            addressParts = {
-              address: parts[0],
-              city: parts[1],
-              postcode: parts[2],
-            };
-          } else {
-            addressParts = {
-              address: locationString,
-              city: job.city ?? '',
-              postcode: job.postcode ?? '',
-            };
-          }
-        }
-
         const budgetMinValue = job.budget?.min ?? job.budget_min ?? '';
         const budgetMaxValue = job.budget?.max ?? job.budget_max ?? '';
 
@@ -149,7 +128,7 @@ export function useJobEditForm(jobId: string) {
           location:
             typeof job.location === 'object' && job.location !== null
               ? job.location
-              : addressParts,
+              : splitJobAddress(job),
           propertyType: job.propertyType || 'house',
           accessInfo: job.accessInfo ?? job.access_info ?? '',
           // Coalesce every shape the API has emitted: `photoUrls`
