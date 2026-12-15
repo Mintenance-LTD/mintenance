@@ -1,0 +1,60 @@
+appId: ${APP_ID}
+name: Staging password entry points
+---
+- launchApp:
+    permissions:
+      all: deny
+- extendedWaitUntil:
+    visible: 'Sign in to an existing account|Sign in|Skip onboarding'
+    timeout: 90000
+- tapOn:
+    text: 'Skip onboarding'
+    optional: true
+- tapOn:
+    text: 'Sign in to an existing account'
+    optional: true
+- extendedWaitUntil:
+    visible:
+      id: 'email-input'
+    timeout: 25000
+- assertVisible:
+    id: 'password-input'
+- tapOn:
+    id: 'forgot-password-link'
+- assertVisible: 'Forgot your password\?'
+- tapOn: 'Go back'
+- scrollUntilVisible:
+    element:
+      text: 'Create Account|Create account|Sign up.*'
+    direction: DOWN
+- tapOn: 'Create Account|Create account|Sign up.*'
+- extendedWaitUntil:
+    visible:
+      id: 'email-input'
+    timeout: 10000
+- tapOn:
+    id: 'email-input'
+- inputText: 'simulator@example.invalid'
+- hideKeyboard
+- tapOn:
+    id: 'password-input'
+- inputText: 'weak'
+- hideKeyboard
+- scrollUntilVisible:
+    element:
+      id: 'confirm-password-input'
+    direction: DOWN
+- tapOn:
+    id: 'confirm-password-input'
+- inputText: 'different'
+- hideKeyboard
+- scrollUntilVisible:
+    element:
+      id: 'register-button'
+    direction: DOWN
+- tapOn:
+    id: 'register-button'
+- assertNotVisible:
+    id: 'first-name-input'
+- assertVisible:
+    id: 'confirm-password-input'
