@@ -60,13 +60,23 @@ name: Staging password entry points
     id: 'confirm-password-input'
 # This public example passes the local rules and fails the hosted breach
 # check. Only use the pinned staging packages and a reserved invalid address.
+# Start with empty secure fields so the result is independent of cursor position.
+- tapOn: 'Close registration'
 - scrollUntilVisible:
     element:
-      id: 'password-input'
-    direction: UP
+      text: 'Create Account|Create account|Sign up.*'
+    direction: DOWN
+- tapOn: 'Create Account|Create account|Sign up.*'
+- extendedWaitUntil:
+    visible:
+      id: 'email-input'
+    timeout: 10000
+- tapOn:
+    id: 'email-input'
+- inputText: 'simulator@example.invalid'
+- hideKeyboard
 - tapOn:
     id: 'password-input'
-- eraseText: 4
 - inputText: 'Password1!'
 - hideKeyboard
 - scrollUntilVisible:
@@ -75,7 +85,6 @@ name: Staging password entry points
     direction: DOWN
 - tapOn:
     id: 'confirm-password-input'
-- eraseText: 9
 - inputText: 'Password1!'
 - hideKeyboard
 - scrollUntilVisible:
@@ -90,10 +99,11 @@ name: Staging password entry points
     direction: DOWN
 - tapOn:
     id: 'register-button'
-- extendedWaitUntil:
-    visible:
+- scrollUntilVisible:
+    element:
       id: 'first-name-input'
-    timeout: 10000
+    direction: UP
+    timeout: 30000
 - tapOn:
     id: 'first-name-input'
 - inputText: 'Synthetic'
@@ -111,7 +121,7 @@ name: Staging password entry points
 - extendedWaitUntil:
     visible:
       id: 'phone-input'
-    timeout: 10000
+    timeout: 30000
 - scrollUntilVisible:
     element:
       id: 'register-button'

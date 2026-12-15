@@ -53,6 +53,8 @@ for (const [role, action] of [
       'email-input',
       'password-input',
       'login-submit',
+      'Enter',
+      'Skip onboarding',
       action,
       'home-screen',
       'login-error-banner',
@@ -67,8 +69,18 @@ for (const [role, action] of [
         .split('\n')
         .some((line) => line.includes(key) && line.includes('COMPLETED'))
     );
+    // Only print fixed labels. The raw matcher and typed values are private.
+    const failed =
+      [
+        ['input', /Input text.*FAILED/i],
+        ['keyboard', /(?:keyboard|press key).*FAILED/i],
+        ['scroll', /scrolling.*FAILED/i],
+        ['element', /(?:assert|tap on).*FAILED/i],
+        ['startup', /driver.*(?:timeout|start)/i],
+      ].find(([, pattern]) => pattern.test(output))?.[0] ?? 'other';
     console.error(
       role,
+      failed,
       'last completed checks:',
       passed.join(', ') || 'none',
       r.error?.code === 'ETIMEDOUT' ? 'timeout' : ''

@@ -20,13 +20,23 @@ name: Signed-in staging dashboard
 - tapOn:
     id: 'password-input'
 - inputText: ${MAESTRO_FIXTURE_PASSWORD}
-- hideKeyboard
-- scrollUntilVisible:
-    element:
-      id: 'login-submit'
-    direction: DOWN
-- tapOn:
-    id: 'login-submit'
+# Go on a secure iOS input submits the form. Do not tap submit a second time.
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - pressKey: Enter
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - hideKeyboard
+      - scrollUntilVisible:
+          element:
+            id: 'login-submit'
+          direction: DOWN
+      - tapOn:
+          id: 'login-submit'
 - extendedWaitUntil:
     visible: 'Skip onboarding|Skip for now|Skip setup for now|Not now|Not Now|Remind me later|Explore the app first|${ROLE_ACTION}'
     timeout: 60000
