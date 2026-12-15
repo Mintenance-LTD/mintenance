@@ -26,16 +26,16 @@ import {
 describe('Photo Upload - Contractor Before Photos', () => {
   beforeAll(async () => {
     await freshInstall({ camera: 'YES', photos: 'YES' });
-    await loginAsContractor();
+    await loginAsContractor('photos');
   });
 
   it('shows the assigned staging job', async () => {
     await navigateToTab('Jobs');
-    await expectAssignedJob();
+    await expectAssignedJob('photos');
   });
 
   it('offers before photos when the staging job is ready to start', async () => {
-    const job = await expectAssignedJob();
+    const job = await expectAssignedJob('photos');
     await job.tap();
     // Do not sign contracts, deposit funds or bypass start conditions.
     await waitFor(element(by.label('Upload Before Photos'))).toBeVisible().withTimeout(15000);
@@ -78,7 +78,7 @@ describe('Photo Upload - Contractor Before Photos', () => {
 describe('Photo Upload - Contractor After Photos', () => {
   beforeAll(async () => {
     await freshInstall({ camera: 'YES', photos: 'YES' });
-    await loginAsContractor();
+    await loginAsContractor('photos');
   });
 
   it('should navigate to Jobs tab', async () => {
@@ -147,7 +147,7 @@ describe('Photo Upload - Contractor After Photos', () => {
 describe('Photo Review - Homeowner', () => {
   beforeAll(async () => {
     await freshInstall();
-    await loginAsHomeowner();
+    await loginAsHomeowner('photos');
   });
 
   it('should navigate to Jobs tab and find a completed job', async () => {
@@ -258,7 +258,7 @@ describe('Photo Review - Homeowner', () => {
 describe('Camera Permission Handling', () => {
   it('should prompt for camera permission on first camera tap (denied)', async () => {
     await freshInstall({ camera: 'NO', photos: 'NO' });
-    await loginAsContractor();
+    await loginAsContractor('photos');
     await navigateToTab('Jobs');
 
     // If we can reach a photo upload screen, tapping Camera should trigger
@@ -271,7 +271,7 @@ describe('Camera Permission Handling', () => {
 
   it('should grant camera permission and show camera (granted)', async () => {
     await freshInstall({ camera: 'YES', photos: 'YES' });
-    await loginAsContractor();
+    await loginAsContractor('photos');
 
     // The app should render without permission errors
     await expect(element(by.id('home-screen'))).toBeVisible();

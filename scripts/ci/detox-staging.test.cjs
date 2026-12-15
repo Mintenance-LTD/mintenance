@@ -98,6 +98,33 @@ test('keychain isolation is restricted to the selected hosted QA simulator', () 
   );
 });
 
+test('photo fixtures fail closed on missing credentials or shared payment logins', () => {
+  const { require: loadTs } = require('tsx/cjs/api');
+  const { fixtureLogin } = loadTs(
+    '../../apps/mobile/e2e/helpers.ts',
+    __filename
+  );
+  for (const role of ['HOMEOWNER', 'CONTRACTOR']) {
+    const env = {
+      ['MOBILE_E2E_' + role + '_EMAIL']: 'pay@example.test',
+      ['MOBILE_E2E_' + role + '_PASSWORD']: 'pay-only',
+    };
+    assert.throws(
+      () => fixtureLogin(role, 'photos', env),
+      /Missing staging fixture/
+    );
+    env['MOBILE_E2E_PHOTO_' + role + '_PASSWORD'] = 'image-only';
+    env['MOBILE_E2E_PHOTO_' + role + '_EMAIL'] = ' PAY@example.test ';
+    assert.throws(() => fixtureLogin(role, 'photos', env), /separate/);
+    env['MOBILE_E2E_PHOTO_' + role + '_EMAIL'] = 'image@example.test';
+    assert.equal(fixtureLogin(role, 'standard', env).email, 'pay@example.test');
+    assert.deepEqual(fixtureLogin(role, 'photos', env), {
+      email: 'image@example.test',
+      password: 'image-only',
+    });
+  }
+});
+
 test('a fresh session defers optional prompts and requires the right dashboard', async (t) => {
   // Model the visible surface for each step without using a device or network.
   const { require: loadTs } = require('tsx/cjs/api');
@@ -113,6 +140,8 @@ test('a fresh session defers optional prompts and requires the right dashboard',
     return [
       'Sign in to an existing account',
       'login-screen',
+      'email-input',
+      'password-input',
       'login-submit',
     ].includes(value);
   };
@@ -256,7 +285,20 @@ test('both device jobs select embedded staging builds with the same relay', () =
     ['ios', workflow.jobs['e2e-ios']],
   ]) {
     const { env, steps } = job;
-    for (const role of ['HOMEOWNER', 'CONTRACTOR']) {
+    assert.ok(
+      !steps.some((step) => step.with?.path?.includes('mobile/artifacts'))
+    );
+    if (platform === 'ios') {
+      const boot = steps.findIndex((step) =>
+        step.run?.includes('simctl bootstatus')
+      );
+      const test = steps.findIndex((step) => step.run?.includes('detox test '));
+      assert.ok(boot >= 0 && boot < test && !steps[boot].env);
+    }
+    const roles = ['HOMEOWNER', 'CONTRACTOR'];
+    if (job !== ci.jobs['mobile-pr-smoke'])
+      roles.push('PHOTO_HOMEOWNER', 'PHOTO_CONTRACTOR');
+    for (const role of roles) {
       for (const field of ['EMAIL', 'PASSWORD']) {
         const key = 'MOBILE_E2E_' + role + '_' + field;
         assert.equal(env[key], undefined);

@@ -10,7 +10,8 @@ module.exports = {
       { tsconfig: '<rootDir>/e2e/tsconfig.json', babelConfig: false },
     ],
   },
-  testTimeout: 120000,
+  // Includes cold simulator installation, welcome and first-run prompts.
+  testTimeout: 240000,
   maxWorkers: 1,
   globalSetup: 'detox/runners/jest/globalSetup',
   globalTeardown: 'detox/runners/jest/globalTeardown',

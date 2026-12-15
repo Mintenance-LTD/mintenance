@@ -8,34 +8,54 @@
 import { reportAndroidFocus } from './fresh-install';
 
 export async function openLogin() {
+  // The welcome screen also runs recurring animations. Poll its actual
+  // controls instead of waiting for an idle animation queue on a cold boot.
+  if (device.getPlatform() === 'ios') await device.disableSynchronization();
   const signIn = element(by.label('Sign in to an existing account'));
   try {
-    await waitFor(signIn).toBeVisible().withTimeout(20000);
+    await waitFor(signIn).toBeVisible().withTimeout(90000);
   } catch (error) {
     reportAndroidFocus();
     throw error;
   }
   await signIn.tap();
-  await waitFor(element(by.id('login-screen')))
-    .toBeVisible()
-    .withTimeout(10000);
+  for (const id of ['login-screen', 'email-input', 'password-input']) {
+    await waitFor(element(by.id(id)))
+      .toBeVisible()
+      .withTimeout(20000);
+  }
 }
 
 // These fixtures belong to the Detox test process, never the Expo bundle.
 // Fail before entering credentials if a staging role has not been provisioned.
-async function loginAs(role: 'HOMEOWNER' | 'CONTRACTOR') {
-  const email = (
-    role === 'HOMEOWNER'
-      ? process.env.MOBILE_E2E_HOMEOWNER_EMAIL
-      : process.env.MOBILE_E2E_CONTRACTOR_EMAIL
-  )?.trim();
-  const password =
-    role === 'HOMEOWNER'
-      ? process.env.MOBILE_E2E_HOMEOWNER_PASSWORD
-      : process.env.MOBILE_E2E_CONTRACTOR_PASSWORD;
-  if (!email || !password) {
-    throw new Error(`Missing staging fixture for ${role}. See e2e/README.md.`);
+type Role = 'HOMEOWNER' | 'CONTRACTOR';
+type Fixture = 'standard' | 'photos';
+
+export function fixtureLogin(
+  role: Role,
+  fixture: Fixture,
+  env: NodeJS.ProcessEnv
+) {
+  const name = fixture === 'photos' ? 'PHOTO_' + role : role;
+  const email = env['MOBILE_E2E_' + name + '_EMAIL']?.trim();
+  const password = env['MOBILE_E2E_' + name + '_PASSWORD'];
+  if (!email || !password?.trim()) {
+    throw new Error(`Missing staging fixture for ${name}. See e2e/README.md.`);
   }
+  if (
+    fixture === 'photos' &&
+    ['HOMEOWNER', 'CONTRACTOR'].some(
+      (other) =>
+        env['MOBILE_E2E_' + other + '_EMAIL']?.trim().toLowerCase() ===
+        email.toLowerCase()
+    )
+  )
+    throw new Error('Photo fixtures must be separate from payment accounts');
+  return { email, password };
+}
+
+async function loginAs(role: Role, fixture: Fixture) {
+  const { email, password } = fixtureLogin(role, fixture, process.env);
 
   await openLogin();
 
@@ -45,12 +65,6 @@ async function loginAs(role: 'HOMEOWNER' | 'CONTRACTOR') {
   await element(by.id('password-input')).clearText();
   await element(by.id('password-input')).typeText(password);
 
-  // Signed-in dashboards start recurring timers and animations. On iOS,
-  // waiting for global idleness can block the first visible prompt forever.
-  // Use bounded element waits for this process. Each suite starts a new one.
-  if (device.getPlatform() === 'ios') {
-    await device.disableSynchronization();
-  }
   await element(by.id('password-input')).tapReturnKey();
 
   await finishFirstLaunch(role);
@@ -169,15 +183,15 @@ async function visibleWithin(
 /**
  * Log in as the test homeowner.
  */
-export async function loginAsHomeowner() {
-  await loginAs('HOMEOWNER');
+export async function loginAsHomeowner(fixture: Fixture = 'standard') {
+  await loginAs('HOMEOWNER', fixture);
 }
 
 /**
  * Log in as the test contractor.
  */
-export async function loginAsContractor() {
-  await loginAs('CONTRACTOR');
+export async function loginAsContractor(fixture: Fixture = 'standard') {
+  await loginAs('CONTRACTOR', fixture);
 }
 
 const tabs = {
@@ -199,8 +213,14 @@ export async function navigateToTab(tab: keyof typeof tabs) {
   await waitFor(element(destination())).toBeVisible().withTimeout(15000);
 }
 
-export async function expectAssignedJob() {
-  const job = element(by.label(/^\[QA\] Staging kitchen tap repair(,.*)?$/));
+export async function expectAssignedJob(fixture: Fixture = 'standard') {
+  const job = element(
+    by.label(
+      fixture === 'photos'
+        ? /^\[QA\] Photo workflow(,.*)?$/
+        : /^\[QA\] Staging kitchen tap repair(,.*)?$/
+    )
+  );
   await waitFor(job).toExist().withTimeout(15000);
   await waitFor(job)
     .toBeVisible()

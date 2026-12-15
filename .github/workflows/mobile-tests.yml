@@ -333,6 +333,10 @@ jobs:
           MOBILE_E2E_HOMEOWNER_PASSWORD: ${{ secrets.MOBILE_E2E_HOMEOWNER_PASSWORD }}
           MOBILE_E2E_CONTRACTOR_EMAIL: ${{ secrets.MOBILE_E2E_CONTRACTOR_EMAIL }}
           MOBILE_E2E_CONTRACTOR_PASSWORD: ${{ secrets.MOBILE_E2E_CONTRACTOR_PASSWORD }}
+          MOBILE_E2E_PHOTO_HOMEOWNER_EMAIL: ${{ secrets.MOBILE_E2E_PHOTO_HOMEOWNER_EMAIL }}
+          MOBILE_E2E_PHOTO_HOMEOWNER_PASSWORD: ${{ secrets.MOBILE_E2E_PHOTO_HOMEOWNER_PASSWORD }}
+          MOBILE_E2E_PHOTO_CONTRACTOR_EMAIL: ${{ secrets.MOBILE_E2E_PHOTO_CONTRACTOR_EMAIL }}
+          MOBILE_E2E_PHOTO_CONTRACTOR_PASSWORD: ${{ secrets.MOBILE_E2E_PHOTO_CONTRACTOR_PASSWORD }}
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0 (2026-07-27: old pin no longer resolves upstream)
         with:
           api-level: 34
@@ -352,13 +356,8 @@ jobs:
             adb -e shell input keyevent KEYCODE_WAKEUP
             adb -e shell input keyevent KEYCODE_HOME
             cd apps/mobile && node e2e/with-fixtures.cjs npx detox test -C ./e2e/detox.ci.cjs -c android.att.release
-      - name: Upload artifacts
-        if: always()
-        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
-        with:
-          name: detox-android-results
-          path: apps/mobile/artifacts/
-          retention-days: 7
+      # Raw Detox artifacts can contain signed-in screens and device logs.
+      # Keep only the job result and sanitised diagnostics.
 
   e2e-ios:
     name: E2E Tests (iOS)
@@ -406,20 +405,22 @@ jobs:
       - name: Build iOS app
         working-directory: apps/mobile
         run: npx detox build -C ./e2e/detox.ci.cjs -c ios.sim.release
+      - name: Wait for the clean iPhone simulator before starting the Jest clock
+        timeout-minutes: 10
+        run: xcrun simctl bootstatus "$DETOX_IOS_UDID" -b
       - run: node e2e/with-fixtures.cjs npx detox test -C ./e2e/detox.ci.cjs -c ios.sim.release
         env:
           MOBILE_E2E_HOMEOWNER_EMAIL: ${{ secrets.MOBILE_E2E_HOMEOWNER_EMAIL }}
           MOBILE_E2E_HOMEOWNER_PASSWORD: ${{ secrets.MOBILE_E2E_HOMEOWNER_PASSWORD }}
           MOBILE_E2E_CONTRACTOR_EMAIL: ${{ secrets.MOBILE_E2E_CONTRACTOR_EMAIL }}
           MOBILE_E2E_CONTRACTOR_PASSWORD: ${{ secrets.MOBILE_E2E_CONTRACTOR_PASSWORD }}
+          MOBILE_E2E_PHOTO_HOMEOWNER_EMAIL: ${{ secrets.MOBILE_E2E_PHOTO_HOMEOWNER_EMAIL }}
+          MOBILE_E2E_PHOTO_HOMEOWNER_PASSWORD: ${{ secrets.MOBILE_E2E_PHOTO_HOMEOWNER_PASSWORD }}
+          MOBILE_E2E_PHOTO_CONTRACTOR_EMAIL: ${{ secrets.MOBILE_E2E_PHOTO_CONTRACTOR_EMAIL }}
+          MOBILE_E2E_PHOTO_CONTRACTOR_PASSWORD: ${{ secrets.MOBILE_E2E_PHOTO_CONTRACTOR_PASSWORD }}
         working-directory: apps/mobile
-      - name: Upload artifacts
-        if: always()
-        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
-        with:
-          name: detox-ios-results
-          path: apps/mobile/artifacts/
-          retention-days: 7
+      # Raw Detox artifacts can contain signed-in screens and device logs.
+      # Keep only the job result and sanitised diagnostics.
 
   test-summary:
     name: Test Summary
