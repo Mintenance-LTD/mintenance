@@ -11,6 +11,13 @@ module.exports = {
   ...base,
   apps: {
     ...base.apps,
+    // The disposable simulator only runs the host architecture.
+    'ios.release': {
+      ...base.apps['ios.release'],
+      build:
+        base.apps['ios.release'].build +
+        ' ARCHS=$(uname -m) ONLY_ACTIVE_ARCH=YES',
+    },
     'android.release': {
       ...base.apps['android.release'],
       // Unscoped assembleAndroidTest also builds every library's own debug

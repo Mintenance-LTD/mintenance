@@ -67,8 +67,17 @@ async function loginAs(role: Role, fixture: Fixture) {
 
   // On Android, the dashboard starts recurring work as soon as Auth
   // resolves. Poll the rendered controls, independent of network idleness.
-  if (device.getPlatform() === 'android') await device.disableSynchronization();
-  await element(by.id('password-input')).tapReturnKey();
+  if (device.getPlatform() === 'android') {
+    const submit = element(by.id('login-submit'));
+    await waitFor(submit)
+      .toBeVisible()
+      .whileElement(by.id('sign-in-scroll'))
+      .scroll(100, 'down');
+    await device.disableSynchronization();
+    await submit.tap();
+  } else {
+    await element(by.id('password-input')).tapReturnKey();
+  }
 
   await finishFirstLaunch(role);
 }
@@ -148,6 +157,17 @@ async function finishFirstLaunch(role: 'HOMEOWNER' | 'CONTRACTOR') {
 // Diagnose a missing screen separately from one that is mounted but
 // obscured. Never log matcher errors, form values or view hierarchies.
 async function reportFirstLaunchMarkers() {
+  // Only classify a fixed set of app controls in memory. Do not inject
+  // identifiers, save native XML or print error objects or arbitrary text.
+  try {
+    const view = await device.generateViewHierarchyXml();
+    console.info(
+      'Dashboard controls',
+      visibleControls(view).join(',') || 'none'
+    );
+  } catch {
+    console.info('Dashboard controls unavailable');
+  }
   const markers = {
     'login-screen': by.id('login-screen'),
     'login-error-banner': by.id('login-error-banner'),
@@ -200,6 +220,50 @@ async function reportFirstLaunchMarkers() {
       : 'mounted only';
     console.info(`First launch marker: ${name} (${status})`);
   }
+}
+
+export function visibleControls(xml: string) {
+  return [
+    'login-screen',
+    'login-submit',
+    'login-error-banner',
+    'home-screen',
+    'home-scroll-view',
+    'Home tab',
+    'Jobs tab',
+    'Post a job',
+    'Find jobs',
+    'active-alert',
+    'Skip onboarding',
+    'Skip for now',
+    'Not now',
+    'Not Now',
+    'Take a quick tour',
+    'Verify your email',
+    'Verification code',
+    'Try again',
+    'Retry',
+    'Screen Error',
+    'Something went wrong',
+    'Cancel',
+    'Close',
+    'Continue',
+    'Save Password',
+    'Enable',
+    'Allow',
+    'QuickJob',
+    'What maintenance do you need?',
+    'Forgot your password',
+    'Dismiss suggestion',
+    'ActivityIndicator',
+    'ProgressBar',
+    'SplashScreen',
+    'RCTModalHostView',
+    'Dialog',
+    'Alert',
+    'Keyboard',
+    'Toast',
+  ].filter((known) => xml.includes(known));
 }
 
 async function visibleWithin(

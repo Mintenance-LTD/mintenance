@@ -19,7 +19,21 @@ function runAcceptance(args, env, execute = spawnSync) {
     ];
   }
   const [command, ...params] = args;
-  const result = execute(command, params, { env, stdio: 'inherit' });
+  // Each signed-in suite relies on the same two dashboard checks. Run the
+  // auth file first in full CI so one failure doesn't mask dozens of cases
+  // or spend an hour signing in again. Never pass a partial run.
+  const run = (extra) =>
+    execute(command, [...params, ...extra], { env, stdio: 'inherit' });
+  if (provisioned && env.MOBILE_E2E_AUTH_FIRST === '1') {
+    const auth = run(['--testPathPattern=/auth[.]test[.]ts$']);
+    if (auth.error) throw auth.error;
+    if (auth.status !== 0) {
+      console.error('Authentication failed. Dependent suites have not run.');
+      return auth.status ?? 1;
+    }
+    params.push('--testPathIgnorePatterns=/auth[.]test[.]ts$');
+  }
+  const result = run([]);
   if (result.error) throw result.error;
   return provisioned ? (result.status ?? 1) : 1;
 }

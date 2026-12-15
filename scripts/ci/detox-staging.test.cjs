@@ -188,9 +188,15 @@ test('a fresh session defers optional prompts and requires the right dashboard',
         : delete global[key]
     );
   }
-  const { loginAsHomeowner } = loadTs(
+  const { loginAsHomeowner, visibleControls } = loadTs(
     '../../apps/mobile/e2e/helpers.ts',
     __filename
+  );
+  assert.deepEqual(
+    visibleControls(
+      '<View id="home-screen" text="private@example.test, sensitive text"/>'
+    ),
+    ['home-screen']
   );
   const originalEnv = process.env;
   process.env = {
@@ -260,6 +266,23 @@ test('public diagnostics cannot turn a missing signed-in suite green', (t) => {
   );
   assert.equal(runAcceptance(args, fixtures, run), 0);
   assert.deepEqual(run.mock.calls[1].arguments[1], ['detox', 'test']);
+  const full = { ...fixtures, MOBILE_E2E_AUTH_FIRST: '1' };
+  const failed = t.mock.fn(() => ({ status: 1 }));
+  assert.equal(runAcceptance(args, full, failed), 1);
+  assert.equal(failed.mock.callCount(), 1);
+  assert.equal(runAcceptance(args, full, run), 0);
+  assert.deepEqual(
+    run.mock.calls.slice(2).map((c) => c.arguments[1].at(-1)),
+    [
+      '--testPathPattern=/auth[.]test[.]ts$',
+      '--testPathIgnorePatterns=/auth[.]test[.]ts$',
+    ]
+  );
+  const partial = t.mock.fn(() => ({
+    status: partial.mock.callCount() === 0 ? 0 : 1,
+  }));
+  assert.equal(runAcceptance(args, full, partial), 1);
+  assert.equal(partial.mock.callCount(), 2);
   assert.equal(
     runAcceptance(args, fixtures, () => ({ status: 2 })),
     2

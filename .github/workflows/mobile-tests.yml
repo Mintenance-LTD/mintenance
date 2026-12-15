@@ -16,7 +16,7 @@ on:
       - 'packages/**'
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name == 'workflow_dispatch' && github.sha || 'automatic' }}
   cancel-in-progress: true
 
 # Repo default GITHUB_TOKEN is read-only; the quality-gate job posts a PR
@@ -286,6 +286,7 @@ jobs:
     timeout-minutes: 60
     env:
       MINTENANCE_AGENCY_DEVICE_QA: '1'
+      MOBILE_E2E_AUTH_FIRST: '1'
       EXPO_PUBLIC_ENVIRONMENT: staging
       EXPO_PUBLIC_USE_MOCK: 'false'
       EXPO_PUBLIC_ENABLE_CRASH_REPORTING: 'false'
@@ -370,6 +371,7 @@ jobs:
     timeout-minutes: 90
     env:
       MINTENANCE_AGENCY_DEVICE_QA: '1'
+      MOBILE_E2E_AUTH_FIRST: '1'
       EXPO_PUBLIC_ENVIRONMENT: staging
       EXPO_PUBLIC_USE_MOCK: 'false'
       EXPO_PUBLIC_ENABLE_CRASH_REPORTING: 'false'
