@@ -142,13 +142,15 @@ async function finishFirstLaunch(role: 'HOMEOWNER' | 'CONTRACTOR') {
   console.info(
     `First launch for ${role} deferred ${dismissed} optional prompts`
   );
-  if (!settled) {
+  // A timeout, unexpected modal or wrong role must still fail acceptance.
+  try {
+    await waitFor(element(dashboardHeading())).toBeVisible().withTimeout(10000);
+    await waitFor(roleAction).toBeVisible().withTimeout(10000);
+  } catch (error) {
     reportAndroidFocus();
     await reportFirstLaunchMarkers();
+    throw error;
   }
-  // A timeout, unexpected modal or wrong role must still fail acceptance.
-  await waitFor(element(dashboardHeading())).toBeVisible().withTimeout(10000);
-  await waitFor(roleAction).toBeVisible().withTimeout(10000);
   if (device.getPlatform() === 'android') await device.enableSynchronization();
 }
 
@@ -226,8 +228,8 @@ function primaryAction(label: string) {
   return by.id('tab-primary-action').and(by.label(label));
 }
 
-// A large scrolling parent may be considered occluded even when the
-// dashboard is usable. Match the on-screen header inside the real dashboard.
+// Check the actual accessible title below the status bar, not the
+// full-bleed container extending underneath the device safe area.
 export function dashboardHeading() {
   return by.id('dashboard-heading').withAncestor(by.id('home-screen'));
 }
