@@ -25,7 +25,9 @@ jobs:
             profile: agency-qa-android
             app: com.mintenance.app.staging
             sha: 2b4730550bc9d9a099227f13bbf227e6d3f5ab9176c0d7b273422003f02106fd
-          - runner: macos-latest
+          # The pinned simulator bundle contains both x86_64 and arm64.
+          # Use the standard Intel pool while macOS ARM capacity is limited.
+          - runner: macos-15-intel
             platform: ios
             build: ebcc5631-ccae-402c-b64d-8527777c2022
             profile: agency-qa-ios-simulator
