@@ -30,6 +30,64 @@ describe('Public authentication', () => {
       .withTimeout(10000);
   });
 
+  it('keeps the masked registration fields distinct and rejects a breached password', async () => {
+    if (
+      process.env.EXPO_PUBLIC_ENVIRONMENT !== 'staging' ||
+      process.env.MINTENANCE_AGENCY_DEVICE_QA !== '1'
+    ) {
+      throw new Error('Registration acceptance requires isolated staging');
+    }
+    const field = (id: string) => element(by.id(id));
+    const reveal = async (id: string, list = 'registration-scroll') => {
+      await waitFor(field(id)).toExist().withTimeout(15000);
+      await waitFor(field(id))
+        .toBeVisible()
+        .whileElement(by.id(list))
+        .scroll(120, 'down');
+    };
+    await reveal('open-registration', 'sign-in-scroll');
+    await field('open-registration').tap();
+    await waitFor(field('registration-scroll'))
+      .toBeVisible()
+      .withTimeout(15000);
+    const email = field('email-input');
+    const password = field('password-input');
+    const confirm = field('confirm-password-input');
+    await email.typeText('simulator@example.invalid');
+    await email.tapReturnKey();
+    await waitFor(password).toBeFocused().withTimeout(5000);
+    // Public breach example, never an account credential. Verify the
+    // component received it without toggling secure entry or reading it.
+    await password.typeText('Password1!');
+    await waitFor(field('password-format-ready')).toExist().withTimeout(5000);
+    await password.tapReturnKey();
+    await waitFor(confirm).toBeFocused().withTimeout(5000);
+    await confirm.typeText('Password1!');
+    await confirm.tapReturnKey();
+    await reveal('terms-checkbox');
+    await field('terms-checkbox').tap();
+    const next = async () => {
+      await reveal('register-button');
+      await field('register-button').tap();
+    };
+    await next();
+    await waitFor(field('first-name-input')).toExist().withTimeout(10000);
+    await field('registration-scroll').scrollTo('top');
+    await field('first-name-input').typeText('Synthetic');
+    await field('first-name-input').tapReturnKey();
+    await field('last-name-input').typeText('Fixture');
+    await field('last-name-input').tapReturnKey();
+    await next();
+    await waitFor(field('phone-input')).toExist().withTimeout(10000);
+    await next();
+    await waitFor(field('register-error-banner')).toExist().withTimeout(35000);
+    await field('registration-scroll').scrollTo('top');
+    await waitFor(element(by.text(/.*appeared in a data breach.*/)))
+      .toBeVisible()
+      .withTimeout(10000);
+    await expect(field('register-success-banner')).not.toExist();
+  });
+
   it('opens the password reset screen', async () => {
     await element(by.id('forgot-password-link')).tap();
     await waitFor(element(by.text('Reset Password')))

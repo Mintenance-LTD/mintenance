@@ -69,7 +69,11 @@ export function ThemedAlertHost() {
           accessibilityElementsHidden
           importantForAccessibility='no-hide-descendants'
         />
-        <View style={styles.card} accessibilityViewIsModal>
+        <View
+          testID='active-alert'
+          style={styles.card}
+          accessibilityViewIsModal
+        >
           <ScrollView contentContainerStyle={styles.content}>
             <Ionicons
               name={

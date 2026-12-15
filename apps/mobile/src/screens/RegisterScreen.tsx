@@ -20,6 +20,7 @@ import {
   ScrollView,
   KeyboardAvoidingView,
   Platform,
+  Keyboard,
 } from 'react-native';
 import { FadeIn, SlideIn } from '../components/animations/primitives';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -105,6 +106,7 @@ const RegisterScreen: React.FC<Props> = () => {
     : 'Continue';
 
   const handlePrimary = () => {
+    Keyboard.dismiss();
     if (isLastStep) {
       void handleRegister();
     } else {
@@ -156,6 +158,7 @@ const RegisterScreen: React.FC<Props> = () => {
           behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
         >
           <ScrollView
+            testID='registration-scroll'
             contentContainerStyle={styles.scrollContainer}
             showsVerticalScrollIndicator={false}
             keyboardShouldPersistTaps='handled'

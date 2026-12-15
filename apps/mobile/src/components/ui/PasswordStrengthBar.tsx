@@ -30,7 +30,13 @@ export const PasswordStrengthBar: React.FC<PasswordStrengthBarProps> = ({
           />
         ))}
       </View>
-      <Text accessibilityLiveRegion='polite' style={[styles.label, { color }]}>
+      <Text
+        testID={
+          complete ? 'password-format-ready' : 'password-format-incomplete'
+        }
+        accessibilityLiveRegion='polite'
+        style={[styles.label, { color }]}
+      >
         {complete
           ? 'Format requirements met. We’ll check for breaches when you submit.'
           : `${met} of ${rules.length} password requirements met`}

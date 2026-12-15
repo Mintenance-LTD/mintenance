@@ -65,6 +65,9 @@ async function loginAs(role: Role, fixture: Fixture) {
   await element(by.id('password-input')).clearText();
   await element(by.id('password-input')).typeText(password);
 
+  // On Android, the dashboard starts recurring work as soon as Auth
+  // resolves. Poll the rendered controls, independent of network idleness.
+  if (device.getPlatform() === 'android') await device.disableSynchronization();
   await element(by.id('password-input')).tapReturnKey();
 
   await finishFirstLaunch(role);
@@ -139,6 +142,7 @@ async function finishFirstLaunch(role: 'HOMEOWNER' | 'CONTRACTOR') {
     .toBeVisible()
     .withTimeout(10000);
   await waitFor(roleAction).toBeVisible().withTimeout(10000);
+  if (device.getPlatform() === 'android') await device.enableSynchronization();
 }
 
 // Diagnose a missing screen separately from one that is mounted but
@@ -151,11 +155,41 @@ async function reportFirstLaunchMarkers() {
     'home-screen': by.id('home-screen'),
     'homeowner-action': by.label('Post a job'),
     'contractor-action': by.label('Find jobs'),
+    'home-scroll': by.id('home-scroll-view'),
+    alert: by.id('active-alert'),
+    'home-tab': by.label('Home tab'),
+    'jobs-tab': by.label('Jobs tab'),
+    dismiss: by.text('OK'),
+    welcome: by.label('Sign in to an existing account'),
     'screen-error': by.text('Screen Error'),
     'app-error': by.text('Oops! Something went wrong'),
   };
   for (const [name, matcher] of Object.entries(markers)) {
     const target = element(matcher);
+    // Only report static marker names and booleans. Native attributes
+    // can contain credentials and user data, even in a staging build.
+    try {
+      const attrs = await target.getAttributes();
+      console.info(
+        'Native marker',
+        name,
+        'elements' in attrs ? 'multiple' : attrs.visible ? 'visible' : 'covered'
+      );
+    } catch (error) {
+      if (name === 'home-screen') {
+        const message = String(error);
+        console.info(
+          'Dashboard lookup',
+          /multiple|ambiguous/i.test(message)
+            ? 'multiple'
+            : /not found|cannot find|no views|no elements|no matching/i.test(
+                  message
+                )
+              ? 'absent'
+              : 'unavailable'
+        );
+      }
+    }
     try {
       await waitFor(target).toExist().withTimeout(300);
     } catch {

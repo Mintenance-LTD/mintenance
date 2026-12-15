@@ -189,6 +189,7 @@ const LoginScreen: React.FC<Props> = ({ navigation, route }) => {
           behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
         >
           <ScrollView
+            testID='sign-in-scroll'
             contentContainerStyle={styles.scrollContainer}
             showsVerticalScrollIndicator={false}
             keyboardShouldPersistTaps='handled'
@@ -389,6 +390,7 @@ const LoginScreen: React.FC<Props> = ({ navigation, route }) => {
                 }}
                 accessibilityRole='button'
                 style={styles.signUpButton}
+                testID='open-registration'
                 accessibilityLabel={String(t('auth.createAccount'))}
                 hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
               >

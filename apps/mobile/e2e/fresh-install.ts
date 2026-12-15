@@ -59,10 +59,10 @@ export async function freshInstall(permissions?: {
   camera: 'YES' | 'NO';
   photos: 'YES' | 'NO';
 }) {
-  if (
+  const simulator =
     device.getPlatform() === 'ios' &&
-    isHostedQASimulator(device.id, process.env)
-  ) {
+    isHostedQASimulator(device.id, process.env);
+  if (simulator) {
     await device.terminateApp();
     execFileSync('applesimutils', ['--byId', device.id, '--clearKeychain'], {
       timeout: 20000,
@@ -72,6 +72,18 @@ export async function freshInstall(permissions?: {
   await device.launchApp({
     newInstance: true,
     delete: true,
-    ...(permissions ? { permissions } : {}),
+    // Make unrelated permission prompts deterministic on the disposable
+    // simulator. Camera and library permissions remain scenario-specific.
+    ...(simulator
+      ? {
+          permissions: {
+            location: 'never' as const,
+            notifications: 'NO' as const,
+            ...permissions,
+          },
+        }
+      : permissions
+        ? { permissions }
+        : {}),
   });
 }

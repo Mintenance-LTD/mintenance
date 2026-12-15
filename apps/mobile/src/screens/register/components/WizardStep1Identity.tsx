@@ -8,7 +8,7 @@
  */
 
 import React from 'react';
-import { Text, View, StyleSheet } from 'react-native';
+import { Text, View, StyleSheet, type TextInput } from 'react-native';
 import { Input } from '../../../components/ui/Input';
 import { PasswordStrengthBar } from '../../../components/ui/PasswordStrengthBar';
 import { TermsSection } from './TermsSection';
@@ -55,6 +55,8 @@ export const WizardStep1Identity: React.FC<WizardStep1IdentityProps> = ({
   onShowTerms,
   onShowPrivacy,
 }) => {
+  const passwordRef = React.useRef<TextInput>(null);
+  const confirmRef = React.useRef<TextInput>(null);
   return (
     <View>
       <Text style={styles.stepHeading}>Account Details</Text>
@@ -66,6 +68,9 @@ export const WizardStep1Identity: React.FC<WizardStep1IdentityProps> = ({
         mint
         testID='email-input'
         label='Email'
+        returnKeyType='next'
+        submitBehavior='submit'
+        onSubmitEditing={() => passwordRef.current?.focus()}
         placeholder='you@example.com'
         value={email}
         onChangeText={onChangeEmail}
@@ -88,7 +93,14 @@ export const WizardStep1Identity: React.FC<WizardStep1IdentityProps> = ({
       <Input
         mint
         testID='password-input'
+        ref={passwordRef}
         label='Password'
+        autoCapitalize='none'
+        autoCorrect={false}
+        spellCheck={false}
+        returnKeyType='next'
+        submitBehavior='submit'
+        onSubmitEditing={() => confirmRef.current?.focus()}
         placeholder='Create a password'
         value={password}
         onChangeText={onChangePassword}
@@ -97,6 +109,9 @@ export const WizardStep1Identity: React.FC<WizardStep1IdentityProps> = ({
         leftIcon='lock-closed-outline'
         rightIcon={passwordVisible ? 'eye-off-outline' : 'eye-outline'}
         onRightIconPress={onTogglePasswordVisibility}
+        rightIconAccessibilityLabel={
+          passwordVisible ? 'Hide password' : 'Show password'
+        }
         secureTextEntry={!passwordVisible}
         accessibilityHint='Create a secure password with at least 8 characters'
         textContentType='newPassword'
@@ -111,7 +126,13 @@ export const WizardStep1Identity: React.FC<WizardStep1IdentityProps> = ({
       <Input
         mint
         testID='confirm-password-input'
+        ref={confirmRef}
         label='Confirm Password'
+        autoCapitalize='none'
+        autoCorrect={false}
+        spellCheck={false}
+        returnKeyType='done'
+        submitBehavior='blurAndSubmit'
         placeholder='Re-enter password'
         value={confirmPassword}
         onChangeText={onChangeConfirmPassword}
