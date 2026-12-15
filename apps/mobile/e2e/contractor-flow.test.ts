@@ -19,7 +19,7 @@ describe('Contractor Flow', () => {
 
   it('opens the conversation list', async () => {
     await navigateToTab('Messages');
-    await expect(element(by.text('Conversations'))).toBeVisible();
+    await waitFor(element(by.text(/^(Conversations|CONVERSATIONS)$/))).toBeVisible().withTimeout(10000);
   });
 
   it('shows the contractor profile and its business tools', async () => {

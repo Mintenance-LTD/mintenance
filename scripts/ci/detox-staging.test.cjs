@@ -262,6 +262,39 @@ test('a fresh session defers optional prompts and requires the right dashboard',
   assert.deepEqual(selected, prompts);
 });
 
+test('tab badges and card titles select the intended native control', async (t) => {
+  const { require: loadTs } = require('tsx/cjs/api');
+  const { tabButton, expectAssignedJob } = loadTs(
+    '../../apps/mobile/e2e/helpers.ts',
+    __filename
+  );
+  const identity = (value) => value;
+  t.after(() => {
+    for (const key of ['by', 'element', 'waitFor']) delete global[key];
+  });
+  global.by = { label: identity, id: identity };
+  global.element = identity;
+  global.waitFor = () => ({
+    toExist: () => ({ withTimeout() {} }),
+    toBeVisible: () => ({ whileElement: () => ({ scroll() {} }) }),
+  });
+  for (const tab of ['Profile', 'Messages']) {
+    const matcher = tabButton(tab);
+    assert.match(tab + ' tab', matcher);
+    assert.match(tab + ' tab, 14 unread', matcher);
+    assert.doesNotMatch(tab + ' tab, something else', matcher);
+  }
+  for (const [kind, title] of [
+    ['standard', '[QA] Staging kitchen tap repair'],
+    ['photos', '[QA] Photo workflow'],
+  ]) {
+    const card = await expectAssignedJob(kind);
+    assert.match(title + ', Test location', card);
+    assert.doesNotMatch(title, card);
+    assert.doesNotMatch(title + ' copy, Test location', card);
+  }
+});
+
 test('public diagnostics cannot turn a missing signed-in suite green', (t) => {
   t.mock.method(console, 'error', () => {});
   const run = t.mock.fn(() => ({ status: 0 }));

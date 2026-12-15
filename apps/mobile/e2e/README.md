@@ -8,6 +8,8 @@ Fresh installs can show onboarding even when the user has completed web onboardi
 
 On a GitHub-hosted macOS staging runner, the [AppleSimulatorUtils](https://github.com/wix/AppleSimulatorUtils) keychain reset targets the exact simulator selected in this job. Local and self-hosted runs must use a clean simulator. On iOS, animations start on the welcome screen. Use bounded waits for visible login controls and dashboard actions. Fresh processes restore the default synchronization behavior.
 
+Only the disposable GitHub-hosted Android staging emulator changes airplane mode. The network suite must see the Offline banner and then restore connectivity. The iOS simulator shares its host's network and exercises the same navigation and resume paths online. Verify real iPhone disconnection, queued writes and reconnection separately. No test in this suite submits an offline job. A URL synchronisation exclusion in Detox cannot simulate a lost connection.
+
 The full Mobile App Testing workflow runs the authentication file first on each platform. If that file fails, the job stays red and the remaining suites are untested. After it passes, a second Detox invocation runs every other test file. Only a pass from both invocations counts. Failure diagnostics check a fixed list of screen markers in memory. Never attach signed-in screenshots, native hierarchies or raw device logs to a public workflow.
 
 Supply the following values to the Detox test process through the CI secret store or a local secret manager.

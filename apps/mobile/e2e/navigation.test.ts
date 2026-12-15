@@ -7,6 +7,7 @@ import {
   loginAsHomeowner,
   loginAsContractor,
   navigateToTab,
+  tabButton,
   openMenuItem,
   openPaymentHistory,
 } from './helpers';
@@ -31,8 +32,8 @@ describe('Tab Navigation', () => {
   });
 
   it('handles rapid tab switching', async () => {
-    for (const tab of ['Jobs', 'Home', 'Messages', 'Profile', 'Jobs', 'Home']) {
-      await element(by.label(tab + ' tab')).tap();
+    for (const tab of ['Jobs', 'Home', 'Messages', 'Profile', 'Jobs', 'Home'] as const) {
+      await tabButton(tab).tap();
     }
     await waitFor(element(dashboardHeading()))
       .toBeVisible()

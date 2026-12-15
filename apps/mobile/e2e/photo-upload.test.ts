@@ -102,7 +102,7 @@ describe('Photo Upload - Contractor After Photos', () => {
         .withTimeout(5000);
     } catch {
       // No in-progress jobs in test data; verify we're on jobs screen
-      await expect(element(by.type('RCTView'))).toBeVisible();
+      await expectAssignedJob('photos');
       return;
     }
   });
@@ -151,12 +151,10 @@ describe('Photo Review - Homeowner', () => {
     await loginAsHomeowner('photos');
   });
 
-  it('should navigate to Jobs tab and find a completed job', async () => {
+  it('opens the shared photo job list as a homeowner', async () => {
     await navigateToTab('Jobs');
 
-    await waitFor(element(by.text(/^(?:My Jobs|Jobs)$/)))
-      .toBeVisible()
-      .withTimeout(10000);
+    await expectAssignedJob('photos');
   });
 
   it('should open a completed job and see Review Work option', async () => {
@@ -257,20 +255,16 @@ describe('Photo Review - Homeowner', () => {
 });
 
 describe('Camera Permission Handling', () => {
-  it('should prompt for camera permission on first camera tap (denied)', async () => {
+  it('shows the assigned job with camera and photos denied', async () => {
     await freshInstall({ camera: 'NO', photos: 'NO' });
     await loginAsContractor('photos');
     await navigateToTab('Jobs');
 
-    // If we can reach a photo upload screen, tapping Camera should trigger
-    // a permission alert since we launched with permissions denied.
-    // This verifies the app handles the denied state gracefully.
-
-    // The app should still render without crashing
-    await expect(element(by.type('RCTView'))).toBeVisible();
+    // This checks read access without triggering capture or uploading.
+    await expectAssignedJob('photos');
   });
 
-  it('should grant camera permission and show camera (granted)', async () => {
+  it('opens the dashboard with camera and photos granted', async () => {
     await freshInstall({ camera: 'YES', photos: 'YES' });
     await loginAsContractor('photos');
 

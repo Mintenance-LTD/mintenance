@@ -120,7 +120,7 @@ describe('Payment Flow - Contractor Escrow View', () => {
       .withTimeout(15000);
   });
   it('shows the undisputed balance summary', async () => {
-    await expect(element(by.text('Held · not disputed'))).toBeVisible();
+    await waitFor(element(by.text(/^(Held · not disputed|HELD · NOT DISPUTED)$/))).toBeVisible().withTimeout(10000);
     await expect(
       element(by.text('No confirmed funds currently held.'))
     ).toBeVisible();

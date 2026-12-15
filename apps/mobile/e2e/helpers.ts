@@ -319,12 +319,22 @@ const tabs = {
   Add: ['Post a job', () => by.text('What maintenance do you need?')],
 } as const;
 
+// React Native Android appends accessibilityValue to the label when a
+// badge has unread items. Retain the exact tab name in either state.
+export function tabButton(tab: keyof typeof tabs) {
+  if (tab === 'Add' || tab === 'Find')
+    return element(by.id('tab-primary-action'));
+  if (tab === 'Profile')
+    return element(by.label(/^Profile tab(, [0-9]+ unread)?$/));
+  if (tab === 'Messages')
+    return element(by.label(/^Messages tab(, [0-9]+ unread)?$/));
+  return element(by.label(tabs[tab][0]));
+}
+
 export async function navigateToTab(tab: keyof typeof tabs) {
   const [label, destination] = tabs[tab];
   const primary = tab === 'Add' || tab === 'Find';
-  const button = element(
-    primary ? by.id('tab-primary-action') : by.label(label)
-  );
+  const button = tabButton(tab);
   if (primary) await waitFor(button).toHaveLabel(label).withTimeout(10000);
   await waitFor(button).toBeVisible().withTimeout(10000);
   await button.tap();
@@ -332,11 +342,12 @@ export async function navigateToTab(tab: keyof typeof tabs) {
 }
 
 export async function expectAssignedJob(fixture: Fixture = 'standard') {
+  // Match the accessible card with its location, never its title child.
   const job = element(
     by.label(
       fixture === 'photos'
-        ? /^\[QA\] Photo workflow(,.*)?$/
-        : /^\[QA\] Staging kitchen tap repair(,.*)?$/
+        ? /^\[QA\] Photo workflow, .+$/
+        : /^\[QA\] Staging kitchen tap repair, .+$/
     )
   );
   await waitFor(job).toExist().withTimeout(15000);
