@@ -21,7 +21,7 @@ import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { AuthStackParamList } from '../../navigation/types';
 import { supabase } from '../../config/supabase';
 import { logger } from '../../utils/logger';
-import { assertPasswordNotBreached } from '../../services/auth/password-breach';
+import { resetRecoveredPassword } from '../../services/auth/password-breach';
 import { me } from '../../design-system/mint-editorial';
 import { useScreenCaptureGuard } from '../../hooks/useScreenCaptureGuard';
 import {
@@ -78,13 +78,31 @@ const ResetPasswordScreen: React.FC<Props> = ({ navigation, route }) => {
     setErrorMessage(null);
     setLoading(true);
     try {
-      await assertPasswordNotBreached(password);
-      const { error } = await supabase.auth.updateUser({ password });
-      if (error) throw error;
+      const {
+        data: { session },
+        error,
+      } = await supabase.auth.getSession();
+      if (error || !session?.access_token || !session.refresh_token) {
+        throw new Error(
+          'This reset link has expired. Please request a new one.'
+        );
+      }
+      await resetRecoveredPassword(
+        password,
+        session.access_token,
+        session.refresh_token
+      );
+      // The server revoked this session. Drop the local copy before sign-in.
+      try {
+        await supabase.auth.signOut({ scope: 'local' });
+      } catch {
+        logger.warn('Could not clear the revoked local session');
+      }
+
       setSuccess(true);
       logger.info('Password reset successfully');
     } catch (error) {
-      logger.error('Password reset failed', error);
+      logger.warn('Password reset failed');
       setErrorMessage(
         error instanceof Error
           ? error.message

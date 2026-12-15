@@ -3,8 +3,6 @@ import Constants from 'expo-constants';
 import { logger } from '../utils/logger';
 import { ExpoSecureStoreAdapter } from './supabaseStorageAdapter';
 
-
-
 interface MockSupabase {
   auth: {
     signUp: (args: unknown) => Promise<{ data: null; error: Error }>;
@@ -173,9 +171,7 @@ export const supabaseConfigErrorDetails: readonly string[] = initError
   ? validation.errors
   : [];
 
-
-
-export { supabase };
+export { supabase, supabaseUrl };
 
 function createMockSupabase(): MockSupabase {
   const mockError = new Error(

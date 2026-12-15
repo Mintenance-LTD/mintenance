@@ -1,3 +1,5 @@
+import { preparePasswordWrite } from '@/lib/checked-password';
+import { BadRequestError, ServiceUnavailableError } from '@/lib/errors/api-error';
 import {
   verifyToken,
   clearAuthCookie,
@@ -245,7 +247,7 @@ export class AuthManager {
       const { data: authData, error: initialAuthError } =
         await createAnonClient().auth.signUp({
           email: userData.email,
-          password: userData.password,
+          password: await preparePasswordWrite(userData.password, { email: userData.email }),
           options: {
             data: {
               first_name: userData.first_name,
@@ -367,6 +369,7 @@ export class AuthManager {
         cookieHeaders,
       };
     } catch (error) {
+      if (error instanceof BadRequestError || error instanceof ServiceUnavailableError) throw error;
       logger.error('Registration error', error, {
         service: 'auth',
         email: userData.email,

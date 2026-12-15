@@ -2,11 +2,14 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import { NextRequest } from 'next/server';
 const m = vi.hoisted(() => ({
   session: vi.fn(),
+  rpc: vi.fn(),
   update: vi.fn(),
   signOut: vi.fn(),
   breach: vi.fn(),
 }));
+vi.mock('bcryptjs', () => ({ default: { hash: async () => 'verifier' } }));
 vi.mock('@/lib/api/supabaseServer', () => ({
+  serverSupabase: { rpc: m.rpc },
   createAnonClient: () => ({
     auth: { setSession: m.session, updateUser: m.update, signOut: m.signOut },
   }),
@@ -32,7 +35,11 @@ const request = (body: unknown) =>
   });
 beforeEach(() => {
   m.breach.mockResolvedValue({ checked: true, isBreached: false });
-  m.session.mockResolvedValue({ error: null });
+  m.session.mockResolvedValue({
+    data: { user: { id: 'synthetic-user' } },
+    error: null,
+  });
+  m.rpc.mockResolvedValue({ data: 'Mw1!' + 'a'.repeat(64), error: null });
   m.update.mockResolvedValue({
     data: { user: { id: 'synthetic-user' } },
     error: null,
@@ -67,7 +74,12 @@ it('restores the complete recovery session before changing the password', async 
     access_token: accessToken,
     refresh_token: 'synthetic-refresh',
   });
-  expect(m.update).toHaveBeenCalledWith({ password: 'Fresh-Password!7429' });
+  expect(m.rpc).toHaveBeenCalledWith('prepare_checked_password', {
+    p_user_id: 'synthetic-user',
+    p_email: null,
+    p_verifier: 'verifier',
+  });
+  expect(m.update).toHaveBeenCalledWith({ password: 'Mw1!' + 'a'.repeat(64) });
   expect(m.signOut).toHaveBeenCalled();
 });
 it('rejects incomplete recovery credentials before updating an account', async () => {

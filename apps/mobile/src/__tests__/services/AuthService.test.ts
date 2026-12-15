@@ -17,6 +17,7 @@ jest.mock('@react-native-async-storage/async-storage', () => ({
 }));
 
 jest.mock('../../config/supabase', () => ({
+  supabaseUrl: 'https://staging.example.invalid',
   supabase: {
     auth: {
       getUser: jest.fn(() =>
@@ -150,7 +151,7 @@ const mockAuthUser = {
 describe('AuthService', () => {
   beforeEach(() => {
     jest.clearAllMocks();
-    mobileApiClient.post.mockResolvedValue({ checked: true, isBreached: false });
+    mobileApiClient.post.mockResolvedValue({ checked: true, isBreached: false, authUrl:'https://staging.example.invalid', ticket:'Mw1!'+'a'.repeat(64) });
   });
 
   describe('signUp', () => {
@@ -179,7 +180,7 @@ describe('AuthService', () => {
 
       expect(mockSupabase.auth.signUp).toHaveBeenCalledWith({
         email: signUpData.email,
-        password: signUpData.password,
+        password: 'Mw1!'+'a'.repeat(64),
         options: {
           data: {
             first_name: signUpData.firstName,
@@ -440,7 +441,7 @@ describe('AuthService', () => {
       await AuthService.resetPassword('test@example.com');
 
       expect(mockSupabase.auth.resetPasswordForEmail).toHaveBeenCalledWith(
-        'test@example.com'
+        'test@example.com', expect.any(Object)
       );
     });
 

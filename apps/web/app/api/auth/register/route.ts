@@ -4,12 +4,7 @@ import { checkLoginRateLimit } from '@/lib/rate-limiter';
 import { validateRequest } from '@/lib/validation/validator';
 import { registerSchema } from '@/lib/validation/schemas';
 import { logger } from '@mintenance/shared';
-import {
-  BadRequestError,
-  RateLimitError,
-  ServiceUnavailableError,
-} from '@/lib/errors/api-error';
-import { checkPasswordBreach } from '@mintenance/auth';
+import { BadRequestError, RateLimitError } from '@/lib/errors/api-error';
 import { withApiHandler } from '@/lib/api/with-api-handler';
 import { getClientIp } from '@/lib/request-ip';
 
@@ -40,27 +35,6 @@ export const POST = withApiHandler(
 
     const { email, password, firstName, lastName, role, phone } =
       validation.data;
-
-    // SECURITY: Check if password has been exposed in data breaches
-    const breachResult = await checkPasswordBreach(password);
-    if (breachResult.checked !== true) {
-      throw new ServiceUnavailableError('Password security check');
-    }
-    if (breachResult.isBreached) {
-      logger.warn(
-        '[SECURITY] Registration blocked - breached password detected',
-        {
-          service: 'auth',
-          email,
-          occurrences: breachResult.occurrences,
-          ip: getClientIp(request),
-        }
-      );
-      throw new BadRequestError(
-        `This password has been exposed in ${breachResult.occurrences?.toLocaleString()} data breaches. ` +
-          `Please choose a different, more secure password.`
-      );
-    }
 
     // SECURITY: Admin accounts cannot be self-registered via public endpoint.
     // Use POST /api/admin/users/create-admin (requires existing admin session).

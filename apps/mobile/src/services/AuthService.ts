@@ -5,7 +5,7 @@ import { Session } from '@supabase/supabase-js';
 import { ServiceErrorHandler } from '../utils/serviceErrorHandler';
 import { logger } from '../utils/logger';
 import { checkRateLimit, resetRateLimit } from '../middleware/RateLimiter';
-import { assertPasswordNotBreached } from './auth/password-breach';
+import { prepareSignupPassword } from './auth/password-breach';
 
 import {
   validateEmailFormat,
@@ -94,11 +94,14 @@ export class AuthService {
           context
         );
 
-        await assertPasswordNotBreached(userData.password);
+        const ticket = await prepareSignupPassword(
+          userData.password,
+          userData.email
+        );
 
         const { data, error } = await supabase.auth.signUp({
           email: userData.email,
-          password: userData.password,
+          password: ticket,
           options: {
             data: {
               first_name: userData.firstName,
@@ -270,7 +273,15 @@ export class AuthService {
       throw new Error('Please enter a valid email address');
     }
 
-    const { error } = await supabase.auth.resetPasswordForEmail(email);
+    // Recovery emails must open the checked reset form, not the site homepage.
+    const origin =
+      process.env.EXPO_PUBLIC_API_URL ?? process.env.EXPO_PUBLIC_API_BASE_URL;
+    const redirectTo = origin?.startsWith('https://')
+      ? new URL('/reset-password', origin).href
+      : undefined;
+    const { error } = await supabase.auth.resetPasswordForEmail(email, {
+      redirectTo,
+    });
     if (error) {
       if (
         error.message.includes('Network request failed') ||
