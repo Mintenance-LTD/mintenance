@@ -14,18 +14,14 @@ import {
 } from '@/lib/api/assessment-storage';
 beforeEach(() => {
   vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', 'https://storage.example.test');
-  mocks.sign
-    .mockReset()
-    .mockResolvedValue({
-      data: { signedUrl: 'https://fresh.test/photo' },
-      error: null,
-    });
-  mocks.assessment
-    .mockReset()
-    .mockResolvedValue({
-      data: { user_id: 'owner', property_id: 'property', job_id: null },
-      error: null,
-    });
+  mocks.sign.mockReset().mockResolvedValue({
+    data: { signedUrl: 'https://fresh.test/photo' },
+    error: null,
+  });
+  mocks.assessment.mockReset().mockResolvedValue({
+    data: { user_id: 'owner', property_id: 'property', job_id: null },
+    error: null,
+  });
 });
 afterEach(() => vi.unstubAllEnvs());
 it.each([
@@ -125,4 +121,70 @@ it('restricts old photos to owner-checked reads, the original project and the ma
     ).toEqual([]);
   }
   expect(mocks.sign).not.toHaveBeenCalled();
+});
+
+it('requires the exact homeowner attachment and a current authorised viewer for a shared job image', async () => {
+  const viewerId = '33333333-3333-4333-8333-333333333333';
+  const url = prefix + 'Job-storage/' + oldJob;
+  const attachment = {
+    file_type: 'image',
+    uploaded_by: owner,
+    file_url: url.replace('/sign/', '/public/'),
+  };
+  const data = {
+    homeowner_id: owner,
+    contractor_id: viewerId,
+    job_attachments: [attachment],
+  };
+  const read = (admin = false) =>
+    resignAssessmentUrls([url], 7200, assessment, viewerId, {
+      jobId: 'job',
+      viewerId,
+      admin,
+    });
+  mocks.assessment.mockResolvedValue({ data });
+  expect(await read()).toEqual(['https://fresh.test/photo']);
+  expect(mocks.sign).toHaveBeenCalledWith(oldJob, 3600);
+  mocks.assessment.mockResolvedValue({
+    data: { ...data, contractor_id: null },
+  });
+  expect(await read()).toEqual([]);
+  expect(await read(true)).toEqual(['https://fresh.test/photo']);
+  for (const change of [
+    { file_type: 'file' },
+    { uploaded_by: viewerId },
+    { file_url: url + '.other' },
+    { file_url: url.replace('storage.example.test', 'other.test') },
+  ]) {
+    mocks.assessment.mockResolvedValue({
+      data: { ...data, job_attachments: [{ ...attachment, ...change }] },
+    });
+    expect(await read(true)).toEqual([]);
+  }
+  mocks.assessment.mockResolvedValue({ data, error: { message: 'failed' } });
+  expect(await read()).toEqual([]);
+  expect(mocks.sign).toHaveBeenCalledTimes(2);
+});
+it('allows a historical QA retry only while the original owner and source image still match', async () => {
+  const url = prefix + 'assessment-photos/' + oldQa;
+  const read = () =>
+    resignAssessmentUrls([url], 3600, owner, owner, {
+      viewerId: owner,
+      admin: false,
+    });
+  const data = {
+    user_id: owner,
+    assessment_images: [{ image_url: url + '?token=old' }],
+  };
+  mocks.assessment.mockResolvedValue({ data });
+  expect(await read()).toEqual(['https://fresh.test/photo']);
+  for (const change of [
+    { user_id: assessment },
+    { assessment_images: [] },
+    { assessment_images: [{ image_url: url + '.other' }] },
+  ]) {
+    mocks.assessment.mockResolvedValue({ data: { ...data, ...change } });
+    expect(await read()).toEqual([]);
+  }
+  expect(mocks.sign).toHaveBeenCalledTimes(1);
 });

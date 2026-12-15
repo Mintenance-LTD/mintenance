@@ -31,7 +31,9 @@ export const GET = withApiHandler(
         'Expert reviews are unavailable. Check the database migration.'
       );
     const urls = await Promise.all(source.images.map(async (image) => {
-      const [url] = await resignAssessmentUrls([image.image_url], 3600, id, source.row.user_id);
+      const [url] = await resignAssessmentUrls([image.image_url], 3600, id, source.row.user_id, {
+        jobId: source.row.job_id, admin: true,
+      });
       return url ?? null;
     }));
     return NextResponse.json({

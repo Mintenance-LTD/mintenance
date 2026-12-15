@@ -11,6 +11,10 @@ import {
   Building2,
   Building,
 } from 'lucide-react';
+import {
+  PropertyLocationPin,
+  type PropertyPin,
+} from '../components/PropertyLocationPin';
 import { PropertyPhotoPicker } from '../components/PropertyPhotoPicker';
 import { uploadPropertyPhotos } from '../components/uploadPropertyPhotos';
 import toast from 'react-hot-toast';
@@ -41,6 +45,7 @@ export default function AddPropertyPage2025() {
   } = useFeatureAccess();
   const { getCsrfHeaders } = useCSRF();
 
+  const [pin, setPin] = useState<PropertyPin | null>(null);
   const [formData, setFormData] = useState<PropertyFormData>({
     name: '',
     propertyType: 'house',
@@ -85,6 +90,7 @@ export default function AddPropertyPage2025() {
   ];
 
   const handleInputChange = (field: keyof PropertyFormData, value: string) => {
+    if (['address', 'city', 'postcode'].includes(field)) setPin(null);
     setFormData((prev) => ({ ...prev, [field]: value }));
   };
 
@@ -131,6 +137,7 @@ export default function AddPropertyPage2025() {
           ...getCsrfHeaders(),
         },
         body: JSON.stringify({
+          ...pin,
           property_name: formData.name.trim(),
           address: formData.address.trim(),
           city: formData.city.trim() || undefined,
@@ -165,6 +172,15 @@ export default function AddPropertyPage2025() {
       setIsSubmitting(false);
     }
   };
+
+  const mapPin = (
+    <PropertyLocationPin
+      key={JSON.stringify([formData.address, formData.city, formData.postcode])}
+      postcode={formData.postcode}
+      value={pin}
+      onChange={setPin}
+    />
+  );
 
   // Check property limit
   const propertyAccess = checkAccess('HOMEOWNER_PROPERTY_LIMIT');
@@ -228,6 +244,7 @@ export default function AddPropertyPage2025() {
     return (
       <MintEditorialAddProperty
         formData={formData}
+        mapPin={mapPin}
         imagePreviews={imagePreviews}
         isSubmitting={isSubmitting}
         onInputChange={handleInputChange}
@@ -333,6 +350,7 @@ export default function AddPropertyPage2025() {
                 />
               </div>
             </div>
+            {mapPin}
           </div>
 
           {/* Property Details */}

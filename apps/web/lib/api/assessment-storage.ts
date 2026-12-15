@@ -1,4 +1,4 @@
-import { signJobStoragePath } from './job-storage';
+import { extractJobStoragePath, signJobStoragePath } from './job-storage';
 import { serverSupabase } from './supabaseServer';
 import { logger } from '@mintenance/shared';
 
@@ -118,6 +118,60 @@ export function extractAssessmentPath(value: string): string | null {
   }
 }
 
+// Constructed by access-checked read handlers, never from request data.
+type AssessmentRead = {
+  jobId?: string | null;
+  viewerId?: string;
+  admin: boolean;
+};
+
+async function hasSharedJobPhoto(
+  read: AssessmentRead,
+  uploader: string,
+  path: string
+) {
+  if (!read.jobId) return false;
+  const { data: job, error } = await serverSupabase
+    .from('jobs')
+    .select(
+      'homeowner_id, contractor_id, job_attachments(file_url, uploaded_by, file_type)'
+    )
+    .eq('id', read.jobId)
+    .maybeSingle();
+  if (error || !job || job.homeowner_id !== uploader) return false;
+  if (!read.admin && (!read.viewerId || job.contractor_id !== read.viewerId))
+    return false;
+  return (
+    job.job_attachments?.some(
+      (file: { file_type: string; uploaded_by: string; file_url: string }) =>
+        file.file_type === 'image' &&
+        file.uploaded_by === uploader &&
+        extractJobStoragePath(file.file_url) === path
+    ) === true
+  );
+}
+
+// A few historical QA retries reused the original capture. Require both the
+// same account and the original assessment's own link to this exact object.
+async function hasOriginalCapture(id: string, owner: string, path: string) {
+  const { data, error } = await serverSupabase
+    .from('building_assessments')
+    .select('user_id, assessment_images(image_url)')
+    .eq('id', id)
+    .maybeSingle();
+  if (error || !data || data.user_id !== owner) return false;
+  const base = new URL(process.env.NEXT_PUBLIC_SUPABASE_URL || '').origin;
+  return (
+    data.assessment_images?.some((image: { image_url: string }) =>
+      ['sign', 'public', 'authenticated'].some(
+        (mode) =>
+          image.image_url?.split('?')[0] ===
+          base + '/storage/v1/object/' + mode + '/assessment-photos/' + path
+      )
+    ) === true
+  );
+}
+
 // Used only by authorised reads of assessment_images. Require the exact
 // filename convention produced by the upload service and the database owner.
 // An assessment link alone does not grant access to another user's job files.
@@ -125,7 +179,8 @@ async function signLegacyImage(
   value: string,
   assessmentId: string,
   owner: string,
-  ttl: number
+  ttl: number,
+  read?: AssessmentRead
 ) {
   const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
   if (!uuid.test(owner) || !uuid.test(assessmentId)) return null;
@@ -155,13 +210,24 @@ async function signLegacyImage(
   const job = path.match(
     /^Job-storage\/(job-photos\/[\w.-]+-([a-f0-9-]{36})-\d{13}-[a-z0-9]+\.(?:jpg|jpeg|png|webp))$/
   );
-  if (job && job[2] === owner)
+  if (
+    job &&
+    (job[2] === owner ||
+      (read && (await hasSharedJobPhoto(read, job[2], job[1]))))
+  )
     return signJobStoragePath(job[1], Math.min(ttl, 3600));
 
   const qa = path.match(
     /^assessment-photos\/(([a-f0-9-]{36})\/qa-(?:capture-|readable-)?([a-f0-9-]{36})\.(?:png|jpg))$/
   );
-  if (qa && qa[2] === owner && qa[3] === assessmentId) {
+  if (
+    qa &&
+    qa[2] === owner &&
+    (qa[3] === assessmentId ||
+      (read &&
+        (read.admin || read.viewerId === owner) &&
+        (await hasOriginalCapture(qa[3], owner, qa[1]))))
+  ) {
     return signAssessmentPath(qa[1], Math.min(ttl, 3600));
   }
   return null;
@@ -178,7 +244,8 @@ export async function resignAssessmentUrls(
   ttlSeconds: number = DEFAULT_TTL_SECONDS,
   assessmentId?: string,
   // Only supply for existing rows loaded from this assessment, never request input.
-  storedOwnerId?: string
+  storedOwnerId?: string,
+  read?: AssessmentRead
 ): Promise<string[]> {
   const results = await Promise.all(
     urls.map(async (url) => {
@@ -186,7 +253,7 @@ export async function resignAssessmentUrls(
       const path = extractAssessmentPath(url);
       if (!path) {
         return assessmentId && storedOwnerId
-          ? signLegacyImage(url, assessmentId, storedOwnerId, ttlSeconds)
+          ? signLegacyImage(url, assessmentId, storedOwnerId, ttlSeconds, read)
           : null;
       }
       if (

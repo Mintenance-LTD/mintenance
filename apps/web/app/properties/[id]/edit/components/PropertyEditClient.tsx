@@ -2,6 +2,10 @@
 
 import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
+import {
+  PropertyLocationPin,
+  type PropertyPin,
+} from '../../../components/PropertyLocationPin';
 import { PropertyPhotoPicker } from '../../../components/PropertyPhotoPicker';
 import { uploadPropertyPhotos } from '../../../components/uploadPropertyPhotos';
 import { ArrowLeft, Save, X, Home, Building2, Warehouse } from 'lucide-react';
@@ -17,6 +21,8 @@ interface PropertyData {
   address: string;
   city: string;
   postcode: string;
+  latitude?: number | null;
+  longitude?: number | null;
   type: string;
   bedrooms: number;
   bathrooms: number;
@@ -34,6 +40,17 @@ export default function PropertyEditClient({
 }: PropertyEditClientProps) {
   const router = useRouter();
   const [formData, setFormData] = useState<PropertyData>(property);
+  const [pin, setPin] = useState<PropertyPin | null>(null);
+  const sameAddress =
+    formData.address === property.address &&
+    formData.city === property.city &&
+    formData.postcode === property.postcode;
+  const saved =
+    sameAddress &&
+    typeof property.latitude === 'number' &&
+    typeof property.longitude === 'number'
+      ? { latitude: property.latitude, longitude: property.longitude }
+      : null;
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [existingPhotos, setExistingPhotos] = useState<string[]>(
     property.photos
@@ -53,6 +70,7 @@ export default function PropertyEditClient({
     >
   ) => {
     const { name, value } = e.target;
+    if (['address', 'city', 'postcode'].includes(name)) setPin(null);
     setFormData((prev) => ({
       ...prev,
       [name]:
@@ -102,7 +120,13 @@ export default function PropertyEditClient({
       const csrfToken = await getCsrfToken();
       // updatePropertySchema is `.strict()` — the property id travels in the
       // URL, so it must not leak into the body via the formData spread.
-      const { id: _id, photos: _photos, ...updatePayload } = formData;
+      const {
+        id: _id,
+        photos: _photos,
+        latitude: _latitude,
+        longitude: _longitude,
+        ...updatePayload
+      } = formData;
       const response = await fetch(`/api/properties/${property.id}`, {
         method: 'PUT',
         headers: {
@@ -111,6 +135,7 @@ export default function PropertyEditClient({
         },
         body: JSON.stringify({
           ...updatePayload,
+          ...pin,
           yearBuilt: formData.yearBuilt || null,
           photos: allPhotos,
         }),
@@ -293,6 +318,17 @@ export default function PropertyEditClient({
                   />
                 </div>
               </div>
+              <PropertyLocationPin
+                key={JSON.stringify([
+                  formData.address,
+                  formData.city,
+                  formData.postcode,
+                ])}
+                postcode={formData.postcode}
+                saved={saved}
+                value={pin}
+                onChange={setPin}
+              />
             </div>
 
             {/* Property Details */}

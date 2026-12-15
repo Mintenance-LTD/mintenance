@@ -43,6 +43,8 @@ export default async function PropertyEditPage({
     address: property.address || '',
     city: property.city || '',
     postcode: property.postcode || '',
+    latitude: property.latitude,
+    longitude: property.longitude,
     type: property.property_type || 'residential',
     bedrooms: property.bedrooms || 0,
     bathrooms: property.bathrooms || 0,

@@ -40,3 +40,14 @@ it('distinguishes connection failure from an outage and permits a retry', async 
   fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
   expect(await screen.findByText('Checks passed')).toBeTruthy();
 });
+
+it('explains the isolated payment preview without hiding a warning', async () => {
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({
+    status: 'degraded', paymentTesting: 'isolated-qa',
+  })));
+  render(<StatusPage />);
+  expect(await screen.findByText('Some checks returned a warning')).toBeTruthy();
+  expect(screen.getByRole('link', { name: /Check QA service status/ })).toHaveAttribute(
+    'href', 'https://mintenance-native-qa-mintenance.vercel.app/api/health'
+  );
+});

@@ -18,6 +18,7 @@ type Status = keyof typeof states;
 
 export default function StatusPage() {
   const [status, setStatus] = useState<Status>('unknown');
+  const [isolatedPayments, setIsolatedPayments] = useState(false);
   const [checked, setChecked] = useState<Date | null>(null);
   const [loading, setLoading] = useState(true);
   const request = useRef<AbortController | null>(null);
@@ -29,12 +30,14 @@ export default function StatusPage() {
     setLoading(true);
     const timeout = setTimeout(() => controller.abort(), 15000);
     let next: Status = 'unknown';
+    let isolated = false;
     try {
       const response = await fetch('/api/health', {
         cache: 'no-store',
         signal: controller.signal,
       });
-      const { status } = await response.json();
+      const { status, paymentTesting } = await response.json();
+      isolated = paymentTesting === 'isolated-qa';
       // A failed service check has a valid result even though it returns 503.
       if (response.ok && (status === 'healthy' || status === 'degraded')) {
         next = status;
@@ -48,6 +51,7 @@ export default function StatusPage() {
       if (request.current === controller) {
         request.current = null;
         setStatus(next);
+        setIsolatedPayments(isolated);
         setChecked(new Date());
         setLoading(false);
       }
@@ -86,6 +90,24 @@ export default function StatusPage() {
           <Activity aria-hidden='true' className='shrink-0' />
           {checked ? label : 'Checking services…'}
         </div>
+        {isolatedPayments && (
+          <div className='mx-5 mt-5 rounded-xl bg-slate-50 p-4 text-sm leading-6 text-slate-800'>
+            <h2 className='font-semibold'>Payment testing</h2>
+            <p>
+              This preview does not receive payment confirmations. Use the
+              isolated QA environment for Stripe tests. Other checks can still
+              raise warnings here.
+            </p>
+            <a
+              className='mt-2 inline-flex min-h-11 items-center font-semibold text-teal-800 underline'
+              href='https://mintenance-native-qa-mintenance.vercel.app/api/health'
+              rel='noreferrer'
+              target='_blank'
+            >
+              Check QA service status (new tab)
+            </a>
+          </div>
+        )}
         <div className='flex flex-wrap items-center justify-between gap-3 p-5'>
           <span className='text-sm text-slate-600'>
             {checked && 'Last check at ' + checked.toLocaleTimeString('en-GB')}

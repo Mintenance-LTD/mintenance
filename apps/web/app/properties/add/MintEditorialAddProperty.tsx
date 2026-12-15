@@ -37,6 +37,7 @@ const PROPERTY_TYPES = [
 ] as const;
 
 interface Props {
+  mapPin?: React.ReactNode;
   formData: AddPropertyFormData;
   imagePreviews: string[];
   isSubmitting: boolean;
@@ -47,6 +48,7 @@ interface Props {
 }
 
 export function MintEditorialAddProperty({
+  mapPin,
   formData,
   imagePreviews,
   isSubmitting,
@@ -196,6 +198,7 @@ export function MintEditorialAddProperty({
                 </label>
               </div>
             </div>
+            {mapPin}
           </div>
 
           {/* Details — bedrooms/bathrooms/sq ft */}

@@ -47,6 +47,11 @@ export const GET = withApiHandler(
     const response = NextResponse.json(
       {
         status: publicStatus,
+        // Ordinary previews are not Stripe receivers. Keep the aggregate
+        // warning and only describe the limitation on protected previews.
+        ...(process.env.VERCEL_ENV === 'preview' && !env.STRIPE_WEBHOOK_SECRET
+          ? { paymentTesting: 'isolated-qa' }
+          : {}),
         timestamp: new Date().toISOString(),
         version: CURRENT_API_VERSION,
         latencyMs: totalLatencyMs,

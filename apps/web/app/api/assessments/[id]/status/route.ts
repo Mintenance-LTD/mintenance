@@ -29,7 +29,7 @@ export const GET = withApiHandler(
     const { data, error } = await serverSupabase
       .from('building_assessments')
       .select(
-        'id, user_id, property_id, domain, damage_type, severity, confidence, ' +
+        'id, user_id, job_id, property_id, domain, damage_type, severity, confidence, ' +
           'safety_score, compliance_score, insurance_risk_score, urgency, ' +
           'assessment_data, validation_status, video_url, created_at, updated_at'
       )
@@ -57,7 +57,10 @@ export const GET = withApiHandler(
     // Sign each stored image separately so unavailable photos retain their index.
     const imageRows = images || [];
     const signedImages = await Promise.all(imageRows.map(async (img) => {
-      const [url] = await resignAssessmentUrls([img.image_url], 3600, assessmentId, assessment.user_id as string);
+      const [url] = await resignAssessmentUrls([img.image_url], 3600, assessmentId, assessment.user_id as string, {
+        jobId: assessment.job_id as string | null,
+        viewerId: user.id, admin: user.role === 'admin',
+      });
       return { ...img, image_url: url ?? null };
     }));
     const status = assessment.validation_status as string;

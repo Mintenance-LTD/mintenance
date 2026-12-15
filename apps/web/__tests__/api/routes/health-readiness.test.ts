@@ -87,6 +87,8 @@ it.each([
     url.includes('redis.example.test') ? Response.json({ result: 'PONG' }) : new Response('{}', {status: stripe}));
   const result = await probe();
   expect(result.status).toBe(code);
-  expect((await result.json()).status).toBe(health);
+  const body = await result.json();
+  expect(body.status).toBe(health);
+  expect(body.paymentTesting).toBe(target === 'preview' ? 'isolated-qa' : undefined);
   if (target === 'preview') expect(mocks.fetch).toHaveBeenCalledWith('https://api.stripe.com/v1/balance', expect.objectContaining({ cache: 'no-store' }));
 });

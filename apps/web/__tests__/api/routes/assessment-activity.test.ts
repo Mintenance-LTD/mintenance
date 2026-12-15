@@ -61,6 +61,7 @@ beforeEach(() => {
   mocks.source
     .mockReset()
     .mockResolvedValue({
+      row: { user_id: 'owner', job_id: null },
       fingerprint: 'a'.repeat(64),
       snapshot: { damageAssessment: { damageType: 'stain' } },
       images: [{ id: photo, image_index: 0, image_url: 'https://test/photo' }],
