@@ -456,7 +456,7 @@ export default function PropertyEditClient({
                       >
                         <X className='w-4 h-4' />
                       </button>
-                      <span className='absolute bottom-2 left-2 text-xs bg-teal-600 text-white px-2 py-0.5 rounded'>
+                      <span className='absolute bottom-2 left-2 text-xs bg-teal-800 text-white px-2 py-0.5 rounded'>
                         New
                       </span>
                     </div>
@@ -486,7 +486,7 @@ export default function PropertyEditClient({
             <button
               type='submit'
               disabled={isSubmitting}
-              className='px-8 py-3 bg-teal-600 text-white rounded-lg hover:bg-teal-700 font-medium transition-colors flex items-center disabled:opacity-50 disabled:cursor-not-allowed'
+              className='px-8 py-3 bg-teal-800 text-white rounded-lg hover:bg-teal-900 font-medium transition-colors flex items-center disabled:opacity-50 disabled:cursor-not-allowed'
             >
               {isSubmitting ? (
                 <>
