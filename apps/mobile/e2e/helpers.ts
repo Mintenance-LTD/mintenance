@@ -93,9 +93,8 @@ async function finishFirstLaunch(role: 'HOMEOWNER' | 'CONTRACTOR') {
     )
   );
   const declineBiometrics = element(by.text('Not Now'));
-  const roleAction = element(
-    primaryAction(role === 'HOMEOWNER' ? 'Post a job' : 'Find jobs')
-  );
+  const roleAction = element(by.id('tab-primary-action'));
+  const actionLabel = role === 'HOMEOWNER' ? 'Post a job' : 'Find jobs';
   const deadline = Date.now() + 45000;
   let transitionRetries = 0;
   let settled = false;
@@ -151,6 +150,7 @@ async function finishFirstLaunch(role: 'HOMEOWNER' | 'CONTRACTOR') {
       .withTimeout(10000);
     await waitFor(element(dashboardHeading())).toBeVisible().withTimeout(10000);
     await waitFor(roleAction).toBeVisible().withTimeout(10000);
+    await waitFor(roleAction).toHaveLabel(actionLabel).withTimeout(10000);
   } catch (error) {
     reportAndroidFocus();
     await reportFirstLaunchMarkers();
@@ -178,8 +178,7 @@ async function reportFirstLaunchMarkers() {
     'login-error-banner': by.id('login-error-banner'),
     'onboarding-skip': by.id('onboarding-skip'),
     'home-screen': by.id('home-screen'),
-    'homeowner-action': primaryAction('Post a job'),
-    'contractor-action': primaryAction('Find jobs'),
+    'primary-action': by.id('tab-primary-action'),
     heading: by.id('dashboard-heading'),
     'home-scroll': by.id('home-scroll-view'),
     alert: by.id('active-alert'),
@@ -226,11 +225,6 @@ async function reportFirstLaunchMarkers() {
       : 'mounted only';
     console.info(`First launch marker: ${name} (${status})`);
   }
-}
-
-function primaryAction(label: string) {
-  // The contractor shortcut and its visible caption both say Find jobs.
-  return by.id('tab-primary-action').and(by.label(label));
 }
 
 // Check the actual accessible title below the status bar, not the
@@ -327,9 +321,11 @@ const tabs = {
 
 export async function navigateToTab(tab: keyof typeof tabs) {
   const [label, destination] = tabs[tab];
+  const primary = tab === 'Add' || tab === 'Find';
   const button = element(
-    tab === 'Add' || tab === 'Find' ? primaryAction(label) : by.label(label)
+    primary ? by.id('tab-primary-action') : by.label(label)
   );
+  if (primary) await waitFor(button).toHaveLabel(label).withTimeout(10000);
   await waitFor(button).toBeVisible().withTimeout(10000);
   await button.tap();
   await waitFor(element(destination())).toBeVisible().withTimeout(15000);

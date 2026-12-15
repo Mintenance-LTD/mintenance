@@ -156,8 +156,7 @@ test('a fresh session defers optional prompts and requires the right dashboard',
   const globals = {
     device: { getPlatform: () => 'ios', disableSynchronization() {} },
     by: {
-      id: (id) =>
-        id === 'tab-primary-action' ? { and: (label) => label } : id,
+      id: (id) => (id === 'tab-primary-action' ? state.roleAction : id),
       text: match,
       label: match,
     },
@@ -179,6 +178,11 @@ test('a fresh session defers optional prompts and requires the right dashboard',
       },
     }),
     waitFor: ({ value }) => ({
+      toHaveLabel: (label) => ({
+        withTimeout() {
+          if (label !== value) throw new Error('Unexpected action label');
+        },
+      }),
       toExist: () => ({
         withTimeout() {
           if (!visible(value) && value !== 'home-screen')
@@ -243,11 +247,11 @@ test('a fresh session defers optional prompts and requires the right dashboard',
   let clock = 0;
   t.mock.method(Date, 'now', () => (clock += 10000));
   state.roleAction = 'Find jobs';
-  await assert.rejects(loginAsHomeowner(), /Not visible: Post a job/);
+  await assert.rejects(loginAsHomeowner(), /Unexpected action label/);
   const reports = () =>
     console.info.mock.calls.map(({ arguments: args }) => args.join(' '));
   assert.ok(
-    reports().includes('First launch marker: contractor-action (visible)')
+    reports().includes('First launch marker: primary-action (visible)')
   );
   state.prompts = ['Enable'];
   await assert.rejects(loginAsHomeowner(), /Not visible: dashboard-heading/);

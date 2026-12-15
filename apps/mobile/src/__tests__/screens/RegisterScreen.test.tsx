@@ -89,10 +89,16 @@ const fillThroughToStep3 = async (
 
   // --- Step 1: identity ---
   await act(async () => {
-    fireEvent.changeText(getByTestId('email-input'), 'john@example.com');
+    fireEvent.changeText(
+      getByTestId('registration-email-input'),
+      'john@example.com'
+    );
   });
   await act(async () => {
-    fireEvent.changeText(getByTestId('password-input'), VALID_PASSWORD);
+    fireEvent.changeText(
+      getByTestId('registration-password-input'),
+      VALID_PASSWORD
+    );
   });
   await act(async () => {
     fireEvent.changeText(getByTestId('confirm-password-input'), VALID_PASSWORD);
@@ -130,8 +136,8 @@ describe('RegisterScreen', () => {
   it('renders step 1 of the wizard correctly', () => {
     const { getByTestId, getByText } = render(<RegisterScreen />);
 
-    expect(getByTestId('email-input')).toBeTruthy();
-    expect(getByTestId('password-input')).toBeTruthy();
+    expect(getByTestId('registration-email-input')).toBeTruthy();
+    expect(getByTestId('registration-password-input')).toBeTruthy();
     expect(getByTestId('confirm-password-input')).toBeTruthy();
     expect(getByTestId('terms-checkbox')).toBeTruthy();
     // First step shows the "Continue" CTA (not "Create Account" yet).
@@ -160,10 +166,16 @@ describe('RegisterScreen', () => {
     );
 
     await act(async () => {
-      fireEvent.changeText(getByTestId('email-input'), 'invalid-email');
+      fireEvent.changeText(
+        getByTestId('registration-email-input'),
+        'invalid-email'
+      );
     });
     await act(async () => {
-      fireEvent.changeText(getByTestId('password-input'), VALID_PASSWORD);
+      fireEvent.changeText(
+        getByTestId('registration-password-input'),
+        VALID_PASSWORD
+      );
     });
     await act(async () => {
       fireEvent.changeText(
@@ -191,10 +203,13 @@ describe('RegisterScreen', () => {
     );
 
     await act(async () => {
-      fireEvent.changeText(getByTestId('email-input'), 'john@example.com');
+      fireEvent.changeText(
+        getByTestId('registration-email-input'),
+        'john@example.com'
+      );
     });
     await act(async () => {
-      fireEvent.changeText(getByTestId('password-input'), '123');
+      fireEvent.changeText(getByTestId('registration-password-input'), '123');
     });
     await act(async () => {
       fireEvent.press(getByTestId('terms-checkbox'));
@@ -216,10 +231,16 @@ describe('RegisterScreen', () => {
     );
 
     await act(async () => {
-      fireEvent.changeText(getByTestId('email-input'), 'john@example.com');
+      fireEvent.changeText(
+        getByTestId('registration-email-input'),
+        'john@example.com'
+      );
     });
     await act(async () => {
-      fireEvent.changeText(getByTestId('password-input'), VALID_PASSWORD);
+      fireEvent.changeText(
+        getByTestId('registration-password-input'),
+        VALID_PASSWORD
+      );
     });
     await act(async () => {
       fireEvent.changeText(
@@ -247,10 +268,16 @@ describe('RegisterScreen', () => {
     );
 
     await act(async () => {
-      fireEvent.changeText(getByTestId('email-input'), 'john@example.com');
+      fireEvent.changeText(
+        getByTestId('registration-email-input'),
+        'john@example.com'
+      );
     });
     await act(async () => {
-      fireEvent.changeText(getByTestId('password-input'), VALID_PASSWORD);
+      fireEvent.changeText(
+        getByTestId('registration-password-input'),
+        VALID_PASSWORD
+      );
     });
     await act(async () => {
       fireEvent.changeText(
@@ -275,10 +302,16 @@ describe('RegisterScreen', () => {
 
     // Advance to step 2.
     await act(async () => {
-      fireEvent.changeText(getByTestId('email-input'), 'john@example.com');
+      fireEvent.changeText(
+        getByTestId('registration-email-input'),
+        'john@example.com'
+      );
     });
     await act(async () => {
-      fireEvent.changeText(getByTestId('password-input'), VALID_PASSWORD);
+      fireEvent.changeText(
+        getByTestId('registration-password-input'),
+        VALID_PASSWORD
+      );
     });
     await act(async () => {
       fireEvent.changeText(
@@ -452,8 +485,8 @@ describe('RegisterScreen', () => {
     const { getByTestId, getByLabelText, queryByTestId } = render(
       <RegisterScreen />
     );
-    const email = getByTestId('email-input');
-    const password = getByTestId('password-input');
+    const email = getByTestId('registration-email-input');
+    const password = getByTestId('registration-password-input');
     const confirmation = getByTestId('confirm-password-input');
     for (const input of [email, password]) {
       expect(input.props.returnKeyType).toBe('next');
@@ -463,6 +496,9 @@ describe('RegisterScreen', () => {
       expect(input.props.autoCapitalize).toBe('none');
       expect(input.props.autoCorrect).toBe(false);
       expect(input.props.spellCheck).toBe(false);
+      expect(input.props.textContentType).toBe('newPassword');
+      expect(input.props.autoComplete).toBe('new-password');
+      expect(input.props.passwordRules).toContain('required: [@$!%*?&];');
     }
     expect(confirmation.props.returnKeyType).toBe('done');
     expect(confirmation.props.submitBehavior).toBe('blurAndSubmit');
@@ -485,7 +521,7 @@ describe('RegisterScreen', () => {
   it('renders the password input as secured by default', () => {
     const { getByTestId } = render(<RegisterScreen />);
 
-    const passwordInput = getByTestId('password-input');
+    const passwordInput = getByTestId('registration-password-input');
     expect(passwordInput.props.secureTextEntry).toBe(true);
   });
 });

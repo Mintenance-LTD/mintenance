@@ -30,22 +30,22 @@ name: Staging password entry points
 - tapOn: 'Create Account|Create account|Sign up.*'
 - extendedWaitUntil:
     visible:
-      id: 'email-input'
+      id: '^(registration-)?email-input$'
     timeout: 10000
 # Start the hosted check in a clean registration form. Never display the
-# password. The pinned build's four-rule meter proves the onChange event
-# reached the password field, not a different active input or a stale screen.
+# password. The pinned build uses the old field IDs and four-rule meter.
+# New builds have distinct registration IDs and a five-rule format message.
 - assertVisible: 'Create your account'
 - tapOn:
-    id: '^email-input$'
+    id: '^(registration-)?email-input$'
 - inputText: 'simulator@example.invalid'
 - tapOn:
-    id: '^password-input$'
+    id: '^(registration-)?password-input$'
     retryTapIfNoChange: true
 - waitForAnimationToEnd
 - runFlow: public-password.yaml
 - extendedWaitUntil:
-    visible: 'Strong'
+    visible: 'Strong|Format requirements met.*'
     timeout: 10000
 - runFlow: finish-field.yaml
 - scrollUntilVisible:
@@ -116,15 +116,15 @@ name: Staging password entry points
 - tapOn: 'Create Account|Create account|Sign up.*'
 - extendedWaitUntil:
     visible:
-      id: 'email-input'
+      id: '^(registration-)?email-input$'
     timeout: 10000
 - tapOn:
-    id: 'email-input'
+    id: '^(registration-)?email-input$'
 - inputText: 'simulator@example.invalid'
 - tapOn:
-    id: 'password-input'
+    id: '^(registration-)?password-input$'
 - inputText: 'weakpass'
-- assertVisible: 'Weak'
+- assertVisible: 'Weak|2 of 5 password requirements met'
 - runFlow: finish-field.yaml
 - scrollUntilVisible:
     element:

@@ -261,7 +261,10 @@ describe('Critical Screens - Edge Cases', () => {
       // The wizard validates on blur (not on every keystroke), so type then
       // blur the confirm field to trigger the comparison.
       await act(async () => {
-        fireEvent.changeText(getByTestId('password-input'), 'Password123!');
+        fireEvent.changeText(
+          getByTestId('registration-password-input'),
+          'Password123!'
+        );
       });
       await act(async () => {
         fireEvent.changeText(
@@ -299,7 +302,10 @@ describe('Critical Screens - Edge Cases', () => {
         );
 
         await act(async () => {
-          fireEvent.changeText(getByTestId('password-input'), value);
+          fireEvent.changeText(
+            getByTestId('registration-password-input'),
+            value
+          );
         });
 
         expect(getByText(progress)).toBeTruthy();

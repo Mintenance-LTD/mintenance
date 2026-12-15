@@ -99,8 +99,8 @@ async function fillThroughToFinalStep(
 
   // Step 1 — identity
   await act(async () => {
-    fireEvent.changeText(getByTestId('email-input'), email);
-    fireEvent.changeText(getByTestId('password-input'), password);
+    fireEvent.changeText(getByTestId('registration-email-input'), email);
+    fireEvent.changeText(getByTestId('registration-password-input'), password);
     fireEvent.changeText(
       getByTestId('confirm-password-input'),
       confirmPassword
@@ -173,8 +173,14 @@ describe('Registration Flow - Critical Path', () => {
       );
 
       await act(async () => {
-        fireEvent.changeText(getByTestId('email-input'), 'invalid.email');
-        fireEvent.changeText(getByTestId('password-input'), 'SecurePass123!');
+        fireEvent.changeText(
+          getByTestId('registration-email-input'),
+          'invalid.email'
+        );
+        fireEvent.changeText(
+          getByTestId('registration-password-input'),
+          'SecurePass123!'
+        );
         fireEvent.changeText(
           getByTestId('confirm-password-input'),
           'SecurePass123!'
@@ -201,8 +207,14 @@ describe('Registration Flow - Critical Path', () => {
       );
 
       await act(async () => {
-        fireEvent.changeText(getByTestId('email-input'), 'newuser@example.com');
-        fireEvent.changeText(getByTestId('password-input'), 'weak');
+        fireEvent.changeText(
+          getByTestId('registration-email-input'),
+          'newuser@example.com'
+        );
+        fireEvent.changeText(
+          getByTestId('registration-password-input'),
+          'weak'
+        );
         fireEvent.press(getByTestId('terms-checkbox'));
       });
 
@@ -224,8 +236,14 @@ describe('Registration Flow - Critical Path', () => {
       );
 
       await act(async () => {
-        fireEvent.changeText(getByTestId('email-input'), 'newuser@example.com');
-        fireEvent.changeText(getByTestId('password-input'), 'SecurePass123!');
+        fireEvent.changeText(
+          getByTestId('registration-email-input'),
+          'newuser@example.com'
+        );
+        fireEvent.changeText(
+          getByTestId('registration-password-input'),
+          'SecurePass123!'
+        );
         fireEvent.changeText(
           getByTestId('confirm-password-input'),
           'DifferentPass123!'
@@ -274,8 +292,14 @@ describe('Registration Flow - Critical Path', () => {
 
       // Fill step 1 fully but leave terms unchecked.
       await act(async () => {
-        fireEvent.changeText(getByTestId('email-input'), 'newuser@example.com');
-        fireEvent.changeText(getByTestId('password-input'), 'SecurePass123!');
+        fireEvent.changeText(
+          getByTestId('registration-email-input'),
+          'newuser@example.com'
+        );
+        fireEvent.changeText(
+          getByTestId('registration-password-input'),
+          'SecurePass123!'
+        );
         fireEvent.changeText(
           getByTestId('confirm-password-input'),
           'SecurePass123!'

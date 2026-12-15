@@ -14,6 +14,11 @@ import { PasswordStrengthBar } from '../../../components/ui/PasswordStrengthBar'
 import { TermsSection } from './TermsSection';
 import { me } from '../../../design-system/mint-editorial';
 
+// Give iOS AutoFill the same required symbol set as the registration
+// validator. A default generated password can otherwise use only hyphens.
+const passwordRules =
+  'minlength: 8; required: upper; required: lower; required: digit; required: [@$!%*?&];';
+
 interface WizardStep1IdentityProps {
   email: string;
   password: string;
@@ -66,7 +71,7 @@ export const WizardStep1Identity: React.FC<WizardStep1IdentityProps> = ({
 
       <Input
         mint
-        testID='email-input'
+        testID='registration-email-input'
         label='Email'
         returnKeyType='next'
         submitBehavior='submit'
@@ -92,7 +97,7 @@ export const WizardStep1Identity: React.FC<WizardStep1IdentityProps> = ({
 
       <Input
         mint
-        testID='password-input'
+        testID='registration-password-input'
         ref={passwordRef}
         label='Password'
         autoCapitalize='none'
@@ -115,7 +120,8 @@ export const WizardStep1Identity: React.FC<WizardStep1IdentityProps> = ({
         secureTextEntry={!passwordVisible}
         accessibilityHint='Create a secure password with at least 8 characters'
         textContentType='newPassword'
-        autoComplete='password-new'
+        passwordRules={passwordRules}
+        autoComplete='new-password'
         variant='outline'
         size='lg'
         fullWidth
@@ -142,7 +148,8 @@ export const WizardStep1Identity: React.FC<WizardStep1IdentityProps> = ({
         secureTextEntry
         accessibilityHint='Re-enter your password to confirm it matches'
         textContentType='newPassword'
-        autoComplete='password-new'
+        passwordRules={passwordRules}
+        autoComplete='new-password'
         variant='outline'
         size='lg'
         fullWidth

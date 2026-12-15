@@ -55,21 +55,37 @@ describe('Public authentication', () => {
     await waitFor(field('registration-scroll'))
       .toBeVisible()
       .withTimeout(15000);
-    // UIKit can retain the previous sign-in screen in the native stack.
-    const registrationField = (id: string) =>
-      element(by.id(id).withAncestor(by.id('registration-scroll')));
-    const email = registrationField('email-input');
-    const password = registrationField('password-input');
+    // Sign-in may still be mounted underneath registration on iOS.
+    const email = field('registration-email-input');
+    const password = field('registration-password-input');
     const confirm = field('confirm-password-input');
     await email.typeText('simulator@example.invalid');
     await email.tapReturnKey();
     await waitFor(password).toBeFocused().withTimeout(5000);
     // Public breach example, never an account credential. Verify the
     // component received it without toggling secure entry or reading it.
+    await reveal('registration-password-input');
     await password.typeText('Password1!');
-    await waitFor(field('password-format-ready')).toExist().withTimeout(5000);
+    try {
+      // Inspect the actual strength message. An updated native Text node
+      // may still expose the test ID it had on the first keystroke.
+      await waitFor(element(by.text(/.*Format requirements met.*/)))
+        .toExist()
+        .withTimeout(10000);
+    } catch (error) {
+      // Classify only the public rule message. Never read or log input.
+      const incomplete = element(by.text(/.*of 5 password requirements met.*/));
+      try {
+        await waitFor(incomplete).toExist().withTimeout(3000);
+        console.info('Registration meter shows incomplete format');
+      } catch {
+        console.info('Registration meter message missing');
+      }
+      throw error;
+    }
     await password.tapReturnKey();
     await waitFor(confirm).toBeFocused().withTimeout(5000);
+    await reveal('confirm-password-input');
     await confirm.typeText('Password1!');
     await confirm.tapReturnKey();
     await reveal('terms-checkbox');
