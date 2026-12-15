@@ -45,7 +45,34 @@ function requiredMigrations(root) {
   return [...baseline.required, ...required];
 }
 
-function verifyApplied(required, rows) {
+// The staging restore bundled historical SQL under different migration names.
+// Require the reviewed files AND the exact staging records, including later
+// replacements for quote reads, visit conflicts and the portfolio queue.
+// Never replay old RPCs over the replacements or infer coverage by timestamp.
+function stagingCoverage(root, rows) {
+  const covered = new Set();
+  for (const { records, files } of require('./release-staging-batches.json')) {
+    if (
+      !records.length ||
+      !records.every(({ version, name }) =>
+        rows.some((row) => row.name === name && row.version === version)
+      )
+    )
+      continue;
+    for (const [file, hash] of Object.entries(files)) {
+      const source = fs.readFileSync(
+        path.join(root, 'supabase/migrations', file),
+        'utf8'
+      );
+      if (digest(source) !== hash)
+        throw new Error('Staging batch source changed: ' + file);
+      covered.add(file);
+    }
+  }
+  return covered;
+}
+
+function verifyApplied(required, rows, stagingRoot) {
   if (
     !Array.isArray(rows) ||
     !rows.every(
@@ -55,8 +82,10 @@ function verifyApplied(required, rows) {
     throw new Error('Invalid migration response');
   // Supabase MCP records its own timestamp. A unique descriptive name is
   // accepted as well as the original file version, which must have the same name.
+  const covered = stagingRoot ? stagingCoverage(stagingRoot, rows) : new Set();
   const missing = required.filter(
     (item) =>
+      !covered.has(item.version + '_' + item.name + '.sql') &&
       !rows.some(
         (row) =>
           row.name === item.name &&
@@ -117,7 +146,10 @@ async function checkRelease({
     throw new Error(
       'Migration preflight unavailable (HTTP ' + response.status + ')'
     );
-  const checked = verifyApplied(required, await response.json());
+  const rows = await response.json();
+  const checked = production
+    ? verifyApplied(required, rows)
+    : verifyApplied(required, rows, root);
   const security = await request(
     new URL('/rest/v1/rpc/release_security_status', url),
     {

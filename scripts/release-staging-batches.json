@@ -1,0 +1,120 @@
+[
+  {
+    "records": [
+      {
+        "version": "20261212014441",
+        "name": "qa_reconcile_marketplace_quotes_contracts_and_disputes"
+      }
+    ],
+    "files": {
+      "20261106132613_quote_amendment_history.sql": "e4d144ec63ea75580fb08de7317c580ea6431fb9fab411378aa56f52314a4a2d",
+      "20261106202654_quote_amendment_notifications.sql": "113b49957cdf4ced956a989b61d188303468744ae5acd5994cc4a4de74c1028a",
+      "20261107143626_quote_amendment_email_outbox.sql": "dd3adbe71990541c4a0ce6811cb2ecb3f012f0a5ac2feb6dadb440d3d13a8d8c",
+      "20261107150444_quote_amendment_email_review.sql": "72c4aaa712abe651414d6582a87fc873aeea0dd3c70044cb07851c91b1b0fc36",
+      "20261107213241_quote_amendment_email_conflict_code.sql": "bb1cde592f31de776ccb537d039a82b38d228ae5b2e05816341f4ad12a7ff5fb",
+      "20261108101704_quote_amendment_business_conflicts.sql": "b0efba0cf4de0484ab064b2f747c025990cb133fb226fe0dddd48bb5b04e60eb",
+      "20261112184811_validate_audited_profile_foreign_keys.sql": "18e46d04c1abb173cc6d64bcf3ac5b1c6797991f7b29b1c74e1f479394b9c399",
+      "20261112185922_atomic_contractor_availability.sql": "71088b150a78ab85ef57c6bb9662b9999095dab2a63f801d12b1167be270bfc6",
+      "20261114213000_explicit_contract_obligations.sql": "b910fab362d2493b6ff7781326ae144675190e75f7666da9a19ef1bbef5ef21d",
+      "20261115180000_win_back_delivery_claim.sql": "388556a7d74ee1eb5ccb029054a510c9fdc7c85407f742f18fc1a2735e198805",
+      "20261115182000_compliance_applicability.sql": "db84e2dc8ec5cbb400a8ab07f256a2adf4890e6e3d6728687df75aa701c83aff",
+      "20261115212551_enforce_linked_quote_acceptance.sql": "9041dd9c6d2d59d131af314ea6c99881e800bb53b73af53fe3442ef3a1d59b94",
+      "20261116120000_post_signing_early_start.sql": "16b12364fd59c571a64c55363cdcabc7e6d2936f92bbe611364dbcef60e5da37",
+      "20261117011123_dispute_case_nonfinancial_closure.sql": "ad29ec23abf300d2695535a76a39d0402a50fdd9eca2d3d53da3817883e30f3a",
+      "20261117012131_dispute_settlement_confirmation.sql": "bedf900f2c1e52758f451568a4ab09e45477fc8f0276bed036709f95ea5ccda9",
+      "20261117014742_legacy_rework_recovery.sql": "982e7bf86115c9db01f8541e0bafb8e6e03281eb81f55228b88e6f6f8304e651",
+      "20261117015202_property_document_archive.sql": "82cffe1a4bcab3668b515bb03f4377ed13a8b65e61f54f96cde13a02ff9fbea4",
+      "20261124140523_confirm_job_work_windows.sql": "1084bab7422ece295c1e61d17376c0fee5f8d0ffdec09b1b6d582cb5ca20b0ac"
+    }
+  },
+  {
+    "records": [
+      {
+        "version": "20261212014441",
+        "name": "qa_reconcile_marketplace_quotes_contracts_and_disputes"
+      },
+      {
+        "version": "20261124160915",
+        "name": "quote_amendment_review_context"
+      }
+    ],
+    "files": {
+      "20261106135704_quote_amendment_approval.sql": "625eb695d23f6bf88747374ebeaa68c31793d16bb897406a3be946dd9226cd85"
+    }
+  },
+  {
+    "records": [
+      {
+        "version": "20261212014647",
+        "name": "qa_restore_matching_portfolio_and_model_schema"
+      }
+    ],
+    "files": {
+      "20261108005044_property_followup_conflicts_team_queue.sql": "04b52e70805b70494c2866b298046174290086208a870a8ae56fdfeed091d8ab",
+      "20261112195131_index_audited_foreign_keys.sql": "b884171c86f015f5d6b4f16d8511c6aae308e002f336acfdcf081495bfdec986",
+      "20261113012837_archive_policy_primary_keys.sql": "659a01a893975ae635f2be7cfdd9ed7192884af2340c0dc6f62da27a44ea9bd4",
+      "20261123205000_property_activity_record_links.sql": "d6c509927dda74a52c6951672fef7e4843557cd35a156bbd136dff3780bd5ac4"
+    }
+  },
+  {
+    "records": [
+      {
+        "version": "20261212021115",
+        "name": "qa_align_business_conflicts_and_tenant_handoffs"
+      },
+      {
+        "version": "20261209002640",
+        "name": "terminal_visit_rpc_conflicts"
+      }
+    ],
+    "files": {
+      "20261108103023_remaining_business_conflicts.sql": "9d76c87a19ec2adaa35b4557f3939ffc6778e13bcf9b008fdf0e8247e213ab99"
+    }
+  },
+  {
+    "records": [
+      {
+        "version": "20261124160921",
+        "name": "assigned_tenant_report_handoffs"
+      },
+      {
+        "version": "20261215074637",
+        "name": "delegate_assigned_report_handoffs"
+      }
+    ],
+    "files": {
+      "20261114220000_portfolio_queue_filters.sql": "2f1c2e1dae9d2a57f2d645c5e041d987107245823a898666a263e41c0d85f3dd",
+      "20261115181000_portfolio_queue_date_labels.sql": "8b0ae0bff8294f4721de35081cb0ef75a3d701766a2b3d49cc8649344473462a",
+      "20261123214700_prioritise_unassigned_tenant_reports.sql": "e4f01c9586a03d50b6d7806740cc500b8bb7316f96da0fe45f0c55e205bd5206"
+    }
+  },
+  {
+    "records": [
+      {
+        "version": "20261127013151",
+        "name": "native_qa_70ddd0f_workspace_setup_and_agency_pilot"
+      }
+    ],
+    "files": {
+      "20261125234440_portfolio_workspace_setup.sql": "c93f4377ab304e48bf5479c3694f9cdf2678648375887883d078752b46a180a9",
+      "20261126230000_agency_document_branding.sql": "9ceabbe904a6cfb81782a731a07dde5e7fc56244843506fe4c28d50c5cd8a6c8",
+      "20261126232847_agency_repair_work_orders.sql": "e5026b4d066113aefaa200585c8a26bd3e15034b13fbe98394c104b001b8b725",
+      "20261126233143_agency_landlord_records.sql": "a286e2bb5326ee37d4194a1faaabc5818544cd47cd4a6ff5619f362e2b6d2f50",
+      "20261127002937_agency_private_dispatch.sql": "b9504a309ca37e5f97a64f5b63239e48b1809296f6a7deccbd665999217a23cd"
+    }
+  },
+  {
+    "records": [
+      {
+        "version": "20261126191543",
+        "name": "native_qa_0c083d23_repair_and_assessment_handoffs"
+      }
+    ],
+    "files": {
+      "20261126101500_report_staff_completion.sql": "b3346edcf9d465c2e7d2f9c58f17be93e3ff97da20d56a0cb47a83119ed7b671",
+      "20261126104600_reset_staff_completion_on_reopen.sql": "cad526e95485c8cea91905cd49f5badb3f918bc8a77b72f09384b847dc9a9d40",
+      "20261126110700_preserve_staff_completion_on_review_edit.sql": "248527322684ec10121a79b0d12941441f36ac4f8c56729c1ae7c4e58c380099",
+      "20261126210000_assessment_portfolio_handoff.sql": "e346e44e79e88b79ea548e13f0223e51b0efe7b0725318ab0750741638f326a8"
+    }
+  }
+]
