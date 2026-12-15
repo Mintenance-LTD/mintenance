@@ -1,3 +1,4 @@
+import { lookupUkPostcode } from '@/lib/services/geocoding/forward-geocode';
 import { NextResponse } from 'next/server';
 import { serverSupabase } from '@/lib/api/supabaseServer';
 import { logger } from '@mintenance/shared';
@@ -15,13 +16,8 @@ class GeocodingService {
     address: string
   ): Promise<{ lat: number; lng: number; formattedAddress: string } | null> {
     if (!this.apiKey) {
-      logger.warn(
-        'GOOGLE_MAPS_API_KEY not configured; verification will proceed without geocoding',
-        {
-          service: 'geocoding',
-        }
-      );
-      return null;
+      const hit = await lookupUkPostcode(address);
+      return hit && {lat: hit.latitude, lng: hit.longitude, formattedAddress: address};
     }
 
     const encodedAddress = encodeURIComponent(address);

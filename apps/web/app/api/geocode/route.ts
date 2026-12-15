@@ -1,3 +1,4 @@
+import { lookupUkPostcode } from '@/lib/services/geocoding/forward-geocode';
 import { NextResponse } from 'next/server';
 import { logger } from '@mintenance/shared';
 import { checkPublicRateLimit } from '@/lib/middleware/public-rate-limiter-redis';
@@ -68,17 +69,19 @@ export const GET = withApiHandler(
 
     const apiKey = process.env.GOOGLE_MAPS_API_KEY;
     if (!apiKey) {
-      logger.error(
-        'GOOGLE_MAPS_API_KEY not configured',
-        new Error('Missing API key'),
-        {
-          service: 'geocoding',
-        }
-      );
-      return NextResponse.json(
-        { error: 'Geocoding service not configured' },
-        { status: 500 }
-      );
+      const hit = await lookupUkPostcode(address);
+      if (!hit) {
+        return NextResponse.json(
+          { error: 'Could not locate this address. Check the full UK postcode or choose a map pin.' },
+          { status: 422 }
+        );
+      }
+      return NextResponse.json({
+        latitude: hit.latitude,
+        longitude: hit.longitude,
+        formatted_address: hit.postcode,
+        precision: 'postcode',
+      });
     }
 
     const encodedAddress = encodeURIComponent(address);

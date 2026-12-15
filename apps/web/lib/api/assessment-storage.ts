@@ -1,3 +1,4 @@
+import { signJobStoragePath } from './job-storage';
 import { serverSupabase } from './supabaseServer';
 import { logger } from '@mintenance/shared';
 
@@ -81,8 +82,7 @@ export async function signAssessmentPath(
  *   2. Signed URL         `/storage/v1/object/sign/assessment-photos/<path>?token=…`
  *   3. Bare object key    `assessments/<id>/0.jpg`
  *
- * Returns null when the URL belongs to a different bucket (the existing rows
- * pointing at Job-storage) so the caller can pass it through untouched.
+ * Returns null for other buckets. Legacy uploads have separate ownership checks.
  */
 export function extractAssessmentPath(value: string): string | null {
   if (!value) return null;
@@ -91,17 +91,82 @@ export function extractAssessmentPath(value: string): string | null {
     if (/^https?:/i.test(value)) {
       const url = new URL(value);
       const base = new URL(process.env.NEXT_PUBLIC_SUPABASE_URL || '');
-      if (url.origin !== base.origin || url.username || url.password || url.hash) return null;
-      const match = url.pathname.match(/^\/storage\/v1\/object\/(?:public|sign|authenticated)\/assessment-photos\/(.+)$/);
+      if (
+        url.origin !== base.origin ||
+        url.username ||
+        url.password ||
+        url.hash
+      )
+        return null;
+      const match = url.pathname.match(
+        /^\/storage\/v1\/object\/(?:public|sign|authenticated)\/assessment-photos\/(.+)$/
+      );
       if (!match) return null;
       path = decodeURIComponent(match[1]);
     }
     const parts = path.split('/');
-    if (parts.length < 3 || !['assessments', 'quick-ai'].includes(parts[0]) ||
-      /[%\\\x00-\x1f]/.test(path) || parts.some(p => !p || p === '.' || p === '..')) return null;
+    if (
+      parts.length < 3 ||
+      !['assessments', 'quick-ai'].includes(parts[0]) ||
+      /[%\\\x00-\x1f]/.test(path) ||
+      parts.some((p) => !p || p === '.' || p === '..')
+    )
+      return null;
     return path;
-  } catch { return null; }
+  } catch {
+    return null;
+  }
 }
+
+// Used only by authorised reads of assessment_images. Require the exact
+// filename convention produced by the upload service and the database owner.
+// An assessment link alone does not grant access to another user's job files.
+async function signLegacyImage(
+  value: string,
+  assessmentId: string,
+  owner: string,
+  ttl: number
+) {
+  const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
+  if (!uuid.test(owner) || !uuid.test(assessmentId)) return null;
+  let path: string;
+  try {
+    const url = new URL(value);
+    const base = new URL(process.env.NEXT_PUBLIC_SUPABASE_URL || '');
+    if (
+      url.origin !== base.origin ||
+      url.username ||
+      url.password ||
+      url.hash ||
+      value.includes('/../') ||
+      value.includes('/./') ||
+      /[\\%]/.test(value.split('?')[0])
+    )
+      return null;
+    const match = url.pathname.match(
+      /^\/storage\/v1\/object\/(?:public|sign|authenticated)\/(.+)$/
+    );
+    if (!match) return null;
+    path = match[1];
+  } catch {
+    return null;
+  }
+
+  const job = path.match(
+    /^Job-storage\/(job-photos\/[\w.-]+-([a-f0-9-]{36})-\d{13}-[a-z0-9]+\.(?:jpg|jpeg|png|webp))$/
+  );
+  if (job && job[2] === owner)
+    return signJobStoragePath(job[1], Math.min(ttl, 3600));
+
+  const qa = path.match(
+    /^assessment-photos\/(([a-f0-9-]{36})\/qa-(?:capture-|readable-)?([a-f0-9-]{36})\.(?:png|jpg))$/
+  );
+  if (qa && qa[2] === owner && qa[3] === assessmentId) {
+    return signAssessmentPath(qa[1], Math.min(ttl, 3600));
+  }
+  return null;
+}
+
 /**
  * Re-sign persisted assessment image URLs into fresh signed URLs.
  *
@@ -111,24 +176,43 @@ export function extractAssessmentPath(value: string): string | null {
 export async function resignAssessmentUrls(
   urls: Array<string | null | undefined>,
   ttlSeconds: number = DEFAULT_TTL_SECONDS,
-  assessmentId?: string
+  assessmentId?: string,
+  // Only supply for existing rows loaded from this assessment, never request input.
+  storedOwnerId?: string
 ): Promise<string[]> {
   const results = await Promise.all(
     urls.map(async (url) => {
       if (!url) return null;
       const path = extractAssessmentPath(url);
-      if (!path) return null;
-      if (assessmentId && !path.startsWith('assessments/' + assessmentId + '/')) {
+      if (!path) {
+        return assessmentId && storedOwnerId
+          ? signLegacyImage(url, assessmentId, storedOwnerId, ttlSeconds)
+          : null;
+      }
+      if (
+        assessmentId &&
+        !path.startsWith('assessments/' + assessmentId + '/')
+      ) {
         // Walkthroughs predate assessment-scoped paths. Their folder is either
         // the owner ID or the linked property/job ID followed by a timestamp.
         if (!path.startsWith('quick-ai/')) return null;
-        const { data: assessment, error } = await serverSupabase.from('building_assessments')
-          .select('user_id, property_id, job_id').eq('id', assessmentId).maybeSingle();
+        const { data: assessment, error } = await serverSupabase
+          .from('building_assessments')
+          .select('user_id, property_id, job_id')
+          .eq('id', assessmentId)
+          .maybeSingle();
         if (error || !assessment) return null;
         const folder = path.split('/')[1];
-        const linked = [assessment.property_id, assessment.job_id].filter(Boolean);
-        const allowed = folder === assessment.user_id || linked.some(id =>
-          folder.startsWith(`${id}-`) && /^\d+$/.test(folder.slice(String(id).length + 1)));
+        const linked = [assessment.property_id, assessment.job_id].filter(
+          Boolean
+        );
+        const allowed =
+          folder === assessment.user_id ||
+          linked.some(
+            (id) =>
+              folder.startsWith(`${id}-`) &&
+              /^\d+$/.test(folder.slice(String(id).length + 1))
+          );
         if (!allowed) return null;
       }
       const signed = await signAssessmentPath(path, ttlSeconds);

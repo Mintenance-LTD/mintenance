@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
+import { fetchWithCsrf } from '@/lib/csrf-client';
 import { theme } from '@/lib/theme';
 import { MapPin, List, Map } from 'lucide-react';
 import { Input } from '@/components/ui/Input';
@@ -34,6 +35,7 @@ export function ServiceAreasClient({
   const [serviceAreas, setServiceAreas] = useState<ServiceArea[]>(initial);
   const [newLocation, setNewLocation] = useState('');
   const [newRadius, setNewRadius] = useState(25);
+  const [updatingId, setUpdatingId] = useState<string | null>(null);
   const [isAdding, setIsAdding] = useState(false);
   const [notification, setNotification] = useState<{
     tone: 'success' | 'error' | 'info';
@@ -61,16 +63,33 @@ export function ServiceAreasClient({
 
     setIsAdding(true);
     try {
-      const response = await fetch('/api/contractor/add-service-area', {
+      const response = await fetchWithCsrf('/api/contractor/add-service-area', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ location: newLocation, radius_km: newRadius }),
+        body: JSON.stringify({
+          city: newLocation.trim(),
+          serviceRadius: newRadius,
+          country: 'UK',
+        }),
       });
 
-      if (!response.ok) throw new Error('Failed to add service area');
-
-      const newArea = await response.json();
-      setServiceAreas([...serviceAreas, newArea]);
+      if (!response.ok) {
+        setNotification({
+          tone: 'error',
+          message:
+            response.status === 409
+              ? 'This service area already exists.'
+              : response.status === 400
+                ? 'Check the location or try a full UK postcode.'
+                : 'Could not save this area. Try again.',
+        });
+        return;
+      }
+      const area = await response.json();
+      setServiceAreas((current) => [
+        ...current,
+        { ...area, radius_km: area.serviceRadius, is_active: area.isActive },
+      ]);
       setNewLocation('');
       setNewRadius(25);
       setNotification({
@@ -88,24 +107,33 @@ export function ServiceAreasClient({
   };
 
   const handleToggleActive = async (areaId: string, currentStatus: boolean) => {
-    const updated = serviceAreas.map((area) =>
-      area.id === areaId ? { ...area, is_active: !currentStatus } : area
-    );
-    setServiceAreas(updated);
-
+    setUpdatingId(areaId);
     try {
-      await fetch('/api/contractor/toggle-service-area', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ areaId, isActive: !currentStatus }),
-      });
+      const response = await fetchWithCsrf(
+        '/api/contractor/toggle-service-area',
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            serviceAreaId: areaId,
+            isActive: !currentStatus,
+          }),
+        }
+      );
+      if (!response.ok) throw new Error('Update rejected');
+      setServiceAreas((current) =>
+        current.map((area) =>
+          area.id === areaId ? { ...area, is_active: !currentStatus } : area
+        )
+      );
     } catch {
-      setServiceAreas(serviceAreas);
       setNotification({
         tone: 'error',
         message: 'Failed to update area status.',
       });
       return;
+    } finally {
+      setUpdatingId(null);
     }
 
     setNotification({
@@ -121,7 +149,7 @@ export function ServiceAreasClient({
   // Detect overlapping service areas
   const overlaps = findOverlappingAreas(
     serviceAreas
-      .filter((area) => area.latitude && area.longitude)
+      .filter((area) => area.latitude != null && area.longitude != null)
       .map((area) => ({
         id: area.id,
         latitude: area.latitude!,
@@ -153,7 +181,7 @@ export function ServiceAreasClient({
             <span style={{ fontWeight: theme.typography.fontWeight.semibold }}>
               {area.location}
             </span>
-            {area.zipCode && (
+            {area.zipCode && area.zipCode !== area.location && (
               <span
                 style={{
                   fontSize: theme.typography.fontSize.xs,
@@ -229,6 +257,7 @@ export function ServiceAreasClient({
         <Button
           variant={area.is_active ? 'outline' : 'primary'}
           size='sm'
+          disabled={updatingId !== null}
           onClick={() => handleToggleActive(area.id, area.is_active)}
         >
           {area.is_active ? 'Deactivate' : 'Activate'}
@@ -423,9 +452,10 @@ export function ServiceAreasClient({
           <div style={{ flex: '1 1 320px' }}>
             <Input
               label='Location'
+              disabled={isAdding}
               value={newLocation}
               onChange={(e) => setNewLocation(e.target.value)}
-              placeholder='e.g. London, Birmingham, Manchester'
+              placeholder='e.g. Bristol or BS1 5AH'
             />
           </div>
           <div style={{ flex: '0 0 160px' }}>
@@ -440,6 +470,8 @@ export function ServiceAreasClient({
               Radius (km)
             </label>
             <select
+              aria-label='Radius (km)'
+              disabled={isAdding}
               value={newRadius}
               onChange={(e) => setNewRadius(parseInt(e.target.value))}
               style={{
@@ -497,7 +529,7 @@ export function ServiceAreasClient({
       {viewMode === 'map' ? (
         <ServiceAreasMap
           serviceAreas={serviceAreas
-            .filter((area) => area.latitude && area.longitude)
+            .filter((area) => area.latitude != null && area.longitude != null)
             .map((area) => ({
               id: area.id,
               city: area.city || area.location,

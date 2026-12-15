@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { lookupUkPostcode } from '@/lib/services/geocoding/forward-geocode';
 import { z } from 'zod';
 import {
   serverSupabase,
@@ -229,10 +230,17 @@ export const POST = withApiHandler(
       const postcode = data.service_postcode.trim();
       const radiusKm = Math.round(data.service_radius_miles * 1.60934);
 
+      const centre = postcode ? await lookupUkPostcode(postcode) : null;
+      const areaLabel = centre?.postcode || postcode || 'Primary service area';
+      const coordinates = {
+        center_latitude: centre?.latitude ?? null,
+        center_longitude: centre?.longitude ?? null,
+      };
+
       // Find existing primary area; update it, else insert.
       const { data: existing } = await userDb
         .from('service_areas')
-        .select('id')
+        .select('id,postal_codes')
         .eq('contractor_id', user.id)
         .eq('is_primary_area', true)
         .maybeSingle();
@@ -241,6 +249,8 @@ export const POST = withApiHandler(
         const { error } = await userDb
           .from('service_areas')
           .update({
+            ...(centre || existing.postal_codes?.[0] !== postcode ? coordinates : {}),
+            area_name: areaLabel,
             postal_codes: postcode ? [postcode] : [],
             service_radius: radiusKm,
             radius_km: radiusKm,
@@ -258,7 +268,8 @@ export const POST = withApiHandler(
       } else {
         const { error } = await userDb.from('service_areas').insert({
           contractor_id: user.id,
-          area_name: postcode || 'Primary service area',
+          area_name: areaLabel,
+          ...coordinates,
           postal_codes: postcode ? [postcode] : [],
           service_radius: radiusKm,
           radius_km: radiusKm,

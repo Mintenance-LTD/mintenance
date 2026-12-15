@@ -54,13 +54,10 @@ export const GET = withApiHandler(
       .eq('assessment_id', assessmentId)
       .order('image_index', { ascending: true });
 
-    // The assessment-photos bucket is private (migration 20260726135946), so a
-    // persisted URL is a signed one that eventually expires. Re-sign on read
-    // rather than handing the client a dead link — historical rows pointing at
-    // other buckets pass through untouched.
+    // Sign each stored image separately so unavailable photos retain their index.
     const imageRows = images || [];
     const signedImages = await Promise.all(imageRows.map(async (img) => {
-      const [url] = await resignAssessmentUrls([img.image_url], 3600, assessmentId);
+      const [url] = await resignAssessmentUrls([img.image_url], 3600, assessmentId, assessment.user_id as string);
       return { ...img, image_url: url ?? null };
     }));
     const status = assessment.validation_status as string;

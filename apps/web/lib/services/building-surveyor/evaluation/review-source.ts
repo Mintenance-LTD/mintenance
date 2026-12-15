@@ -27,7 +27,7 @@ export function fingerprintSource(value: unknown): string {
 export async function loadReviewSource(id: string) {
   const { data: row, error } = await serverSupabase
     .from('building_assessments')
-    .select('id, assessment_data, property_id, domain, validation_status')
+    .select('id, user_id, assessment_data, property_id, domain, validation_status')
     .eq('id', id)
     .maybeSingle();
   if (error) throw new InternalServerError('Unable to read the assessment');

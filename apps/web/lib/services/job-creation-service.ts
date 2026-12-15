@@ -1,3 +1,4 @@
+import { lookupUkPostcode } from '@/lib/services/geocoding/forward-geocode';
 import { randomUUID } from 'node:crypto';
 import { createJobOnce } from './jobs/create-job-once';
 import { fingerprintRequest } from '@/lib/idempotency';
@@ -695,10 +696,8 @@ export class JobCreationService {
   ): Promise<{ latitude: number; longitude: number } | null> {
     const apiKey = process.env.GOOGLE_MAPS_API_KEY;
     if (!apiKey) {
-      logger.warn('GOOGLE_MAPS_API_KEY not configured — skipping geocoding', {
-        service: 'job-creation',
-      });
-      return null;
+      const hit = await lookupUkPostcode(address);
+      return hit && { latitude: hit.latitude, longitude: hit.longitude };
     }
 
     const encodedAddress = encodeURIComponent(address.trim());

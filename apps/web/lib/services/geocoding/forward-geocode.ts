@@ -23,11 +23,15 @@
  *      can decide whether to persist null vs reject the request.
  *
  * The Google Maps key (`GOOGLE_MAPS_API_KEY`) is the same secret used
- * by JobCreationService — when unset the helper logs once and
- * returns null without throwing, so missing-key in dev/CI doesn't
- * break property creation.
+ * by JobCreationService. Without it, only a UK postcode is sent to
+ * the postcode provider. The result is an approximate centre.
  */
 
+import {
+  extractPostcode,
+  fetchPostcodeData,
+  normalizePostcode,
+} from '../location/postcode-api';
 import { logger } from '@mintenance/shared';
 
 /**
@@ -75,9 +79,25 @@ export interface ResolvedCoordinates {
   source: 'client' | 'server';
 }
 
+/** Never pass street or customer information to the postcode service. */
+export async function lookupUkPostcode(address: string) {
+  if (!address || address.length > 500) return null;
+  const postcode = extractPostcode(address);
+  if (!postcode) return null;
+  const data = await fetchPostcodeData(postcode);
+  if (
+    !data ||
+    typeof data.postcode !== 'string' ||
+    normalizePostcode(data.postcode) !== postcode ||
+    !isInsideUkBounds(data.latitude, data.longitude)
+  )
+    return null;
+  return { latitude: data.latitude, longitude: data.longitude, postcode };
+}
+
 /**
  * Forward-geocode an address string via Google Maps with explicit UK
- * region + country bias. Returns null on missing key, no results,
+ * region + country bias. Returns null on no results
  * or fetch failure. Always non-throwing — property creation must not
  * 500 because Google rate-limited us.
  */
@@ -86,11 +106,8 @@ export async function forwardGeocodeUk(
 ): Promise<{ latitude: number; longitude: number } | null> {
   const apiKey = process.env.GOOGLE_MAPS_API_KEY;
   if (!apiKey) {
-    logger.warn(
-      'GOOGLE_MAPS_API_KEY not configured — skipping forward geocode',
-      { service: 'geocoding' }
-    );
-    return null;
+    const hit = await lookupUkPostcode(address);
+    return hit && { latitude: hit.latitude, longitude: hit.longitude };
   }
 
   const trimmed = address.trim();
@@ -122,7 +139,7 @@ export async function forwardGeocodeUk(
       }>;
     };
     const loc = data.results?.[0]?.geometry?.location;
-    if (data.status === 'OK' && loc) {
+    if (data.status === 'OK' && loc && isInsideUkBounds(loc.lat, loc.lng)) {
       return { latitude: loc.lat, longitude: loc.lng };
     }
     logger.warn('forwardGeocodeUk: no results', {

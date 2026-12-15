@@ -47,13 +47,13 @@ export async function fetchPostcodeData(
   try {
     const postcodeClean = normalizePostcode(postcode);
     const response = await fetch(
-      `https://api.postcodes.io/postcodes/${encodeURIComponent(postcodeClean)}`
+      `https://api.postcodes.io/postcodes/${encodeURIComponent(postcodeClean)}`,
+      { signal: AbortSignal.timeout(3500), redirect: 'error' }
     );
 
     if (!response.ok) {
       logger.warn('Postcode not found', {
         service: 'LocationPricingService',
-        postcode: postcodeClean,
         status: response.status,
       });
       return null;
@@ -74,11 +74,8 @@ export async function fetchPostcodeData(
       admin_county: result.admin_county,
       country: result.country,
     };
-  } catch (error) {
-    logger.error('Error fetching postcode data', error, {
-      service: 'LocationPricingService',
-      postcode,
-    });
+  } catch {
+    logger.warn('Postcode lookup unavailable', { service: 'LocationPricingService' });
     return null;
   }
 }

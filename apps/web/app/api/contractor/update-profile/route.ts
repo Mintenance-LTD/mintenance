@@ -1,3 +1,4 @@
+import { lookupUkPostcode } from '@/lib/services/geocoding/forward-geocode';
 import { NextResponse } from 'next/server';
 import { serverSupabase } from '@/lib/api/supabaseServer';
 import { z } from 'zod';
@@ -38,13 +39,8 @@ class GeocodingService {
     address: string
   ): Promise<{ lat: number; lng: number; formattedAddress: string } | null> {
     if (!this.apiKey) {
-      logger.warn(
-        'GOOGLE_MAPS_API_KEY not configured; geocoding will be skipped',
-        {
-          service: 'geocoding',
-        }
-      );
-      return null;
+      const hit = await lookupUkPostcode(address);
+      return hit && {lat: hit.latitude, lng: hit.longitude, formattedAddress: ''};
     }
 
     const encodedAddress = encodeURIComponent(address);
@@ -379,6 +375,7 @@ export const POST = withApiHandler(
     // Geocode city/country to get coordinates for map display
     if (
       city ||
+      validatedData.postcode ||
       country ||
       providedLatitude !== undefined ||
       providedLongitude !== undefined
@@ -403,6 +400,7 @@ export const POST = withApiHandler(
       } else {
         const addressParts = [];
         if (city) addressParts.push(city);
+        if (validatedData.postcode) addressParts.push(validatedData.postcode);
         if (country) addressParts.push(country);
         const fullAddress = addressParts.join(', ');
 
@@ -421,21 +419,20 @@ export const POST = withApiHandler(
                 userId: user.id,
                 city,
                 country,
-                latitude: coordinates.lat,
-                longitude: coordinates.lng,
+
               });
             } else {
               logger.warn('Failed to geocode contractor location', {
                 service: 'contractor',
                 userId: user.id,
-                address: fullAddress,
+
               });
             }
           } catch (geocodeError) {
             logger.error('Error geocoding contractor location', geocodeError, {
               service: 'contractor',
               userId: user.id,
-              address: fullAddress,
+
             });
           }
         }
