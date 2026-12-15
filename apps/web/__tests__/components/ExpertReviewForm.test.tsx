@@ -178,3 +178,37 @@ describe('expert review interface', () => {
     );
   });
 });
+
+it('offers a retry when no photo links can be generated', async () => {
+  fetchMock.mockResolvedValueOnce({
+    ok: true,
+    json: async () => ({
+      ...source,
+      images: [{ ...source.images[0], url: null }],
+    }),
+  });
+  render(<ExpertReviewForm assessmentId='example' />);
+  await screen.findByText(/source photos could not be loaded/);
+  expect(screen.queryByRole('img')).toBeNull();
+  expect(screen.queryByText(/Inspected photo/)).toBeNull();
+  fireEvent.click(screen.getByText('Reload review evidence'));
+  expect(await screen.findByText('Inspected photo 1')).toBeVisible();
+});
+
+it('does not offer an unavailable photo as evidence alongside usable photos', async () => {
+  fetchMock.mockResolvedValueOnce({
+    ok: true,
+    json: async () => ({
+      ...source,
+      images: [
+        { id: 'missing', imageIndex: 0, url: null },
+        { ...source.images[0], imageIndex: 1 },
+      ],
+    }),
+  });
+  render(<ExpertReviewForm assessmentId='example' />);
+  await screen.findByText(/Photo 1 is unavailable/);
+  expect(screen.queryByText('Inspected photo 1')).toBeNull();
+  expect(screen.getByLabelText('Inspected photo 2')).toBeEnabled();
+  expect(screen.getAllByRole('img')).toHaveLength(1);
+});
