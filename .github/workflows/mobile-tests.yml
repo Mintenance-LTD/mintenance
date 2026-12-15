@@ -323,6 +323,20 @@ jobs:
         with:
           # The action defaults to the retired "tools" SDK package.
           packages: platform-tools
+      - name: Install the React Native NDK before starting Gradle
+        timeout-minutes: 8
+        run: |
+          # Let sdkmanager validate its own downloads. Retry a broken
+          # archive here, never an app build or a failed device assertion.
+          ndk=$(awk -F '"' '/^ndkVersion = / {print $2}' node_modules/react-native/gradle/libs.versions.toml)
+          [[ "$ndk" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 1
+          for attempt in 1 2 3; do
+            if sdkmanager --install "ndk;$ndk" && test -x "$ANDROID_HOME/ndk/$ndk/ndk-build"; then
+              exit 0
+            fi
+            if [[ "$attempt" == 3 ]]; then exit 1; fi
+            sleep $((attempt * 10))
+          done
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | \
@@ -449,7 +463,7 @@ jobs:
         run: |
           echo "# 📊 Mobile Test Suite Results" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
-          echo "✅ All test jobs completed" >> $GITHUB_STEP_SUMMARY
+          echo "Results for each test job" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
           echo "## Test Jobs Status:" >> $GITHUB_STEP_SUMMARY
           echo "- Unit Tests: ${{ needs.unit-tests.result }}" >> $GITHUB_STEP_SUMMARY
@@ -504,7 +518,8 @@ jobs:
             ${statusEmoji(e2eAndroid)} **E2E Android**: ${e2eAndroid}
             ${statusEmoji(e2eIos)} **E2E iOS**: ${e2eIos}
 
-            ${unitTests === 'success' && integrationTests === 'success' && serviceTests === 'success'
+            ${unitTests === 'success' && integrationTests === 'success' && serviceTests === 'success' &&
+              [e2eAndroid, e2eIos].every(status => ['success', 'skipped'].includes(status))
               ? '✅ Required tests passed. Native tests may be skipped; this does not authorize a build or release.'
               : '❌ Some tests failed. Please fix the issues before merging.'}
             `;
