@@ -32,13 +32,13 @@ function getFilterColor(key: StatusFilter, isActive: boolean): string {
   if (!isActive) return theme.colors.backgroundSecondary;
   switch (key) {
     case 'ready':
-      return '#F59E0B';
+      return '#92400e';
     case 'verified':
-      return theme.colors.success;
+      return '#086449';
     case 'rejected':
-      return theme.colors.error;
+      return '#a62e2e';
     default:
-      return theme.colors.primary;
+      return '#146452';
   }
 }
 

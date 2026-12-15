@@ -95,7 +95,7 @@ export function DashboardClient({
             <p className='text-[#566166] text-base md:text-lg max-w-2xl font-light'>
               Review cases and payment exceptions that need action.
               {mounted && lastUpdated && (
-                <span className='text-sm ml-2 text-[#717c82]'>
+                <span className='text-sm ml-2 text-[#55636a]'>
                   Updated {lastUpdated.toLocaleTimeString('en-GB')}
                 </span>
               )}
@@ -144,11 +144,11 @@ export function DashboardClient({
                   <Icon name='currencyPound' size={22} color='#565e74' />
                 </div>
                 {loading && (
-                  <span className='text-xs text-[#717c82] flex items-center gap-1'>
+                  <span className='text-xs text-[#55636a] flex items-center gap-1'>
                     <Icon
                       name='loader'
                       size={12}
-                      color='#717c82'
+                      color='#55636a'
                       className='animate-spin'
                     />
                   </span>
@@ -341,7 +341,7 @@ function StatMiniCard({
           />
         </div>
       )}
-      {subtitle && <p className='text-xs text-[#717c82] mt-3'>{subtitle}</p>}
+      {subtitle && <p className='text-xs text-[#55636a] mt-3'>{subtitle}</p>}
     </div>
   );
 

@@ -1,5 +1,5 @@
 'use client';
-import { ChartWithData } from '../../components/ChartWithData';
+import { ChartWithData } from '@/components/ui/ChartWithData';
 
 import { formatMoney } from '@/lib/utils/currency';
 import { useState, useEffect } from 'react';

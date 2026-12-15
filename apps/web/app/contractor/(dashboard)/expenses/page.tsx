@@ -1,5 +1,5 @@
 'use client';
-import { ChartWithData } from '../../components/ChartWithData';
+import { ChartWithData } from '@/components/ui/ChartWithData';
 
 import { isTestExpense, expenseCsvCell } from '@/lib/contractor/expense-export';
 import { useState, useMemo, useEffect, useCallback } from 'react';

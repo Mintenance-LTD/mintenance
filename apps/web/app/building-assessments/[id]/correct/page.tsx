@@ -8,6 +8,7 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter, useParams } from 'next/navigation';
+import Link from 'next/link';
 import { YOLOCorrectionPanel } from '@/components/building-surveyor/YOLOCorrectionPanel';
 import type { RoboflowDetection } from '@/lib/services/building-surveyor/types';
 
@@ -27,6 +28,7 @@ export default function CorrectAssessmentPage() {
     async function loadAssessmentData() {
       try {
         setLoading(true);
+        setError(null);
 
         // Use the status endpoint, which is the canonical homeowner-facing
         // GET for building_assessments. It returns images alongside the
@@ -39,11 +41,23 @@ export default function CorrectAssessmentPage() {
         const data = await response.json();
 
         interface AssessmentImage {
-          image_url: string;
+          image_url: string | null;
           image_index?: number;
         }
         const images: AssessmentImage[] = data.images || [];
-        setImageUrls(images.map((img: AssessmentImage) => img.image_url));
+        const urls = images.map((img) => img.image_url);
+        // The correction service uses array positions as photo indices.
+        // Filtering out one missing photo would attach edits to the wrong one.
+        if (
+          !urls.every(
+            (url): url is string => typeof url === 'string' && !!url.trim()
+          )
+        ) {
+          throw new Error(
+            'One or more photos could not be loaded. Reload this page to try again before making corrections.'
+          );
+        }
+        setImageUrls(urls);
 
         const assessmentData = data.assessment?.data || {};
         const detections = assessmentData.evidence?.roboflowDetections || [];
@@ -72,28 +86,30 @@ export default function CorrectAssessmentPage() {
     );
   }
 
-  if (error) {
+  if (error || imageUrls.length === 0) {
     return (
-      <div className='container mx-auto px-4 py-8'>
-        <div className='max-w-2xl mx-auto'>
-          <h1 className='text-2xl font-bold text-gray-900 mb-4'>Error</h1>
-          <p className='text-gray-600'>{error}</p>
-        </div>
-      </div>
-    );
-  }
-
-  if (imageUrls.length === 0) {
-    return (
-      <div className='container mx-auto px-4 py-8'>
-        <div className='max-w-2xl mx-auto'>
-          <h1 className='text-2xl font-bold text-gray-900 mb-4'>
-            No Images Found
-          </h1>
-          <p className='text-gray-600'>
-            This assessment has no images to correct.
-          </p>
-        </div>
+      <div className='mx-auto max-w-2xl p-6'>
+        <Link
+          href={`/building-assessments/${assessmentId}`}
+          className='inline-flex min-h-11 items-center font-semibold text-teal-800'
+        >
+          ← Back to assessment
+        </Link>
+        <h1 className='text-2xl font-bold text-gray-900 my-3'>
+          Photos unavailable
+        </h1>
+        <p role='status' className='text-gray-700'>
+          {error || 'This assessment has no photos to correct.'}
+        </p>
+        {error && (
+          <button
+            type='button'
+            className='mt-5 rounded-xl bg-teal-800 px-4 py-3 text-white font-semibold'
+            onClick={() => window.location.reload()}
+          >
+            Reload photos
+          </button>
+        )}
       </div>
     );
   }

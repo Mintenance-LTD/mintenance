@@ -428,7 +428,7 @@ export function HomeownerSubscriptionClient({
               {lockedFeatures.length > 0 && (
                 <>
                   <div className='mt-5 mb-3 border-t border-gray-100 pt-4'>
-                    <p className='text-xs font-semibold uppercase tracking-wider text-gray-400'>
+                    <p className='text-xs font-semibold uppercase tracking-wider text-gray-600'>
                       Upgrade to unlock
                     </p>
                   </div>
@@ -439,7 +439,7 @@ export function HomeownerSubscriptionClient({
                         className='flex items-center gap-2.5 py-1.5'
                       >
                         <X className='h-4 w-4 flex-shrink-0 text-gray-300' />
-                        <span className='text-sm text-gray-400'>{feature}</span>
+                        <span className='text-sm text-gray-600'>{feature}</span>
                       </div>
                     ))}
                   </div>

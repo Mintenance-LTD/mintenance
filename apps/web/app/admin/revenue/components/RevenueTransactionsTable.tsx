@@ -93,7 +93,7 @@ export function RevenueTransactionsTable({
         </div>
       </div>
 
-      <div className='overflow-x-auto'>
+      <div className='overflow-x-auto' role='region' aria-label='Revenue transactions' tabIndex={0}>
         <table className='w-full'>
           <thead>
             <tr className='border-b border-gray-200'>

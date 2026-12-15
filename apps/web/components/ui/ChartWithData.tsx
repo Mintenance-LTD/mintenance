@@ -1,4 +1,6 @@
-import type { ReactNode } from 'react';
+'use client';
+
+import { useEffect, useRef, type ReactNode } from 'react';
 
 // The chart library's SVG and generated legends do not expose reliable labels.
 // Give the same data a keyboard-accessible, readable representation.
@@ -13,9 +15,33 @@ export function ChartWithData({
   rows: (string | number)[][];
   children: ReactNode;
 }) {
+  const visual = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const chart = visual.current;
+    if (!chart) return;
+    // Tremor adds tab stops to static legends and pie slices after mounting
+    // and on resize. Keep pointer tooltips and route keyboard users to the table.
+    const sync = () => {
+      for (const node of chart.querySelectorAll('[tabindex="0"]')) {
+        node.setAttribute('tabindex', '-1');
+      }
+    };
+    sync();
+    const observer = new MutationObserver(sync);
+    observer.observe(chart, {
+      subtree: true,
+      childList: true,
+      attributes: true,
+      attributeFilter: ['tabindex'],
+    });
+    return () => observer.disconnect();
+  }, []);
+
   return (
     <>
-      <div aria-hidden='true'>{children}</div>
+      <div ref={visual} aria-hidden='true'>
+        {children}
+      </div>
       <details className='mt-3 text-sm text-slate-800'>
         <summary className='cursor-pointer py-3 font-semibold text-teal-800'>
           View figures <span className='sr-only'>for {title}</span>

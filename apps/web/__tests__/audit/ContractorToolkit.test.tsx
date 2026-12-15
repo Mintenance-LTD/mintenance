@@ -9,7 +9,7 @@ import {
 } from '@testing-library/react';
 import { HandoverChecklist } from '@/app/contractor/(dashboard)/resources/HandoverChecklist';
 import { ProfileSharing } from '@/app/contractor/components/ProfileSharing';
-import { ChartWithData } from '@/app/contractor/components/ChartWithData';
+import { ChartWithData } from '@/components/ui/ChartWithData';
 import { safeCopyToClipboard } from '@/lib/utils/clipboard';
 
 vi.mock('@/lib/utils/clipboard', () => ({ safeCopyToClipboard: vi.fn() }));
@@ -71,4 +71,19 @@ it('exposes the same series in a labelled table', () => {
   expect(screen.getByRole('rowheader')).toHaveTextContent('June');
   expect(screen.getByRole('columnheader', { name: 'Jobs' })).toBeVisible();
   expect(screen.getByRole('cell')).toHaveTextContent('3');
+});
+
+it('keeps dynamically mounted chart legends out of the tab order', async () => {
+  const { container } = render(
+    <ChartWithData title='Jobs' headers={['Month', 'Jobs']} rows={[]}>
+      <div data-testid='legend' />
+    </ChartWithData>
+  );
+  const legend = screen.getByTestId('legend');
+  legend.tabIndex = 0;
+  await waitFor(() => expect(legend.tabIndex).toBe(-1));
+  expect(container.querySelector('[role="region"]')).toHaveAttribute(
+    'tabindex',
+    '0'
+  );
 });

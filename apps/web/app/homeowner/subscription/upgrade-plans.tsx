@@ -45,7 +45,7 @@ export function UpgradePlans({
     <section className='rounded-xl border border-gray-200 bg-white p-6'>
       <div className='flex items-center justify-between mb-6'>
         <div>
-          <h2 className='text-sm font-semibold uppercase tracking-wider text-gray-400'>
+          <h2 className='text-sm font-semibold uppercase tracking-wider text-gray-600'>
             Upgrade Your Plan
           </h2>
           <p className='text-xs text-gray-500 mt-1'>
