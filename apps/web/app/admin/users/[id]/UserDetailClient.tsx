@@ -261,7 +261,7 @@ export function UserDetailClient({ userId }: UserDetailClientProps) {
       >
         <Link
           href='/admin/users'
-          style={{ color: '#64748B', fontSize: '14px', textDecoration: 'none' }}
+          style={{ color: '#475569', fontSize: '14px', textDecoration: 'none' }}
         >
           Users
         </Link>
@@ -338,15 +338,44 @@ export function UserDetailClient({ userId }: UserDetailClientProps) {
       {/* Tabs */}
       <AdminCard padding='none' className='overflow-hidden'>
         <div
+          role='tablist'
+          aria-label='User records'
           style={{
             display: 'flex',
+            flexWrap: 'wrap',
             borderBottom: '2px solid #E2E8F0',
             backgroundColor: '#F8FAFC',
           }}
         >
-          {tabs.map((tab) => (
+          {tabs.map((tab, index) => (
             <button
               key={tab.value}
+              type='button'
+              id={`record-tab-${tab.value}`}
+              aria-controls={`record-panel-${tab.value}`}
+              tabIndex={tab.value === activeTab ? 0 : -1}
+              onKeyDown={(event) => {
+                let next: number;
+                switch (event.key) {
+                  case 'ArrowRight':
+                    next = (index + 1) % tabs.length;
+                    break;
+                  case 'ArrowLeft':
+                    next = (index + tabs.length - 1) % tabs.length;
+                    break;
+                  case 'Home':
+                    next = 0;
+                    break;
+                  case 'End':
+                    next = tabs.length - 1;
+                    break;
+                  default:
+                    return;
+                }
+                event.preventDefault();
+                setActiveTab(tabs[next].value);
+                document.getElementById(`record-tab-${tabs[next].value}`)?.focus();
+              }}
               onClick={() => setActiveTab(tab.value)}
               style={{
                 padding: `${theme.spacing[4]} ${theme.spacing[5]}`,
@@ -356,7 +385,7 @@ export function UserDetailClient({ userId }: UserDetailClientProps) {
                     ? `2px solid ${theme.colors.adminPrimary}`
                     : '2px solid transparent',
                 backgroundColor: 'transparent',
-                color: activeTab === tab.value ? '#0F172A' : '#64748B',
+                color: activeTab === tab.value ? '#0F172A' : '#475569',
                 fontSize: '14px',
                 fontWeight: 600,
                 cursor: 'pointer',
@@ -382,7 +411,7 @@ export function UserDetailClient({ userId }: UserDetailClientProps) {
                     color:
                       activeTab === tab.value
                         ? theme.colors.adminPrimary
-                        : '#64748B',
+                        : '#475569',
                   }}
                 >
                   {tab.count}
@@ -392,12 +421,26 @@ export function UserDetailClient({ userId }: UserDetailClientProps) {
           ))}
         </div>
 
-        <div style={{ padding: theme.spacing[5] }}>
-          {activeTab === 'activity' && <ActivityTab data={data} />}
-          {activeTab === 'jobs' && <JobsTab data={data} />}
-          {activeTab === 'payments' && <PaymentsTab data={data} />}
-          {activeTab === 'reviews' && <ReviewsTab data={data} />}
-        </div>
+        {tabs.map(({ value }) => (
+          <div
+            key={value}
+            id={`record-panel-${value}`}
+            role='tabpanel'
+            aria-labelledby={`record-tab-${value}`}
+            hidden={activeTab !== value}
+            tabIndex={0}
+            style={{ padding: theme.spacing[5] }}
+          >
+            {activeTab === value && (
+              <>
+                {value === 'activity' && <ActivityTab data={data} />}
+                {value === 'jobs' && <JobsTab data={data} />}
+                {value === 'payments' && <PaymentsTab data={data} />}
+                {value === 'reviews' && <ReviewsTab data={data} />}
+              </>
+            )}
+          </div>
+        ))}
       </AdminCard>
 
       {/* Confirm Dialog */}

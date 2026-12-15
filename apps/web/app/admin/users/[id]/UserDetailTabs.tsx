@@ -20,7 +20,7 @@ const smallThStyle: React.CSSProperties = {
   textAlign: 'left',
   fontSize: '11px',
   fontWeight: 600,
-  color: '#64748B',
+  color: '#475569',
   textTransform: 'uppercase',
   letterSpacing: '0.05em',
   borderBottom: '1px solid #E2E8F0',
@@ -39,7 +39,7 @@ function EmptyState({ message }: { message: string }) {
       style={{
         textAlign: 'center', display: 'flex', flexDirection: 'column', alignItems: 'center',
         padding: theme.spacing[8],
-        color: '#64748B',
+        color: '#475569',
       }}
     >
       <Icon name='info' size={32} color='#CBD5E1' />
@@ -86,7 +86,7 @@ function ReviewCard({ review }: { review: Review }) {
         }}
       >
         {renderStars(review.rating)}
-        <span style={{ fontSize: '12px', color: '#94A3B8' }}>
+        <span style={{ fontSize: '12px', color: '#475569' }}>
           {formatDate(review.createdAt)}
         </span>
       </div>
@@ -173,7 +173,7 @@ function JobTable({ jobs }: { jobs: Job[] }) {
                   </span>
                 </td>
                 <td style={smallTdStyle}>
-                  <span style={{ fontSize: '13px', color: '#64748B' }}>
+                  <span style={{ fontSize: '13px', color: '#475569' }}>
                     {formatDate(job.createdAt)}
                   </span>
                 </td>
@@ -241,7 +241,7 @@ export function ActivityTab({ data }: { data: UserDetail }) {
             <Icon
               name={getActivityIcon(item.type)}
               size={14}
-              color={item.read ? '#94A3B8' : theme.colors.adminPrimary}
+              color={item.read ? '#475569' : theme.colors.adminPrimary}
             />
           </div>
           <div style={{ flex: 1, minWidth: 0 }}>
@@ -257,12 +257,12 @@ export function ActivityTab({ data }: { data: UserDetail }) {
             </div>
             {item.message && (
               <div
-                style={{ fontSize: '13px', color: '#64748B', marginBottom: 4 }}
+                style={{ fontSize: '13px', color: '#475569', marginBottom: 4 }}
               >
                 {item.message}
               </div>
             )}
-            <div style={{ fontSize: '12px', color: '#94A3B8' }}>
+            <div style={{ fontSize: '12px', color: '#475569' }}>
               {formatDateTime(item.createdAt)}
             </div>
           </div>
@@ -379,7 +379,7 @@ export function PaymentsTab({ data }: { data: UserDetail }) {
                 </span>
               </td>
               <td style={smallTdStyle}>
-                <span style={{ fontSize: '13px', color: '#64748B' }}>
+                <span style={{ fontSize: '13px', color: '#475569' }}>
                   {formatDate(payment.createdAt)}
                 </span>
               </td>
