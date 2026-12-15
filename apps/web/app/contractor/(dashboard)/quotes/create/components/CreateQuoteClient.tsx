@@ -96,7 +96,7 @@ export function CreateQuoteClient() {
   // from it. Until known, assume not-registered (no VAT) — the safe default.
   useEffect(() => {
     let active = true;
-    fetch('/api/contractor/tax-info', { credentials: 'include' })
+    fetch('/api/contractor/tax-info?optional=1', { credentials: 'include' })
       .then((r) => (r.ok ? r.json() : null))
       .then((body) => {
         if (!active) return;
@@ -318,6 +318,7 @@ export function CreateQuoteClient() {
             subtitle='Complete the details, then save your draft for review.'
           >
             <ProgressBar
+              ariaLabel='Quote progress'
               value={progressValue}
               tone={progressValue === 100 ? 'success' : 'primary'}
             />
@@ -366,7 +367,7 @@ export function CreateQuoteClient() {
             subtitle='Jump back to your pipeline to review existing quotes.'
           >
             <Button
-              variant='secondary'
+              variant='outline'
               fullWidth
               onClick={() => router.push('/contractor/quotes')}
             >
@@ -597,7 +598,7 @@ export function CreateQuoteClient() {
 
             {/* Add Item Button */}
             <Button
-              variant='secondary'
+              variant='outline'
               type='button'
               onClick={handleAddLineItem}
               leftIcon={<Plus className='h-4 w-4' />}
@@ -731,7 +732,7 @@ export function CreateQuoteClient() {
         >
           <Button
             type='button'
-            variant='secondary'
+            variant='outline'
             onClick={() => router.push('/contractor/quotes')}
             disabled={isSubmitting}
           >
@@ -739,7 +740,7 @@ export function CreateQuoteClient() {
           </Button>
           <Button
             type='button'
-            variant='secondary'
+            variant='outline'
             onClick={handleSaveDraft}
             disabled={isSubmitting}
           >

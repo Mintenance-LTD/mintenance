@@ -1,38 +1,32 @@
-/**
- * /contractor/social — fallback placeholder.
- *
- * Audit P1 (2026-04-23): the social feed is unbuilt. Sidebar entry +
- * Profile dropdown shortcut + EmptyStateEducational CTA all re-pointed
- * (or removed) so this page is no longer reachable from app chrome. Page
- * kept for direct-URL fallback. Re-add the sidebar entry in
- * `components/layouts/sidebar/sidebarNavConfig.ts` once the feed ships.
- *
- * Audit P2 (2026-05-10): UI extracted into the shared
- * <ComingSoonPlaceholder>. See apps/web/components/ui/ComingSoonPlaceholder.tsx
- * for the canonical surface.
- */
-
-import { Heart, MessageCircle, Users } from 'lucide-react';
-import { ComingSoonPlaceholder } from '@/components/ui/ComingSoonPlaceholder';
+import Link from 'next/link';
+import { redirect } from 'next/navigation';
+import { getCurrentUserFromCookies } from '@/lib/auth';
+import { ProfileSharing } from '../../components/ProfileSharing';
 
 export const metadata = {
-  title: 'Social Feed | Mintenance',
-  description: 'Connect with other contractors and share your work.',
+  title: 'Profile sharing | Mintenance',
   robots: { index: false, follow: false },
 };
 
-export default function SocialFeedPage() {
+export default async function SocialPage() {
+  const user = await getCurrentUserFromCookies();
+  if (user?.role !== 'contractor') redirect('/login');
   return (
-    <ComingSoonPlaceholder
-      Icon={Heart}
-      iconColor='rose'
-      title='Social Feed'
-      description='Share your completed projects, connect with fellow contractors, and grow your professional network.'
-      features={[
-        { icon: MessageCircle, label: 'Posts' },
-        { icon: Users, label: 'Network' },
-        { icon: Heart, label: 'Likes' },
-      ]}
-    />
+    <div className='mx-auto max-w-3xl space-y-5 p-4 sm:p-8'>
+      <Link
+        className='inline-flex min-h-11 items-center font-semibold text-teal-800'
+        href='/contractor/marketing'
+      >
+        ← Back to marketing
+      </Link>
+      <h1 className='text-3xl font-bold'>Profile sharing</h1>
+      <ProfileSharing contractorId={user.id} />
+      <Link
+        className='inline-flex min-h-11 items-center font-semibold text-teal-800 underline'
+        href='/contractor/profile'
+      >
+        Update profile
+      </Link>
+    </div>
   );
 }

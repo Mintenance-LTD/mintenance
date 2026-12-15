@@ -21,7 +21,7 @@ export function LocationSharing({ jobId, contractorId }: LocationSharingProps) {
   const checkSharingStatus = useCallback(async () => {
     try {
       const response = await fetch(
-        `/api/contractors/${contractorId}/location?job_id=${jobId}`
+        `/api/contractors/${contractorId}/location?job_id=${jobId}&optional=1`
       );
       if (response.ok) {
         const data = await response.json();

@@ -13,7 +13,7 @@ const mocks = vi.hoisted(() => ({
 }));
 vi.mock('@/lib/env', () => ({ env: mocks.env }));
 vi.mock('@/lib/api/with-api-handler', () => ({
-  withApiHandler: (_: unknown, handler: Function) => handler,
+  withApiHandler: (_: unknown, handler: unknown) => handler,
 }));
 vi.mock('@/lib/api/supabaseServer', () => ({
   serverSupabase: { from: () => ({ select: () => ({ limit: async () => ({ error: null }) }) }) },
@@ -23,6 +23,7 @@ import { GET } from '@/app/api/health/route';
 beforeEach(() => {
   vi.useFakeTimers();
   mocks.env.NODE_ENV = 'production';
+  mocks.env.STRIPE_WEBHOOK_SECRET = 'whsec_mock';
   mocks.env.UPSTASH_REDIS_REST_TOKEN = 'test-only';
   mocks.fetch.mockReset();
   vi.stubGlobal('fetch', mocks.fetch);
@@ -35,6 +36,7 @@ afterEach(() => {
   vi.clearAllTimers();
   vi.useRealTimers();
   vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
 });
 
 async function probe() {
@@ -72,3 +74,19 @@ it.each([['production', 503, 'unhealthy'], ['development', 200, 'degraded']])(
     expect((await response.json()).status).toBe(health);
   },
 );
+
+it.each([
+  ['preview', 200, 200, 'degraded'],
+  ['preview', 401, 503, 'unhealthy'],
+  ['preview', 503, 503, 'unhealthy'],
+  ['production', 200, 503, 'unhealthy'],
+] as const)('checks payments without webhook delivery on %s, Stripe %i', async (target, stripe, code, health) => {
+  vi.stubEnv('VERCEL_ENV', target);
+  mocks.env.STRIPE_WEBHOOK_SECRET = '';
+  mocks.fetch.mockImplementation(async (url: string) =>
+    url.includes('redis.example.test') ? Response.json({ result: 'PONG' }) : new Response('{}', {status: stripe}));
+  const result = await probe();
+  expect(result.status).toBe(code);
+  expect((await result.json()).status).toBe(health);
+  if (target === 'preview') expect(mocks.fetch).toHaveBeenCalledWith('https://api.stripe.com/v1/balance', expect.objectContaining({ cache: 'no-store' }));
+});

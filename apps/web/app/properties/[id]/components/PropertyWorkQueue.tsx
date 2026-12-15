@@ -98,7 +98,7 @@ export function PropertyWorkQueue({
           )}
         </select>
       </div>
-      <div className='pw-table-wrap'>
+      <div className='pw-table-wrap' role='region' aria-label='Maintenance actions' tabIndex={0}>
         <table className='pw-table'>
           <thead>
             <tr>

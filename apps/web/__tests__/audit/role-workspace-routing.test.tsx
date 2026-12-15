@@ -30,12 +30,17 @@ it.each([
   state.role = role;
   await expect(Reporting()).rejects.toThrow(url);
 });
-it('offers job discovery when geocoding is not configured', async () => {
-  state.role = 'contractor';
-  vi.stubEnv('GOOGLE_MAPS_API_KEY', '');
-  try {
-    await expect(Nearby()).rejects.toThrow('/contractor/discover');
-  } finally {
-    vi.unstubAllEnvs();
+it.each(['', 'configured'])(
+  'uses the same nearby job search with either Maps configuration (%s)',
+  async (key) => {
+    state.role = 'contractor';
+    vi.stubEnv('GOOGLE_MAPS_API_KEY', key);
+    try {
+      await expect(Nearby()).rejects.toThrow(
+        '/contractor/discover?sort=distance'
+      );
+    } finally {
+      vi.unstubAllEnvs();
+    }
   }
-});
+);

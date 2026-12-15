@@ -132,7 +132,7 @@ const submitTaxInfoSchema = z
 
 export const GET = withApiHandler(
   { roles: ['contractor'] },
-  async (_request, { user }) => {
+  async (request, { user }) => {
     const { data: profile, error } = await serverSupabase
       .from('contractor_tax_profiles')
       .select(
@@ -151,15 +151,18 @@ export const GET = withApiHandler(
       throw new InternalServerError('Failed to fetch tax profile');
     }
 
+    if (!profile) {
+      if (request.nextUrl.searchParams.get('optional') === '1') {
+        return NextResponse.json({ success: true, data: null });
+      }
+      throw new NotFoundError('No tax information found yet.');
+    }
+
     const { data: dobRow } = await serverSupabase
       .from('profiles')
       .select('date_of_birth_encrypted')
       .eq('id', user.id)
       .single();
-
-    if (!profile) {
-      throw new NotFoundError('No tax information found yet.');
-    }
 
     return NextResponse.json({
       success: true,

@@ -58,7 +58,7 @@ export function ContractHeader({
             <h3 className='text-white font-bold text-lg tracking-tight'>
               Contract Agreement
             </h3>
-            <p className='text-teal-100/70 text-xs mt-0.5'>
+            <p className='text-white text-xs mt-0.5'>
               Ref: {contractId.slice(0, 8).toUpperCase()} &middot;{' '}
               {formatDate(createdAt)}
             </p>

@@ -1,4 +1,5 @@
 'use client';
+import { ChartWithData } from '../../components/ChartWithData';
 
 import { formatMoney } from '@/lib/utils/currency';
 import { useState, useEffect } from 'react';
@@ -7,8 +8,6 @@ import {
   Megaphone,
   TrendingUp,
   Star,
-  Share2,
-  Copy,
   CheckCircle,
   Briefcase,
   Target,
@@ -16,7 +15,6 @@ import {
   MessageCircle,
   Loader2,
   AlertCircle,
-  Send,
   Sparkles,
 } from 'lucide-react';
 
@@ -35,9 +33,8 @@ const BarChart = dynamic(
   () => import('@tremor/react').then((m) => ({ default: m.BarChart })),
   { ssr: false }
 );
-import toast from 'react-hot-toast';
+import { ProfileSharing } from '../../components/ProfileSharing';
 import { MotionDiv } from '@/components/ui/MotionDiv';
-import { safeCopyToClipboard } from '@/lib/utils/clipboard';
 import { useChartPalette } from '@/lib/charts/editorial-palette';
 
 const fadeIn = {
@@ -164,17 +161,6 @@ export default function MarketingToolsPage() {
     'Jobs Completed': m.jobsCompleted,
   }));
 
-  const profileUrl = `${typeof window !== 'undefined' ? window.location.origin : 'https://mintenance.com'}/contractors/${contractorId}`;
-
-  const handleCopyProfileLink = async () => {
-    const ok = await safeCopyToClipboard(profileUrl);
-    if (ok) {
-      toast.success('Profile link copied to clipboard');
-    } else {
-      toast.error('Failed to copy. Please copy the link manually.');
-    }
-  };
-
   // Mint AI nudge — "you need N more reviews to unlock the Top-rated
   // badge". Threshold mirrors the design copy (5 reviews to qualify).
   // Hidden once the contractor is already top-rated.
@@ -279,14 +265,30 @@ export default function MarketingToolsPage() {
             {trendChartData.some(
               (m) => m['Bids Submitted'] > 0 || m['Jobs Completed'] > 0
             ) ? (
-              <AreaChart
-                data={trendChartData}
-                index='month'
-                categories={['Bids Submitted', 'Bids Won', 'Jobs Completed']}
-                colors={chartPalette.tremor.stack.slice(0, 3)}
-                valueFormatter={(v) => String(v)}
-                className='h-72'
-              />
+              <ChartWithData
+                title='Monthly activity'
+                headers={[
+                  'Month',
+                  'Bids submitted',
+                  'Bids won',
+                  'Jobs completed',
+                ]}
+                rows={monthlyTrend.map((m) => [
+                  m.month,
+                  m.bidsSubmitted,
+                  m.bidsWon,
+                  m.jobsCompleted,
+                ])}
+              >
+                <AreaChart
+                  data={trendChartData}
+                  index='month'
+                  categories={['Bids Submitted', 'Bids Won', 'Jobs Completed']}
+                  colors={chartPalette.tremor.stack.slice(0, 3)}
+                  valueFormatter={(v) => String(v)}
+                  className='h-72'
+                />
+              </ChartWithData>
             ) : (
               <EmptyState message='No activity data yet. Start bidding on jobs to see your trends!' />
             )}
@@ -303,14 +305,20 @@ export default function MarketingToolsPage() {
               Job Categories
             </h3>
             {categoryBreakdown.length > 0 ? (
-              <DonutChart
-                data={categoryBreakdown}
-                category='value'
-                index='category'
-                valueFormatter={(v) => `${v} job${v !== 1 ? 's' : ''}`}
-                colors={chartPalette.tremor.stack}
-                className='h-72'
-              />
+              <ChartWithData
+                title='Job categories'
+                headers={['Category', 'Jobs']}
+                rows={categoryBreakdown.map((c) => [c.category, c.value])}
+              >
+                <DonutChart
+                  data={categoryBreakdown}
+                  category='value'
+                  index='category'
+                  valueFormatter={(v) => `${v} job${v !== 1 ? 's' : ''}`}
+                  colors={chartPalette.tremor.stack}
+                  className='h-72'
+                />
+              </ChartWithData>
             ) : (
               <EmptyState message='No jobs yet. Your category breakdown will appear here.' />
             )}
@@ -331,17 +339,23 @@ export default function MarketingToolsPage() {
               Rating Distribution
             </h3>
             {ratingDistribution.some((r) => r.count > 0) ? (
-              <BarChart
-                data={ratingDistribution.map((r) => ({
-                  rating: `${r.stars} star`,
-                  Reviews: r.count,
-                }))}
-                index='rating'
-                categories={['Reviews']}
-                colors={['amber']}
-                valueFormatter={(v) => `${v} review${v !== 1 ? 's' : ''}`}
-                className='h-56'
-              />
+              <ChartWithData
+                title='Ratings'
+                headers={['Stars', 'Reviews']}
+                rows={ratingDistribution.map((r) => [r.stars, r.count])}
+              >
+                <BarChart
+                  data={ratingDistribution.map((r) => ({
+                    rating: `${r.stars} star`,
+                    Reviews: r.count,
+                  }))}
+                  index='rating'
+                  categories={['Reviews']}
+                  colors={['amber']}
+                  valueFormatter={(v) => `${v} review${v !== 1 ? 's' : ''}`}
+                  className='h-56'
+                />
+              </ChartWithData>
             ) : (
               <EmptyState message='No reviews yet. Complete jobs to start collecting reviews!' />
             )}
@@ -413,90 +427,7 @@ export default function MarketingToolsPage() {
           </MotionDiv>
         </div>
 
-        {/* Profile Sharing — Mint Editorial uses the redesigned
-            share-card callout from redesign-v2/marketing.html
-            (brand icon tile + monospace URL + Copy/Share button
-            pair). Legacy theme keeps the input + Copy layout. */}
-        {isMintEditorial ? (
-          <div className='me-share-card'>
-            <div className='icon'>
-              <Send size={22} strokeWidth={1.75} />
-            </div>
-            <div className='body'>
-              <h2 className='title'>Share your contractor profile</h2>
-              <div className='url'>
-                Public link ·{' '}
-                <code>
-                  {profileUrl.replace(/^https?:\/\//, '').replace(/\/$/, '')}
-                </code>
-              </div>
-            </div>
-            <div className='btn-row'>
-              <button
-                type='button'
-                className='btn-dark'
-                onClick={handleCopyProfileLink}
-              >
-                Copy link
-              </button>
-              <button
-                type='button'
-                className='btn-brand'
-                onClick={async () => {
-                  if (
-                    typeof navigator !== 'undefined' &&
-                    typeof navigator.share === 'function'
-                  ) {
-                    try {
-                      await navigator.share({
-                        title: 'My Mintenance profile',
-                        url: profileUrl,
-                      });
-                      return;
-                    } catch {
-                      /* user cancelled — fall through to copy */
-                    }
-                  }
-                  handleCopyProfileLink();
-                }}
-              >
-                Share →
-              </button>
-            </div>
-          </div>
-        ) : (
-          <MotionDiv
-            variants={fadeIn}
-            initial='hidden'
-            animate='visible'
-            className='bg-white rounded-xl shadow-sm border border-gray-200 p-6'
-          >
-            <h3 className='text-lg font-semibold text-gray-900 mb-4 flex items-center gap-2'>
-              <Share2 className='w-5 h-5 text-teal-600' />
-              Share Your Profile
-            </h3>
-
-            <div className='flex items-center gap-4'>
-              <input
-                type='text'
-                value={profileUrl}
-                readOnly
-                className='flex-1 px-4 py-2 bg-gray-50 border border-gray-300 rounded-lg text-gray-700 text-sm'
-              />
-              <button
-                onClick={handleCopyProfileLink}
-                className='flex items-center gap-2 px-4 py-2 bg-teal-600 text-white rounded-lg hover:bg-teal-700 transition-colors'
-              >
-                <Copy className='w-4 h-4' />
-                Copy Link
-              </button>
-            </div>
-            <p className='text-xs text-gray-500 mt-2'>
-              Share this link on social media, email, or business cards to
-              attract new customers.
-            </p>
-          </MotionDiv>
-        )}
+        <ProfileSharing contractorId={contractorId} />
 
         {/* Engagement Summary — kept on the legacy theme; the
             Mint Editorial redesign (redesign-v2/marketing.html)
@@ -610,7 +541,7 @@ function MiniStat({ label, value }: { label: string; value: number }) {
 
 function EmptyState({ message }: { message: string }) {
   return (
-    <div className='flex flex-col items-center justify-center h-56 text-gray-400'>
+    <div className='flex flex-col items-center justify-center h-56 text-gray-600'>
       <CheckCircle className='w-10 h-10 mb-2 text-gray-300' />
       <p className='text-sm text-center max-w-xs'>{message}</p>
     </div>

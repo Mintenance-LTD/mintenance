@@ -24,10 +24,18 @@ export default async function AdminDashboardPage() {
     activeSubscriptionsResponse,
     attention,
   ] = await Promise.all([
-    serverSupabase.from('profiles').select('id', { count: 'exact', head: true }).is('deleted_at', null),
-    serverSupabase.from('profiles').select('id', { count: 'exact', head: true }).eq('role', 'contractor').is('deleted_at', null),
+    serverSupabase
+      .from('profiles')
+      .select('id', { count: 'exact', head: true })
+      .is('deleted_at', null),
+    serverSupabase
+      .from('profiles')
+      .select('id', { count: 'exact', head: true })
+      .eq('role', 'contractor')
+      .is('deleted_at', null),
     serverSupabase.from('jobs').select('id', { count: 'exact', head: true }),
-    serverSupabase.from('contractor_subscriptions')
+    serverSupabase
+      .from('contractor_subscriptions')
       .select('id', { count: 'exact', head: true })
       .in('status', ['active', 'trial']),
     readAdminAttentionCounts(),
@@ -40,7 +48,8 @@ export default async function AdminDashboardPage() {
 
   // Calculate MRR using database function
   const { data: mrrData } = await serverSupabase.rpc('calculate_mrr');
-  const mrr = mrrData && mrrData.length > 0 ? parseFloat(mrrData[0].total_mrr || '0') : 0;
+  const mrr =
+    mrrData && mrrData.length > 0 ? parseFloat(mrrData[0].total_mrr || '0') : 0;
 
   const metrics = {
     totalUsers,
@@ -51,6 +60,10 @@ export default async function AdminDashboardPage() {
     attention,
   };
 
-  return <DashboardClient initialMetrics={metrics} />;
+  return (
+    <DashboardClient
+      initialMetrics={metrics}
+      experimentConfigured={Boolean(process.env.AB_TEST_EXPERIMENT_ID?.trim())}
+    />
+  );
 }
-

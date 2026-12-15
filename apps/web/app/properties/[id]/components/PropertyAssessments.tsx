@@ -446,7 +446,7 @@ export default function PropertyAssessments({
               <option value='newest'>Newest first</option>
             </select>
           </div>
-          <div className='pw-table-wrap'>
+          <div className='pw-table-wrap' role='region' aria-label='Property assessments' tabIndex={0}>
             <table className='pw-table'>
               <thead>
                 <tr>

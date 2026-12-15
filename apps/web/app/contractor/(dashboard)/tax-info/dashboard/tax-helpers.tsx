@@ -52,12 +52,13 @@ export function formatGBP(amount: number): string {
 }
 
 export async function fetchTaxProfile(): Promise<TaxProfile | null> {
-  const res = await fetch('/api/contractor/tax-info');
+  const res = await fetch('/api/contractor/tax-info?optional=1');
   if (!res.ok) {
     if (res.status === 404) return null;
     throw new Error(`Failed to fetch tax profile: ${res.status}`);
   }
   const data = await res.json();
+  if (data.data === null) return null;
   return (data.data ?? data.profile ?? data) as TaxProfile;
 }
 

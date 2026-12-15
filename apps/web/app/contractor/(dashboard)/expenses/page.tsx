@@ -1,4 +1,5 @@
 'use client';
+import { ChartWithData } from '../../components/ChartWithData';
 
 import { isTestExpense, expenseCsvCell } from '@/lib/contractor/expense-export';
 import { useState, useMemo, useEffect, useCallback } from 'react';
@@ -332,6 +333,8 @@ export default function ExpenseTrackingPage() {
     return { total, billable, nonBillable, change };
   }, [expenses, selectedMonth]);
 
+  const formatAmount = (value: number) =>
+    value.toLocaleString('en-GB', { style: 'currency', currency: 'GBP' });
   const expensesByCategory = useMemo(() => {
     const monthExpenses = expenses.filter(
       (e) => !isTestExpense(e) && e.date.startsWith(selectedMonth)
@@ -356,7 +359,7 @@ export default function ExpenseTrackingPage() {
     const months = [];
     for (let i = 5; i >= 0; i--) {
       const date = new Date();
-      date.setMonth(date.getMonth() - i);
+      date.setMonth(date.getMonth() - i, 1);
       const monthStr = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
       const monthName = date.toLocaleDateString('en-GB', { month: 'short' });
       const monthTotal = expenses
@@ -490,14 +493,24 @@ export default function ExpenseTrackingPage() {
             <h3 className='text-lg font-semibold text-gray-900 mb-4'>
               Expense Trend (Last 6 Months)
             </h3>
-            <AreaChart
-              data={monthlyTrend}
-              index='month'
-              categories={['billable', 'nonBillable']}
-              colors={chartPalette.tremor.stack.slice(0, 2)}
-              valueFormatter={(value) => `\u00A3${value.toLocaleString()}`}
-              className='h-72'
-            />
+            <ChartWithData
+              title='Expense trend'
+              headers={['Month', 'Billable', 'Non-billable']}
+              rows={monthlyTrend.map((m) => [
+                m.month,
+                formatAmount(m.billable),
+                formatAmount(m.nonBillable),
+              ])}
+            >
+              <AreaChart
+                data={monthlyTrend}
+                index='month'
+                categories={['billable', 'nonBillable']}
+                colors={chartPalette.tremor.stack.slice(0, 2)}
+                valueFormatter={(value) => `\u00A3${value.toLocaleString()}`}
+                className='h-72'
+              />
+            </ChartWithData>
           </MotionDiv>
 
           <MotionDiv
@@ -508,16 +521,25 @@ export default function ExpenseTrackingPage() {
               Expenses by Category
             </h3>
             {expensesByCategory.length > 0 ? (
-              <DonutChart
-                data={expensesByCategory}
-                category='amount'
-                index='category'
-                valueFormatter={(value) => `\u00A3${value.toLocaleString()}`}
-                colors={chartPalette.tremor.stack}
-                className='h-72'
-              />
+              <ChartWithData
+                title='Expenses by category'
+                headers={['Category', 'Total']}
+                rows={expensesByCategory.map((c) => [
+                  c.category,
+                  formatAmount(c.amount),
+                ])}
+              >
+                <DonutChart
+                  data={expensesByCategory}
+                  category='amount'
+                  index='category'
+                  valueFormatter={(value) => `\u00A3${value.toLocaleString()}`}
+                  colors={chartPalette.tremor.stack}
+                  className='h-72'
+                />
+              </ChartWithData>
             ) : (
-              <div className='h-72 flex items-center justify-center text-gray-400'>
+              <div className='h-72 flex items-center justify-center text-gray-600'>
                 No data for this month
               </div>
             )}
@@ -534,7 +556,7 @@ export default function ExpenseTrackingPage() {
           </h3>
           <div className='grid grid-cols-1 md:grid-cols-3 gap-4 mb-6'>
             <div className='relative'>
-              <Search className='absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400' />
+              <Search className='absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-600' />
               <input
                 type='text'
                 aria-label='Search expenses'

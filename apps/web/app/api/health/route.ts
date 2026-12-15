@@ -134,24 +134,25 @@ async function checkRedis(): Promise<ServiceCheckResult> {
 async function checkPayments(): Promise<ServiceCheckResult> {
   const start = Date.now();
   try {
-    if (!env.STRIPE_SECRET_KEY || !env.STRIPE_WEBHOOK_SECRET) {
+    // Only the designated QA endpoint receives Stripe test events. Ordinary
+    // previews must still probe Stripe, and must never report full readiness
+    // without webhook verification. Production continues to fail closed.
+    const missingWebhook = !env.STRIPE_WEBHOOK_SECRET;
+    if (!env.STRIPE_SECRET_KEY || (missingWebhook && process.env.VERCEL_ENV !== 'preview')) {
       return { status: 'error', latencyMs: Date.now() - start };
     }
 
-    const response = await Promise.race([
-      fetch('https://api.stripe.com/v1/balance', {
-        method: 'GET',
-        headers: { Authorization: `Bearer ${env.STRIPE_SECRET_KEY}` },
-      }),
-      new Promise<never>((_, reject) =>
-        setTimeout(() => reject(new Error('Stripe timeout')), SERVICE_TIMEOUT_MS)
-      ),
-    ]);
+    const response = await fetch('https://api.stripe.com/v1/balance', {
+      method: 'GET',
+      headers: { Authorization: `Bearer ${env.STRIPE_SECRET_KEY}` },
+      cache: 'no-store',
+      signal: AbortSignal.timeout(SERVICE_TIMEOUT_MS),
+    });
 
     const latencyMs = Date.now() - start;
 
     if (response.ok) {
-      return { status: latencyMs > 3000 ? 'warning' : 'ok', latencyMs };
+      return { status: missingWebhook || latencyMs > 3000 ? 'warning' : 'ok', latencyMs };
     }
 
     if (response.status === 401) {
@@ -162,7 +163,7 @@ async function checkPayments(): Promise<ServiceCheckResult> {
     logger.warn('Stripe health check returned non-200', {
       service: 'health', status: response.status, latencyMs,
     });
-    return { status: 'warning', latencyMs };
+    return { status: response.status >= 500 || response.status === 403 ? 'error' : 'warning', latencyMs };
   } catch (error) {
     logger.error('Stripe health check failed', error, { service: 'health' });
     return { status: 'error', latencyMs: Date.now() - start };

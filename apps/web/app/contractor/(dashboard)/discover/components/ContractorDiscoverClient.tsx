@@ -36,6 +36,7 @@ interface ContractorLocation {
 
 interface ContractorDiscoverClientProps {
   jobs: DiscoverJob[];
+  nearestFirst?: boolean;
   contractorId: string;
   contractorLocation?: ContractorLocation | null;
   radiusSearchAvailable: boolean;
@@ -49,6 +50,7 @@ type JobWithCoords = DiscoverJob & { lat?: number; lng?: number };
 // ── Component ─────────────────────────────────────────────────────────────────
 export function ContractorDiscoverClient({
   jobs,
+  nearestFirst = false,
   contractorId,
   contractorLocation: initialLocation,
   radiusSearchAvailable,
@@ -166,25 +168,28 @@ export function ContractorDiscoverClient({
 
   // Apply all filters
   const filteredJobs = useMemo(() => {
-    return (
-      jobsWithCoords
-        // Include jobs without coordinates (they just won't appear on map)
-        // Only apply distance filter to jobs that have coordinates
-        // `selectedRadius` is in MILES (the chips are authored in miles);
-        // `j.distance` is in km, as stored and queried. Convert at the
-        // comparison rather than converting every job's distance.
-        .filter(
-          (j) =>
-            !radiusSearchAvailable ||
-            (j.distance != null && j.distance <= milesToKm(selectedRadius))
-        )
-        .filter((j) => !selectedCategory || j.category === selectedCategory)
-        .filter((j) => j.budget >= minBudget)
-        .filter(
-          (j) => !aiAssessedOnly || (j.building_assessments?.length ?? 0) > 0
-        )
-    );
+    const matches = jobsWithCoords
+      // `selectedRadius` is in MILES (the chips are authored in miles);
+      // `j.distance` is in km, as stored and queried. Convert at the
+      // comparison rather than converting every job's distance.
+      .filter(
+        (j) =>
+          !radiusSearchAvailable ||
+          (j.distance != null && j.distance <= milesToKm(selectedRadius))
+      )
+      .filter((j) => !selectedCategory || j.category === selectedCategory)
+      .filter((j) => j.budget >= minBudget)
+      .filter(
+        (j) => !aiAssessedOnly || (j.building_assessments?.length ?? 0) > 0
+      );
+    if (nearestFirst && radiusSearchAvailable) {
+      matches.sort(
+        (a, b) => (a.distance ?? Infinity) - (b.distance ?? Infinity)
+      );
+    }
+    return matches;
   }, [
+    nearestFirst,
     jobsWithCoords,
     selectedRadius,
     selectedCategory,
@@ -294,14 +299,41 @@ export function ContractorDiscoverClient({
         onReviewAgain={resetReviewed}
       />
 
-      <p className='mb-3 text-sm' style={{ color: 'var(--me-ink-2)' }}>
-        {hasLocation
-          ? `Search centre · Saved location${searchCentre ? ` (${searchCentre})` : ''}`
-          : 'No saved search centre. Set a location to search by distance.'}
-      </p>
+      <div className='mb-3 flex flex-wrap items-center justify-between gap-2 text-sm'>
+        <p style={{ color: 'var(--me-ink-2)' }}>
+          {hasLocation
+            ? `Search centre · Saved location${searchCentre ? ` (${searchCentre})` : ''}`
+            : 'No saved search centre. Set a location to search by distance.'}
+        </p>
+        {radiusSearchAvailable ? (
+          <label className='flex items-center gap-2 font-medium'>
+            Sort by
+            <select
+              className='min-h-11 rounded-lg border border-slate-300 bg-white px-3 text-slate-900'
+              value={nearestFirst ? 'distance' : 'match'}
+              onChange={(event) => {
+                const url = new URL(window.location.href);
+                if (event.target.value === 'distance')
+                  url.searchParams.set('sort', 'distance');
+                else url.searchParams.delete('sort');
+                router.replace(url.pathname + url.search, { scroll: false });
+              }}
+            >
+              <option value='match'>Best match</option>
+              <option value='distance'>Nearest first</option>
+            </select>
+          </label>
+        ) : (
+          hasLocation && (
+            <p role='status'>
+              Distance search is unavailable. Showing jobs by match instead.
+            </p>
+          )
+        )}
+      </div>
       {/* Header: count + view toggle + filter chips */}
       <div className='mb-4'>
-        <div className='flex items-center justify-between mb-2'>
+        <div className='flex flex-wrap gap-2 items-center justify-between mb-2'>
           <h3
             className={isMintEditorial ? 't-h3' : 'text-base font-semibold'}
             style={isMintEditorial ? undefined : { color: 'var(--me-ink)' }}

@@ -8,7 +8,7 @@ import { Input } from '@/components/ui/Input';
 import { Textarea } from '@/components/ui/Textarea';
 import { Button } from '@/components/ui/Button';
 import { NotificationBanner } from '@/components/ui/NotificationBanner';
-import { StatusBadge } from '@/components/ui/Badge.unified';
+import Link from 'next/link';
 
 interface ContractorCardProfile {
   id: string;
@@ -143,7 +143,8 @@ export function CardEditorClient({
       <div
         style={{
           display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 350px), 1fr))',
+          gridTemplateColumns:
+            'repeat(auto-fit, minmax(min(100%, 350px), 1fr))',
           gap: theme.spacing[6],
           alignItems: 'start',
         }}
@@ -225,7 +226,8 @@ export function CardEditorClient({
           <div
             style={{
               display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 155px), 1fr))',
+              gridTemplateColumns:
+                'repeat(auto-fit, minmax(min(100%, 155px), 1fr))',
               gap: theme.spacing[4],
             }}
           >
@@ -269,8 +271,8 @@ export function CardEditorClient({
                     backgroundColor:
                       availability === status
                         ? status === 'available'
-                          ? theme.colors.success
-                          : theme.colors.error
+                          ? '#11634f'
+                          : '#a92b32'
                         : theme.colors.backgroundSecondary,
                     color:
                       availability === status
@@ -279,8 +281,8 @@ export function CardEditorClient({
                     border: `1px solid ${
                       availability === status
                         ? status === 'available'
-                          ? theme.colors.success
-                          : theme.colors.error
+                          ? '#11634f'
+                          : '#a92b32'
                         : theme.colors.border
                     }`,
                     borderRadius: '12px',
@@ -422,10 +424,11 @@ export function CardEditorClient({
                   </span>
                 </div>
               </div>
-              <StatusBadge
-                status={availability === 'available' ? 'active' : 'inactive'}
-                size='sm'
-              />
+              <span
+                className={`rounded-full px-3 py-1 text-xs font-semibold ${availability === 'available' ? 'bg-emerald-50 text-emerald-900' : 'bg-slate-100 text-slate-700'}`}
+              >
+                {availability === 'available' ? 'Available' : 'Unavailable'}
+              </span>
             </div>
 
             <p
@@ -475,9 +478,12 @@ export function CardEditorClient({
                   /hour
                 </span>
               </div>
-              <Button variant='primary' size='sm' disabled>
-                View Profile
-              </Button>
+              <Link
+                href={`/contractors/${initialProfile.id}`}
+                className='inline-flex rounded-xl bg-teal-800 px-4 py-3 text-sm font-semibold text-white hover:bg-teal-900'
+              >
+                View saved profile
+              </Link>
             </div>
           </div>
 

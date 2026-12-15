@@ -195,7 +195,7 @@ export default function AdminRevenueDashboard2025() {
           <p className='text-red-600 mb-4'>{error}</p>
           <button
             onClick={() => window.location.reload()}
-            className='px-6 py-2 bg-emerald-600 text-white rounded-lg hover:bg-emerald-700'
+            className='px-6 py-2 bg-emerald-700 text-white rounded-lg hover:bg-emerald-700'
           >
             Retry
           </button>
@@ -304,10 +304,11 @@ export default function AdminRevenueDashboard2025() {
             <h2 className='text-xl font-semibold text-gray-900'>
               Revenue Trends
             </h2>
-            <div className='flex items-center gap-2'>
+            <div className='flex flex-wrap items-center gap-2'>
               {(['7d', '30d', '90d', '1y'] as const).map((range) => (
                 <button
                   key={range}
+                  aria-pressed={timeRange === range}
                   onClick={() => setTimeRange(range)}
                   className={`px-4 py-2 rounded-lg font-medium transition-colors ${
                     timeRange === range

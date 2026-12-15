@@ -334,7 +334,7 @@ function NotificationRow({
       >
         {isUnread ? (
           <span
-            aria-label='Unread'
+            aria-hidden='true'
             style={{
               width: 8,
               height: 8,

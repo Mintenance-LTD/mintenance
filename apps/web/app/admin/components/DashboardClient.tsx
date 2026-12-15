@@ -50,7 +50,9 @@ async function fetchDashboardMetrics(): Promise<DashboardMetrics> {
 
 export function DashboardClient({
   initialMetrics,
+  experimentConfigured = false,
 }: {
+  experimentConfigured?: boolean;
   initialMetrics: DashboardMetrics;
 }) {
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
@@ -295,11 +297,15 @@ export function DashboardClient({
         <summary className='cursor-pointer text-lg font-semibold'>System health</summary>
         <div className='mt-4 space-y-6'>
           <RecoveryHealthCard />
-          <div className='grid gap-6 md:grid-cols-2'>
+          <div className='grid grid-cols-1 gap-6 md:grid-cols-2'>
             <ModelVersionHealthCard />
             <YOLOLearningStatusCard />
           </div>
-          <SafetyExperimentHealthSection />
+          {experimentConfigured ? (
+            <SafetyExperimentHealthSection />
+          ) : (
+            <p className='text-sm text-slate-600'>No active experiment configured.</p>
+          )}
         </div>
       </details>
     </div>

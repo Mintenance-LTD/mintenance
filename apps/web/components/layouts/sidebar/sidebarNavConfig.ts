@@ -246,12 +246,7 @@ export function useNavSections(
       {
         name: 'BUSINESS',
         items: [
-          // Audit P1 (2026-04-23): Social Feed, Connections, Resources are
-          // dead-end "Coming soon" pages. Removed from primary nav so the
-          // contractor sidebar only surfaces working features. Page files
-          // are preserved at /contractor/{social,connections,resources}
-          // for direct-URL fallback. Re-add these once the underlying
-          // features ship.
+          { label: 'Job resources', href: '/contractor/resources', icon: FolderOpen },
           { label: 'Portfolio', href: '/contractor/portfolio', icon: Pencil },
           { label: 'Reviews', href: '/contractor/reviews', icon: Star },
           { label: 'Customers', href: '/contractor/customers', icon: Users },

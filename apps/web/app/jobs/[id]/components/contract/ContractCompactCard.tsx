@@ -75,7 +75,7 @@ export function ContractCompactCard({
               <h3 className='text-white font-bold text-base tracking-tight'>
                 Contract Agreement
               </h3>
-              <p className='text-teal-100/70 text-xs'>
+              <p className='text-white text-xs'>
                 Ref: {contract.id.slice(0, 8).toUpperCase()}
               </p>
             </div>
@@ -93,7 +93,7 @@ export function ContractCompactCard({
         <div className='flex items-center justify-between'>
           <div className='flex items-center gap-4'>
             <div>
-              <p className='text-[10px] font-semibold uppercase tracking-wider text-gray-400'>
+              <p className='text-[10px] font-semibold uppercase tracking-wider text-gray-600'>
                 Amount
               </p>
               <p className='text-xl font-bold text-gray-900'>
@@ -102,7 +102,7 @@ export function ContractCompactCard({
             </div>
             {contract.title && (
               <div className='border-l border-gray-200 pl-4'>
-                <p className='text-[10px] font-semibold uppercase tracking-wider text-gray-400'>
+                <p className='text-[10px] font-semibold uppercase tracking-wider text-gray-600'>
                   Scope
                 </p>
                 <p className='text-sm text-gray-700 font-medium truncate max-w-[200px]'>
@@ -124,7 +124,7 @@ export function ContractCompactCard({
                 <Circle className='w-5 h-5 text-gray-300' />
               )}
             </div>
-            <span className='text-xs text-gray-400'>
+            <span className='text-xs text-gray-600'>
               {contract.contractor_signed_at && contract.homeowner_signed_at
                 ? 'Both signed'
                 : contract.contractor_signed_at || contract.homeowner_signed_at

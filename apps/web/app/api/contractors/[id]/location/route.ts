@@ -240,6 +240,9 @@ export const GET = withApiHandler(
     }
 
     if (!locations || locations.length === 0) {
+      if (user.id === contractorId && searchParams.get('optional') === '1') {
+        return NextResponse.json({ location: null });
+      }
       throw new NotFoundError('Location not found or sharing not enabled');
     }
 
