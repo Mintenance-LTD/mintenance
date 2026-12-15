@@ -39,11 +39,12 @@ describe('Photo Upload - Contractor Before Photos', () => {
     const job = await expectAssignedJob('photos');
     await job.tap();
     // Do not sign contracts, deposit funds or bypass start conditions.
-    await waitFor(element(by.label('Upload Before Photos'))).toBeVisible().withTimeout(15000);
+    await waitFor(element(by.id('before-photos-button'))).toBeVisible().withTimeout(15000);
   });
 
   it('opens before photo upload', async () => {
-    await element(by.label('Upload Before Photos')).tap();
+    await expect(element(by.id('before-photos-button'))).toHaveLabel('Upload Before Photos');
+    await element(by.id('before-photos-button')).tap();
     await waitFor(element(by.text('Document the current condition before starting work'))).toBeVisible().withTimeout(10000);
   });
 
@@ -72,7 +73,7 @@ describe('Photo Upload - Contractor Before Photos', () => {
 
   it('returns to the job details', async () => {
     await element(by.label('Go back')).tap();
-    await waitFor(element(by.label('Upload Before Photos'))).toBeVisible().withTimeout(10000);
+    await waitFor(element(by.id('before-photos-button'))).toBeVisible().withTimeout(10000);
   });
 });
 

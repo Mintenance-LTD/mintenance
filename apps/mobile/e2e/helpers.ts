@@ -365,7 +365,14 @@ export async function openMenuItem(
   const scroll = by.id(list);
   await waitFor(element(scroll)).toBeVisible().withTimeout(10000);
   await element(scroll).scrollTo('top');
-  const item = element(by.label(label));
+  // Android label matching also includes nested Text nodes. Use the
+  // visible row title there. Business tiles combine title and subtitle
+  // into a single accessibility label, which cannot match either child.
+  const item = element(
+    device.getPlatform() === 'android' && list !== 'business-scroll'
+      ? by.text(label)
+      : by.label(label)
+  );
   await waitFor(item).toBeVisible().whileElement(scroll).scroll(150, 'down');
   await item.tap();
 }

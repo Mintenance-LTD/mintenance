@@ -163,6 +163,8 @@ describe('ProfileScreen', () => {
     const { getByText } = render(<ProfileScreen />);
 
     expect(getByText('John Doe')).toBeTruthy();
+    // getByText also rejects duplicate role labels in the profile header.
+    expect(getByText('Homeowner')).toBeTruthy();
     expect(getByText('test@example.com')).toBeTruthy();
     expect(getByText('Account')).toBeTruthy();
   });

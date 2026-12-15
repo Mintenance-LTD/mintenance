@@ -321,6 +321,7 @@ export function getPriorityCTA({
     }
     return (
       <StickyBottomCTA
+        testID='before-photos'
         buttonText='Upload Before Photos'
         onPress={() =>
           navigation.navigate('PhotoUpload', {
