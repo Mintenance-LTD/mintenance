@@ -281,14 +281,19 @@ jobs:
         with:
           api-level: 34
           arch: x86_64
-          profile: pixel_6
-          target: google_apis
+          profile: pixel_7
+          # Match the installed-APK check. Keep the test runner responsive
+          # while Gradle's build cache and instrumentation are resident.
+          target: default
+          ram-size: 3072M
+          cores: 2
           # NOTE: the runner executes each script LINE in a separate shell —
           # a bare `cd` on its own line does not persist (2026-07-28: npm ran
           # at the repo root and died on "Missing script: e2e:build:android").
           # Never restore or save a signed-in emulator's writable disk.
           force-avd-creation: true
           script: |
+            adb -e wait-for-device
             adb -e shell svc power stayon true
             adb -e shell input keyevent KEYCODE_WAKEUP
             adb -e shell input keyevent KEYCODE_HOME

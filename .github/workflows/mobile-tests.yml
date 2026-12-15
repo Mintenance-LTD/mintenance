@@ -336,13 +336,18 @@ jobs:
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0 (2026-07-27: old pin no longer resolves upstream)
         with:
           api-level: 34
-          target: google_apis
+          # Match the installed-APK check. Keep the test runner responsive
+          # while Gradle's build cache and instrumentation are resident.
+          target: default
+          ram-size: 3072M
+          cores: 2
           arch: x86_64
           profile: pixel_7 # was pixel_8 — id no longer in the runner SDK device list (2026-07-27)
           disable-animations: true
           # Never restore or save a signed-in emulator's writable disk.
           force-avd-creation: true
           script: |
+            adb -e wait-for-device
             adb -e shell svc power stayon true
             adb -e shell input keyevent KEYCODE_WAKEUP
             adb -e shell input keyevent KEYCODE_HOME
