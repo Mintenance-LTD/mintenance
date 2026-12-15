@@ -268,7 +268,10 @@ export const ContractorDashboard: React.FC = () => {
         }
       >
         {/* Slim top bar — no gradient, paper background. */}
-        <View style={[styles.topBar, { paddingTop: insets.top + 8 }]}>
+        <View
+          testID="dashboard-heading"
+          style={[styles.topBar, { paddingTop: insets.top + 8 }]}
+        >
           <View style={styles.brandRow}>
             <Image source={appIcon} style={styles.brandIcon} />
             <Text style={styles.brandText}>Mintenance</Text>

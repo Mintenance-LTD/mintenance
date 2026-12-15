@@ -15,6 +15,7 @@
 import { expect } from 'detox';
 import { freshInstall } from './fresh-install';
 import {
+  dashboardHeading,
   loginAsHomeowner,
   loginAsContractor,
   navigateToTab,
@@ -29,7 +30,7 @@ describe('Offline Mode - Network Disconnection', () => {
   });
 
   it('should show home screen while online', async () => {
-    await expect(element(by.id('home-screen'))).toBeVisible();
+    await expect(element(dashboardHeading())).toBeVisible();
   });
 
   it('should show offline indicator when network is blocked', async () => {
@@ -162,7 +163,7 @@ describe('Offline Mode - Sync Status Component', () => {
 
   it('should not show sync status banner when online with no pending actions', async () => {
     // When online and fully synced, the OfflineSyncStatus banner should be hidden
-    await expect(element(by.id('home-screen'))).toBeVisible();
+    await expect(element(dashboardHeading())).toBeVisible();
 
     // The "Offline" text should NOT be visible when online
     try {
@@ -207,7 +208,7 @@ describe('Offline Mode - Sync Status Component', () => {
   it('should recover to normal state after sync completes', async () => {
     // After sync, the banner should hide and the app should work normally
     await navigateToTab('Home');
-    await expect(element(by.id('home-screen'))).toBeVisible();
+    await expect(element(dashboardHeading())).toBeVisible();
 
     // Navigate through tabs to verify everything still works
     await navigateToTab('Jobs');
@@ -216,7 +217,7 @@ describe('Offline Mode - Sync Status Component', () => {
       .withTimeout(5000);
 
     await navigateToTab('Home');
-    await expect(element(by.id('home-screen'))).toBeVisible();
+    await expect(element(dashboardHeading())).toBeVisible();
   });
 });
 

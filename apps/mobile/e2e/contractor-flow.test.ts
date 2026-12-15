@@ -1,6 +1,6 @@
 import { expect } from 'detox';
 import { freshInstall } from './fresh-install';
-import { expectAssignedJob, loginAsContractor, navigateToTab, tapText, waitForText } from './helpers';
+import { dashboardHeading, expectAssignedJob, loginAsContractor, navigateToTab, tapText, waitForText } from './helpers';
 
 describe('Contractor Flow', () => {
   beforeAll(async () => {
@@ -9,7 +9,7 @@ describe('Contractor Flow', () => {
   });
 
   it('should display the contractor home screen', async () => {
-    await expect(element(by.id('home-screen'))).toBeVisible();
+    await expect(element(dashboardHeading())).toBeVisible();
   });
 
   it('shows the assigned job on the Jobs tab', async () => {

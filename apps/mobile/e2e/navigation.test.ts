@@ -1,6 +1,7 @@
 import { expect } from 'detox';
 import { freshInstall } from './fresh-install';
 import {
+  dashboardHeading,
   backToProfile,
   expectAssignedJob,
   loginAsHomeowner,
@@ -33,7 +34,7 @@ describe('Tab Navigation', () => {
     for (const tab of ['Jobs', 'Home', 'Messages', 'Profile', 'Jobs', 'Home']) {
       await element(by.label(tab + ' tab')).tap();
     }
-    await waitFor(element(by.id('home-screen')))
+    await waitFor(element(dashboardHeading()))
       .toBeVisible()
       .withTimeout(10000);
   });

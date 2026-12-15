@@ -1,6 +1,6 @@
 import { expect } from 'detox';
 import { freshInstall } from './fresh-install';
-import { expectAssignedJob, loginAsHomeowner, navigateToTab } from './helpers';
+import { dashboardHeading, expectAssignedJob, loginAsHomeowner, navigateToTab } from './helpers';
 
 describe('Homeowner Job Flow', () => {
   beforeAll(async () => {
@@ -9,7 +9,7 @@ describe('Homeowner Job Flow', () => {
   });
 
   it('should display the home screen with key sections', async () => {
-    await expect(element(by.id('home-screen'))).toBeVisible();
+    await expect(element(dashboardHeading())).toBeVisible();
   });
 
   it('shows the assigned job on the Jobs tab', async () => {

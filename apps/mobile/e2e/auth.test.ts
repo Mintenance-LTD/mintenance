@@ -1,6 +1,11 @@
 import { expect } from 'detox';
 import { freshInstall } from './fresh-install';
-import { loginAsHomeowner, loginAsContractor, openLogin } from './helpers';
+import {
+  dashboardHeading,
+  loginAsHomeowner,
+  loginAsContractor,
+  openLogin,
+} from './helpers';
 
 describe('Public authentication', () => {
   // Start clean even when another suite ran first. These cases never sign in,
@@ -50,8 +55,11 @@ describe('Public authentication', () => {
     await waitFor(field('registration-scroll'))
       .toBeVisible()
       .withTimeout(15000);
-    const email = field('email-input');
-    const password = field('password-input');
+    // UIKit can retain the previous sign-in screen in the native stack.
+    const registrationField = (id: string) =>
+      element(by.id(id).withAncestor(by.id('registration-scroll')));
+    const email = registrationField('email-input');
+    const password = registrationField('password-input');
     const confirm = field('confirm-password-input');
     await email.typeText('simulator@example.invalid');
     await email.tapReturnKey();
@@ -104,11 +112,11 @@ describe('Account authentication', () => {
   it('should login as homeowner successfully', async () => {
     await loginAsHomeowner();
     // Verify we landed on the home screen
-    await expect(element(by.id('home-screen'))).toBeVisible();
+    await expect(element(dashboardHeading())).toBeVisible();
   });
 
   it('should login as contractor successfully', async () => {
     await loginAsContractor();
-    await expect(element(by.id('home-screen'))).toBeVisible();
+    await expect(element(dashboardHeading())).toBeVisible();
   });
 });

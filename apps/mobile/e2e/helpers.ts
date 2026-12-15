@@ -94,7 +94,7 @@ async function finishFirstLaunch(role: 'HOMEOWNER' | 'CONTRACTOR') {
   );
   const declineBiometrics = element(by.text('Not Now'));
   const roleAction = element(
-    by.label(role === 'HOMEOWNER' ? 'Post a job' : 'Find jobs')
+    primaryAction(role === 'HOMEOWNER' ? 'Post a job' : 'Find jobs')
   );
   const deadline = Date.now() + 45000;
   let transitionRetries = 0;
@@ -147,9 +147,7 @@ async function finishFirstLaunch(role: 'HOMEOWNER' | 'CONTRACTOR') {
     await reportFirstLaunchMarkers();
   }
   // A timeout, unexpected modal or wrong role must still fail acceptance.
-  await waitFor(element(by.id('home-screen')))
-    .toBeVisible()
-    .withTimeout(10000);
+  await waitFor(element(dashboardHeading())).toBeVisible().withTimeout(10000);
   await waitFor(roleAction).toBeVisible().withTimeout(10000);
   if (device.getPlatform() === 'android') await device.enableSynchronization();
 }
@@ -161,6 +159,7 @@ async function reportFirstLaunchMarkers() {
   // identifiers, save native XML or print error objects or arbitrary text.
   try {
     const view = await device.generateViewHierarchyXml();
+    console.info('Native view counts', JSON.stringify(structure(view)));
     console.info(
       'Dashboard controls',
       visibleControls(view).join(',') || 'none'
@@ -173,8 +172,9 @@ async function reportFirstLaunchMarkers() {
     'login-error-banner': by.id('login-error-banner'),
     'onboarding-skip': by.id('onboarding-skip'),
     'home-screen': by.id('home-screen'),
-    'homeowner-action': by.label('Post a job'),
-    'contractor-action': by.label('Find jobs'),
+    'homeowner-action': primaryAction('Post a job'),
+    'contractor-action': primaryAction('Find jobs'),
+    heading: by.id('dashboard-heading'),
     'home-scroll': by.id('home-scroll-view'),
     alert: by.id('active-alert'),
     'home-tab': by.label('Home tab'),
@@ -222,6 +222,40 @@ async function reportFirstLaunchMarkers() {
   }
 }
 
+export function structure(xml: string) {
+  const kinds = [
+    'ReactRootView',
+    'ReactViewGroup',
+    'ReactTextView',
+    'ReactEditText',
+    'ReactModalHostView',
+    'DecorView',
+    'TextView',
+    'WebView',
+    'Button',
+    'ScreenStack',
+    'Screen',
+    'ScrollView',
+    'RCTViewComponentView',
+    'UIView',
+    'UIWindow',
+  ];
+  return Object.fromEntries(
+    kinds.map((kind) => [kind, xml.split('<' + kind + ' ').length - 1])
+  );
+}
+
+function primaryAction(label: string) {
+  // The contractor shortcut and its visible caption both say Find jobs.
+  return by.id('tab-primary-action').and(by.label(label));
+}
+
+// A large scrolling parent may be considered occluded even when the
+// dashboard is usable. Match the on-screen header inside the real dashboard.
+export function dashboardHeading() {
+  return by.id('dashboard-heading').withAncestor(by.id('home-screen'));
+}
+
 export function visibleControls(xml: string) {
   return [
     'login-screen',
@@ -247,6 +281,90 @@ export function visibleControls(xml: string) {
     'Something went wrong',
     'Cancel',
     'Close',
+    'Close Password',
+    'Close dialog',
+    'Close sheet',
+    'Close bottom sheet',
+    'Close popup',
+    'Close alert',
+    'Close window',
+    'Close ad',
+    'Close chat',
+    'Close navigation',
+    'Close panel',
+    'Close application',
+    'Close registration',
+    'Close notifications',
+    'Close job setup',
+    'Close document',
+    'Close support',
+    'Close app',
+    'Close modal',
+    'Close drawer',
+    'Close menu',
+    'dashboard-heading',
+    'Loading dashboard',
+    'Failed to load dashboard',
+    'tab-primary-action',
+    'Mintenance',
+    'Search',
+    'Welcome',
+    'Login',
+    'ReactRootView',
+    'MainActivity',
+    'AppCompat',
+    'DevMenu',
+    'Password',
+    'Where',
+    'When',
+    'What',
+    'Back',
+    'Next',
+    'Feedback',
+    'Save',
+    'PopupWindow',
+    'Save password',
+    'android.view',
+    'com.android.internal',
+    'androidx.',
+    'com.facebook.react',
+    'com.swmansion.',
+    'expo.modules.',
+    'com.google.android',
+    'autofill',
+    'Autofill',
+    'ViewGroup',
+    'Close button',
+    'CloseButton',
+    'Close this',
+    'Permission',
+    'Select',
+    'Dismiss',
+    'Reminder',
+    'Later',
+    'Troubleshoot',
+    'ReactNative',
+    'Error',
+    'Network',
+    'Biometric',
+    'saved',
+    'Help',
+    'Don’t save',
+    'Never',
+    'Got it',
+    'Learn more',
+    'Payment',
+    'View All',
+    'Terms',
+    'Privacy',
+    'Sign in',
+    'Set up',
+    'No thanks',
+    'ScreenStack',
+    'Sign out',
+    'Contact',
+    'Maintenance',
+    'Update',
     'Continue',
     'Save Password',
     'Enable',
@@ -293,7 +411,7 @@ export async function loginAsContractor(fixture: Fixture = 'standard') {
 }
 
 const tabs = {
-  Home: ['Home tab', () => by.id('home-screen')],
+  Home: ['Home tab', dashboardHeading],
   Jobs: ['Jobs tab', () => by.id('jobs-screen')],
   Messages: ['Messages tab', () => by.label('Search conversations')],
   Profile: ['Profile tab', () => by.id('profile-scroll')],
@@ -304,10 +422,11 @@ const tabs = {
 
 export async function navigateToTab(tab: keyof typeof tabs) {
   const [label, destination] = tabs[tab];
-  await waitFor(element(by.label(label)))
-    .toBeVisible()
-    .withTimeout(10000);
-  await element(by.label(label)).tap();
+  const button = element(
+    tab === 'Add' || tab === 'Find' ? primaryAction(label) : by.label(label)
+  );
+  await waitFor(button).toBeVisible().withTimeout(10000);
+  await button.tap();
   await waitFor(element(destination())).toBeVisible().withTimeout(15000);
 }
 

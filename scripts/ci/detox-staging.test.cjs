@@ -139,7 +139,12 @@ test('a fresh session defers optional prompts and requires the right dashboard',
     const next = state.prompts[0];
     if (value instanceof RegExp) return next && value.test(next);
     if (value === 'Not Now') return next === value;
-    if (value === 'home-screen' || value === state.roleAction) return !next;
+    if (
+      value === 'home-screen' ||
+      value === 'dashboard-heading' ||
+      value === state.roleAction
+    )
+      return !next;
     return [
       'Sign in to an existing account',
       'login-screen',
@@ -150,7 +155,21 @@ test('a fresh session defers optional prompts and requires the right dashboard',
   };
   const globals = {
     device: { getPlatform: () => 'ios', disableSynchronization() {} },
-    by: { id: match, text: match, label: match },
+    by: {
+      id: (id) =>
+        id === 'tab-primary-action'
+          ? { and: (label) => label }
+          : id === 'dashboard-heading'
+            ? {
+                withAncestor: (parent) => {
+                  assert.equal(parent, 'home-screen');
+                  return 'dashboard-heading';
+                },
+              }
+            : id,
+      text: match,
+      label: match,
+    },
     element: (value) => ({
       value,
       clearText() {},
@@ -240,7 +259,7 @@ test('a fresh session defers optional prompts and requires the right dashboard',
     reports().includes('First launch marker: contractor-action (visible)')
   );
   state.prompts = ['Enable'];
-  await assert.rejects(loginAsHomeowner(), /Not visible: home-screen/);
+  await assert.rejects(loginAsHomeowner(), /Not visible: dashboard-heading/);
   assert.ok(
     reports().includes('First launch marker: home-screen (mounted only)')
   );

@@ -159,7 +159,8 @@ export const CustomTabBar: React.FC<BottomTabBarProps> = ({
               }
               testID={
                 options.tabBarButtonTestID ??
-                (options as { tabBarTestID?: string }).tabBarTestID
+                (options as { tabBarTestID?: string }).tabBarTestID ??
+                (isAddTab ? 'tab-primary-action' : undefined)
               }
               onPress={onPress}
               onLongPress={() =>

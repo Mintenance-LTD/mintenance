@@ -239,7 +239,10 @@ export const HomeownerDashboard: React.FC = () => {
             (mobile-screens.jsx HomeHO) drops the heavy brand
             gradient in favour of a quiet, paper-feeling header so
             the editorial greeting carries the screen. */}
-        <View style={[styles.topBar, { paddingTop: insets.top + 8 }]}>
+        <View
+          testID="dashboard-heading"
+          style={[styles.topBar, { paddingTop: insets.top + 8 }]}
+        >
           <TouchableOpacity
             style={styles.brandButton}
             onPress={() => goToTab(navigation, 'HomeTab')}

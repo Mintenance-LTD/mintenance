@@ -15,6 +15,7 @@
 import { expect } from 'detox';
 import { freshInstall } from './fresh-install';
 import {
+  dashboardHeading,
   expectAssignedJob,
   loginAsContractor,
   loginAsHomeowner,
@@ -274,6 +275,6 @@ describe('Camera Permission Handling', () => {
     await loginAsContractor('photos');
 
     // The app should render without permission errors
-    await expect(element(by.id('home-screen'))).toBeVisible();
+    await expect(element(dashboardHeading())).toBeVisible();
   });
 });
