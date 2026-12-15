@@ -2,11 +2,23 @@ import { supabaseUrl } from '../../config/supabase';
 import { mobileApiClient } from '../../utils/mobileApiClient';
 
 function passwordError(error: unknown) {
-  const message = error instanceof Error ? error.message : '';
+  const message =
+    error &&
+    typeof error === 'object' &&
+    'message' in error &&
+    typeof error.message === 'string'
+      ? error.message
+      : '';
   if (/breach/i.test(message))
     return new Error(
       'This password has appeared in a data breach. Please choose a different password.'
     );
+  if (/sequential characters/i.test(message))
+    return new Error(
+      'Please avoid sequences such as 123 or abc in your password.'
+    );
+  if (/too common/i.test(message))
+    return new Error('Please choose a less common password.');
   if (/72 UTF-8/.test(message))
     return new Error(
       'Please choose a shorter password (up to 72 UTF-8 bytes).'

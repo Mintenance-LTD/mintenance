@@ -249,6 +249,14 @@ describe('AuthService', () => {
       );
     });
 
+    it('explains a rejected password without sending it to Auth', async () => {
+      (mobileApiClient.post as jest.Mock).mockRejectedValueOnce({
+        message: 'Password should not contain sequential characters',
+      });
+      await expect(AuthService.signUp(signUpData)).rejects.toThrow(/avoid sequences/);
+      expect(supabase.auth.signUp).not.toHaveBeenCalled();
+    });
+
     it('should validate all required fields', async () => {
       const mockAuthResponse = {
         data: { user: mockUser, session: mockSession },

@@ -32,7 +32,13 @@ async function run() {
   const admin = createClient(stage, service, options);
   const client = createClient(stage, anon, options);
   const email = 'guard-' + randomUUID() + '@example.invalid';
-  const fresh = () => 'Mh7!' + randomBytes(24).toString('hex');
+  const fresh = () =>
+    'Mh7!' +
+    randomBytes(32)
+      .toString('hex')
+      .replace(/[0-9a]/g, (digit) =>
+        String.fromCharCode(75 + parseInt(digit, 16))
+      );
   const initial = fresh(),
     next = fresh();
   phase = 'guard';
@@ -112,7 +118,9 @@ async function run() {
     }
   }
 }
-run().then(() => process.exit(0)).catch(() => {
-  console.error('Password QA failed during ' + phase);
-  process.exit(1);
-});
+run()
+  .then(() => process.exit(0))
+  .catch(() => {
+    console.error('Password QA failed during ' + phase);
+    process.exit(1);
+  });
