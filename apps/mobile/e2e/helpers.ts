@@ -144,6 +144,11 @@ async function finishFirstLaunch(role: 'HOMEOWNER' | 'CONTRACTOR') {
   );
   // A timeout, unexpected modal or wrong role must still fail acceptance.
   try {
+    // Fabric can flatten intermediate views. Assert each real control
+    // separately without assuming a particular native ancestor chain.
+    await waitFor(element(by.id('home-screen')))
+      .toExist()
+      .withTimeout(10000);
     await waitFor(element(dashboardHeading())).toBeVisible().withTimeout(10000);
     await waitFor(roleAction).toBeVisible().withTimeout(10000);
   } catch (error) {
@@ -231,7 +236,7 @@ function primaryAction(label: string) {
 // Check the actual accessible title below the status bar, not the
 // full-bleed container extending underneath the device safe area.
 export function dashboardHeading() {
-  return by.id('dashboard-heading').withAncestor(by.id('home-screen'));
+  return by.id('dashboard-heading');
 }
 
 export function visibleControls(xml: string) {

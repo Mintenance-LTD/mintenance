@@ -157,16 +157,7 @@ test('a fresh session defers optional prompts and requires the right dashboard',
     device: { getPlatform: () => 'ios', disableSynchronization() {} },
     by: {
       id: (id) =>
-        id === 'tab-primary-action'
-          ? { and: (label) => label }
-          : id === 'dashboard-heading'
-            ? {
-                withAncestor: (parent) => {
-                  assert.equal(parent, 'home-screen');
-                  return 'dashboard-heading';
-                },
-              }
-            : id,
+        id === 'tab-primary-action' ? { and: (label) => label } : id,
       text: match,
       label: match,
     },
