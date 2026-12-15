@@ -4,21 +4,24 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 const m = vi.hoisted(() => ({
   csrf: 'synthetic-csrf' as string | null,
   fetch: vi.fn(),
-  push: vi.fn(),
+  replace: vi.fn(),
+  setup: '',
 }));
 vi.mock('@/lib/hooks/useCSRF', () => ({
   useCSRF: () => ({ csrfToken: m.csrf, loading: false }),
 }));
 vi.mock('next/navigation', () => ({
-  useRouter: () => ({ push: m.push }),
+  useRouter: () => ({ replace: m.replace }),
   useSearchParams: () =>
     new URLSearchParams(
-      'token=synthetic-recovery-token&refresh_token=synthetic-refresh-token'
+      'token=synthetic-recovery-token&refresh_token=synthetic-refresh-token' +
+        m.setup
     ),
 }));
 import ResetPasswordPage from '@/app/reset-password/page';
 beforeEach(() => {
   m.csrf = 'synthetic-csrf';
+  m.setup = '';
   vi.stubGlobal('fetch', m.fetch);
   m.fetch.mockResolvedValue({
     ok: false,
@@ -56,4 +59,11 @@ it('does not allow submission without a CSRF token', () => {
   m.csrf = null;
   render(<ResetPasswordPage />);
   expect(screen.getByRole('button', { name: 'Reset password' })).toBeDisabled();
+});
+
+it('uses only the admin login for staff setup and ignores arbitrary return URLs', () => {
+  m.setup = '&setup=admin&next=https://example.invalid';
+  render(<ResetPasswordPage />);
+  expect(screen.getByRole('button', { name: 'Set password' })).toBeEnabled();
+  expect(document.querySelector('a[href="/admin/login"]')).toBeTruthy();
 });

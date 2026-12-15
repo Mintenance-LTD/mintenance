@@ -278,26 +278,34 @@ describe('Critical Screens - Edge Cases', () => {
       });
     });
 
-    it('reflects a weak password in the strength meter', async () => {
-      setAuth();
+    it.each([
+      ['weak', '1 of 5 password requirements met'],
+      ['password', '2 of 5 password requirements met'],
+      ['Password1#', '4 of 5 password requirements met'],
+      ['PASSWORD1!', '4 of 5 password requirements met'],
+      [
+        'Password1!',
+        'Format requirements met. We’ll check for breaches when you submit.',
+      ],
+    ])(
+      'shows format progress without promising strength for %s',
+      async (value, progress) => {
+        setAuth();
 
-      const { getByTestId, getByText } = render(
-        <NavigationContainer>
-          <RegisterScreen />
-        </NavigationContainer>
-      );
+        const { getByTestId, getByText, queryByText } = render(
+          <NavigationContainer>
+            <RegisterScreen />
+          </NavigationContainer>
+        );
 
-      // 8 lowercase chars => strength score 1 => "Weak" label. (A 4-char
-      // value scores 0, which the meter renders as its empty fallback.)
-      await act(async () => {
-        fireEvent.changeText(getByTestId('password-input'), 'password');
-      });
+        await act(async () => {
+          fireEvent.changeText(getByTestId('password-input'), value);
+        });
 
-      // PasswordStrengthBar renders a "Weak" label for a low-entropy value.
-      await waitFor(() => {
-        expect(getByText(/weak/i)).toBeTruthy();
-      });
-    });
+        expect(getByText(progress)).toBeTruthy();
+        expect(queryByText(/^strong$/i)).toBeNull();
+      }
+    );
   });
 
   describe('JobPostingScreen', () => {

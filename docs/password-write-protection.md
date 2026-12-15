@@ -13,6 +13,14 @@ This implementation depends on an application-owned trigger on managed `auth.use
 3. The app passes a single-use value to the usual Supabase Auth operation. The trigger verifies that value against the incoming Auth hash, installs only the approved verifier and consumes approval in the same transaction. A subsequent approval replaces an earlier one for the same target. A 60-second deadline applies even if cleanup is delayed. New requests and the five-minute recovery cron purge expired entries.
 4. Ordinary password login continues to use the original password. Recovery needs recent verification. Implicit links use an OTP claim plus a corresponding recovery dispatch time. The generic OTP claim alone cannot distinguish every type of email verification.
 
+## Admin account setup
+
+The staff creation route still requires an administrator with recent MFA and an approved email domain. Native invite acceptance failed on the guarded staging database when Auth attempted a password write. Do not exempt invite or administrator writes from the trigger.
+
+The route creates an unconfirmed account with a checked random password, immediately discards the password and verifies the profile role before requesting a standard recovery email. A failure to confirm the role or request delivery triggers cleanup of that new account. Check the audit trail if cleanup fails. The email contains a password setup link. No initial password is sent. The setup flag on the reset page chooses the admin sign-in destination only. It confers no permission and supplies no recovery proof.
+
+For a controlled delivery test, verify the HTTPS app origin and the allowed `/reset-password?setup=admin` redirect, then use an authorised staging inbox. Verify receipt, breach rejection, password setup, redirection to `/admin/login`, staff MFA and sign-out. Check delivery separately from the API acknowledgement. Review any outstanding native invites before enabling enforcement.
+
 ## Staging checks
 
 The staging gateway source lives in `scripts/staging/mobile-api-relay`. Deploy only its `index.ts` and `handler.ts` as `mobile-api-relay` on the isolated staging project. The production beta function in `supabase/functions` has a different routing policy. Keep the configured QA IDs, revocation checks and server-only Vercel credential in place. Check that the protected native QA alias points to the reviewed staging preview before testing. The password endpoint verifies the Auth project in each approval.
