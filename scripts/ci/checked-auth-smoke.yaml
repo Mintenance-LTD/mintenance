@@ -75,16 +75,36 @@ name: Staging password entry points
     id: 'email-input'
 - inputText: 'simulator@example.invalid'
 - runFlow: finish-field.yaml
+- scrollUntilVisible:
+    element:
+      id: 'password-input'
+    direction: DOWN
+# On iOS verify the public fixture reached the correct new-password field.
+# This flow has no access to a real account login or a recovery link.
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - tapOn: 'eye-outline button'
+      - waitForAnimationToEnd
 - tapOn:
     id: 'password-input'
+- waitForAnimationToEnd
 - inputText: 'Password1!'
 - runFlow: finish-field.yaml
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - assertVisible: 'Password1!'
+      - tapOn: 'eye-off-outline button'
 - scrollUntilVisible:
     element:
       id: 'confirm-password-input'
     direction: DOWN
 - tapOn:
     id: 'confirm-password-input'
+- waitForAnimationToEnd
 - inputText: 'Password1!'
 - runFlow: finish-field.yaml
 - scrollUntilVisible:
