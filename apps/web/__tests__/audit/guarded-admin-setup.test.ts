@@ -90,7 +90,7 @@ it('requires recent staff verification, checks a disposable password and sends o
     })
   );
   expect(m.send).toHaveBeenCalledWith(email, {
-    redirectTo: 'https://example.invalid/reset-password?setup=admin',
+    redirectTo: 'https://example.invalid/reset-password',
   });
   expect(m.audit).toHaveBeenCalledOnce();
   expect(m.remove).not.toHaveBeenCalled();

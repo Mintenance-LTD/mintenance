@@ -17,9 +17,9 @@ This implementation depends on an application-owned trigger on managed `auth.use
 
 The staff creation route still requires an administrator with recent MFA and an approved email domain. Native invite acceptance failed on the guarded staging database when Auth attempted a password write. Do not exempt invite or administrator writes from the trigger.
 
-The route creates an unconfirmed account with a checked random password, immediately discards the password and verifies the profile role before requesting a standard recovery email. A failure to confirm the role or request delivery triggers cleanup of that new account. Check the audit trail if cleanup fails. The email contains a password setup link. No initial password is sent. The setup flag on the reset page chooses the admin sign-in destination only. It confers no permission and supplies no recovery proof.
+The route creates an unconfirmed account with a checked random password, immediately discards the password and verifies the profile role before requesting a standard recovery email. A failure to confirm the role or request delivery triggers cleanup of that new account. Check the audit trail if cleanup fails. The email contains a password setup link. No initial password is sent. Use the exact allowed recovery URL without query parameters. After successful recovery the saved profile role selects the sign-in page. Staff sign-in still requires MFA.
 
-For a controlled delivery test, verify the HTTPS app origin and the allowed `/reset-password?setup=admin` redirect, then use an authorised staging inbox. Verify receipt, breach rejection, password setup, redirection to `/admin/login`, staff MFA and sign-out. Check delivery separately from the API acknowledgement. Review any outstanding native invites before enabling enforcement.
+For a controlled delivery test, verify the HTTPS app origin and the allowed `/reset-password` redirect, then use an authorised staging inbox. Verify receipt, breach rejection, password setup, redirection to `/admin/login`, staff MFA and sign-out. Check delivery separately from the API acknowledgement. Review any outstanding native invites before enabling enforcement.
 
 ## Staging checks
 

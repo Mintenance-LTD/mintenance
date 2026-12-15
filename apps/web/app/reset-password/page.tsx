@@ -78,9 +78,7 @@ const fieldErrorStyle: React.CSSProperties = {
 export default function ResetPasswordPage() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  // Presentation only. Recovery proof is checked independently by the API.
-  const adminSetup = searchParams.get('setup') === 'admin';
-  const loginPath = adminSetup ? '/admin/login' : '/login';
+  const [loginPath, setLoginPath] = React.useState('/login');
   const { csrfToken, loading: csrfLoading } = useCSRF();
   const [accessToken, setAccessToken] = React.useState('');
   const [refreshToken, setRefreshToken] = React.useState('');
@@ -133,6 +131,12 @@ export default function ResetPasswordPage() {
     }
   }, [searchParams]);
 
+  useEffect(() => {
+    if (submitStatus !== 'success') return;
+    const timer = setTimeout(() => router.replace(loginPath), 2000);
+    return () => clearTimeout(timer);
+  }, [submitStatus, router, loginPath]);
+
   const onSubmit = async (data: ResetPasswordFormData) => {
     if (!accessToken || !refreshToken) {
       setErrorMessage(
@@ -176,10 +180,10 @@ export default function ResetPasswordPage() {
         );
       }
 
+      setLoginPath(
+        responseData.loginPath === '/admin/login' ? '/admin/login' : '/login'
+      );
       setSubmitStatus('success');
-      setTimeout(() => {
-        router.replace(loginPath);
-      }, 2000);
     } catch (error) {
       setErrorMessage(
         error instanceof Error
@@ -273,21 +277,27 @@ export default function ResetPasswordPage() {
               >
                 Your password has been updated. Redirecting you to sign in…
               </p>
+              <Link
+                href={loginPath}
+                style={{
+                  display: 'inline-block',
+                  marginTop: 16,
+                  textDecoration: 'underline',
+                }}
+              >
+                {loginPath === '/admin/login' ? 'Admin sign in' : 'Sign in now'}
+              </Link>
             </div>
           ) : (
             <>
               <h1 className='t-h2' style={{ marginBottom: 6 }}>
-                {adminSetup
-                  ? 'Set your admin password'
-                  : 'Create a new password'}
+                Create a new password
               </h1>
               <p
                 className='t-body'
                 style={{ marginBottom: 22, color: 'var(--me-ink-2)' }}
               >
-                {adminSetup
-                  ? 'Choose a password for your admin account. You’ll sign in through the admin portal.'
-                  : 'Use a unique password that you haven’t used elsewhere.'}
+                Use a unique password that you haven’t used elsewhere.
               </p>
 
               {submitStatus === 'error' && errorMessage && (
@@ -420,17 +430,13 @@ export default function ResetPasswordPage() {
                     !refreshToken
                   }
                 >
-                  {isSubmitting
-                    ? 'Saving password…'
-                    : adminSetup
-                      ? 'Set password'
-                      : 'Reset password'}
+                  {isSubmitting ? 'Saving password…' : 'Reset password'}
                 </button>
               </form>
 
               <div style={{ textAlign: 'center', marginTop: 18 }}>
                 <Link
-                  href={loginPath}
+                  href='/login'
                   style={{
                     display: 'inline-flex',
                     alignItems: 'center',

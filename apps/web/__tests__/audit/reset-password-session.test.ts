@@ -2,6 +2,8 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import { NextRequest } from 'next/server';
 const m = vi.hoisted(() => ({
   session: vi.fn(),
+  profile: vi.fn(),
+  filter: vi.fn(),
   rpc: vi.fn(),
   update: vi.fn(),
   signOut: vi.fn(),
@@ -9,7 +11,10 @@ const m = vi.hoisted(() => ({
 }));
 vi.mock('bcryptjs', () => ({ default: { hash: async () => 'verifier' } }));
 vi.mock('@/lib/api/supabaseServer', () => ({
-  serverSupabase: { rpc: m.rpc },
+  serverSupabase: {
+    rpc: m.rpc,
+    from: () => ({ select: () => ({ eq: m.filter }) }),
+  },
   createAnonClient: () => ({
     auth: { setSession: m.session, updateUser: m.update, signOut: m.signOut },
   }),
@@ -48,6 +53,8 @@ const request = (body: unknown) =>
   });
 beforeEach(() => {
   m.breach.mockResolvedValue({ checked: true, isBreached: false });
+  m.filter.mockReturnValue({ single: m.profile });
+  m.profile.mockResolvedValue({ data: { role: 'homeowner' }, error: null });
   m.session.mockResolvedValue({
     data: { user, session: { user, access_token: accessToken } },
     error: null,
@@ -164,3 +171,26 @@ it('requires the recovery dispatch for implicit OTP links', async () => {
   ).rejects.toMatchObject({ statusCode: 400 });
   expect(m.rpc).not.toHaveBeenCalled();
 });
+
+it.each(['admin', 'contractor', 'unavailable'])(
+  'selects a fixed login after verified %s recovery',
+  async (role) => {
+    if (role === 'unavailable')
+      m.profile.mockRejectedValueOnce(new Error('network'));
+    else m.profile.mockResolvedValueOnce({ data: { role }, error: null });
+    const response = await POST(
+      request({
+        accessToken,
+        refreshToken: 'synthetic-refresh',
+        password: 'Fresh-Password!7429',
+      }),
+      {} as never
+    );
+    expect(m.filter).toHaveBeenCalledWith('id', 'synthetic-user');
+    expect(await response.json()).toMatchObject({
+      success: true,
+      loginPath: role === 'admin' ? '/admin/login' : '/login',
+    });
+    expect(m.signOut).toHaveBeenCalled();
+  }
+);

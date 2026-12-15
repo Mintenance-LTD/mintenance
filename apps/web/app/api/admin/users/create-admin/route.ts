@@ -87,7 +87,7 @@ export const POST = withApiHandler(
     if (!appUrl.success || new URL(appUrl.data).protocol !== 'https:') {
       throw new InternalServerError('Admin setup URL is unavailable');
     }
-    const setup = new URL('/reset-password?setup=admin', appUrl.data);
+    const setup = new URL('/reset-password', appUrl.data);
     // Separate random byte pairs to avoid the validator's three-character
     // sequences. 22 random bytes plus separators and prefix fit in 72 bytes.
     const password = await preparePasswordWrite(

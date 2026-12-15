@@ -61,9 +61,24 @@ it('does not allow submission without a CSRF token', () => {
   expect(screen.getByRole('button', { name: 'Reset password' })).toBeDisabled();
 });
 
-it('uses only the admin login for staff setup and ignores arbitrary return URLs', () => {
+it.each([
+  ['/admin/login', 'Admin sign in', '/admin/login'],
+  ['https://example.invalid', 'Sign in now', '/login'],
+])('keeps sign-in on the app for %s', async (loginPath, label, expected) => {
   m.setup = '&setup=admin&next=https://example.invalid';
+  m.fetch.mockResolvedValueOnce({
+    ok: true,
+    json: async () => ({ success: true, loginPath }),
+  });
   render(<ResetPasswordPage />);
-  expect(screen.getByRole('button', { name: 'Set password' })).toBeEnabled();
-  expect(document.querySelector('a[href="/admin/login"]')).toBeTruthy();
+  for (const name of ['New password', 'Confirm new password']) {
+    fireEvent.change(screen.getByLabelText(name), {
+      target: { value: 'Fresh-Password!7429' },
+    });
+  }
+  fireEvent.click(screen.getByRole('button', { name: 'Reset password' }));
+  expect(await screen.findByRole('link', { name: label })).toHaveAttribute(
+    'href',
+    expected
+  );
 });

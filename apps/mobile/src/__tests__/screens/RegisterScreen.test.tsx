@@ -448,6 +448,40 @@ describe('RegisterScreen', () => {
     expect(queryByText(PRIVACY_POLICY_TEXT)).toBeNull();
   });
 
+  it('keeps the two secret inputs independent when moving through the form and toggling visibility', () => {
+    const { getByTestId, getByLabelText, queryByTestId } = render(
+      <RegisterScreen />
+    );
+    const email = getByTestId('email-input');
+    const password = getByTestId('password-input');
+    const confirmation = getByTestId('confirm-password-input');
+    for (const input of [email, password]) {
+      expect(input.props.returnKeyType).toBe('next');
+      expect(input.props.submitBehavior).toBe('submit');
+    }
+    for (const input of [password, confirmation]) {
+      expect(input.props.autoCapitalize).toBe('none');
+      expect(input.props.autoCorrect).toBe(false);
+      expect(input.props.spellCheck).toBe(false);
+    }
+    expect(confirmation.props.returnKeyType).toBe('done');
+    expect(confirmation.props.submitBehavior).toBe('blurAndSubmit');
+    fireEvent.changeText(password, 'short');
+    expect(getByTestId('password-format-incomplete')).toBeTruthy();
+    fireEvent.changeText(password, 'Password1!');
+    expect(getByTestId('password-format-ready')).toBeTruthy();
+    fireEvent.changeText(confirmation, 'different');
+    fireEvent.press(getByLabelText('Show password'));
+    expect(password.props.secureTextEntry).toBe(false);
+    expect(confirmation.props.secureTextEntry).toBe(true);
+    fireEvent.press(getByLabelText('Hide password'));
+    expect(password.props.secureTextEntry).toBe(true);
+    expect(password.props.value).toBe('Password1!');
+    expect(confirmation.props.value).toBe('different');
+    fireEvent.changeText(password, '');
+    expect(queryByTestId('password-format-ready')).toBeNull();
+  });
+
   it('renders the password input as secured by default', () => {
     const { getByTestId } = render(<RegisterScreen />);
 

@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { hasRecentRecovery } from '@/lib/recovery-session';
-import { createAnonClient } from '@/lib/api/supabaseServer';
+import { createAnonClient, serverSupabase } from '@/lib/api/supabaseServer';
 import { checkPasswordResetRateLimit } from '@/lib/rate-limiter';
 import { logger } from '@mintenance/shared';
 import { isSupabaseConfigured } from '@/lib/supabase';
@@ -130,6 +130,23 @@ export const POST = withApiHandler(
     // Sign out the user
     await supabase.auth.signOut();
 
+    // The provider only allows the exact recovery URL. Resolve the next
+    // screen after recovery, without trusting client role or redirect hints.
+    // A profile outage must not report a completed password change as failed.
+    let loginPath = '/login';
+    try {
+      const { data, error } = await serverSupabase
+        .from('profiles')
+        .select('role')
+        .eq('id', recovery.user.id)
+        .single();
+      if (!error && data?.role === 'admin') loginPath = '/admin/login';
+    } catch {
+      logger.warn('Sign-in destination unavailable after recovery', {
+        service: 'auth',
+      });
+    }
+
     logger.info('Password reset successful', {
       service: 'auth',
       userId: userData?.user?.id,
@@ -138,10 +155,11 @@ export const POST = withApiHandler(
     return NextResponse.json(
       {
         success: true,
+        loginPath,
         message:
           'Password reset successful. Please log in with your new password.',
       },
-      { status: 200 }
+      { status: 200, headers: { 'Cache-Control': 'no-store' } }
     );
   }
 );
