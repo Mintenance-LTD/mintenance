@@ -58,3 +58,68 @@ name: Staging password entry points
     id: 'first-name-input'
 - assertVisible:
     id: 'confirm-password-input'
+# This public example passes the local rules and fails the hosted breach
+# check. Only use the pinned staging packages and a reserved invalid address.
+- scrollUntilVisible:
+    element:
+      id: 'password-input'
+    direction: UP
+- tapOn:
+    id: 'password-input'
+- eraseText: 4
+- inputText: 'Password1!'
+- hideKeyboard
+- scrollUntilVisible:
+    element:
+      id: 'confirm-password-input'
+    direction: DOWN
+- tapOn:
+    id: 'confirm-password-input'
+- eraseText: 9
+- inputText: 'Password1!'
+- hideKeyboard
+- scrollUntilVisible:
+    element:
+      id: 'terms-checkbox'
+    direction: DOWN
+- tapOn:
+    id: 'terms-checkbox'
+- scrollUntilVisible:
+    element:
+      id: 'register-button'
+    direction: DOWN
+- tapOn:
+    id: 'register-button'
+- extendedWaitUntil:
+    visible:
+      id: 'first-name-input'
+    timeout: 10000
+- tapOn:
+    id: 'first-name-input'
+- inputText: 'Synthetic'
+- hideKeyboard
+- tapOn:
+    id: 'last-name-input'
+- inputText: 'Test'
+- hideKeyboard
+- scrollUntilVisible:
+    element:
+      id: 'register-button'
+    direction: DOWN
+- tapOn:
+    id: 'register-button'
+- extendedWaitUntil:
+    visible:
+      id: 'phone-input'
+    timeout: 10000
+- scrollUntilVisible:
+    element:
+      id: 'register-button'
+    direction: DOWN
+- tapOn:
+    id: 'register-button'
+- extendedWaitUntil:
+    visible: '.*appeared in a data breach.*'
+    timeout: 30000
+- assertNotVisible:
+    id: 'register-success-banner'
