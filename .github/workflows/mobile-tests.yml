@@ -2,6 +2,12 @@ name: Mobile App Testing
 
 on:
   workflow_dispatch:
+    inputs:
+      intel_simulator:
+        description: Use a standard Intel Mac if hosted ARM simulators are unavailable
+        required: false
+        type: boolean
+        default: false
   push:
     branches: [main, develop]
     paths:
@@ -364,11 +370,11 @@ jobs:
 
   e2e-ios:
     name: E2E Tests (iOS)
-    runs-on: macos-latest
+    runs-on: ${{ inputs.intel_simulator && 'macos-15-intel' || 'macos-latest' }}
     needs: [unit-tests, e2e-secrets-gate]
     # Draft PRs run JavaScript tests without compiling native apps.
     if: (github.event_name != 'pull_request' || github.event.pull_request.draft == false) && needs.e2e-secrets-gate.outputs.has-staging == 'true' && (github.ref == 'refs/heads/main' || github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch')
-    timeout-minutes: 90
+    timeout-minutes: ${{ inputs.intel_simulator && 120 || 90 }}
     env:
       MINTENANCE_AGENCY_DEVICE_QA: '1'
       MOBILE_E2E_AUTH_FIRST: '1'
