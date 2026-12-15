@@ -315,6 +315,12 @@ test('both device jobs select embedded staging builds with the same relay', () =
       );
       assert.equal(emulator.with['force-avd-creation'], true);
       assert.equal(emulator.with.target, 'default');
+      const commands = emulator.with.script.trim().split('\n');
+      const check = commands.indexOf(
+        'python3 scripts/ci/smoke-android-qa.py --detox'
+      );
+      assert.ok(check >= 0 && commands[check + 1].includes('detox test '));
+      assert.ok(steps.some((step) => step.run?.includes('./gradlew --stop')));
       assert.equal(emulator.with['ram-size'], '3072M');
       assert.equal(emulator.with.cores, 2);
       assert.match(emulator.with.script, /adb -e wait-for-device/);
