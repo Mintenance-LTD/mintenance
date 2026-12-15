@@ -16,14 +16,21 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - runner: ubuntu-latest
+            platform: android
+            build: 41d2a5fa-12af-4d86-9850-0068a23ed001
+            profile: agency-qa-android
+            app: com.mintenance.app.staging
+            sha: 2b4730550bc9d9a099227f13bbf227e6d3f5ab9176c0d7b273422003f02106fd
           - runner: macos-latest
             platform: ios
             build: ebcc5631-ccae-402c-b64d-8527777c2022
             profile: agency-qa-ios-simulator
             app: com.mintenance.app
             sha: 868b27c8392b0db3f4f70009a710913582200a98285bac3e49daf6c791cc178b
+    name: Password entry (${{ matrix.platform }})
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 20
+    timeout-minutes: 30
     env:
       APP_ID: ${{ matrix.app }}
       MAESTRO_CLI_NO_ANALYTICS: '1'
