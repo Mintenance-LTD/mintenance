@@ -6,6 +6,7 @@ on:
       - .github/workflows/checked-auth-smoke.yml
       - scripts/ci/checked-auth-smoke.yaml
       - scripts/ci/finish-field.yaml
+      - scripts/ci/public-password.yaml
       - scripts/ci/checked-account.yaml
       - scripts/ci/checked-account.cjs
 

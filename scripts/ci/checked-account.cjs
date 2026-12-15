@@ -48,6 +48,41 @@ for (const [role, action] of [
   if (r.status !== 0) {
     process.exitCode = 1;
     const output = (r.stdout || '') + (r.stderr || '');
+    // Use a fixed allowlist. A screenshot or raw hierarchy can expose
+    // the account, private job details or authentication state.
+    const probe = spawnSync('maestro', ['hierarchy'], {
+      env: child,
+      stdio: ['ignore', 'pipe', 'pipe'],
+      encoding: 'utf8',
+      timeout: 90000,
+      maxBuffer: 4 * 1024 * 1024,
+    });
+    const markers = [
+      'login-screen',
+      'login-submit',
+      'login-error-banner',
+      'home-screen',
+      'home-scroll-view',
+      'Home tab',
+      'Jobs tab',
+      'Find jobs',
+      'Post a job',
+      'Not Now',
+      'Skip for now',
+      'Save Password',
+      'Screen Error',
+      'Oops! Something went wrong',
+      'Take a quick tour',
+      'Verification code',
+      'Sign in to an existing account',
+    ];
+    console.info(
+      role,
+      'screen after failure',
+      probe.status === 0
+        ? markers.filter((marker) => probe.stdout.includes(marker))
+        : 'unavailable'
+    );
     const checkpoints = [
       'Launch app',
       'email-input',

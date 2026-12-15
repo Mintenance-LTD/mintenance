@@ -43,7 +43,7 @@ name: Staging password entry points
     id: '^password-input$'
     retryTapIfNoChange: true
 - waitForAnimationToEnd
-- inputText: 'Password1!'
+- runFlow: public-password.yaml
 - extendedWaitUntil:
     visible: 'Strong'
     timeout: 10000
@@ -55,7 +55,7 @@ name: Staging password entry points
 - tapOn:
     id: 'confirm-password-input'
 - waitForAnimationToEnd
-- inputText: 'Password1!'
+- runFlow: public-password.yaml
 - runFlow: finish-field.yaml
 - scrollUntilVisible:
     element:
