@@ -5,6 +5,8 @@ on:
     paths:
       - .github/workflows/checked-auth-smoke.yml
       - scripts/ci/checked-auth-smoke.yaml
+      - scripts/ci/checked-account.yaml
+      - scripts/ci/checked-account.cjs
 
 permissions:
   contents: read
@@ -30,12 +32,12 @@ jobs:
             sha: 868b27c8392b0db3f4f70009a710913582200a98285bac3e49daf6c791cc178b
     name: Password entry (${{ matrix.platform }})
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 30
+    timeout-minutes: 50
     env:
       APP_ID: ${{ matrix.app }}
       MAESTRO_CLI_NO_ANALYTICS: '1'
       MAESTRO_CLI_NO_UPDATE_CHECK: '1'
-      MAESTRO_DRIVER_STARTUP_TIMEOUT: '120000'
+      MAESTRO_DRIVER_STARTUP_TIMEOUT: '600000'
       MAESTRO_CLI_NO_CLOUD: 'true'
     steps:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
@@ -94,8 +96,21 @@ jobs:
           test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$bundle/Info.plist")" = "$APP_ID"
           xcrun simctl install "$device" "$bundle"
           maestro --device "$device" test -e APP_ID="$APP_ID" scripts/ci/checked-auth-smoke.yaml
+      - name: Check iOS staging roles
+        if: matrix.platform == 'ios'
+        env:
+          MOBILE_E2E_HOMEOWNER_EMAIL: ${{ secrets.MOBILE_E2E_HOMEOWNER_EMAIL }}
+          MOBILE_E2E_HOMEOWNER_PASSWORD: ${{ secrets.MOBILE_E2E_HOMEOWNER_PASSWORD }}
+          MOBILE_E2E_CONTRACTOR_EMAIL: ${{ secrets.MOBILE_E2E_CONTRACTOR_EMAIL }}
+          MOBILE_E2E_CONTRACTOR_PASSWORD: ${{ secrets.MOBILE_E2E_CONTRACTOR_PASSWORD }}
+        run: node scripts/ci/checked-account.cjs
       - name: Test Android 14 emulator
         if: matrix.platform == 'android'
+        env:
+          MOBILE_E2E_HOMEOWNER_EMAIL: ${{ secrets.MOBILE_E2E_HOMEOWNER_EMAIL }}
+          MOBILE_E2E_HOMEOWNER_PASSWORD: ${{ secrets.MOBILE_E2E_HOMEOWNER_PASSWORD }}
+          MOBILE_E2E_CONTRACTOR_EMAIL: ${{ secrets.MOBILE_E2E_CONTRACTOR_EMAIL }}
+          MOBILE_E2E_CONTRACTOR_PASSWORD: ${{ secrets.MOBILE_E2E_CONTRACTOR_PASSWORD }}
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
         with:
           api-level: 34
@@ -108,3 +123,4 @@ jobs:
           script: |
             python3 scripts/ci/smoke-android-qa.py
             maestro test -e APP_ID="$APP_ID" scripts/ci/checked-auth-smoke.yaml
+            node scripts/ci/checked-account.cjs

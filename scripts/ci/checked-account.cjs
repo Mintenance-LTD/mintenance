@@ -1,0 +1,68 @@
+// This runs only on the disposable hosted simulator after checking the signed package.
+// Maestro can include entered values in its output. Never stream logs or upload traces.
+const { spawnSync } = require('node:child_process');
+const env = process.env;
+if (
+  env.GITHUB_ACTIONS !== 'true' ||
+  env.RUNNER_ENVIRONMENT !== 'github-hosted' ||
+  env.GITHUB_REPOSITORY !== 'Mintenance-LTD/mintenance' ||
+  env.GITHUB_REF !== 'refs/heads/qa/checked-auth-simulators' ||
+  !['com.mintenance.app.staging', 'com.mintenance.app'].includes(env.APP_ID)
+)
+  throw Error('Disposable QA devices only');
+const child = Object.fromEntries(
+  Object.entries(env).filter(([key]) => !key.startsWith('MOBILE_E2E_'))
+);
+for (const [role, action] of [
+  ['HOMEOWNER', 'Post a job'],
+  ['CONTRACTOR', 'Find jobs'],
+]) {
+  const email = env['MOBILE_E2E_' + role + '_EMAIL'],
+    password = env['MOBILE_E2E_' + role + '_PASSWORD'];
+  if (!email || !password) throw Error('Missing staging fixtures');
+  const r = spawnSync(
+    'maestro',
+    [
+      'test',
+      '-e',
+      'APP_ID=' + env.APP_ID,
+      '-e',
+      'ROLE_ACTION=' + action,
+      'scripts/ci/checked-account.yaml',
+    ],
+    {
+      env: {
+        ...child,
+        MAESTRO_FIXTURE_EMAIL: email,
+        MAESTRO_FIXTURE_PASSWORD: password,
+      },
+      stdio: ['ignore', 'pipe', 'pipe'],
+      encoding: 'utf8',
+      timeout: 12 * 60 * 1000,
+    }
+  );
+  if (r.status !== 0) {
+    process.exitCode = 1;
+    const output = (r.stdout || '') + (r.stderr || '');
+    const checkpoints = [
+      'Launch app',
+      'email-input',
+      'password-input',
+      'login-submit',
+      action,
+      'home-screen',
+      'login-error-banner',
+    ];
+    const passed = checkpoints.filter((key) =>
+      output
+        .split('\n')
+        .some((line) => line.includes(key) && line.includes('COMPLETED'))
+    );
+    console.error(
+      role,
+      'last completed checks:',
+      passed.join(', ') || 'none',
+      r.error?.code === 'ETIMEDOUT' ? 'timeout' : ''
+    );
+  } else console.log(role, 'dashboard and primary action visible');
+}
