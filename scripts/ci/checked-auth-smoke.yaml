@@ -35,11 +35,11 @@ name: Staging password entry points
 - tapOn:
     id: 'email-input'
 - inputText: 'simulator@example.invalid'
-- hideKeyboard
+- runFlow: finish-field.yaml
 - tapOn:
     id: 'password-input'
 - inputText: 'weak'
-- hideKeyboard
+- runFlow: finish-field.yaml
 - scrollUntilVisible:
     element:
       id: 'confirm-password-input'
@@ -47,7 +47,7 @@ name: Staging password entry points
 - tapOn:
     id: 'confirm-password-input'
 - inputText: 'different'
-- hideKeyboard
+- runFlow: finish-field.yaml
 - scrollUntilVisible:
     element:
       id: 'register-button'
@@ -74,11 +74,11 @@ name: Staging password entry points
 - tapOn:
     id: 'email-input'
 - inputText: 'simulator@example.invalid'
-- hideKeyboard
+- runFlow: finish-field.yaml
 - tapOn:
     id: 'password-input'
 - inputText: 'Password1!'
-- hideKeyboard
+- runFlow: finish-field.yaml
 - scrollUntilVisible:
     element:
       id: 'confirm-password-input'
@@ -86,13 +86,14 @@ name: Staging password entry points
 - tapOn:
     id: 'confirm-password-input'
 - inputText: 'Password1!'
-- hideKeyboard
+- runFlow: finish-field.yaml
 - scrollUntilVisible:
     element:
       id: 'terms-checkbox'
     direction: DOWN
 - tapOn:
     id: 'terms-checkbox'
+- waitForAnimationToEnd
 - scrollUntilVisible:
     element:
       id: 'register-button'
@@ -107,11 +108,11 @@ name: Staging password entry points
 - tapOn:
     id: 'first-name-input'
 - inputText: 'Synthetic'
-- hideKeyboard
+- runFlow: finish-field.yaml
 - tapOn:
     id: 'last-name-input'
 - inputText: 'Test'
-- hideKeyboard
+- runFlow: finish-field.yaml
 - scrollUntilVisible:
     element:
       id: 'register-button'

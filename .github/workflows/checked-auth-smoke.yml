@@ -5,6 +5,7 @@ on:
     paths:
       - .github/workflows/checked-auth-smoke.yml
       - scripts/ci/checked-auth-smoke.yaml
+      - scripts/ci/finish-field.yaml
       - scripts/ci/checked-account.yaml
       - scripts/ci/checked-account.cjs
 
@@ -84,7 +85,8 @@ jobs:
             echo "JAVA_HOME=$JAVA_HOME_17_X64" >> "$GITHUB_ENV"
             sudo setfacl -m "u:$USER:rw" /dev/kvm
           fi
-      - name: Test iOS simulator
+      - name: Install verified iOS simulator package
+        id: install_ios
         if: matrix.platform == 'ios'
         run: |
           device=$(xcrun simctl list devices available -j | jq -er '[.devices[] | .[] | select(.name | startswith("iPhone"))][0].udid')
@@ -95,9 +97,27 @@ jobs:
           bundle=$(find "$RUNNER_TEMP/app" -type d -name '*.app' -prune | head -1)
           test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$bundle/Info.plist")" = "$APP_ID"
           xcrun simctl install "$device" "$bundle"
-          maestro --device "$device" test -e APP_ID="$APP_ID" scripts/ci/checked-auth-smoke.yaml
-      - name: Check iOS staging roles
+          echo "QA_DEVICE=$device" >> "$GITHUB_ENV"
+      - name: Test iOS simulator
         if: matrix.platform == 'ios'
+        run: |
+          if ! maestro --device "$QA_DEVICE" test -e APP_ID="$APP_ID" scripts/ci/checked-auth-smoke.yaml; then
+            # Only record fixed public validation labels, never raw hierarchies or inputs.
+            maestro --device "$QA_DEVICE" hierarchy 2>/dev/null | node -e '
+              const tree = require("node:fs").readFileSync(0, "utf8");
+              for (const marker of ["Email is required", "valid email", "Password is required",
+                "Must be at least", "Must include an uppercase", "Must include a lowercase",
+                "Must include a number", "Must include a special", "Passwords do not match",
+                "Please accept the terms", "register-error-banner", "terms-checkbox",
+                "Create your account", "Your Name", "first-name-input", "phone-input",
+                "appeared in a data breach", "Strong Password", "Save Password",
+                "Use Other Options", "AutoFill", "Not Now"]) {
+                if (tree.includes(marker)) console.log("Visible marker", marker);
+              }'
+            exit 1
+          fi
+      - name: Check iOS staging roles
+        if: "!cancelled() && matrix.platform == 'ios' && steps.install_ios.outcome == 'success'"
         env:
           MOBILE_E2E_HOMEOWNER_EMAIL: ${{ secrets.MOBILE_E2E_HOMEOWNER_EMAIL }}
           MOBILE_E2E_HOMEOWNER_PASSWORD: ${{ secrets.MOBILE_E2E_HOMEOWNER_PASSWORD }}
