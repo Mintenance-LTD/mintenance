@@ -32,72 +32,22 @@ name: Staging password entry points
     visible:
       id: 'email-input'
     timeout: 10000
+# Start the hosted check in a clean registration form. Never display the
+# password. The pinned build's four-rule meter proves the onChange event
+# reached the password field, not a different active input or a stale screen.
+- assertVisible: 'Create your account'
 - tapOn:
-    id: 'email-input'
+    id: '^email-input$'
 - inputText: 'simulator@example.invalid'
-- runFlow: finish-field.yaml
 - tapOn:
-    id: 'password-input'
-- inputText: 'weak'
-- runFlow: finish-field.yaml
-- scrollUntilVisible:
-    element:
-      id: 'confirm-password-input'
-    direction: DOWN
-- tapOn:
-    id: 'confirm-password-input'
-- inputText: 'different'
-- runFlow: finish-field.yaml
-- scrollUntilVisible:
-    element:
-      id: 'register-button'
-    direction: DOWN
-- tapOn:
-    id: 'register-button'
-- assertNotVisible:
-    id: 'first-name-input'
-- assertVisible:
-    id: 'confirm-password-input'
-# This public example passes the local rules and fails the hosted breach
-# check. Only use the pinned staging packages and a reserved invalid address.
-# Start with empty secure fields so the result is independent of cursor position.
-- tapOn: 'Close registration'
-- scrollUntilVisible:
-    element:
-      text: 'Create Account|Create account|Sign up.*'
-    direction: DOWN
-- tapOn: 'Create Account|Create account|Sign up.*'
-- extendedWaitUntil:
-    visible:
-      id: 'email-input'
-    timeout: 10000
-- tapOn:
-    id: 'email-input'
-- inputText: 'simulator@example.invalid'
-- runFlow: finish-field.yaml
-- scrollUntilVisible:
-    element:
-      id: 'password-input'
-    direction: DOWN
-# On iOS verify the public fixture reached the correct new-password field.
-# This flow has no access to a real account login or a recovery link.
-- runFlow:
-    when:
-      platform: iOS
-    commands:
-      - tapOn: 'eye-outline button'
-      - waitForAnimationToEnd
-- tapOn:
-    id: 'password-input'
+    id: '^password-input$'
+    retryTapIfNoChange: true
 - waitForAnimationToEnd
 - inputText: 'Password1!'
+- extendedWaitUntil:
+    visible: 'Strong'
+    timeout: 10000
 - runFlow: finish-field.yaml
-- runFlow:
-    when:
-      platform: iOS
-    commands:
-      - assertVisible: 'Password1!'
-      - tapOn: 'eye-off-outline button'
 - scrollUntilVisible:
     element:
       id: 'confirm-password-input'
@@ -154,3 +104,43 @@ name: Staging password entry points
     timeout: 30000
 - assertNotVisible:
     id: 'register-success-banner'
+
+# Exercise local validation on a fresh form after the hosted check.
+- tapOn: 'Previous step'
+- tapOn: 'Previous step'
+- tapOn: 'Close registration'
+- scrollUntilVisible:
+    element:
+      text: 'Create Account|Create account|Sign up.*'
+    direction: DOWN
+- tapOn: 'Create Account|Create account|Sign up.*'
+- extendedWaitUntil:
+    visible:
+      id: 'email-input'
+    timeout: 10000
+- tapOn:
+    id: 'email-input'
+- inputText: 'simulator@example.invalid'
+- tapOn:
+    id: 'password-input'
+- inputText: 'weakpass'
+- assertVisible: 'Weak'
+- runFlow: finish-field.yaml
+- scrollUntilVisible:
+    element:
+      id: 'confirm-password-input'
+    direction: DOWN
+- tapOn:
+    id: 'confirm-password-input'
+- inputText: 'different'
+- runFlow: finish-field.yaml
+- scrollUntilVisible:
+    element:
+      id: 'register-button'
+    direction: DOWN
+- tapOn:
+    id: 'register-button'
+- assertNotVisible:
+    id: 'first-name-input'
+- assertVisible:
+    id: 'confirm-password-input'

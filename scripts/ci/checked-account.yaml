@@ -16,10 +16,13 @@ name: Signed-in staging dashboard
     timeout: 20000
 - tapOn:
     id: 'email-input'
+- waitForAnimationToEnd
 - inputText: ${MAESTRO_FIXTURE_EMAIL}
 - tapOn:
     id: 'password-input'
+- waitForAnimationToEnd
 - inputText: ${MAESTRO_FIXTURE_PASSWORD}
+- waitForAnimationToEnd
 # Go on a secure iOS input submits the form. Do not tap submit a second time.
 - runFlow:
     when:

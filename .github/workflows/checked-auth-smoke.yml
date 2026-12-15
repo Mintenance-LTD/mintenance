@@ -113,7 +113,8 @@ jobs:
                 "Please accept the terms", "register-error-banner", "terms-checkbox",
                 "Create your account", "Your Name", "first-name-input", "phone-input",
                 "appeared in a data breach", "Strong Password", "Save Password",
-                "Use Other Options", "AutoFill", "Not Now"]) {
+                "Use Other Options", "AutoFill", "Not Now", "Weak", "Strong", "Fair", "Good",
+                "eye-off-outline", "confirm-password-input", "Email is invalid"]) {
                 if (tree.includes(marker)) console.log("Visible marker", marker);
               }'
             exit 1
