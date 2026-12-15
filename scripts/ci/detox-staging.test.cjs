@@ -10,14 +10,17 @@ const { runAcceptance } = require('../../apps/mobile/e2e/with-fixtures.cjs');
 
 test('Node can load every Detox suite with the real Jest transform before building devices', () => {
   // Collect test definitions only. Never run the device actions outside Detox.
-  // Use roots + a relative regex because absolute Jest globs omit hidden worktrees.
   const mobile = path.resolve(__dirname, '../../apps/mobile');
   const e2e = path.join(mobile, 'e2e');
-  const { transform } = require('../../apps/mobile/e2e/jest.config.js');
+  const {
+    roots,
+    testMatch,
+    transform,
+  } = require('../../apps/mobile/e2e/jest.config.js');
   const config = {
     rootDir: mobile,
-    roots: ['<rootDir>/e2e'],
-    testRegex: '[.]test[.](ts|js)$',
+    roots,
+    testMatch,
     transform,
     testEnvironment: 'node',
   };
