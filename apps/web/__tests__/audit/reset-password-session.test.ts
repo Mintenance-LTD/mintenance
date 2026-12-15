@@ -26,8 +26,21 @@ vi.mock('@mintenance/auth', () => ({
   checkPasswordBreach: m.breach,
 }));
 import { POST } from '@/app/api/auth/reset-password/route';
-const accessToken =
-  'syntheticheader.syntheticrecoverypayloadlongenough.synthetic-signature';
+const user = {
+  id: 'synthetic-user',
+  recovery_sent_at: new Date(Date.now() - 60000).toISOString(),
+};
+function sessionToken(
+  method: string,
+  timestamp = Math.floor(Date.now() / 1000),
+  sub = user.id
+) {
+  const payload = Buffer.from(
+    JSON.stringify({ sub, amr: [{ method, timestamp }] })
+  ).toString('base64url');
+  return 'syntheticheader.' + payload + '.synthetic-signature';
+}
+const accessToken = sessionToken('otp');
 const request = (body: unknown) =>
   new NextRequest('http://localhost/api/auth/reset-password', {
     method: 'POST',
@@ -36,7 +49,7 @@ const request = (body: unknown) =>
 beforeEach(() => {
   m.breach.mockResolvedValue({ checked: true, isBreached: false });
   m.session.mockResolvedValue({
-    data: { user: { id: 'synthetic-user' } },
+    data: { user, session: { user, access_token: accessToken } },
     error: null,
   });
   m.rpc.mockResolvedValue({ data: 'Mw1!' + 'a'.repeat(64), error: null });
@@ -102,4 +115,52 @@ it('does not change a password when Supabase rejects the recovery session', asyn
     )
   ).rejects.toThrow('Invalid or expired reset link');
   expect(m.update).not.toHaveBeenCalled();
+});
+
+it.each([
+  sessionToken('password'),
+  sessionToken('oauth'),
+  sessionToken('otp', Math.floor(Date.now() / 1000) - 1800),
+  sessionToken('recovery', Math.floor(Date.now() / 1000) + 120),
+  sessionToken('otp', undefined, 'another-user'),
+])(
+  'rejects unrelated or stale sessions before preparing a write',
+  async (token) => {
+    m.session.mockResolvedValue({
+      data: { user, session: { user, access_token: token } },
+      error: null,
+    });
+    await expect(
+      POST(
+        request({
+          accessToken: token,
+          refreshToken: 'synthetic-refresh',
+          password: 'Fresh-Password!7429',
+        }),
+        {} as never
+      )
+    ).rejects.toMatchObject({ statusCode: 400 });
+    expect(m.rpc).not.toHaveBeenCalled();
+    expect(m.update).not.toHaveBeenCalled();
+  }
+);
+it('requires the recovery dispatch for implicit OTP links', async () => {
+  m.session.mockResolvedValue({
+    data: {
+      user: { id: user.id },
+      session: { user, access_token: accessToken },
+    },
+    error: null,
+  });
+  await expect(
+    POST(
+      request({
+        accessToken,
+        refreshToken: 'synthetic-refresh',
+        password: 'Fresh-Password!7429',
+      }),
+      {} as never
+    )
+  ).rejects.toMatchObject({ statusCode: 400 });
+  expect(m.rpc).not.toHaveBeenCalled();
 });

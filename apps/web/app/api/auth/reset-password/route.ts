@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
+import { hasRecentRecovery } from '@/lib/recovery-session';
 import { createAnonClient } from '@/lib/api/supabaseServer';
 import { checkPasswordResetRateLimit } from '@/lib/rate-limiter';
 import { logger } from '@mintenance/shared';
@@ -94,7 +95,12 @@ export const POST = withApiHandler(
         refresh_token: refreshToken,
       });
 
-    if (sessionError || !recovery?.user?.id) {
+    if (
+      sessionError ||
+      !recovery?.user?.id ||
+      recovery.session?.access_token !== accessToken ||
+      !hasRecentRecovery(recovery.session, recovery.user)
+    ) {
       logger.warn('Invalid or expired password reset token', {
         service: 'auth',
         error: sessionError?.message,
@@ -112,10 +118,12 @@ export const POST = withApiHandler(
         }),
       });
 
-    if (updateError) {
-      logger.error('Password update error', updateError, { service: 'auth' });
+    if (updateError || userData?.user?.id !== recovery.user.id) {
+      logger.error('Password update could not be confirmed', undefined, {
+        service: 'auth',
+      });
       throw new BadRequestError(
-        updateError.message || 'Failed to reset password'
+        'Failed to reset password. Please request a new reset link.'
       );
     }
 

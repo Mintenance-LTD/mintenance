@@ -42,6 +42,18 @@ run('npm run build --workspace=packages/design-tokens --if-present');
 run('npm run build --workspace=packages/security --if-present');
 run('npm run build --workspace=packages/shared-ui --if-present');
 
+// One-shot check for the isolated QA preview only. No email is sent.
+if (
+  process.env.VERCEL_ENV === 'preview' &&
+  process.env.VERCEL_GIT_COMMIT_REF === 'fix/launch-security-release-oct30' &&
+  process.env.VERCEL_GIT_COMMIT_MESSAGE?.startsWith('[guard-qa]') &&
+  process.env.NEXT_PUBLIC_SUPABASE_URL?.replace(/\/$/,'') === 'https://pzothyoipifjwnypzcuv.supabase.co'
+) {
+  run('npx tsx ../../scripts/db-tests/password-guard-hosted.cts --isolated-staging', {
+    cwd: 'apps/web',
+  });
+}
+
 console.log('=== Copying public assets for Vercel ===');
 run('cp -r apps/web/public ./public');
 
