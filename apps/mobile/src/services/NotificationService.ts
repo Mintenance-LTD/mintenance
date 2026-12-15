@@ -4,7 +4,7 @@ import { logger } from '../utils/logger';
 import * as sentry from '../config/sentry';
 import * as notificationCrud from './notifications/NotificationCRUD';
 
-import type { NotificationData, NavigationRef, NotificationDeepLinkData } from './notifications/types';
+import type { NotificationData, NavigationRef } from './notifications/types';
 
 import {
   getNotificationPreferences,
@@ -179,7 +179,8 @@ export class NotificationService {
           title: notification.request.content.title,
           type: notification.request.content.data?.type,
         });
-        await queueNotification(notification);
+        // Foreground delivery refreshes the badge. Only an explicit tap
+        // may enter the navigation queue for the next launch.
         await this.updateBadgeCount();
       }
     );
@@ -187,21 +188,8 @@ export class NotificationService {
     this.responseListener =
       Notifications.addNotificationResponseReceivedListener(
         async (response) => {
-          const data = response.notification.request.content.data as
-            | NotificationDeepLinkData
-            | undefined;
-          logger.info('Notification response received', {
-            actionIdentifier: response.actionIdentifier,
-            type: data?.type,
-            data,
-          });
-
-          if (data?.notificationId) {
-            await this.markAsRead(data.notificationId).catch((error) => {
-              logger.error('Failed to mark notification as read', error);
-            });
-          }
-
+          // The shared handler validates the request identifier before
+          // routing or marking the notification as read.
           await deepLinkHandleResponse(
             response,
             this.navigationRef,

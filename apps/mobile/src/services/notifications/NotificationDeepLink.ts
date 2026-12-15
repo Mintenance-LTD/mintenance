@@ -57,13 +57,20 @@ export async function handleNotificationResponse(
   ) => Promise<void>,
   markAsReadFn: (id: string) => Promise<void>
 ): Promise<void> {
-  const data = response.notification.request.content.data as
+  // Expo Android also serializes ordinary activity extras into a response
+  // with no google.message_id. They are not taps. Never navigate, enqueue
+  // or mark anything read from these synthetic launch events.
+  const request = response?.notification?.request;
+  if (typeof request?.identifier !== 'string' || !request.identifier.trim() || !request.content) {
+    return;
+  }
+  const data = request.content.data as
     | NotificationDeepLinkData
     | undefined;
   const type = data?.type;
   const actionIdentifier = response.actionIdentifier;
 
-  logger.info('Processing notification tap', { type, data });
+  logger.info('Processing notification tap', { type });
 
   if (!navigationRef) {
     logger.warn(
@@ -101,7 +108,21 @@ export async function handleNotificationResponse(
 
   try {
     navigationRef.navigate(deepLinkParams.screen, deepLinkParams.params);
-    logger.info('Navigated to screen', deepLinkParams);
+    // Expo retains the last response across listener re-registration.
+    // Consume this tap only if another notification hasn't replaced it.
+    try {
+      const last = Notifications.getLastNotificationResponse?.();
+      if (
+        last?.notification.request.identifier === request.identifier &&
+        last.notification.date === response.notification.date &&
+        last.actionIdentifier === actionIdentifier
+      ) {
+        Notifications.clearLastNotificationResponse();
+      }
+    } catch {
+      logger.warn('Could not clear the handled notification response');
+    }
+    logger.info('Navigated to screen', { screen: deepLinkParams.screen });
     addBreadcrumb('Notification response handled', 'info', {
       type,
       actionIdentifier,
@@ -122,9 +143,6 @@ export async function processLastNotificationResponse(
   try {
     const response = await Notifications.getLastNotificationResponseAsync();
     if (response) {
-      logger.info('Processing notification from killed state', {
-        type: response.notification.request.content.data?.type,
-      });
       await handleNotificationResponse(
         response,
         navigationRef,
