@@ -349,6 +349,7 @@ export function BuildingAssessmentsClient(
             return (
               <button
                 key={status}
+                aria-pressed={isActive}
                 onClick={() => setFilterStatus(status)}
                 style={{
                   padding: `${theme.spacing[2]} ${theme.spacing[4]}`,
@@ -360,12 +361,12 @@ export function BuildingAssessmentsClient(
                   transition: 'all 0.2s',
                   backgroundColor: isActive
                     ? status === 'pending'
-                      ? '#F59E0B'
+                      ? '#92400e'
                       : status === 'validated'
-                        ? theme.colors.success
+                        ? '#086449'
                         : status === 'rejected'
-                          ? theme.colors.error
-                          : theme.colors.primary
+                          ? '#a62e2e'
+                          : '#146452'
                     : theme.colors.backgroundSecondary,
                   color: isActive
                     ? theme.colors.white
