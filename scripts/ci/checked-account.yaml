@@ -44,4 +44,25 @@ name: Signed-in staging dashboard
     id: 'home-screen'
 - assertNotVisible:
     id: 'login-error-banner'
+- runFlow:
+    when:
+      true: ${FIXTURE_ROLE === 'PHOTO_CONTRACTOR' || FIXTURE_ROLE === 'PHOTO_HOMEOWNER'}
+    commands:
+      - tapOn: 'Jobs tab'
+      - extendedWaitUntil:
+          visible: '\[QA\] Photo workflow(,.*)?'
+          timeout: 35000
+- runFlow:
+    when:
+      true: ${FIXTURE_ROLE === 'PHOTO_CONTRACTOR'}
+    commands:
+      - tapOn: '\[QA\] Photo workflow(,.*)?'
+      - extendedWaitUntil:
+          visible: 'Upload Before Photos'
+          timeout: 30000
+      - tapOn: 'Upload Before Photos'
+      - extendedWaitUntil:
+          visible: 'Take a photo'
+          timeout: 15000
+      - assertVisible: 'Choose from gallery'
 - stopApp

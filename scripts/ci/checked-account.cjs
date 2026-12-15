@@ -16,6 +16,8 @@ const child = Object.fromEntries(
 for (const [role, action] of [
   ['HOMEOWNER', 'Post a job'],
   ['CONTRACTOR', 'Find jobs'],
+  ['PHOTO_HOMEOWNER', 'Post a job'],
+  ['PHOTO_CONTRACTOR', 'Find jobs'],
 ]) {
   const email = env['MOBILE_E2E_' + role + '_EMAIL'],
     password = env['MOBILE_E2E_' + role + '_PASSWORD'];
@@ -28,6 +30,8 @@ for (const [role, action] of [
       'APP_ID=' + env.APP_ID,
       '-e',
       'ROLE_ACTION=' + action,
+      '-e',
+      'FIXTURE_ROLE=' + role,
       'scripts/ci/checked-account.yaml',
     ],
     {
@@ -52,6 +56,11 @@ for (const [role, action] of [
       action,
       'home-screen',
       'login-error-banner',
+      'Jobs tab',
+      'Photo workflow',
+      'Upload Before Photos',
+      'Take a photo',
+      'Choose from gallery',
     ];
     const passed = checkpoints.filter((key) =>
       output
@@ -64,5 +73,10 @@ for (const [role, action] of [
       passed.join(', ') || 'none',
       r.error?.code === 'ETIMEDOUT' ? 'timeout' : ''
     );
-  } else console.log(role, 'dashboard and primary action visible');
+  } else
+    console.log(
+      role,
+      'dashboard and primary action visible',
+      role.startsWith('PHOTO_') ? 'and photo fixture checked' : ''
+    );
 }

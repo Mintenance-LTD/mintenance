@@ -6,6 +6,7 @@ const anonKey = Deno.env.get('SUPABASE_ANON_KEY') ?? '';
 const allowedUserIds = [
   Deno.env.get('STAGING_MOBILE_RELAY_USER_IDS') ?? '',
   Deno.env.get('STAGING_MOBILE_E2E_USER_IDS') ?? '',
+  Deno.env.get('STAGING_MOBILE_PHOTO_USER_IDS') ?? '',
 ]
   .flatMap((ids) => ids.split(','))
   .map((id) => id.trim().toLowerCase())
