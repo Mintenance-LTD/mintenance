@@ -273,7 +273,12 @@ describe('Critical Screens - Edge Cases', () => {
         );
       });
       await act(async () => {
-        fireEvent(getByTestId('confirm-password-input'), 'blur');
+        // UIKit sends the committed text before the blur notification.
+        const confirmation = getByTestId('confirm-password-input');
+        fireEvent(confirmation, 'endEditing', {
+          nativeEvent: { text: 'DifferentPassword123!' },
+        });
+        fireEvent(confirmation, 'blur');
       });
 
       await waitFor(() => {
