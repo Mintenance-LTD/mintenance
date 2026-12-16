@@ -151,8 +151,12 @@ export function useRegistrationForm(options: UseRegistrationFormOptions = {}) {
   );
 
   const validateOnBlur = useCallback(
-    (field: keyof RegistrationFormState) => {
-      const error = validateField(field, String(form[field] ?? ''), form);
+    (field: keyof RegistrationFormState, committedText?: string) => {
+      const error = validateField(
+        field,
+        committedText ?? String(form[field] ?? ''),
+        form
+      );
       setFieldErrors((prev) => ({ ...prev, [field]: error }));
     },
     [form]

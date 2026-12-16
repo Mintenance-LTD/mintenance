@@ -75,11 +75,23 @@ describe('Public authentication', () => {
           await target.clearText();
           await waitFor(target).toBeFocused().withTimeout(10000);
         }
-        if (mode === 'typing') await target.typeText('Password1!');
-        else await target.replaceText('Password1!');
+        if (mode === 'replacement') {
+          await target.replaceText('Password1!');
+        } else if (device.getPlatform() === 'ios') {
+          // Keep the secure keyboard focused across layout changes. Exercise
+          // each key independently, including the first strength-meter render.
+          for (const key of 'Password1!') {
+            await expect(target).toBeFocused();
+            await target.typeText(key);
+          }
+        } else {
+          await target.typeText('Password1!');
+        }
       };
       await reveal('registration-password-input');
       await typeExample(password);
+      await password.tapReturnKey();
+      await waitFor(confirm).toBeFocused().withTimeout(5000);
       try {
         // Inspect the actual strength message. An updated native Text node
         // may still expose the test ID it had on the first keystroke.
@@ -117,8 +129,6 @@ describe('Public authentication', () => {
         }
         throw error;
       }
-      await password.tapReturnKey();
-      await waitFor(confirm).toBeFocused().withTimeout(5000);
       await reveal('confirm-password-input');
       await typeExample(confirm);
       await confirm.tapReturnKey();

@@ -8,7 +8,14 @@
  */
 
 import React from 'react';
-import { Platform, Text, View, StyleSheet, type TextInput } from 'react-native';
+import {
+  Platform,
+  Text,
+  View,
+  StyleSheet,
+  type TextInput,
+  type TextInputProps,
+} from 'react-native';
 import { Input } from '../../../components/ui/Input';
 import { PasswordStrengthBar } from '../../../components/ui/PasswordStrengthBar';
 import { TermsSection } from './TermsSection';
@@ -21,9 +28,25 @@ const passwordRules =
 // Let UIKit own the text while editing. Updating a controlled secure
 // field on every keystroke can overwrite newer native input. The form
 // still receives every change and seeds both fields on a step revisit.
-function useSecureInput(value: string) {
+function useSecureInput(
+  value: string,
+  onChangeText: (text: string) => void,
+  validate: (text?: string) => void
+): TextInputProps {
   const initial = React.useRef(value);
-  return Platform.OS === 'ios' ? { defaultValue: initial.current } : { value };
+  if (Platform.OS !== 'ios') {
+    return { value, onChangeText, onBlur: () => validate() };
+  }
+  return {
+    defaultValue: initial.current,
+    onChangeText,
+    // The final UIKit editing event carries the committed text even if
+    // intermediate change events were batched. Never infer it from blur.
+    onEndEditing: ({ nativeEvent: { text } }) => {
+      if (text !== value) onChangeText(text);
+      validate(text);
+    },
+  };
 }
 
 interface WizardStep1IdentityProps {
@@ -41,8 +64,8 @@ interface WizardStep1IdentityProps {
   onChangePassword: (value: string) => void;
   onChangeConfirmPassword: (value: string) => void;
   onBlurEmail: () => void;
-  onBlurPassword: () => void;
-  onBlurConfirmPassword: () => void;
+  onBlurPassword: (text?: string) => void;
+  onBlurConfirmPassword: (text?: string) => void;
   onTogglePasswordVisibility: () => void;
   onToggleTerms: () => void;
   onShowTerms: () => void;
@@ -67,8 +90,16 @@ export const WizardStep1Identity: React.FC<WizardStep1IdentityProps> = ({
   onShowTerms,
   onShowPrivacy,
 }) => {
-  const passwordInput = useSecureInput(password);
-  const confirmationInput = useSecureInput(confirmPassword);
+  const passwordInput = useSecureInput(
+    password,
+    onChangePassword,
+    onBlurPassword
+  );
+  const confirmationInput = useSecureInput(
+    confirmPassword,
+    onChangeConfirmPassword,
+    onBlurConfirmPassword
+  );
   const passwordRef = React.useRef<TextInput>(null);
   const confirmRef = React.useRef<TextInput>(null);
   return (
@@ -117,8 +148,6 @@ export const WizardStep1Identity: React.FC<WizardStep1IdentityProps> = ({
         onSubmitEditing={() => confirmRef.current?.focus()}
         placeholder='Create a password'
         {...passwordInput}
-        onChangeText={onChangePassword}
-        onBlur={onBlurPassword}
         errorText={errors.password}
         leftIcon='lock-closed-outline'
         rightIcon={passwordVisible ? 'eye-off-outline' : 'eye-outline'}
@@ -150,8 +179,6 @@ export const WizardStep1Identity: React.FC<WizardStep1IdentityProps> = ({
         submitBehavior='blurAndSubmit'
         placeholder='Re-enter password'
         {...confirmationInput}
-        onChangeText={onChangeConfirmPassword}
-        onBlur={onBlurConfirmPassword}
         errorText={errors.confirmPassword}
         leftIcon='lock-closed-outline'
         secureTextEntry

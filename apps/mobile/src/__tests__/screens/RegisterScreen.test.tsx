@@ -522,7 +522,13 @@ describe('RegisterScreen', () => {
     fireEvent.press(getByLabelText('Hide password'));
     expect(password.props.secureTextEntry).toBe(true);
     expect(getByTestId('password-format-ready')).toBeTruthy();
-    fireEvent(confirmation, 'blur');
+    if (Platform.OS === 'ios') {
+      fireEvent(confirmation, 'endEditing', {
+        nativeEvent: { text: 'different' },
+      });
+    } else {
+      fireEvent(confirmation, 'blur');
+    }
     expect(getByText('Passwords do not match')).toBeTruthy();
     if (Platform.OS !== 'ios') {
       expect(password.props.value).toBe('Password1!');
@@ -530,6 +536,35 @@ describe('RegisterScreen', () => {
     }
     fireEvent.changeText(password, '');
     expect(queryByTestId('password-format-ready')).toBeNull();
+  });
+
+  it('validates the final iPhone keyboard event even when the last change was delayed', () => {
+    const { getByTestId, getByText, queryByText, queryByTestId } = render(
+      <RegisterScreen />
+    );
+    const password = getByTestId('registration-password-input');
+    const confirm = getByTestId('confirm-password-input');
+    const commit = (field: typeof password, text: string) =>
+      fireEvent(field, 'endEditing', { nativeEvent: { text } });
+    fireEvent.changeText(
+      getByTestId('registration-email-input'),
+      'example@example.invalid'
+    );
+    fireEvent.changeText(password, 'P');
+    commit(password, VALID_PASSWORD);
+    expect(getByTestId('password-format-ready')).toBeTruthy();
+    expect(queryByText('Must be at least 8 characters')).toBeNull();
+    commit(confirm, 'different');
+    expect(getByText('Passwords do not match')).toBeTruthy();
+    commit(confirm, VALID_PASSWORD);
+    expect(queryByText('Passwords do not match')).toBeNull();
+    commit(password, '');
+    expect(queryByTestId('password-format-ready')).toBeNull();
+    expect(getByText('Password is required')).toBeTruthy();
+    commit(password, VALID_PASSWORD);
+    fireEvent.press(getByTestId('terms-checkbox'));
+    fireEvent.press(getByTestId('register-button'));
+    expect(getByTestId('first-name-input')).toBeTruthy();
   });
 
   it('renders the password input as secured by default', () => {

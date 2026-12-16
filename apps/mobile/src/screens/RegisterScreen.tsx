@@ -208,9 +208,9 @@ const RegisterScreen: React.FC<Props> = () => {
                     updateField('confirmPassword', v)
                   }
                   onBlurEmail={() => validateOnBlur('email')}
-                  onBlurPassword={() => validateOnBlur('password')}
-                  onBlurConfirmPassword={() =>
-                    validateOnBlur('confirmPassword')
+                  onBlurPassword={(text) => validateOnBlur('password', text)}
+                  onBlurConfirmPassword={(text) =>
+                    validateOnBlur('confirmPassword', text)
                   }
                   onTogglePasswordVisibility={togglePasswordVisibility}
                   onToggleTerms={toggleTerms}
