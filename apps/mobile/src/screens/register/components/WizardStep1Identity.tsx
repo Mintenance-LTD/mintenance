@@ -25,37 +25,51 @@ import { me } from '../../../design-system/mint-editorial';
 const passwordRules =
   'minlength: 8; required: upper; required: lower; required: digit; required: [@$!%*?&];';
 
-// Let UIKit own the text while editing. Updating a controlled secure
-// field on every keystroke can overwrite newer native input. The form
-// still receives every change and seeds both fields on a step revisit.
+// The meter changes after every key. Keep that render out of the native
+// iPhone editor so that UIKit retains the selection and marked text.
+const SecureInput = React.memo(Input);
+
 function useSecureInput(
   value: string,
   onChangeText: (text: string) => void,
-  validate: (text?: string) => void
+  validate: (text?: string) => void,
+  next?: React.RefObject<TextInput | null>
 ): TextInputProps {
   const initial = React.useRef(value);
-  // Secure fields can receive multiple native events in one render.
-  // Use the event's value even when a later edit matches the previous render.
-  const latest = React.useRef(value);
-  const commit = (text: string) => {
-    if (text !== latest.current) {
-      latest.current = text;
-      onChangeText(text);
-    }
-  };
-  if (Platform.OS !== 'ios') {
-    return { value, onChangeText, onBlur: () => validate() };
-  }
+  const callbacks = React.useRef({ onChangeText, validate });
+  React.useLayoutEffect(() => {
+    callbacks.current = { onChangeText, validate };
+  }, [onChangeText, validate]);
+
+  const nativeInput = React.useMemo<TextInputProps>(() => {
+    // Seed a revisited step once. An empty seed should leave the editor
+    // completely native on first entry, including during AutoFill.
+    let latest = initial.current;
+    const commit = (text: string) => {
+      if (text === latest) return;
+      latest = text;
+      callbacks.current.onChangeText(text);
+    };
+    return {
+      defaultValue: initial.current || undefined,
+      onChangeText: commit,
+      onSubmitEditing: ({ nativeEvent }) => {
+        commit(nativeEvent.text);
+        next?.current?.focus();
+      },
+      onEndEditing: ({ nativeEvent: { text } }) => {
+        commit(text);
+        callbacks.current.validate(text);
+      },
+    };
+  }, [next]);
+
+  if (Platform.OS === 'ios') return nativeInput;
   return {
-    defaultValue: initial.current,
-    onChangeText: commit,
-    onSubmitEditing: ({ nativeEvent }) => commit(nativeEvent.text),
-    // The final UIKit editing event carries the committed text even if
-    // intermediate change events were batched. Never infer it from blur.
-    onEndEditing: ({ nativeEvent: { text } }) => {
-      commit(text);
-      validate(text);
-    },
+    value,
+    onChangeText,
+    onBlur: () => validate(),
+    onSubmitEditing: next ? () => next.current?.focus() : undefined,
   };
 }
 
@@ -100,18 +114,20 @@ export const WizardStep1Identity: React.FC<WizardStep1IdentityProps> = ({
   onShowTerms,
   onShowPrivacy,
 }) => {
+  const passwordRef = React.useRef<TextInput>(null);
+  const confirmRef = React.useRef<TextInput>(null);
   const passwordInput = useSecureInput(
     password,
     onChangePassword,
-    onBlurPassword
+    onBlurPassword,
+    confirmRef
   );
   const confirmationInput = useSecureInput(
     confirmPassword,
     onChangeConfirmPassword,
     onBlurConfirmPassword
   );
-  const passwordRef = React.useRef<TextInput>(null);
-  const confirmRef = React.useRef<TextInput>(null);
+
   return (
     <View>
       <Text style={styles.stepHeading}>Account Details</Text>
@@ -145,7 +161,7 @@ export const WizardStep1Identity: React.FC<WizardStep1IdentityProps> = ({
         containerStyle={styles.fieldSpacing}
       />
 
-      <Input
+      <SecureInput
         mint
         testID='registration-password-input'
         ref={passwordRef}
@@ -157,10 +173,6 @@ export const WizardStep1Identity: React.FC<WizardStep1IdentityProps> = ({
         submitBehavior='submit'
         placeholder='Create a password'
         {...passwordInput}
-        onSubmitEditing={(event) => {
-          passwordInput.onSubmitEditing?.(event);
-          confirmRef.current?.focus();
-        }}
         errorText={errors.password}
         leftIcon='lock-closed-outline'
         rightIcon={passwordVisible ? 'eye-off-outline' : 'eye-outline'}
@@ -195,7 +207,7 @@ export const WizardStep1Identity: React.FC<WizardStep1IdentityProps> = ({
         <PasswordStrengthBar password={password} />
       )}
 
-      <Input
+      <SecureInput
         mint
         testID='confirm-password-input'
         ref={confirmRef}

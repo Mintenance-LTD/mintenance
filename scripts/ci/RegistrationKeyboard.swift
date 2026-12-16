@@ -38,7 +38,19 @@ final class RegistrationKeyboard: XCTestCase {
         press(["1"])
         press(["!","exclamation mark"])
         print("Mint QA number and symbol tapped")
-        XCTAssertTrue(control("password-format-ready").waitForExistence(timeout: 10))
+        // Check the rendered rule label even if the native identifier
+        // remains that of the initial incomplete state. Never read a field.
+        let ready = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Format requirements met")).firstMatch
+        if !ready.waitForExistence(timeout: 10) {
+            for rule in ["8 characters", "uppercase", "lowercase", "number", "symbol"] {
+                let missing = NSPredicate(format: "label BEGINSWITH %@ AND label CONTAINS %@", "Still needed", rule)
+                if app.staticTexts.matching(missing).firstMatch.exists {
+                    print("Mint QA missing rule " + rule)
+                }
+            }
+            XCTFail("Software keyboard did not satisfy format requirements")
+            return
+        }
         print("Mint QA software keyboard met all five rules")
     }
 }

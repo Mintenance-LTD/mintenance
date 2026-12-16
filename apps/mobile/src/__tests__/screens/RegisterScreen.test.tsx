@@ -501,7 +501,7 @@ describe('RegisterScreen', () => {
       expect(input.props.autoComplete).toBe('new-password');
       expect(input.props.passwordRules).toContain('required: [@$!%*?&];');
       if (Platform.OS === 'ios') {
-        expect(input.props.defaultValue).toBe('');
+        expect(input.props.defaultValue).toBeUndefined();
         expect(input.props.value).toBeUndefined();
       }
     }
@@ -565,6 +565,24 @@ describe('RegisterScreen', () => {
     fireEvent.press(getByTestId('terms-checkbox'));
     fireEvent.press(getByTestId('register-button'));
     expect(getByTestId('first-name-input')).toBeTruthy();
+  });
+
+  it('keeps the iOS editor stable as the meter updates and accepts deletion and re-entry', () => {
+    const { getByTestId, queryByTestId } = render(<RegisterScreen />);
+    const editor = getByTestId('registration-password-input');
+    const onChange = editor.props.onChangeText;
+    let value = '';
+    for (const key of 'Password1!') {
+      value += key;
+      fireEvent.changeText(editor, value);
+      if (Platform.OS === 'ios')
+        expect(editor.props.onChangeText).toBe(onChange);
+    }
+    expect(getByTestId('password-format-ready')).toBeTruthy();
+    fireEvent.changeText(editor, value.slice(0, -1));
+    expect(queryByTestId('password-format-ready')).toBeNull();
+    fireEvent.changeText(editor, value);
+    expect(getByTestId('password-format-ready')).toBeTruthy();
   });
 
   it('renders the password input as secured by default', () => {

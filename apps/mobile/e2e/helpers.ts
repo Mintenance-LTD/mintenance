@@ -311,7 +311,8 @@ export async function loginAsContractor(fixture: Fixture = 'standard') {
 
 const tabs = {
   Home: ['Home tab', dashboardHeading],
-  Jobs: ['Jobs tab', () => by.id('jobs-screen')],
+  // A full-bleed list extends behind the safe area and tab bar on iOS.
+  Jobs: ['Jobs tab', () => by.id('jobs-heading')],
   Messages: ['Messages tab', () => by.label('Search conversations')],
   Profile: ['Profile tab', () => by.id('profile-scroll')],
   Business: ['Business tools tab', () => by.id('business-scroll')],
@@ -338,6 +339,21 @@ export async function navigateToTab(tab: keyof typeof tabs) {
   if (primary) await waitFor(button).toHaveLabel(label).withTimeout(10000);
   await waitFor(button).toBeVisible().withTimeout(10000);
   await button.tap();
+  // Returning to a scrolled list is valid. Check the heading or
+  // the visible portion of the scroll view, without moving the user's scroll position.
+  if (tab === 'Jobs') {
+    await waitFor(element(by.id('jobs-list')))
+      .toExist()
+      .withTimeout(15000);
+    try {
+      await waitFor(element(destination())).toBeVisible().withTimeout(4000);
+    } catch {
+      await waitFor(element(by.id('jobs-list')))
+        .toBeVisible(50)
+        .withTimeout(10000);
+    }
+    return;
+  }
   await waitFor(element(destination())).toBeVisible().withTimeout(15000);
 }
 
