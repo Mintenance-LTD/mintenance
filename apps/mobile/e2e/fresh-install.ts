@@ -64,9 +64,9 @@ export async function freshInstall(permissions?: {
     isHostedQASimulator(device.id, process.env);
   if (simulator) {
     await device.terminateApp();
-    execFileSync('applesimutils', ['--byId', device.id, '--clearKeychain'], {
-      // A newly booted Intel simulator can take over 20 seconds to
-      // complete the first reset. Never continue with a stale keychain.
+    // Use the already selected and booted simulator directly. A timeout
+    // or failed reset must stop this case before any credentials are used.
+    execFileSync('xcrun', ['simctl', 'keychain', device.id, 'reset'], {
       timeout: 60000,
       stdio: 'pipe',
     });

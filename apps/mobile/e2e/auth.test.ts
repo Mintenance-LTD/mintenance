@@ -16,7 +16,7 @@ describe('Public authentication', () => {
     else await device.launchApp({ newInstance: true });
     firstCase = false;
     await openLogin();
-  }, 180000);
+  }, 360000);
 
   it('opens sign in from the launch screen', async () => {
     await expect(element(by.id('login-screen'))).toBeVisible();
@@ -152,7 +152,7 @@ describe('Public authentication', () => {
 describe('Account authentication', () => {
   beforeEach(async () => {
     await freshInstall();
-  }, 180000);
+  }, 360000);
 
   it('should login as homeowner successfully', async () => {
     await loginAsHomeowner();

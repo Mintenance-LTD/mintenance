@@ -6,7 +6,7 @@ Assign one job titled `[QA] Staging kitchen tap repair` to this pair with status
 
 Fresh installs can show onboarding even when the user has completed web onboarding. The tests use visible defer actions and then require both the dashboard and the correct role action. A successful Auth response alone cannot satisfy the device gate.
 
-On a GitHub-hosted macOS staging runner, the [AppleSimulatorUtils](https://github.com/wix/AppleSimulatorUtils) keychain reset targets the exact simulator selected in this job. Local and self-hosted runs must use a clean simulator. On iOS, animations start on the welcome screen. Use bounded waits for visible login controls and dashboard actions. Fresh processes restore the default synchronization behavior.
+On a GitHub-hosted macOS staging runner, the Xcode `simctl keychain` reset targets the exact simulator selected in this job. Local and self-hosted runs must use a clean simulator. On iOS, animations start on the welcome screen. Use bounded waits for visible login controls and dashboard actions. Fresh processes restore the default synchronization behavior.
 
 Only the disposable GitHub-hosted Android staging emulator changes airplane mode. The network suite must see the Offline banner and then restore connectivity. The iOS simulator shares its host's network and exercises the same navigation and resume paths online. Verify real iPhone disconnection, queued writes and reconnection separately. No test in this suite submits an offline job. A URL synchronisation exclusion in Detox cannot simulate a lost connection.
 
