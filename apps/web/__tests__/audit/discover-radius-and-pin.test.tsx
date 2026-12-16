@@ -226,12 +226,12 @@ it('offers usable cards and a retry when the map never loads', () => {
       />
     );
     act(() => {
-      vi.advanceTimersByTime(12500);
+      vi.advanceTimersByTime(18500);
     });
     fireEvent.click(screen.getByText('Retry map'));
     expect(screen.getByText('Load test map')).toBeInTheDocument();
     act(() => {
-      vi.advanceTimersByTime(12500);
+      vi.advanceTimersByTime(18500);
     });
     fireEvent.click(screen.getByText('Browse cards'));
     expect(screen.getByText('Kitchen tap')).toBeInTheDocument();

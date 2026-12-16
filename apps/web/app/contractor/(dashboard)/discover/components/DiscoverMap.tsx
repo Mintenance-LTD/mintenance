@@ -44,15 +44,18 @@ export function DiscoverMap({
     setMap(instance);
   }, []);
   useEffect(() => () => listener.current?.remove(), []);
+  const fail = useCallback(() => {
+    listener.current?.remove();
+    setMap(null);
+    setPhase('failed');
+  }, []);
   useEffect(() => {
     if (phase !== 'loading') return;
-    const timer = setTimeout(() => {
-      listener.current?.remove();
-      setMap(null);
-      setPhase('failed');
-    }, 12000);
+    // Give the shared script loader time to finish its own 15s wait. Once
+    // Google supplies a map instance, start a separate wait for real tiles.
+    const timer = setTimeout(fail, map ? 12000 : 18000);
     return () => clearTimeout(timer);
-  }, [phase, attempt]);
+  }, [phase, attempt, map, fail]);
   useEffect(() => {
     if (!map) return;
     const circles = drawCoverageCircles(map, [], areas);
@@ -77,7 +80,10 @@ export function DiscoverMap({
   }, [active, map]);
   if (phase === 'failed')
     return (
-      <div className='flex min-h-60 flex-col items-center justify-center gap-3 rounded-2xl border bg-white p-6 text-center'>
+      <div
+        data-map-state='error'
+        className='flex min-h-60 flex-col items-center justify-center gap-3 rounded-2xl border bg-white p-6 text-center'
+      >
         <MapPinOff aria-hidden className='text-teal-800' />
         <p role='status' className='font-semibold'>
           Map unavailable
@@ -132,6 +138,7 @@ export function DiscoverMap({
           }}
           zoom={12}
           onMapLoad={load}
+          onMapError={fail}
           style={{ width: '100%', height: '100%' }}
         />
       </div>

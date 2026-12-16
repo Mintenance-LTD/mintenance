@@ -227,7 +227,7 @@ export function DiscoverJobCard({
       data-theme='mint-editorial'
       data-testid='job-card'
       data-job-id={job.id}
-      className='min-w-0 rounded-2xl overflow-hidden cursor-pointer transition-shadow focus-within:ring-2 focus-within:ring-teal-700'
+      className='flex flex-col min-w-0 rounded-2xl overflow-hidden cursor-pointer transition-shadow focus-within:ring-2 focus-within:ring-teal-700'
       style={{
         background: 'var(--me-surface)',
         border: '1px solid var(--me-line-2)',
@@ -250,7 +250,17 @@ export function DiscoverJobCard({
           isNew={isNew}
         />
       ) : (
-        <div className='relative flex h-28 items-end gap-2 overflow-hidden bg-gradient-to-r from-[#0c433b] to-[#207d67] p-5 text-white'>
+        <div
+          className='relative flex h-28 items-end gap-2 overflow-hidden p-5 text-white'
+          style={{
+            background:
+              job.category?.toLowerCase() === 'plumbing'
+                ? 'linear-gradient(105deg,#143947,#21687a)'
+                : job.category?.toLowerCase() === 'painting'
+                  ? 'linear-gradient(105deg,#503849,#865a66)'
+                  : 'linear-gradient(105deg,#0c433b,#207d67)',
+          }}
+        >
           <svg
             viewBox='0 0 420 112'
             preserveAspectRatio='xMaxYMid slice'
@@ -266,12 +276,13 @@ export function DiscoverJobCard({
                 />
               ))}
             </g>
-            <circle cx='360' cy='56' r='40' fill='#D5F4DA' />
           </svg>
-          <CategoryIcon
-            category={job.category}
-            className='absolute right-10 top-1/2 h-10 w-10 -translate-y-1/2 text-[#105849]'
-          />
+          <span className='absolute right-5 top-1/2 grid h-[72px] w-[72px] -translate-y-1/2 place-items-center rounded-full bg-[#D5F4DA]'>
+            <CategoryIcon
+              category={job.category}
+              className='h-9 w-9 text-[#105849]'
+            />
+          </span>
           <span className='relative max-w-[65%] truncate text-lg font-semibold capitalize'>
             {job.category?.replace(/_/g, ' ') || 'General'}
           </span>
@@ -294,44 +305,44 @@ export function DiscoverJobCard({
         </div>
       )}
 
-      <div className='p-4'>
+      <div className='p-4 flex flex-1 flex-col'>
         {/* Title + match ring */}
         <div className='flex items-start gap-2 mb-1'>
-          <h4
-            className='text-xl font-bold tracking-tight line-clamp-2 break-words flex-1 min-w-0'
-            style={{ color: 'var(--me-ink)' }}
-          >
-            {job.title}
-          </h4>
+          <div className='flex-1 min-w-0'>
+            <h3
+              className='text-xl font-bold tracking-tight line-clamp-2 break-words flex-1 min-w-0'
+              style={{ color: 'var(--me-ink)' }}
+            >
+              {job.title}
+            </h3>
+            <div className='mb-2 mt-1 flex flex-wrap items-center gap-2 text-sm text-[var(--me-ink-2)]'>
+              {photos.length > 0 && (
+                <span className='inline-flex items-center gap-1 capitalize'>
+                  <CategoryIcon category={job.category} className='h-4 w-4' />
+                  {job.category?.replace(/_/g, ' ') || 'General'}
+                </span>
+              )}
+              {Number.isFinite(Date.parse(job.created_at)) && (
+                <time dateTime={job.created_at}>
+                  Posted{' '}
+                  {new Date(job.created_at).toLocaleDateString('en-GB', {
+                    day: 'numeric',
+                    month: 'short',
+                    year: 'numeric',
+                    timeZone: 'UTC',
+                  })}
+                </time>
+              )}
+              {['high', 'urgent', 'emergency'].includes(priority) && (
+                <span className='font-semibold text-rose-800'>Urgent</span>
+              )}
+            </div>
+          </div>
           <div className='flex flex-col items-center'>
             <MatchRing score={job.matchScore} />
             <span className='text-xs font-medium'>Match</span>
           </div>
         </div>
-
-        <div className='mb-2 flex flex-wrap items-center gap-2 text-sm text-[var(--me-ink-2)]'>
-          {photos.length > 0 && (
-            <span className='inline-flex items-center gap-1 capitalize'>
-              <CategoryIcon category={job.category} className='h-4 w-4' />
-              {job.category?.replace(/_/g, ' ') || 'General'}
-            </span>
-          )}
-          {Number.isFinite(Date.parse(job.created_at)) && (
-            <time dateTime={job.created_at}>
-              Posted{' '}
-              {new Date(job.created_at).toLocaleDateString('en-GB', {
-                day: 'numeric',
-                month: 'short',
-                year: 'numeric',
-                timeZone: 'UTC',
-              })}
-            </time>
-          )}
-          {['high', 'urgent', 'emergency'].includes(priority) && (
-            <span className='font-semibold text-rose-800'>Urgent</span>
-          )}
-        </div>
-
         <p
           className='text-sm leading-relaxed line-clamp-2 mb-3 break-words'
           style={{ color: 'var(--me-ink-2)' }}
@@ -375,7 +386,7 @@ export function DiscoverJobCard({
         {/* AI badge */}
         {hasAI && (
           <span
-            className='inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded-full border mb-3'
+            className='self-start inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded-full border mb-3'
             style={{
               background: 'var(--me-info-bg)',
               color: 'var(--me-info-fg)',
@@ -387,7 +398,7 @@ export function DiscoverJobCard({
         )}
 
         {/* Actions */}
-        <div className='flex flex-wrap gap-2 border-t border-[var(--me-line)] pt-3'>
+        <div className='mt-auto flex flex-wrap gap-2 border-t border-[var(--me-line)] pt-3'>
           {onFocusPin && (
             <button
               type='button'

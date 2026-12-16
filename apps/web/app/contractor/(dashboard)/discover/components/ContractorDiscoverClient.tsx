@@ -5,7 +5,15 @@ import { ContractorPageWrapper } from '@/app/contractor/components/ContractorPag
 import { DiscoverMap } from './DiscoverMap';
 import { LocationPromptModal } from './LocationPromptModal';
 import toast from 'react-hot-toast';
-import { MapPin, LayoutGrid, Map, Search, Bookmark, Undo2 } from 'lucide-react';
+import {
+  MapPin,
+  LayoutGrid,
+  Map,
+  Search,
+  Bookmark,
+  Undo2,
+  SlidersHorizontal,
+} from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { milesToKm } from '@mintenance/shared';
 import { DISCOVER_RADII_MILES } from '../discover-radius';
@@ -105,6 +113,16 @@ export function ContractorDiscoverClient({
     />
   );
   const [viewMode, setViewMode] = useState<'split' | 'cards'>('split');
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const filterCount = [
+    selectedCategory,
+    minBudget > 0,
+    aiAssessedOnly,
+    selectedRadius !== 10,
+  ].filter(Boolean).length;
+  useEffect(() => {
+    if (window.matchMedia?.('(max-width: 767px)').matches) setViewMode('cards');
+  }, []);
   const [hoveredJobId, setHoveredJobId] = useState<string | null>(null);
   const [focusedJobId, setFocusedJobId] = useState<string | null>(null);
 
@@ -228,10 +246,12 @@ export function ContractorDiscoverClient({
 
   return (
     <ContractorPageWrapper>
-      <div className='mb-5 flex flex-wrap items-center justify-between gap-3'>
+      <div className='relative mb-4 flex flex-wrap items-start justify-between gap-3'>
         <div>
-          <h1 className='text-3xl font-bold tracking-tight'>Discover jobs</h1>
-          <p className='mt-1 flex items-center gap-1.5 text-sm text-[var(--me-ink-2)]'>
+          <h1 className='text-2xl sm:text-3xl font-bold tracking-tight'>
+            Discover jobs
+          </h1>
+          <p className='mt-3 sm:mt-1 flex items-center gap-1.5 text-sm text-[var(--me-ink-2)]'>
             <MapPin aria-hidden size={16} className='text-[var(--me-brand)]' />
             {hasLocation
               ? 'Search centre · ' + (searchCentre || 'Saved location')
@@ -249,17 +269,18 @@ export function ContractorDiscoverClient({
           aria-pressed={savedOnly}
           type='button'
           onClick={() => setSavedOnly((v) => !v)}
-          className='inline-flex min-h-11 items-center gap-2 rounded-xl border bg-white px-4 text-sm font-semibold aria-pressed:bg-[var(--me-brand)] aria-pressed:text-white'
+          className='absolute right-0 -top-1 sm:static inline-flex min-h-10 items-center gap-1.5 rounded-xl border bg-white px-3 text-sm font-semibold aria-pressed:bg-[var(--me-brand)] aria-pressed:text-white'
         >
           <Bookmark size={17} fill={savedOnly ? 'currentColor' : 'none'} />
-          Saved jobs ({savedCount})
+          <span className='sr-only sm:not-sr-only'>Saved jobs</span> (
+          {savedCount})
         </button>
       </div>
       <section
         aria-label='Filter jobs'
         className='mb-5 flex flex-wrap items-center gap-3 rounded-2xl border border-[var(--me-line)] bg-white p-3 shadow-sm'
       >
-        <label className='flex min-h-12 min-w-[min(100%,210px)] flex-1 items-center gap-2 rounded-xl border px-3'>
+        <label className='flex min-h-12 min-w-0 md:min-w-[min(100%,210px)] flex-1 items-center gap-2 rounded-xl border px-3'>
           <Search size={18} className='shrink-0 text-[var(--me-brand)]' />
           <input
             aria-label='Search jobs'
@@ -270,22 +291,44 @@ export function ContractorDiscoverClient({
             className='min-w-0 flex-1 bg-transparent py-2 text-sm'
           />
         </label>
-        <DiscoverFilters
-          categories={categories}
-          selectedCategory={selectedCategory}
-          onCategoryChange={setSelectedCategory}
-          selectedRadius={selectedRadius}
-          onRadiusChange={setSelectedRadius}
-          minBudget={minBudget}
-          onMinBudgetChange={setMinBudget}
-          aiAssessedOnly={aiAssessedOnly}
-          onAiAssessedToggle={() => setAiAssessedOnly((v) => !v)}
-          hasLocation={radiusSearchAvailable}
-        />
+        <button
+          type='button'
+          aria-label='Job filters'
+          aria-expanded={filtersOpen}
+          aria-controls='discover-controls'
+          onClick={() => setFiltersOpen((v) => !v)}
+          className='inline-flex h-12 items-center justify-center gap-1 rounded-xl bg-[var(--me-bg-2)] px-3 font-semibold md:hidden'
+        >
+          <SlidersHorizontal size={19} />
+          {filterCount || null}
+        </button>
+        <div
+          id='discover-controls'
+          className={
+            (filtersOpen ? 'block' : 'hidden') +
+            ' w-full md:block md:w-auto md:max-w-full'
+          }
+        >
+          <DiscoverFilters
+            categories={categories}
+            selectedCategory={selectedCategory}
+            onCategoryChange={setSelectedCategory}
+            selectedRadius={selectedRadius}
+            onRadiusChange={setSelectedRadius}
+            minBudget={minBudget}
+            onMinBudgetChange={setMinBudget}
+            aiAssessedOnly={aiAssessedOnly}
+            onAiAssessedToggle={() => setAiAssessedOnly((v) => !v)}
+            hasLocation={radiusSearchAvailable}
+          />
+        </div>
       </section>
       <div className='mb-4 flex flex-wrap items-center gap-3 text-sm'>
         <h2
-          className='mr-auto text-xl font-bold tracking-tight'
+          className='mr-auto w-full sm:w-auto text-xl font-bold tracking-tight'
+          data-discovery-mode={
+            loadingSavedJobs ? 'loading' : split ? 'map' : 'cards'
+          }
           aria-live='polite'
         >
           {loadingSavedJobs
@@ -320,9 +363,9 @@ export function ContractorDiscoverClient({
         )}
         {radiusSearchAvailable ? (
           <label className='flex items-center gap-2 font-medium'>
-            Sort by
+            <span className='sr-only sm:not-sr-only'>Sort by</span>
             <select
-              className='min-h-11 rounded-lg border border-slate-300 bg-white px-3 text-slate-900'
+              className='min-h-11 rounded-lg border border-slate-300 bg-white px-1 sm:px-3 text-slate-900'
               value={nearestFirst ? 'distance' : 'match'}
               onChange={(event) => {
                 const url = new URL(window.location.href);
@@ -347,7 +390,7 @@ export function ContractorDiscoverClient({
         <div
           role='group'
           aria-label='Job view'
-          className='flex rounded-xl bg-[var(--me-bg-2)] p-1'
+          className='ml-auto sm:ml-0 flex rounded-xl bg-[var(--me-bg-2)] p-1'
         >
           {(['split', 'cards'] as const).map((mode) => (
             <button
@@ -355,7 +398,7 @@ export function ContractorDiscoverClient({
               key={mode}
               aria-pressed={viewMode === mode}
               onClick={() => setViewMode(mode)}
-              className='inline-flex min-h-10 items-center gap-1.5 rounded-lg px-3 font-semibold aria-pressed:bg-white aria-pressed:shadow-sm'
+              className='inline-flex min-h-10 items-center gap-1 rounded-lg px-2 sm:px-3 font-semibold aria-pressed:bg-white aria-pressed:shadow-sm'
             >
               {mode === 'split' ? (
                 <>
@@ -391,7 +434,7 @@ export function ContractorDiscoverClient({
             className={
               split
                 ? 'flex flex-col-reverse items-start gap-5 lg:grid lg:grid-cols-[minmax(340px,2fr)_3fr]'
-                : 'grid items-start gap-5 md:grid-cols-2 2xl:grid-cols-3'
+                : 'grid gap-5 grid-cols-[repeat(auto-fill,minmax(min(100%,340px),1fr))]'
             }
           >
             {split ? (
