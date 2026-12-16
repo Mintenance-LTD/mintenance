@@ -14,15 +14,17 @@ import { PasswordStrengthBar } from '../../../components/ui/PasswordStrengthBar'
 import { TermsSection } from './TermsSection';
 import { me } from '../../../design-system/mint-editorial';
 
-// UIKit can take over a new-password field mid-entry. Keep both
-// secure fields under the user's control and allow ordinary paste.
-const credentialInput =
-  Platform.OS === 'ios'
-    ? ({ textContentType: 'none', autoComplete: 'off' } as const)
-    : ({
-        textContentType: 'newPassword',
-        autoComplete: 'new-password',
-      } as const);
+// Keep AutoFill's suggestion compatible with our symbol requirement.
+const passwordRules =
+  'minlength: 8; required: upper; required: lower; required: digit; required: [@$!%*?&];';
+
+// Let UIKit own the text while editing. Updating a controlled secure
+// field on every keystroke can overwrite newer native input. The form
+// still receives every change and seeds both fields on a step revisit.
+function useSecureInput(value: string) {
+  const initial = React.useRef(value);
+  return Platform.OS === 'ios' ? { defaultValue: initial.current } : { value };
+}
 
 interface WizardStep1IdentityProps {
   email: string;
@@ -65,6 +67,8 @@ export const WizardStep1Identity: React.FC<WizardStep1IdentityProps> = ({
   onShowTerms,
   onShowPrivacy,
 }) => {
+  const passwordInput = useSecureInput(password);
+  const confirmationInput = useSecureInput(confirmPassword);
   const passwordRef = React.useRef<TextInput>(null);
   const confirmRef = React.useRef<TextInput>(null);
   return (
@@ -112,7 +116,7 @@ export const WizardStep1Identity: React.FC<WizardStep1IdentityProps> = ({
         submitBehavior='submit'
         onSubmitEditing={() => confirmRef.current?.focus()}
         placeholder='Create a password'
-        value={password}
+        {...passwordInput}
         onChangeText={onChangePassword}
         onBlur={onBlurPassword}
         errorText={errors.password}
@@ -124,7 +128,9 @@ export const WizardStep1Identity: React.FC<WizardStep1IdentityProps> = ({
         }
         secureTextEntry={!passwordVisible}
         accessibilityHint='Create a secure password with at least 8 characters'
-        {...credentialInput}
+        textContentType='newPassword'
+        passwordRules={passwordRules}
+        autoComplete='new-password'
         variant='outline'
         size='lg'
         fullWidth
@@ -143,14 +149,16 @@ export const WizardStep1Identity: React.FC<WizardStep1IdentityProps> = ({
         returnKeyType='done'
         submitBehavior='blurAndSubmit'
         placeholder='Re-enter password'
-        value={confirmPassword}
+        {...confirmationInput}
         onChangeText={onChangeConfirmPassword}
         onBlur={onBlurConfirmPassword}
         errorText={errors.confirmPassword}
         leftIcon='lock-closed-outline'
         secureTextEntry
         accessibilityHint='Re-enter your password to confirm it matches'
-        {...credentialInput}
+        textContentType='newPassword'
+        passwordRules={passwordRules}
+        autoComplete='new-password'
         variant='outline'
         size='lg'
         fullWidth

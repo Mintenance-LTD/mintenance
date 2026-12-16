@@ -35,122 +35,119 @@ describe('Public authentication', () => {
       .withTimeout(10000);
   });
 
-  it('keeps the masked registration fields distinct and rejects a breached password', async () => {
-    if (
-      process.env.EXPO_PUBLIC_ENVIRONMENT !== 'staging' ||
-      process.env.MINTENANCE_AGENCY_DEVICE_QA !== '1'
-    ) {
-      throw new Error('Registration acceptance requires isolated staging');
-    }
-    const field = (id: string) => element(by.id(id));
-    const reveal = async (id: string, list = 'registration-scroll') => {
-      await waitFor(field(id)).toExist().withTimeout(15000);
-      await waitFor(field(id))
+  // Exercise keyboard events and whole-value input independently. A
+  // successful replacement never satisfies the typing requirement.
+  it.each(['typing', 'replacement'] as const)(
+    'keeps the masked registration fields distinct and rejects a breached password via %s',
+    async (mode) => {
+      if (
+        process.env.EXPO_PUBLIC_ENVIRONMENT !== 'staging' ||
+        process.env.MINTENANCE_AGENCY_DEVICE_QA !== '1'
+      ) {
+        throw new Error('Registration acceptance requires isolated staging');
+      }
+      const field = (id: string) => element(by.id(id));
+      const reveal = async (id: string, list = 'registration-scroll') => {
+        await waitFor(field(id)).toExist().withTimeout(15000);
+        await waitFor(field(id))
+          .toBeVisible()
+          .whileElement(by.id(list))
+          .scroll(120, 'down');
+      };
+      await reveal('open-registration', 'sign-in-scroll');
+      await field('open-registration').tap();
+      await waitFor(field('registration-scroll'))
         .toBeVisible()
-        .whileElement(by.id(list))
-        .scroll(120, 'down');
-    };
-    await reveal('open-registration', 'sign-in-scroll');
-    await field('open-registration').tap();
-    await waitFor(field('registration-scroll'))
-      .toBeVisible()
-      .withTimeout(15000);
-    // Sign-in may still be mounted underneath registration on iOS.
-    const email = field('registration-email-input');
-    const password = field('registration-password-input');
-    const confirm = field('confirm-password-input');
-    await email.typeText('simulator@example.invalid');
-    await email.tapReturnKey();
-    await waitFor(password).toBeFocused().withTimeout(5000);
-    // Public breach example, never an account credential. Verify the
-    // component received it without toggling secure entry or reading it.
-    const typeExample = async (target: typeof password) => {
-      if (device.getPlatform() === 'ios') {
-        // Match sign-in's native keyboard sequence and ensure that the
-        // confirmation entry starts independently of any autofill.
-        await target.clearText();
-        await waitFor(target).toBeFocused().withTimeout(10000);
-      }
-      await target.typeText('Password1!');
-    };
-    await reveal('registration-password-input');
-    await typeExample(password);
-    try {
-      // Inspect the actual strength message. An updated native Text node
-      // may still expose the test ID it had on the first keystroke.
-      await waitFor(element(by.text(/.*Format requirements met.*/)))
-        .toExist()
-        .withTimeout(10000);
-    } catch (error) {
-      // Classify only the public rule message. Never read or log input.
-      const incomplete = element(by.text(/.*of 5 password requirements met.*/));
+        .withTimeout(15000);
+      // Sign-in may still be mounted underneath registration on iOS.
+      const email = field('registration-email-input');
+      const password = field('registration-password-input');
+      const confirm = field('confirm-password-input');
+      await email.typeText('simulator@example.invalid');
+      await email.tapReturnKey();
+      await waitFor(password).toBeFocused().withTimeout(5000);
+      // Public breach example, never an account credential. Verify the
+      // component received it without toggling secure entry or reading it.
+      const typeExample = async (target: typeof password) => {
+        if (device.getPlatform() === 'ios') {
+          // Match sign-in's native keyboard sequence and ensure that the
+          // confirmation entry starts independently of any autofill.
+          await target.clearText();
+          await waitFor(target).toBeFocused().withTimeout(10000);
+        }
+        if (mode === 'typing') await target.typeText('Password1!');
+        else await target.replaceText('Password1!');
+      };
+      await reveal('registration-password-input');
+      await typeExample(password);
       try {
-        await waitFor(incomplete).toExist().withTimeout(3000);
-        console.info('Registration meter shows incomplete format');
-        for (const rule of [
-          '8 characters',
-          'uppercase',
-          'lowercase',
-          'number',
-          'symbol',
-        ]) {
-          try {
-            await waitFor(
-              element(by.text(new RegExp('.*Still needed.*' + rule + '.*')))
-            )
-              .toExist()
-              .withTimeout(500);
-            console.info('Registration requirement missing', rule);
-          } catch {
-            // Only log recognised validation messages.
-          }
-        }
-      } catch {
-        console.info('Registration meter message missing');
-      }
-      // Diagnose native replacement separately. A replacement can never
-      // turn a failure of actual typing into a passing registration test.
-      if (device.getPlatform() === 'ios') {
+        // Inspect the actual strength message. An updated native Text node
+        // may still expose the test ID it had on the first keystroke.
+        await waitFor(element(by.text(/.*Format requirements met.*/)))
+          .toExist()
+          .withTimeout(10000);
+      } catch (error) {
+        // Classify only the public rule message. Never read or log input.
+        const incomplete = element(
+          by.text(/.*of 5 password requirements met.*/)
+        );
         try {
-          await password.replaceText('Password1!');
-          await waitFor(element(by.text(/.*Format requirements met.*/)))
-            .toExist()
-            .withTimeout(5000);
-          console.info('Registration replacement passed format check');
+          await waitFor(incomplete).toExist().withTimeout(3000);
+          console.info('Registration meter shows incomplete format');
+          for (const rule of [
+            '8 characters',
+            'uppercase',
+            'lowercase',
+            'number',
+            'symbol',
+          ]) {
+            try {
+              await waitFor(
+                element(by.text(new RegExp('.*Still needed.*' + rule + '.*')))
+              )
+                .toExist()
+                .withTimeout(500);
+              console.info('Registration requirement missing', rule);
+            } catch {
+              // Only log recognised validation messages.
+            }
+          }
         } catch {
-          console.info('Registration replacement did not pass format check');
+          console.info('Registration meter message missing');
         }
+        throw error;
       }
-      throw error;
+      await password.tapReturnKey();
+      await waitFor(confirm).toBeFocused().withTimeout(5000);
+      await reveal('confirm-password-input');
+      await typeExample(confirm);
+      await confirm.tapReturnKey();
+      await reveal('terms-checkbox');
+      await field('terms-checkbox').tap();
+      const next = async () => {
+        await reveal('register-button');
+        await field('register-button').tap();
+      };
+      await next();
+      await waitFor(field('first-name-input')).toExist().withTimeout(10000);
+      await field('registration-scroll').scrollTo('top');
+      await field('first-name-input').typeText('Synthetic');
+      await field('first-name-input').tapReturnKey();
+      await field('last-name-input').typeText('Fixture');
+      await field('last-name-input').tapReturnKey();
+      await next();
+      await waitFor(field('phone-input')).toExist().withTimeout(10000);
+      await next();
+      await waitFor(field('register-error-banner'))
+        .toExist()
+        .withTimeout(35000);
+      await field('registration-scroll').scrollTo('top');
+      await waitFor(element(by.text(/.*appeared in a data breach.*/)))
+        .toBeVisible()
+        .withTimeout(10000);
+      await expect(field('register-success-banner')).not.toExist();
     }
-    await password.tapReturnKey();
-    await waitFor(confirm).toBeFocused().withTimeout(5000);
-    await reveal('confirm-password-input');
-    await typeExample(confirm);
-    await confirm.tapReturnKey();
-    await reveal('terms-checkbox');
-    await field('terms-checkbox').tap();
-    const next = async () => {
-      await reveal('register-button');
-      await field('register-button').tap();
-    };
-    await next();
-    await waitFor(field('first-name-input')).toExist().withTimeout(10000);
-    await field('registration-scroll').scrollTo('top');
-    await field('first-name-input').typeText('Synthetic');
-    await field('first-name-input').tapReturnKey();
-    await field('last-name-input').typeText('Fixture');
-    await field('last-name-input').tapReturnKey();
-    await next();
-    await waitFor(field('phone-input')).toExist().withTimeout(10000);
-    await next();
-    await waitFor(field('register-error-banner')).toExist().withTimeout(35000);
-    await field('registration-scroll').scrollTo('top');
-    await waitFor(element(by.text(/.*appeared in a data breach.*/)))
-      .toBeVisible()
-      .withTimeout(10000);
-    await expect(field('register-success-banner')).not.toExist();
-  });
+  );
 
   it('opens the password reset screen', async () => {
     await element(by.id('forgot-password-link')).tap();

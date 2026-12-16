@@ -109,24 +109,6 @@ describe('Contractor Tab Navigation', () => {
     }
   });
 
-  it('shows the assigned job and opens the work map', async () => {
-    await navigateToTab('Jobs');
-    await expectAssignedJob();
-    // The map can animate continuously. Wait for real visible controls
-    // until we leave the map instead of waiting for animation idleness.
-    const android = device.getPlatform() === 'android';
-    if (android) await device.disableSynchronization();
-    try {
-      await navigateToTab('Find');
-      await waitFor(element(by.text('Find work on the map')))
-        .toBeVisible()
-        .withTimeout(15000);
-      await navigateToTab('Home');
-    } finally {
-      if (android) await device.enableSynchronization();
-    }
-  });
-
   it('opens Documents from Business and returns', async () => {
     await navigateToTab('Business');
     await openMenuItem('business-scroll', 'Documents: Files & certs');
@@ -142,5 +124,22 @@ describe('Contractor Tab Navigation', () => {
   it('returns to Home from the contractor profile', async () => {
     await navigateToTab('Profile');
     await navigateToTab('Home');
+  });
+  // Maps can keep animating in a retained tab. End the process after
+  // this final case so the next suite starts with a clean event loop.
+  it('shows the assigned job and opens the work map', async () => {
+    await navigateToTab('Jobs');
+    await expectAssignedJob();
+    if (device.getPlatform() === 'android')
+      await device.disableSynchronization();
+    try {
+      await navigateToTab('Find');
+      await waitFor(element(by.text('Find work on the map')))
+        .toBeVisible()
+        .withTimeout(15000);
+      await navigateToTab('Home');
+    } finally {
+      await device.terminateApp();
+    }
   });
 });

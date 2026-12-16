@@ -483,7 +483,7 @@ describe('RegisterScreen', () => {
   });
 
   it('keeps the two secret inputs independent when moving through the form and toggling visibility', () => {
-    const { getByTestId, getByLabelText, queryByTestId } = render(
+    const { getByTestId, getByLabelText, getByText, queryByTestId } = render(
       <RegisterScreen />
     );
     const email = getByTestId('registration-email-input');
@@ -497,12 +497,13 @@ describe('RegisterScreen', () => {
       expect(input.props.autoCapitalize).toBe('none');
       expect(input.props.autoCorrect).toBe(false);
       expect(input.props.spellCheck).toBe(false);
-      expect(input.props.textContentType).toBe(
-        Platform.OS === 'ios' ? 'none' : 'newPassword'
-      );
-      expect(input.props.autoComplete).toBe(
-        Platform.OS === 'ios' ? 'off' : 'new-password'
-      );
+      expect(input.props.textContentType).toBe('newPassword');
+      expect(input.props.autoComplete).toBe('new-password');
+      expect(input.props.passwordRules).toContain('required: [@$!%*?&];');
+      if (Platform.OS === 'ios') {
+        expect(input.props.defaultValue).toBe('');
+        expect(input.props.value).toBeUndefined();
+      }
     }
     expect(confirmation.props.returnKeyType).toBe('done');
     expect(confirmation.props.submitBehavior).toBe('blurAndSubmit');
@@ -520,8 +521,13 @@ describe('RegisterScreen', () => {
     expect(confirmation.props.secureTextEntry).toBe(true);
     fireEvent.press(getByLabelText('Hide password'));
     expect(password.props.secureTextEntry).toBe(true);
-    expect(password.props.value).toBe('Password1!');
-    expect(confirmation.props.value).toBe('different');
+    expect(getByTestId('password-format-ready')).toBeTruthy();
+    fireEvent(confirmation, 'blur');
+    expect(getByText('Passwords do not match')).toBeTruthy();
+    if (Platform.OS !== 'ios') {
+      expect(password.props.value).toBe('Password1!');
+      expect(confirmation.props.value).toBe('different');
+    }
     fireEvent.changeText(password, '');
     expect(queryByTestId('password-format-ready')).toBeNull();
   });
