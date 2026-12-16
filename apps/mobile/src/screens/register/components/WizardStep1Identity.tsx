@@ -14,10 +14,15 @@ import { PasswordStrengthBar } from '../../../components/ui/PasswordStrengthBar'
 import { TermsSection } from './TermsSection';
 import { me } from '../../../design-system/mint-editorial';
 
-// Give iOS AutoFill the same required symbol set as the registration
-// validator. A default generated password can otherwise use only hyphens.
-const passwordRules =
-  'minlength: 8; required: upper; required: lower; required: digit; required: [@$!%*?&];';
+// UIKit can take over a new-password field mid-entry. Keep both
+// secure fields under the user's control and allow ordinary paste.
+const credentialInput =
+  Platform.OS === 'ios'
+    ? ({ textContentType: 'none', autoComplete: 'off' } as const)
+    : ({
+        textContentType: 'newPassword',
+        autoComplete: 'new-password',
+      } as const);
 
 interface WizardStep1IdentityProps {
   email: string;
@@ -119,9 +124,7 @@ export const WizardStep1Identity: React.FC<WizardStep1IdentityProps> = ({
         }
         secureTextEntry={!passwordVisible}
         accessibilityHint='Create a secure password with at least 8 characters'
-        textContentType='newPassword'
-        passwordRules={passwordRules}
-        autoComplete='new-password'
+        {...credentialInput}
         variant='outline'
         size='lg'
         fullWidth
@@ -147,10 +150,7 @@ export const WizardStep1Identity: React.FC<WizardStep1IdentityProps> = ({
         leftIcon='lock-closed-outline'
         secureTextEntry
         accessibilityHint='Re-enter your password to confirm it matches'
-        // Keep one iOS password-generation target. Confirmation is a
-        // separate masked input and can still receive a pasted password.
-        textContentType={Platform.OS === 'ios' ? 'none' : 'newPassword'}
-        autoComplete={Platform.OS === 'ios' ? 'off' : 'new-password'}
+        {...credentialInput}
         variant='outline'
         size='lg'
         fullWidth

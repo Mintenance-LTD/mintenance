@@ -497,16 +497,13 @@ describe('RegisterScreen', () => {
       expect(input.props.autoCapitalize).toBe('none');
       expect(input.props.autoCorrect).toBe(false);
       expect(input.props.spellCheck).toBe(false);
+      expect(input.props.textContentType).toBe(
+        Platform.OS === 'ios' ? 'none' : 'newPassword'
+      );
+      expect(input.props.autoComplete).toBe(
+        Platform.OS === 'ios' ? 'off' : 'new-password'
+      );
     }
-    expect(password.props.textContentType).toBe('newPassword');
-    expect(password.props.autoComplete).toBe('new-password');
-    expect(password.props.passwordRules).toContain('required: [@$!%*?&];');
-    expect(confirmation.props.textContentType).toBe(
-      Platform.OS === 'ios' ? 'none' : 'newPassword'
-    );
-    expect(confirmation.props.autoComplete).toBe(
-      Platform.OS === 'ios' ? 'off' : 'new-password'
-    );
     expect(confirmation.props.returnKeyType).toBe('done');
     expect(confirmation.props.submitBehavior).toBe('blurAndSubmit');
     fireEvent.changeText(password, 'short');

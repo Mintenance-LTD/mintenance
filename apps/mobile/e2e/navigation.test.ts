@@ -32,12 +32,17 @@ describe('Tab Navigation', () => {
   });
 
   it('handles rapid tab switching', async () => {
-    for (const tab of ['Jobs', 'Home', 'Messages', 'Profile', 'Jobs', 'Home'] as const) {
+    for (const tab of [
+      'Jobs',
+      'Home',
+      'Messages',
+      'Profile',
+      'Jobs',
+      'Home',
+    ] as const) {
       await tabButton(tab).tap();
     }
-    await waitFor(element(dashboardHeading()))
-      .toBeVisible()
-      .withTimeout(10000);
+    await waitFor(element(dashboardHeading())).toBeVisible().withTimeout(10000);
   });
 
   it('opens the quick job modal', async () => {
@@ -107,8 +112,19 @@ describe('Contractor Tab Navigation', () => {
   it('shows the assigned job and opens the work map', async () => {
     await navigateToTab('Jobs');
     await expectAssignedJob();
-    await navigateToTab('Find');
-    await expect(element(by.text('Find work on the map'))).toBeVisible();
+    // The map can animate continuously. Wait for real visible controls
+    // until we leave the map instead of waiting for animation idleness.
+    const android = device.getPlatform() === 'android';
+    if (android) await device.disableSynchronization();
+    try {
+      await navigateToTab('Find');
+      await waitFor(element(by.text('Find work on the map')))
+        .toBeVisible()
+        .withTimeout(15000);
+      await navigateToTab('Home');
+    } finally {
+      if (android) await device.enableSynchronization();
+    }
   });
 
   it('opens Documents from Business and returns', async () => {
