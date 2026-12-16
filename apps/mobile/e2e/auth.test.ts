@@ -65,15 +65,13 @@ describe('Public authentication', () => {
     // Public breach example, never an account credential. Verify the
     // component received it without toggling secure entry or reading it.
     const typeExample = async (target: typeof password) => {
-      // Let UIKit settle after switching from the email keyboard to
-      // secure entry. Send keys through the keyboard on both platforms.
       if (device.getPlatform() === 'ios') {
-        for (const chunk of ['Pass', 'word', '1', '!']) {
-          await target.typeText(chunk);
-        }
-      } else {
-        await target.typeText('Password1!');
+        // Match sign-in's native keyboard sequence and ensure that the
+        // confirmation entry starts independently of any autofill.
+        await target.clearText();
+        await waitFor(target).toBeFocused().withTimeout(10000);
       }
+      await target.typeText('Password1!');
     };
     await reveal('registration-password-input');
     await typeExample(password);
@@ -109,6 +107,19 @@ describe('Public authentication', () => {
         }
       } catch {
         console.info('Registration meter message missing');
+      }
+      // Diagnose native replacement separately. A replacement can never
+      // turn a failure of actual typing into a passing registration test.
+      if (device.getPlatform() === 'ios') {
+        try {
+          await password.replaceText('Password1!');
+          await waitFor(element(by.text(/.*Format requirements met.*/)))
+            .toExist()
+            .withTimeout(5000);
+          console.info('Registration replacement passed format check');
+        } catch {
+          console.info('Registration replacement did not pass format check');
+        }
       }
       throw error;
     }

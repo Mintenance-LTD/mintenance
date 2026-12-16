@@ -8,7 +8,7 @@
  */
 
 import React from 'react';
-import { Text, View, StyleSheet, type TextInput } from 'react-native';
+import { Platform, Text, View, StyleSheet, type TextInput } from 'react-native';
 import { Input } from '../../../components/ui/Input';
 import { PasswordStrengthBar } from '../../../components/ui/PasswordStrengthBar';
 import { TermsSection } from './TermsSection';
@@ -86,7 +86,7 @@ export const WizardStep1Identity: React.FC<WizardStep1IdentityProps> = ({
         autoCapitalize='none'
         autoCorrect={false}
         accessibilityHint='Enter your email address for account creation'
-        textContentType='emailAddress'
+        textContentType={Platform.OS === 'ios' ? 'username' : 'emailAddress'}
         autoComplete='email'
         variant='outline'
         size='lg'
@@ -147,9 +147,10 @@ export const WizardStep1Identity: React.FC<WizardStep1IdentityProps> = ({
         leftIcon='lock-closed-outline'
         secureTextEntry
         accessibilityHint='Re-enter your password to confirm it matches'
-        textContentType='newPassword'
-        passwordRules={passwordRules}
-        autoComplete='new-password'
+        // Keep one iOS password-generation target. Confirmation is a
+        // separate masked input and can still receive a pasted password.
+        textContentType={Platform.OS === 'ios' ? 'none' : 'newPassword'}
+        autoComplete={Platform.OS === 'ios' ? 'off' : 'new-password'}
         variant='outline'
         size='lg'
         fullWidth

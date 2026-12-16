@@ -1,4 +1,5 @@
 import React from 'react';
+import { Platform } from 'react-native';
 import { act } from '@testing-library/react-native';
 import { render, fireEvent, waitFor } from '../test-utils';
 import RegisterScreen from '../../screens/RegisterScreen';
@@ -496,10 +497,16 @@ describe('RegisterScreen', () => {
       expect(input.props.autoCapitalize).toBe('none');
       expect(input.props.autoCorrect).toBe(false);
       expect(input.props.spellCheck).toBe(false);
-      expect(input.props.textContentType).toBe('newPassword');
-      expect(input.props.autoComplete).toBe('new-password');
-      expect(input.props.passwordRules).toContain('required: [@$!%*?&];');
     }
+    expect(password.props.textContentType).toBe('newPassword');
+    expect(password.props.autoComplete).toBe('new-password');
+    expect(password.props.passwordRules).toContain('required: [@$!%*?&];');
+    expect(confirmation.props.textContentType).toBe(
+      Platform.OS === 'ios' ? 'none' : 'newPassword'
+    );
+    expect(confirmation.props.autoComplete).toBe(
+      Platform.OS === 'ios' ? 'off' : 'new-password'
+    );
     expect(confirmation.props.returnKeyType).toBe('done');
     expect(confirmation.props.submitBehavior).toBe('blurAndSubmit');
     fireEvent.changeText(password, 'short');
