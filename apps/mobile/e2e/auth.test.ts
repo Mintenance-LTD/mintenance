@@ -64,8 +64,19 @@ describe('Public authentication', () => {
     await waitFor(password).toBeFocused().withTimeout(5000);
     // Public breach example, never an account credential. Verify the
     // component received it without toggling secure entry or reading it.
+    const typeExample = async (target: typeof password) => {
+      // Let UIKit settle after switching from the email keyboard to
+      // secure entry. Send keys through the keyboard on both platforms.
+      if (device.getPlatform() === 'ios') {
+        for (const chunk of ['Pass', 'word', '1', '!']) {
+          await target.typeText(chunk);
+        }
+      } else {
+        await target.typeText('Password1!');
+      }
+    };
     await reveal('registration-password-input');
-    await password.typeText('Password1!');
+    await typeExample(password);
     try {
       // Inspect the actual strength message. An updated native Text node
       // may still expose the test ID it had on the first keystroke.
@@ -78,6 +89,24 @@ describe('Public authentication', () => {
       try {
         await waitFor(incomplete).toExist().withTimeout(3000);
         console.info('Registration meter shows incomplete format');
+        for (const rule of [
+          '8 characters',
+          'uppercase',
+          'lowercase',
+          'number',
+          'symbol',
+        ]) {
+          try {
+            await waitFor(
+              element(by.text(new RegExp('.*Still needed.*' + rule + '.*')))
+            )
+              .toExist()
+              .withTimeout(500);
+            console.info('Registration requirement missing', rule);
+          } catch {
+            // Only log recognised validation messages.
+          }
+        }
       } catch {
         console.info('Registration meter message missing');
       }
@@ -86,7 +115,7 @@ describe('Public authentication', () => {
     await password.tapReturnKey();
     await waitFor(confirm).toBeFocused().withTimeout(5000);
     await reveal('confirm-password-input');
-    await confirm.typeText('Password1!');
+    await typeExample(confirm);
     await confirm.tapReturnKey();
     await reveal('terms-checkbox');
     await field('terms-checkbox').tap();

@@ -4,8 +4,8 @@ import {
   Text,
   StyleSheet,
   ActivityIndicator,
-  SafeAreaView,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
 import { useStripe } from '@stripe/stripe-react-native';
 import { ScreenHeader } from '../../components/shared/ScreenHeader';
@@ -145,6 +145,7 @@ const AddPaymentMethodScreen: React.FC = () => {
         {!initializing && sheetReady && !error && (
           <Button
             mint
+            testID='payment-method-continue'
             onPress={openSheet}
             title={submitting ? 'Opening…' : 'Continue'}
             disabled={submitting}

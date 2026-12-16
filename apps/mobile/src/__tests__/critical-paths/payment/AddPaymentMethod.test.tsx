@@ -54,6 +54,7 @@ describe('Add payment method navigation', () => {
     mockInit.mockResolvedValueOnce({});
     const screen = render(<AddPaymentMethodScreen />);
     await screen.findByText('Continue');
+    expect(screen.getByTestId('payment-method-continue')).toBeEnabled();
     expect(mockInit).toHaveBeenCalledWith(
       expect.objectContaining({
         setupIntentClientSecret: 'test-fixture',

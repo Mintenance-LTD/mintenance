@@ -504,8 +504,12 @@ describe('RegisterScreen', () => {
     expect(confirmation.props.submitBehavior).toBe('blurAndSubmit');
     fireEvent.changeText(password, 'short');
     expect(getByTestId('password-format-incomplete')).toBeTruthy();
+    expect(getByTestId('missing-password-requirements')).toHaveTextContent(
+      'Still needed — 8 characters, an uppercase letter, a number, a symbol from @$!%*?&'
+    );
     fireEvent.changeText(password, 'Password1!');
     expect(getByTestId('password-format-ready')).toBeTruthy();
+    expect(queryByTestId('missing-password-requirements')).toBeNull();
     fireEvent.changeText(confirmation, 'different');
     fireEvent.press(getByLabelText('Show password'));
     expect(password.props.secureTextEntry).toBe(false);

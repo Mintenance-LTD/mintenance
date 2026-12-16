@@ -61,14 +61,10 @@ describe('Photo Upload - Contractor Before Photos', () => {
     await expect(element(by.text(/^Take clear photos of the area that needs work[.].*/))).toExist();
   });
 
-  it('disables upload with no photos', async () => {
-    const upload = element(by.label('Upload photos'));
-    await expect(upload).toBeVisible();
-    const attributes = await upload.getAttributes();
-    if (!('enabled' in attributes) || attributes.enabled !== false) {
-      throw new Error('Expected one disabled upload action');
-    }
-    await expect(element(by.text('Upload 0 Photos'))).toExist();
+  it('shows how to add a photo and offers no empty upload', async () => {
+    await expect(element(by.text('Take a photo or choose one from your gallery'))).toBeVisible();
+    await expect(element(by.label('Upload photos'))).not.toExist();
+    await expect(element(by.text('Upload 0 Photos'))).not.toExist();
   });
 
   it('returns to the job details', async () => {

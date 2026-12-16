@@ -70,12 +70,13 @@ describe('Payment Flow - Homeowner', () => {
       ).toBeVisible();
     });
     it('waits for Stripe to initialize the native sheet', async () => {
-      await waitFor(element(by.label('Continue')))
+      await waitFor(element(by.id('payment-method-continue')))
         .toBeVisible()
         .withTimeout(30000);
     });
     it('can return without saving a payment method', async () => {
       await element(by.label('Go back')).tap();
+      await waitFor(element(by.text('Your Cards'))).toBeVisible().withTimeout(10000);
       await waitFor(element(by.text('No cards saved yet')))
         .toBeVisible()
         .withTimeout(10000);

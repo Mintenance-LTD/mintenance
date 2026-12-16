@@ -12,7 +12,15 @@ export const PasswordStrengthBar: React.FC<PasswordStrengthBarProps> = ({
 }) => {
   if (!password) return null;
 
-  const rules = Object.values(getPasswordStrengthBreakdown(password));
+  const breakdown = getPasswordStrengthBreakdown(password);
+  const rules = Object.values(breakdown);
+  const missing = [
+    !breakdown.hasMinLength && '8 characters',
+    !breakdown.hasUppercase && 'an uppercase letter',
+    !breakdown.hasLowercase && 'a lowercase letter',
+    !breakdown.hasNumber && 'a number',
+    !breakdown.hasSpecial && 'a symbol from @$!%*?&',
+  ].filter(Boolean);
   const met = rules.filter(Boolean).length;
   const complete = met === rules.length;
   const color = complete ? theme.colors.primaryDark : theme.colors.primary;
@@ -41,6 +49,11 @@ export const PasswordStrengthBar: React.FC<PasswordStrengthBarProps> = ({
           ? 'Format requirements met. We’ll check for breaches when you submit.'
           : `${met} of ${rules.length} password requirements met`}
       </Text>
+      {!complete && (
+        <Text style={styles.hint} testID='missing-password-requirements'>
+          Still needed — {missing.join(', ')}
+        </Text>
+      )}
     </View>
   );
 };
@@ -59,6 +72,12 @@ const styles = StyleSheet.create({
     flex: 1,
     height: 4,
     borderRadius: 2,
+  },
+  hint: {
+    fontSize: 13,
+    lineHeight: 18,
+    marginTop: 3,
+    color: theme.colors.textPrimary,
   },
   label: {
     fontSize: 12,

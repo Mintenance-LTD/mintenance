@@ -164,6 +164,21 @@ export const styles = StyleSheet.create({
     borderTopColor: me.line,
     ...me.shadow.pop,
   },
+  uploadGuidance: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: me.brandSoft,
+    padding: 16,
+    borderRadius: 14,
+    gap: 10,
+    minHeight: 54,
+  },
+  uploadGuidanceText: {
+    flex: 1,
+    fontSize: 14,
+    fontWeight: '600',
+    color: me.ink,
+  },
   uploadButton: {
     backgroundColor: me.brand,
     borderRadius: 14,

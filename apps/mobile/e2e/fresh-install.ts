@@ -65,7 +65,9 @@ export async function freshInstall(permissions?: {
   if (simulator) {
     await device.terminateApp();
     execFileSync('applesimutils', ['--byId', device.id, '--clearKeychain'], {
-      timeout: 20000,
+      // A newly booted Intel simulator can take over 20 seconds to
+      // complete the first reset. Never continue with a stale keychain.
+      timeout: 60000,
       stdio: 'pipe',
     });
   }

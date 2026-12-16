@@ -420,52 +420,63 @@ export const JobPhotoUploadScreen: React.FC<Props> = ({
           { paddingBottom: Math.max(insets.bottom, 20) },
         ]}
       >
-        <TouchableOpacity
-          style={[
-            styles.uploadButton,
-            (uploading || photosToUpload.length === 0) &&
-              styles.uploadButtonDisabled,
-          ]}
-          onPress={handleUpload}
-          disabled={uploading || photosToUpload.length === 0}
-          accessibilityRole='button'
-          accessibilityLabel={uploading ? 'Uploading photos' : 'Upload photos'}
-        >
-          {uploading ? (
-            <View style={styles.uploadProgressContainer}>
-              <Text style={styles.uploadButtonText}>
-                Uploading{' '}
-                {Math.min(
-                  Math.round((uploadProgress / 100) * photosToUpload.length) +
-                    1,
-                  photosToUpload.length
-                )}{' '}
-                of {photosToUpload.length}...
-              </Text>
-              <View style={styles.progressBarTrack}>
-                <View
-                  style={[
-                    styles.progressBarFill,
-                    { width: `${uploadProgress}%` },
-                  ]}
-                />
+        {!uploading && photosToUpload.length === 0 ? (
+          <View style={styles.uploadGuidance}>
+            <Ionicons name='images-outline' size={20} color={me.brand} accessible={false} />
+            <Text style={styles.uploadGuidanceText} accessibilityLiveRegion='polite'>
+              {photos.length === 0
+                ? 'Take a photo or choose one from your gallery'
+                : 'All selected photos uploaded'}
+            </Text>
+          </View>
+        ) : (
+          <TouchableOpacity
+            style={[
+              styles.uploadButton,
+              uploading && styles.uploadButtonDisabled,
+            ]}
+            onPress={handleUpload}
+            disabled={uploading}
+            accessibilityState={{ busy: uploading, disabled: uploading }}
+            accessibilityRole='button'
+            accessibilityLabel={uploading ? 'Uploading photos' : 'Upload photos'}
+          >
+            {uploading ? (
+              <View style={styles.uploadProgressContainer}>
+                <Text style={styles.uploadButtonText}>
+                  Uploading{' '}
+                  {Math.min(
+                    Math.round((uploadProgress / 100) * photosToUpload.length) +
+                      1,
+                    photosToUpload.length
+                  )}{' '}
+                  of {photosToUpload.length}...
+                </Text>
+                <View style={styles.progressBarTrack}>
+                  <View
+                    style={[
+                      styles.progressBarFill,
+                      { width: `${uploadProgress}%` },
+                    ]}
+                  />
+                </View>
               </View>
-            </View>
-          ) : (
-            <>
-              <Ionicons
-                name={hasFailedPhotos ? 'refresh' : 'cloud-upload'}
-                size={20}
-                color={me.onBrand}
-              />
-              <Text style={styles.uploadButtonText}>
-                {hasFailedPhotos
-                  ? `Retry ${photosToUpload.length} Failed Photo${photosToUpload.length !== 1 ? 's' : ''}`
-                  : `Upload ${photosToUpload.length} Photo${photosToUpload.length !== 1 ? 's' : ''}`}
-              </Text>
-            </>
-          )}
-        </TouchableOpacity>
+            ) : (
+              <>
+                <Ionicons
+                  name={hasFailedPhotos ? 'refresh' : 'cloud-upload'}
+                  size={20}
+                  color={me.onBrand}
+                />
+                <Text style={styles.uploadButtonText}>
+                  {hasFailedPhotos
+                    ? `Retry ${photosToUpload.length} Failed Photo${photosToUpload.length !== 1 ? 's' : ''}`
+                    : `Upload ${photosToUpload.length} Photo${photosToUpload.length !== 1 ? 's' : ''}`}
+                </Text>
+              </>
+            )}
+          </TouchableOpacity>
+        )}
       </View>
     </View>
   );
