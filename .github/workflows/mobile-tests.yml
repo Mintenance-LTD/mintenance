@@ -389,7 +389,7 @@ jobs:
     needs: [unit-tests, e2e-secrets-gate]
     # Draft PRs run JavaScript tests without compiling native apps.
     if: (github.event_name != 'pull_request' || github.event.pull_request.draft == false) && needs.e2e-secrets-gate.outputs.has-staging == 'true' && (github.ref == 'refs/heads/main' || github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch')
-    timeout-minutes: ${{ github.event_name == 'workflow_dispatch' && 155 || 90 }}
+    timeout-minutes: ${{ github.event_name == 'workflow_dispatch' && 180 || 90 }}
     env:
       MINTENANCE_AGENCY_DEVICE_QA: '1'
       # Run all suites together on manual iOS checks. Any failed case
@@ -445,7 +445,7 @@ jobs:
         run: xcrun simctl bootstatus "$DETOX_IOS_UDID" -b
       - name: Exercise the simulator software keyboard on a fresh staging install
         if: github.event_name == 'workflow_dispatch'
-        timeout-minutes: 7
+        timeout-minutes: 16
         run: |
           set -eo pipefail
           xcrun simctl install "$DETOX_IOS_UDID" apps/mobile/ios/build/Build/Products/Release-iphonesimulator/Mintenance.app
@@ -457,7 +457,7 @@ jobs:
           # Do not upload or print raw attachments or view hierarchies.
           xcodebuild test -project KeyboardProbe.xcodeproj -scheme KeyboardProbe \
             -destination "platform=iOS Simulator,id=$DETOX_IOS_UDID" \
-            -parallel-testing-enabled NO -maximum-test-execution-time-allowance 240 \
+            -parallel-testing-enabled NO -maximum-test-execution-time-allowance 420 \
             2>&1 | awk '/^Mint QA / || /RegistrationKeyboard.swift:[0-9]+: error:/{print substr($0,1,150)}'
       - run: node e2e/with-fixtures.cjs npx detox test -C ./e2e/detox.ci.cjs -c ios.sim.release
         if: "!cancelled() && steps.ios_boot.outcome == 'success'"

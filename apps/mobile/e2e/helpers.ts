@@ -380,7 +380,10 @@ export async function openMenuItem(
 ) {
   const scroll = by.id(list);
   await waitFor(element(scroll)).toBeVisible().withTimeout(10000);
-  await element(scroll).scrollTo('top');
+  // A native scrollTo('top') on an already stationary iOS scroll view can
+  // leave Detox waiting for a scroll-end event that never occurs. Only
+  // gesture when we need to find a row, including after returning to Profile.
+  if (device.getPlatform() === 'android') await element(scroll).scrollTo('top');
   // Android label matching also includes nested Text nodes. Use the
   // visible row title there. Business tiles combine title and subtitle
   // into a single accessibility label, which cannot match either child.
@@ -389,6 +392,21 @@ export async function openMenuItem(
       ? by.text(label)
       : by.label(label)
   );
+  if (device.getPlatform() === 'ios') {
+    let visible = true;
+    try {
+      await waitFor(item).toBeVisible().withTimeout(1000);
+    } catch {
+      visible = false;
+    }
+    if (!visible) {
+      // Payment Methods and Escrow are above Settings when returning
+      // to a previously scrolled profile.
+      if (list === 'profile-scroll' && label !== 'Settings') {
+        await element(scroll).swipe('down', 'fast', 0.65);
+      }
+    }
+  }
   await waitFor(item).toBeVisible().whileElement(scroll).scroll(150, 'down');
   await item.tap();
 }

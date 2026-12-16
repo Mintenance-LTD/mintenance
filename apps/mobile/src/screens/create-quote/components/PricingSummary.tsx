@@ -13,6 +13,7 @@ import { formatCurrency } from '../../../utils/formatCurrency';
 
 interface PricingSummaryProps {
   subtotal: number;
+  hideMarkup?: boolean;
   markupPercentage: string;
   discountAmount: number;
   discountPercentage: string;
@@ -23,6 +24,7 @@ interface PricingSummaryProps {
 
 export const PricingSummary: React.FC<PricingSummaryProps> = ({
   subtotal,
+  hideMarkup,
   markupPercentage,
   discountAmount,
   discountPercentage,
@@ -47,19 +49,22 @@ export const PricingSummary: React.FC<PricingSummaryProps> = ({
       {/* Breakdown rows */}
       <View style={styles.breakdownSection}>
         <PriceRow label='Subtotal' value={subtotal} testID='subtotal-value' />
-        <PriceRow
-          label={`Markup (${markupPercentage}%)`}
-          value={markupAmount}
-          testID='markup-value'
-          accent='#10B981'
-        />
-        <PriceRow
-          label='After Markup'
-          value={subtotalWithMarkup}
-          testID='after-markup-value'
-          bold
-        />
-
+        {!hideMarkup && (
+          <>
+            <PriceRow
+              label={`Markup (${markupPercentage}%)`}
+              value={markupAmount}
+              testID='markup-value'
+              accent='#10B981'
+            />
+            <PriceRow
+              label='After Markup'
+              value={subtotalWithMarkup}
+              testID='after-markup-value'
+              bold
+            />
+          </>
+        )}
         {hasDiscount && (
           <PriceRow
             label={`Discount (${discountPercentage}%)`}
@@ -80,7 +85,9 @@ export const PricingSummary: React.FC<PricingSummaryProps> = ({
       <View style={styles.totalCard}>
         <View style={styles.totalLeft}>
           <Text style={styles.totalLabel}>Quote Total</Text>
-          <Text style={styles.totalSubtext}>Incl. VAT</Text>
+          <Text style={styles.totalSubtext}>
+            {Number(taxRate) > 0 ? 'Incl. VAT' : 'No VAT added'}
+          </Text>
         </View>
         <Text style={styles.totalValue} testID='total-value'>
           {formatCurrency(totalAmount)}

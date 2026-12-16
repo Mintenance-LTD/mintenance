@@ -16,8 +16,8 @@ export const styles = StyleSheet.create({
     borderBottomColor: me.line,
   },
   backBtn: {
-    width: 40,
-    height: 40,
+    width: 44,
+    height: 44,
     borderRadius: 20,
     backgroundColor: me.bg2,
     alignItems: 'center',
@@ -43,7 +43,7 @@ export const styles = StyleSheet.create({
     width: 44,
     height: 44,
     borderRadius: 14,
-    backgroundColor: '#DBEAFE',
+    backgroundColor: me.brandSoft,
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: 12,
@@ -61,21 +61,6 @@ export const styles = StyleSheet.create({
     lineHeight: 20,
     marginBottom: 6,
   },
-  locationRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    marginBottom: 8,
-  },
-  locationText: { fontSize: 13, color: me.ink3 },
-  budgetBadge: {
-    alignSelf: 'flex-start',
-    backgroundColor: me.brandSoft,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 10,
-  },
-  budgetText: { fontSize: 13, fontWeight: '700', color: me.brand },
   // Mode toggle
   modeToggle: {
     flexDirection: 'row',
@@ -88,11 +73,13 @@ export const styles = StyleSheet.create({
   },
   modeBtn: {
     flex: 1,
+    minHeight: 44,
+    justifyContent: 'center',
     paddingVertical: 10,
     borderRadius: 12,
     alignItems: 'center',
   },
-  modeBtnActive: { backgroundColor: me.ink },
+  modeBtnActive: { backgroundColor: me.brand },
   modeBtnText: {
     fontSize: 14,
     fontWeight: '600',
@@ -135,8 +122,6 @@ export const styles = StyleSheet.create({
     borderColor: me.line,
   },
   textArea: { minHeight: 120, paddingTop: 14 },
-  row: { flexDirection: 'row' },
-  rowSpacer: { width: 12 },
   // Currency
   currencyRow: { flexDirection: 'row', alignItems: 'stretch' },
   currencyPrefix: {
@@ -167,7 +152,7 @@ export const styles = StyleSheet.create({
   },
   // Earnings
   earningsCard: {
-    backgroundColor: me.bg2,
+    backgroundColor: me.brandSoft,
     borderRadius: 16,
     padding: 14,
     marginBottom: 16,
@@ -175,6 +160,8 @@ export const styles = StyleSheet.create({
     borderColor: me.line,
   },
   earningsRow: {
+    flexWrap: 'wrap',
+    gap: 6,
     flexDirection: 'row',
     justifyContent: 'space-between',
     marginBottom: 6,
@@ -246,16 +233,12 @@ export const styles = StyleSheet.create({
   charCount: { fontSize: 12, color: me.ink3 },
   charCountError: { color: me.errFg },
   // Error
-  errorBanner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    backgroundColor: '#FEE2E2',
-    borderRadius: 12,
-    padding: 12,
-    marginBottom: 16,
+  errorText: {
+    fontSize: 14,
+    color: me.errFg,
+    fontWeight: '500',
+    marginBottom: 10,
   },
-  errorText: { flex: 1, fontSize: 13, color: '#DC2626', fontWeight: '500' },
   // Footer
   footer: {
     paddingHorizontal: 16,
@@ -269,34 +252,22 @@ export const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
-    backgroundColor: me.ink,
-    borderRadius: 28,
+    backgroundColor: me.brand,
+    borderRadius: 14,
     paddingVertical: 16,
   },
-  submitButtonDisabled: { opacity: 0.4 },
+  submitButtonDisabled: { backgroundColor: me.ink2 },
   submitButtonText: {
     color: me.onBrand,
     fontSize: 17,
     fontWeight: '600',
   },
-  // Tips
-  tipsCard: {
-    backgroundColor: '#1A1A2E',
-    borderRadius: 20,
-    padding: 16,
-    marginBottom: 16,
-  },
-  tipsHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
+  hint: { fontSize: 13, lineHeight: 19, color: me.ink2, marginTop: 7 },
+  footerHint: {
+    fontSize: 14,
+    fontWeight: '600',
+    textAlign: 'center',
+    color: me.ink2,
     marginBottom: 10,
-  },
-  tipsTitle: { fontSize: 15, fontWeight: '700', color: '#FBBF24' },
-  tipItem: {
-    fontSize: 13,
-    color: 'rgba(255,255,255,0.7)',
-    lineHeight: 22,
-    paddingLeft: 4,
   },
 });

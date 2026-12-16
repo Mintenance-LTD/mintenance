@@ -110,7 +110,14 @@ describe('Homeowner network changes and cached work', () => {
   });
 
   it('keeps the job and offline notice after refresh', async () => {
-    await element(by.id('jobs-list')).scrollTo('top');
+    if (device.getPlatform() === 'ios') {
+      await waitFor(element(by.id('jobs-heading')))
+        .toBeVisible()
+        .whileElement(by.id('jobs-list'))
+        .scroll(120, 'up');
+    } else {
+      await element(by.id('jobs-list')).scrollTo('top');
+    }
     await element(by.id('jobs-list')).swipe('down', 'slow', 0.5);
     if (restoreRequired) await expect(offline()).toBeVisible();
     await expectAssignedJob();

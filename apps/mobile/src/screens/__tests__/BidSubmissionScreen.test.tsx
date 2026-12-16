@@ -345,22 +345,16 @@ describe('BidSubmissionScreen', () => {
     const utils = renderScreen();
     await waitFor(() => utils.getByLabelText('Bid amount in pounds'));
     fireEvent.changeText(utils.getByLabelText('Bid amount in pounds'), '250');
-    // Quick mode with VAT on (default): "Your bid" shows the raw amount £250.00,
-    // but platform fee + earnings are computed on the VAT-inclusive total
-    // (250 + 20% = 300). Fee 5% of 300 = £15.00; you earn £285.00.
+    // Quick bids submit the entered total with no extra VAT.
     await waitFor(() => {
       expect(utils.getByText('£250.00')).toBeTruthy();
     });
     expect(utils.getByText('Platform fee (5%)')).toBeTruthy();
-    expect(utils.getByText('-£15.00')).toBeTruthy();
-    expect(utils.getByText('£285.00')).toBeTruthy();
+    expect(utils.getByText('-£12.50')).toBeTruthy();
+    expect(utils.getByText('£237.50')).toBeTruthy();
   });
 
   it("quotes the contractor's real tier rate, not a hardcoded 5%", async () => {
-    // Regression guard for the 2026-07-22 fee-consistency fix: the fee was
-    // hardcoded to 5% for every contractor. A Basic-tier contractor (12%)
-    // on the same £250 bid (VAT-inclusive £300) must be quoted 12% = £36,
-    // earning £264 — not £15/£285.
     mockFeeRate = 0.12;
     const utils = renderScreen();
     await waitFor(() => utils.getByLabelText('Bid amount in pounds'));
@@ -368,8 +362,29 @@ describe('BidSubmissionScreen', () => {
     await waitFor(() => {
       expect(utils.getByText('Platform fee (12%)')).toBeTruthy();
     });
-    expect(utils.getByText('-£36.00')).toBeTruthy();
-    expect(utils.getByText('£264.00')).toBeTruthy();
+    expect(utils.getByText('-£30.00')).toBeTruthy();
+    expect(utils.getByText('£220.00')).toBeTruthy();
+  });
+
+  it('does not submit a partial price or fractional duration and retains the quick total across modes', async () => {
+    const utils = renderScreen();
+    await utils.findByLabelText('Bid amount in pounds');
+    await fillValidQuickBid(utils);
+    fireEvent.press(utils.getByText('Detailed Quote'));
+    fireEvent.press(utils.getByText('Quick Bid'));
+    expect(utils.getByText('Homeowner total · £250.00')).toBeTruthy();
+    fireEvent.changeText(
+      utils.getByLabelText('Bid amount in pounds'),
+      '250.125'
+    );
+    fireEvent.press(utils.getByLabelText('Submit bid'));
+    fireEvent.changeText(utils.getByLabelText('Bid amount in pounds'), '250');
+    fireEvent.changeText(
+      utils.getByLabelText('Estimated duration in days'),
+      '1.5'
+    );
+    fireEvent.press(utils.getByLabelText('Submit bid'));
+    expect(mockSubmitBid).not.toHaveBeenCalled();
   });
 
   it('shows desc char-count error hint below MIN_DESC', async () => {
