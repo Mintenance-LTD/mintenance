@@ -79,15 +79,27 @@ export function requirementLines(value: unknown, depth = 0): string[] {
 // Marketplace clients only receive the public brief. Never serialise the
 // schedule record, private access instructions or arbitrary object fields.
 export function publicJobInstructions(value: unknown): string[] {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return [];
+  if (!value || typeof value !== 'object') return [];
   const raw = value as Record<string, unknown>;
-  return requirementLines({
-    schedule_cycle_due: raw.schedule_cycle_due,
-    preferred_start_date: raw.preferred_start_date,
-    contractor_before_photos: raw.contractor_before_photos,
-    materials_included:
-      typeof raw.materials_included === 'boolean'
-        ? raw.materials_included
-        : undefined,
-  });
+  // The job editor writes user-facing requirements as { items: string[] }.
+  // Older jobs used a bare list. Never recurse into structured entries.
+  const items = Array.isArray(value) ? value : raw.items;
+  const instructions = Array.isArray(items)
+    ? items
+        .filter((item): item is string => typeof item === 'string')
+        .map((item) => item.trim())
+        .filter(Boolean)
+    : [];
+  return [
+    ...instructions,
+    ...requirementLines({
+      schedule_cycle_due: raw.schedule_cycle_due,
+      preferred_start_date: raw.preferred_start_date,
+      contractor_before_photos: raw.contractor_before_photos,
+      materials_included:
+        typeof raw.materials_included === 'boolean'
+          ? raw.materials_included
+          : undefined,
+    }),
+  ];
 }

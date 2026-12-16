@@ -361,7 +361,13 @@ export function JobProgressCard({ phases }: { phases: LifecyclePhase[] }) {
   );
 }
 
-export function NextStepCard({ step }: { step: NextStepInfo }) {
+export function NextStepCard({
+  step,
+  onSeeBids,
+}: {
+  step: NextStepInfo;
+  onSeeBids?: () => void;
+}) {
   return (
     <div
       className='card card-pad'
@@ -382,8 +388,9 @@ export function NextStepCard({ step }: { step: NextStepInfo }) {
       {step.cta ? (
         <a
           href={step.cta.href}
+          onClick={step.cta.href === '#bids' ? onSeeBids : undefined}
           className='btn btn-primary btn-sm'
-          style={{ marginTop: 12, justifyContent: 'center' }}
+          style={{ minHeight: 44, marginTop: 12, justifyContent: 'center' }}
         >
           {step.cta.label}
         </a>

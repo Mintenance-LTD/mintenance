@@ -123,7 +123,7 @@ it('distinguishes a pending £1 payment, contractor estimate, processing fee and
   expect(screen.getByText('Customer payment amount')).toBeVisible();
   expect(screen.queryByText('Funded amount')).toBeNull();
   expect(screen.getByText('Estimated contractor entitlement')).toBeVisible();
-  expect(screen.getByText('£0.5')).toBeVisible();
+  expect(screen.getByText('£0.50')).toBeVisible();
   expect(screen.getByText(/Stripe processing is a/)).toHaveTextContent('£0.22');
   expect(screen.getByText(/Stripe processing is a/)).toHaveTextContent(
     'not an extra deduction'
@@ -218,14 +218,20 @@ it.each([
   }
 );
 it('shows before-photo instructions separately from a passed work window', () => {
-  render(<StartChecklist funded beforePhotoCount={0} windowPassed />);
+  render(<StartChecklist funded beforePhotoCount={0} windowPassed canUpload />);
   expect(screen.getByText('Customer payment secured')).toBeVisible();
   expect(
-    screen.getByText('Upload at least one before photo on site')
-  ).toBeVisible();
+    screen.getByRole('link',{name:'Upload at least one before photo on site'})
+  ).toHaveAttribute('href','#before-photos');
   expect(screen.getByText(/agree a new date with the homeowner/)).toBeVisible();
   expect(screen.getByRole('link', { name: 'View schedule' })).toHaveAttribute(
     'href',
     '#job-schedule'
   );
+});
+
+it('explains the photo requirement without linking to an absent uploader before funding',()=>{
+ render(<StartChecklist funded={false} beforePhotoCount={0} windowPassed={false} canUpload={false}/>);
+ expect(screen.getByText(/Take before photos on site when the job is ready/)).toBeVisible();
+ expect(screen.queryByRole('link',{name:/upload/i})).not.toBeInTheDocument();
 });

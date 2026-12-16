@@ -102,7 +102,7 @@ const TABS: {
 }[] = [
   { id: 'overview', label: () => 'Overview' },
   { id: 'bids', label: (c) => `Bids · ${c.bids}` },
-  { id: 'photos', label: (c) => `Job photos · ${c.photos}` },
+  { id: 'photos', label: (c) => `Photos · ${c.photos}` },
   { id: 'messages', label: () => 'Messages' },
   { id: 'payments', label: () => 'Payments' },
   { id: 'timeline', label: () => 'Timeline' },
@@ -265,7 +265,7 @@ export function MintEditorialJobDetail({
   const tabCounts = { bids: bids.length, photos: photos.length };
 
   return (
-    <>
+    <div className='me-job-detail'>
       <div className='flex flex-wrap items-center justify-between gap-3 mb-4'>
         <Link href={backToJobsHref} className='btn btn-ghost btn-sm'>
           <ArrowLeft size={14} strokeWidth={1.75} /> My jobs
@@ -278,12 +278,12 @@ export function MintEditorialJobDetail({
           Quote amendments
         </Link>
       </div>
-      {/* Hero strip — left: status/title/meta, right: Mint AI summary */}
+      {/* Header with lifecycle action */}
       <div
         className='me-job-hero'
         style={{
           display: 'grid',
-          gridTemplateColumns: 'minmax(0, 1fr) 320px',
+
           gap: 22,
           marginBottom: 18,
           alignItems: 'flex-start',
@@ -316,7 +316,13 @@ export function MintEditorialJobDetail({
             {headerMeta.map((m, i) => (
               <span
                 key={i}
-                style={{ display: 'inline-flex', gap: 5, alignItems: 'center' }}
+                style={{
+                  display: 'inline-flex',
+                  gap: 5,
+                  alignItems: 'center',
+                  overflowWrap: 'anywhere',
+                  minWidth: 0,
+                }}
               >
                 <m.Icon size={13} strokeWidth={1.75} /> {m.text}
               </span>
@@ -324,21 +330,11 @@ export function MintEditorialJobDetail({
           </div>
         </div>
 
-        <NextStepCard step={nextStep} />
+        <NextStepCard step={nextStep} onSeeBids={() => setTab('bids')} />
       </div>
 
       {/* Tabs */}
-      <div
-        role='tablist'
-        aria-label='Job details'
-        style={{
-          display: 'flex',
-          gap: 22,
-          borderBottom: '1px solid var(--me-line-2)',
-          marginBottom: 18,
-          overflowX: 'auto',
-        }}
-      >
+      <div role='tablist' className='me-job-tabs' aria-label='Job details'>
         {TABS.map((t, index) => {
           const on = tab === t.id;
           return (
@@ -367,21 +363,6 @@ export function MintEditorialJobDetail({
               }}
               aria-selected={on}
               onClick={() => setTab(t.id)}
-              style={{
-                flex: '0 0 auto',
-                minWidth: 'max-content',
-                padding: '12px 3px',
-                minHeight: 44,
-                fontSize: 13,
-                fontWeight: 600,
-                color: on ? 'var(--me-ink)' : 'var(--me-ink-3)',
-                background: 'transparent',
-                border: 'none',
-                borderBottom: `2px solid ${on ? 'var(--me-ink)' : 'transparent'}`,
-                cursor: 'pointer',
-                fontFamily: 'inherit',
-                whiteSpace: 'nowrap',
-              }}
             >
               {t.label(tabCounts)}
             </button>
@@ -389,12 +370,12 @@ export function MintEditorialJobDetail({
         })}
       </div>
 
-      {/* Body — 2-col with sticky right rail */}
+      {/* Body — Job tabs and supporting actions */}
       <div
         className='me-job-body'
         style={{
           display: 'grid',
-          gridTemplateColumns: 'minmax(0, 1fr) 360px',
+
           gap: 24,
         }}
       >
@@ -424,7 +405,7 @@ export function MintEditorialJobDetail({
           {supportingPanels}
         </div>
 
-        {/* Right rail — sticky */}
+        {/* Right rail */}
         <aside
           className='col'
           style={{
@@ -541,6 +522,6 @@ export function MintEditorialJobDetail({
           />
         </aside>
       </div>
-    </>
+    </div>
   );
 }

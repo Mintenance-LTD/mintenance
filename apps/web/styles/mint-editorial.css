@@ -1797,3 +1797,77 @@
   .me-root .me-thread-compose input[type='text'] { flex: 1 0 100% !important; order: -1; }
   .me-root .me-thread-compose button { margin-left: auto; }
 }
+
+/* Measure the job area after the sidebar and page padding have taken space. */
+.me-root .me-job-detail {
+  container: job-detail / inline-size;
+  width: 100%;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.me-root .me-job-hero { grid-template-columns: minmax(0, 1fr) 320px; }
+.me-root .me-job-body { grid-template-columns: minmax(0, 1fr) 360px; }
+.me-root .me-job-tabs {
+  display: flex;
+  gap: 22px;
+  border-bottom: 1px solid var(--me-line-2);
+  margin-bottom: 18px;
+}
+.me-root .me-job-tabs [role='tab'] {
+  padding: 12px 3px;
+  min-height: 44px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--me-ink-2);
+  background: transparent;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  cursor: pointer;
+  font-family: inherit;
+}
+.me-root .me-job-tabs [aria-selected='true'] {
+  color: var(--me-brand);
+  border-color: var(--me-brand);
+}
+.me-root .me-job-progress {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 12px 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow-wrap: anywhere;
+}
+@container (max-width: 500px) {
+  .me-root .me-job-progress {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@container job-detail (max-width: 840px) {
+  .me-root .me-job-hero,
+  .me-root .me-job-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@container job-detail (max-width: 610px) {
+  .me-root .me-job-tabs {
+    display: grid;
+    gap: 4px;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    border-bottom: none;
+  }
+  .me-root .me-job-tabs [role='tab'] {
+    min-width: 0;
+    border-radius: 10px;
+    border: 1px solid var(--me-line);
+    padding: 8px 2px;
+    background: var(--me-surface);
+    color: var(--me-ink-2);
+    outline-offset: -3px;
+  }
+  .me-root .me-job-tabs [aria-selected='true'] {
+    background: var(--me-brand);
+    color: white;
+    border-color: var(--me-brand);
+  }
+}

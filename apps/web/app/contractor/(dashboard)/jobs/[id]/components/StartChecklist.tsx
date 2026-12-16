@@ -62,7 +62,7 @@ export function StartChecklist({
       {windowPassed && (
         <p className='text-sm leading-relaxed'>
           If the visit went ahead, you can still start once the checks pass. We
-          record the actual start time. Otherwise agree a new date first.{' '}
+          record the actual start time. Otherwise agree a new date with the homeowner first.{' '}
           <Link href='#job-schedule' className='font-semibold underline'>
             View schedule
           </Link>

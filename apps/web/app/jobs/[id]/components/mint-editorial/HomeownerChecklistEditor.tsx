@@ -170,8 +170,7 @@ export function HomeownerChecklistEditor({ jobId, jobStatus }: Props) {
 
         {items.length === 0 ? (
           <p className='t-body' style={{ fontSize: 13 }}>
-            Add items your contractor should confirm before arriving. They see
-            this on their job detail and tick each one when complete.
+            Your contractor can tick off these items before arriving.
           </p>
         ) : (
           <ul
@@ -312,7 +311,7 @@ export function HomeownerChecklistEditor({ jobId, jobStatus }: Props) {
                       key={t}
                       type='button'
                       onClick={() => handleAdd(t, true)}
-                      disabled={adding}
+                      disabled={adding || !!removingId}
                       className='chip'
                       style={{
                         fontSize: 13,

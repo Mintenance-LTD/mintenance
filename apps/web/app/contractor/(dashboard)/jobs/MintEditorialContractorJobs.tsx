@@ -22,6 +22,9 @@ interface Props {
   loadingStats: boolean;
   jobs: Job[];
   loadingJobs: boolean;
+  jobsUnavailable?: boolean;
+  statsUnavailable?: boolean;
+  retry?: () => void;
 }
 
 const FILTERS: { key: JobsFilter; label: string }[] = [
@@ -70,12 +73,9 @@ function priorityChip(priority: string) {
 }
 
 function JobCard({ job }: { job: Job }) {
-  const isAssigned = [
-    'assigned',
-    'in_progress',
-    'completed',
-    'disputed',
-  ].includes(job.status);
+  const isAssigned =
+    (!job.bid_status || job.bid_status === 'accepted') &&
+    ['assigned', 'in_progress', 'completed', 'disputed'].includes(job.status);
   const [failedPhotos, setFailedPhotos] = React.useState<string[]>([]);
   const photos = (job.photos ?? []).filter(
     (url) =>
@@ -230,6 +230,9 @@ export function MintEditorialContractorJobs({
   loadingStats,
   jobs,
   loadingJobs,
+  jobsUnavailable,
+  statsUnavailable,
+  retry,
 }: Props) {
   const [query, setQuery] = React.useState('');
   const q = query.trim().toLowerCase();
@@ -274,7 +277,7 @@ export function MintEditorialContractorJobs({
           >
             <span className='text-sm font-semibold'>{label}</span>
             <strong className='text-xl sm:text-2xl tracking-tight tabular-nums [overflow-wrap:anywhere]'>
-              {loadingStats ? '—' : num}
+              {loadingStats || statsUnavailable ? '—' : num}
             </strong>
             <span className='t-meta hidden sm:block'>{hint}</span>
           </div>
@@ -284,7 +287,7 @@ export function MintEditorialContractorJobs({
         <div
           role='group'
           aria-label='Job status'
-          className='flex min-w-0 max-w-full gap-1 overflow-x-auto'
+          className='flex min-w-0 max-w-full flex-wrap gap-1'
         >
           {FILTERS.map((f) => (
             <button
@@ -292,7 +295,7 @@ export function MintEditorialContractorJobs({
               type='button'
               aria-pressed={filter === f.key}
               className={
-                'shrink-0 rounded-xl px-3 py-3 text-sm font-semibold ' +
+                'flex-auto rounded-xl px-3 py-3 text-sm font-semibold ' +
                 (filter === f.key
                   ? 'bg-[#145946] text-white'
                   : 'hover:bg-[#edf5ef]')
@@ -327,7 +330,18 @@ export function MintEditorialContractorJobs({
           ))}
         </select>
       </div>
-      {!loadingJobs && (q || categoryFilter !== 'all') ? (
+      {statsUnavailable && !jobsUnavailable && (
+        <div
+          role='alert'
+          className='mb-4 flex flex-wrap items-center justify-between gap-2'
+        >
+          Job totals are unavailable.
+          <button type='button' className='btn btn-secondary' onClick={retry}>
+            Retry totals
+          </button>
+        </div>
+      )}
+      {!loadingJobs && !jobsUnavailable && (q || categoryFilter !== 'all') ? (
         <div className='mb-3 flex flex-wrap items-center justify-between gap-2'>
           <span role='status'>
             {visible.length} matching {visible.length === 1 ? 'job' : 'jobs'}
@@ -345,6 +359,20 @@ export function MintEditorialContractorJobs({
           style={{ textAlign: 'center', padding: '40px 20px' }}
         >
           <p className='t-body'>Loading jobs…</p>
+        </div>
+      ) : jobsUnavailable ? (
+        <div className='card p-6'>
+          <h2 role='alert' className='t-h3'>
+            We couldn’t load your jobs
+          </h2>
+          <p className='t-body'>Your filters are still in place.</p>
+          <button
+            type='button'
+            className='btn btn-primary mt-4'
+            onClick={retry}
+          >
+            Retry jobs
+          </button>
         </div>
       ) : visible.length === 0 && (q || categoryFilter !== 'all') ? (
         <div className='card p-6'>
@@ -371,8 +399,12 @@ export function MintEditorialContractorJobs({
                 ? 'Choose All trades or another trade to see your other active jobs.'
                 : 'Browse Discover to find new work nearby.'
               : filter === 'bid'
-                ? 'Submit a bid from Discover to start the pipeline.'
-                : 'Check back here once homeowners accept your work and sign off.'
+                ? 'Jobs you bid on in Discover will appear here.'
+                : filter === 'saved'
+                  ? 'Save jobs in Discover to find them here.'
+                  : filter === 'viewed'
+                    ? 'Open a job in Discover to see it here.'
+                    : 'Finished jobs will appear here after sign-off.'
           }
           cta={{
             label: 'Find work to bid on',

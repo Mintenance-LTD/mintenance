@@ -22,7 +22,9 @@ export function ContractorJobCardContext({ job }: { job: Job }) {
         {contractorJobReference(job.id)} ·{' '}
         {visit?.label ?? 'Visit date not set'}
       </p>
-      {action && <p className='font-semibold'>{action.label}</p>}
+      {action && action.kind !== 'photos' && (
+        <p className='font-semibold'>{action.label}</p>
+      )}
       {job.status === 'assigned' && visit?.passed && (
         <p className='text-amber-900'>
           Visit window passed. {pastContractorVisitMessage(action)}

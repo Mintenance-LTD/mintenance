@@ -76,3 +76,15 @@ it('only gives contractors public instructions with unambiguous UK dates', () =>
     })
   ).toEqual([]);
 });
+
+it('retains only the homeowner-facing strings from both job editor formats', () => {
+  const items = ['  Bring a ladder  ', { access_info: 'private' }, ''];
+  expect(publicJobInstructions(items)).toEqual(['Bring a ladder']);
+  expect(
+    publicJobInstructions({
+      items,
+      from_schedule_id: 'internal',
+      access_info: 'private',
+    })
+  ).toEqual(['Bring a ladder']);
+});

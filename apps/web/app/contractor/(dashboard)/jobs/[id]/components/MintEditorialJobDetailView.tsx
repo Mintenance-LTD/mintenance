@@ -353,19 +353,27 @@ export function MintEditorialJobDetailView({
         {/* ════════ LEFT MAIN COLUMN ════════ */}
         <div className='col' style={{ gap: 16, minWidth: 0 }}>
           {/* Job progress pill segments */}
-          <div className='card card-pad'>
+          <div
+            className='card card-pad'
+            style={{ containerType: 'inline-size' }}
+          >
             <div className='col' style={{ gap: 14 }}>
               <h2 className='t-h3'>Job progress</h2>
-              <div
-                style={{
-                  display: 'grid',
-                  gridTemplateColumns: `repeat(auto-fit, minmax(min(100%,75px),1fr))`,
-                  overflowWrap: 'anywhere',
-                  gap: 6,
-                }}
-              >
+              <ol className='me-job-progress'>
                 {steps.map((step, idx) => (
-                  <div key={idx} className='col' style={{ gap: 6 }}>
+                  <li
+                    key={idx}
+                    className='col'
+                    aria-current={step.state === 'current' ? 'step' : undefined}
+                    style={{ gap: 6 }}
+                  >
+                    <span className='sr-only'>
+                      {step.state === 'complete'
+                        ? 'Completed '
+                        : step.state === 'pending'
+                          ? 'Upcoming '
+                          : 'Current '}
+                    </span>
                     <div
                       style={{
                         height: 6,
@@ -390,9 +398,9 @@ export function MintEditorialJobDetailView({
                     >
                       {step.label}
                     </span>
-                  </div>
+                  </li>
                 ))}
-              </div>
+              </ol>
             </div>
           </div>
 

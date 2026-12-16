@@ -9,6 +9,7 @@
  */
 
 import React from 'react';
+import { ImageLightbox } from '../ImageLightbox';
 import Link from 'next/link';
 import type { Bid } from '../BidCard';
 import {
@@ -85,6 +86,7 @@ export function MintEditorialJobTabBody({
   recommendedId,
   onSelect,
 }: Props) {
+  const [openPhoto, setOpenPhoto] = React.useState<number | null>(null);
   const aiAssessmentData =
     (buildingAssessment?.assessment_data as
       | Phase1BuildingAssessment
@@ -165,13 +167,17 @@ export function MintEditorialJobTabBody({
         <div
           style={{
             display: 'grid',
-            gridTemplateColumns: 'repeat(3, 1fr)',
+            gridTemplateColumns:
+              'repeat(auto-fill,minmax(min(100%,126px),1fr))',
             gap: 10,
           }}
         >
-          {photos.slice(0, 6).map((src, i) => (
-            <div
+          {(tab === 'photos' ? photos : photos.slice(0, 6)).map((src, i) => (
+            <button
+              type='button'
               key={i}
+              aria-label={`Open job photo ${i + 1} of ${photos.length}`}
+              onClick={() => setOpenPhoto(i)}
               style={{
                 aspectRatio: '4 / 3',
                 borderRadius: 12,
@@ -190,8 +196,16 @@ export function MintEditorialJobTabBody({
                   display: 'block',
                 }}
               />
-            </div>
+            </button>
           ))}
+          {openPhoto !== null && photos[openPhoto] && (
+            <ImageLightbox
+              images={photos}
+              currentIndex={openPhoto}
+              onNavigate={setOpenPhoto}
+              onClose={() => setOpenPhoto(null)}
+            />
+          )}
         </div>
       ) : null}
 
