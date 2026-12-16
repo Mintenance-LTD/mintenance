@@ -6,6 +6,7 @@ import { ChevronLeft, ChevronRight, MapPin } from 'lucide-react';
 
 interface DiscoverPhotoCarouselProps {
   photos: string[];
+  onPhotoError: (url: string) => void;
   title: string;
   distanceBadge?: string;
   isNew?: boolean;
@@ -13,6 +14,7 @@ interface DiscoverPhotoCarouselProps {
 
 export function DiscoverPhotoCarousel({
   photos,
+  onPhotoError,
   title,
   distanceBadge,
   isNew,
@@ -28,11 +30,12 @@ export function DiscoverPhotoCarousel({
   return (
     <div
       data-theme='mint-editorial'
-      className='relative h-48 overflow-hidden group'
+      className='relative h-40 overflow-hidden group'
       style={{ background: 'var(--me-bg-2)' }}
     >
       <Image
         src={photos[idx]}
+        onError={() => onPhotoError(photos[idx])}
         alt={`${title} -- photo ${idx + 1}`}
         fill
         sizes='(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw'
@@ -43,14 +46,14 @@ export function DiscoverPhotoCarousel({
         <>
           <button
             onClick={(e) => go(-1, e)}
-            className='absolute left-2 top-1/2 -translate-y-1/2 bg-black/50 hover:bg-black/70 text-white rounded-full p-0.5 opacity-0 group-hover:opacity-100 transition-opacity'
+            className='absolute left-2 top-1/2 -translate-y-1/2 bg-black/50 hover:bg-black/70 text-white rounded-full p-2.5 focus-visible:ring-2'
             aria-label='Previous photo'
           >
             <ChevronLeft className='w-4 h-4' />
           </button>
           <button
             onClick={(e) => go(1, e)}
-            className='absolute right-2 top-1/2 -translate-y-1/2 bg-black/50 hover:bg-black/70 text-white rounded-full p-0.5 opacity-0 group-hover:opacity-100 transition-opacity'
+            className='absolute right-2 top-1/2 -translate-y-1/2 bg-black/50 hover:bg-black/70 text-white rounded-full p-2.5 focus-visible:ring-2'
             aria-label='Next photo'
           >
             <ChevronRight className='w-4 h-4' />

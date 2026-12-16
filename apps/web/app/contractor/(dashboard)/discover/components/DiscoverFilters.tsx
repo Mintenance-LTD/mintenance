@@ -25,50 +25,6 @@ const BUDGETS = [
   { value: 5000, label: '£5k+' },
 ];
 
-function Chip({
-  active,
-  onClick,
-  children,
-  color = 'brand',
-}: {
-  active: boolean;
-  onClick: () => void;
-  children: React.ReactNode;
-  color?: 'brand' | 'ai';
-}) {
-  const activeStyle =
-    color === 'ai'
-      ? {
-          background: 'var(--me-info-fg)',
-          color: 'var(--me-on-brand)',
-          borderColor: 'var(--me-info-fg)',
-        }
-      : {
-          background: 'var(--me-brand)',
-          color: 'var(--me-on-brand)',
-          borderColor: 'var(--me-brand)',
-        };
-  const inactiveStyle = {
-    background: 'var(--me-surface)',
-    color: 'var(--me-ink-2)',
-    borderColor: 'var(--me-line)',
-  };
-
-  return (
-    <button
-      onClick={onClick}
-      aria-pressed={active}
-      className='px-3 py-1 text-xs font-medium rounded-full border transition-all whitespace-nowrap'
-      style={{
-        fontFamily: 'var(--me-font-body)',
-        ...(active ? activeStyle : inactiveStyle),
-      }}
-    >
-      {children}
-    </button>
-  );
-}
-
 export function DiscoverFilters({
   categories,
   selectedCategory,
@@ -81,67 +37,64 @@ export function DiscoverFilters({
   onAiAssessedToggle,
   hasLocation,
 }: DiscoverFiltersProps) {
+  const control =
+    'min-h-11 min-w-0 rounded-xl border border-[var(--me-line)] bg-white px-3 text-sm font-medium';
   return (
-    <div
-      data-theme='mint-editorial'
-      className='flex flex-wrap gap-2 pb-1 items-center'
-    >
-      {/* Category chips (up to 4) */}
-      {categories.slice(0, 4).map((cat) => (
-        <Chip
-          key={cat}
-          active={selectedCategory === cat}
-          onClick={() =>
-            onCategoryChange(selectedCategory === cat ? null : cat)
-          }
+    <div className='flex flex-wrap items-center gap-2'>
+      {hasLocation && (
+        <div
+          role='group'
+          aria-label='Search radius'
+          className='flex max-w-full overflow-auto rounded-xl bg-[var(--me-bg-2)] p-1'
         >
-          {cat}
-        </Chip>
-      ))}
-
-      {/* Radius chips */}
-      {hasLocation &&
-        DISCOVER_RADII_MILES.map((r) => (
-          <Chip
-            key={r}
-            active={selectedRadius === r}
-            onClick={() => onRadiusChange(r)}
-          >
-            {r} mi
-          </Chip>
-        ))}
-
-      {/* Min budget chips */}
-      {BUDGETS.map((b) => (
-        <Chip
-          key={b.value}
-          active={minBudget === b.value}
-          onClick={() => onMinBudgetChange(b.value)}
-        >
-          {b.label}
-        </Chip>
-      ))}
-
-      {/* AI Assessed toggle */}
-      <button
-        onClick={onAiAssessedToggle}
-        className='flex items-center gap-1.5 px-3 py-1 text-xs font-medium rounded-full border transition-all'
-        style={{
-          fontFamily: 'var(--me-font-body)',
-          ...(aiAssessedOnly
-            ? {
-                background: 'var(--me-info-fg)',
-                color: 'var(--me-on-brand)',
-                borderColor: 'var(--me-info-fg)',
-              }
-            : {
-                background: 'var(--me-surface)',
-                color: 'var(--me-ink-2)',
-                borderColor: 'var(--me-line)',
-              }),
-        }}
+          {DISCOVER_RADII_MILES.map((r) => (
+            <button
+              type='button'
+              key={r}
+              aria-pressed={selectedRadius === r}
+              onClick={() => onRadiusChange(r)}
+              className='min-h-10 flex-1 whitespace-nowrap rounded-lg px-2.5 text-sm font-semibold transition-colors hover:bg-white aria-pressed:bg-[var(--me-brand)] aria-pressed:text-white'
+            >
+              {r} mi
+            </button>
+          ))}
+        </div>
+      )}
+      <select
+        aria-label='Trade'
+        className={control}
+        value={selectedCategory ?? ''}
+        onChange={(e) => onCategoryChange(e.target.value || null)}
       >
-        <Brain className='w-3 h-3' />
+        <option value=''>All trades</option>
+        {categories.map((c) => (
+          <option key={c} value={c}>
+            {c.replace(/_/g, ' ').replace(/^./, (x) => x.toUpperCase())}
+          </option>
+        ))}
+      </select>
+      <select
+        aria-label='Minimum budget'
+        className={control}
+        value={minBudget}
+        onChange={(e) => onMinBudgetChange(Number(e.target.value))}
+      >
+        {BUDGETS.map((b) => (
+          <option key={b.value} value={b.value}>
+            {b.label}
+          </option>
+        ))}
+      </select>
+      <button
+        type='button'
+        aria-pressed={aiAssessedOnly}
+        onClick={onAiAssessedToggle}
+        className={
+          control +
+          ' inline-flex items-center gap-2 aria-pressed:bg-[var(--me-brand)] aria-pressed:text-white'
+        }
+      >
+        <Brain size={16} aria-hidden />
         AI Assessed
       </button>
     </div>

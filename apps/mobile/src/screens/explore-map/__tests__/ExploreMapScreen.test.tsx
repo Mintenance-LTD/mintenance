@@ -691,6 +691,28 @@ describe('ExploreMapScreen — top bar + category controls', () => {
     expect(mockGoBack).toHaveBeenCalledTimes(1);
   });
 
+  it('filters by keyword and returns to the results', () => {
+    const { getByLabelText, getByText, queryByText } = render(
+      <ExploreMapScreen />
+    );
+    fireEvent.press(getByLabelText('Open filters'));
+    fireEvent.changeText(getByLabelText('Search jobs'), ' boiler ');
+    fireEvent.press(getByText('Show jobs'));
+    expect(mockHandleSearch).toHaveBeenCalledWith('boiler');
+    expect(queryByText('Show jobs')).toBeNull();
+  });
+  it('switches between job list and map without losing results', () => {
+    mockVmState = makeVm({ jobs: [makeJob()], jobCount: 1 });
+    const { getByLabelText, getByText, queryByTestId } = render(
+      <ExploreMapScreen />
+    );
+    fireEvent.press(getByLabelText('Show job list'));
+    expect(queryByTestId('map-view')).toBeNull();
+    expect(getByText('Fix leaking tap')).toBeTruthy();
+    fireEvent.press(getByLabelText('Show job map'));
+    expect(queryByTestId('map-view')).toBeTruthy();
+    expect(getByText('Fix leaking tap')).toBeTruthy();
+  });
   it('filter button calls handleFilterPress', () => {
     const { getByLabelText } = render(<ExploreMapScreen />);
     fireEvent.press(getByLabelText('Open filters'));

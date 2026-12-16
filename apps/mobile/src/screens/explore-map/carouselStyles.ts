@@ -173,6 +173,7 @@ export const carouselStyles = {
     backgroundColor: me.brand,
     borderRadius: 12,
     paddingVertical: 8,
+    minHeight: 44,
   },
   carouselBidText: {
     fontSize: 13,
@@ -188,6 +189,7 @@ export const carouselStyles = {
     backgroundColor: me.bg2,
     borderRadius: 12,
     paddingVertical: 8,
+    minHeight: 44,
   },
   carouselDetailsText: {
     fontSize: 13,

@@ -32,6 +32,7 @@ import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import type { JobsStackParamList } from '../../navigation/types';
 import { goToTab } from '../../navigation/hooks';
 import MapView, { Circle, Marker, PROVIDER_GOOGLE } from 'react-native-maps';
+import { DiscoveryFilters } from './components/DiscoveryFilters';
 import { useCoverageAreas } from './useCoverageAreas';
 import { Ionicons } from '@expo/vector-icons';
 // `Circle` is already taken by react-native-maps' map overlay — alias the SVG
@@ -391,6 +392,7 @@ const CarouselCard: React.FC<{
   onBid: () => void;
   onDetails: () => void;
 }> = ({ job, isSelected, onPress, onBid, onDetails }) => {
+  const [brokenPhoto, setBrokenPhoto] = useState<string | null>(null);
   const amt = job.budget_max ?? job.budget_min ?? job.budget;
   const budgetText =
     job.budget_min && job.budget_max && job.budget_max !== job.budget_min
@@ -422,9 +424,10 @@ const CarouselCard: React.FC<{
       accessibilityLabel={`Open details for ${job.title}`}
     >
       <View>
-        {job.photoUrl ? (
+        {job.photoUrl && brokenPhoto !== job.photoUrl ? (
           <Image
             source={{ uri: job.photoUrl }}
+            onError={() => setBrokenPhoto(job.photoUrl ?? null)}
             style={styles.carouselPhoto}
             resizeMode='cover'
           />
@@ -435,13 +438,57 @@ const CarouselCard: React.FC<{
           <View
             style={[
               styles.carouselPhotoPlaceholder,
-              { backgroundColor: catMarker.bg + '26' },
+              { backgroundColor: '#104d43', overflow: 'hidden' },
             ]}
           >
-            <Ionicons name={catMarker.icon} size={30} color={catMarker.bg} />
+            {[0, 1, 2, 3].map((n) => (
+              <View
+                key={n}
+                style={{
+                  position: 'absolute',
+                  width: 120 + n * 36,
+                  height: 120 + n * 36,
+                  borderRadius: 60 + n * 18,
+                  right: 3 - n * 18,
+                  top: -23 - n * 18,
+                  borderWidth: 1,
+                  borderColor: '#487e70',
+                }}
+              />
+            ))}
+            <View
+              style={{
+                position: 'absolute',
+                top: 12,
+                right: 38,
+                width: 50,
+                height: 50,
+                alignItems: 'center',
+                justifyContent: 'center',
+                borderRadius: 25,
+                backgroundColor: '#D5F4DA',
+              }}
+            >
+              <Ionicons name={catMarker.icon} size={26} color='#105849' />
+            </View>
+            <Text
+              numberOfLines={1}
+              style={{
+                position: 'absolute',
+                top: 24,
+                left: 16,
+                right: 108,
+                fontSize: 18,
+                fontWeight: '700',
+                textTransform: 'capitalize',
+                color: me.onBrand,
+              }}
+            >
+              {catKey.replace(/_/g, ' ')}
+            </Text>
           </View>
         )}
-        {job.photoCount > 1 && (
+        {job.photoUrl && brokenPhoto !== job.photoUrl && job.photoCount > 1 && (
           <View style={styles.carouselPhotoCountChip}>
             <Ionicons name='images' size={10} color={me.ink} />
             <Text style={styles.carouselPhotoCountText}>
@@ -485,6 +532,7 @@ const CarouselCard: React.FC<{
         <View style={styles.carouselActions}>
           <TouchableOpacity
             style={styles.carouselBidBtn}
+            accessibilityRole='button'
             onPress={(e) => {
               e.stopPropagation();
               onBid();
@@ -496,6 +544,7 @@ const CarouselCard: React.FC<{
           </TouchableOpacity>
           <TouchableOpacity
             style={styles.carouselDetailsBtn}
+            accessibilityRole='button'
             onPress={(e) => {
               e.stopPropagation();
               onDetails();
@@ -520,6 +569,10 @@ export const ExploreMapScreen: React.FC<ExploreMapScreenProps> = ({
 }) => {
   const insets = useSafeAreaInsets();
   const viewModel = useExploreMapViewModel();
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [listRequested, setListRequested] = useState(false);
+  const [headerHeight, setHeaderHeight] = useState(insets.top + 120);
+  const [carouselHeight, setCarouselHeight] = useState(236);
   const [emptyCardHeight, setEmptyCardHeight] = useState(224);
   const showEmptyCard =
     !viewModel.loading &&
@@ -529,7 +582,7 @@ export const ExploreMapScreen: React.FC<ExploreMapScreenProps> = ({
   const controlsBottom =
     insets.bottom +
     (viewModel.jobs.length > 0
-      ? 260
+      ? carouselHeight + 24
       : showEmptyCard
         ? emptyCardHeight + 40
         : 24);
@@ -544,6 +597,7 @@ export const ExploreMapScreen: React.FC<ExploreMapScreenProps> = ({
   // had a valid Maps key in the manifest but the runtime fell back
   // to "Map unavailable").
   const shouldRenderNativeMap = shouldRenderNativeMapUtil();
+  const listMode = listRequested || !shouldRenderNativeMap;
 
   // 2026-07-17: draw the contractor's configured coverage on the map
   // and, when neither saved profile coords nor GPS resolved a
@@ -669,7 +723,7 @@ export const ExploreMapScreen: React.FC<ExploreMapScreenProps> = ({
       <StatusBar barStyle='dark-content' />
 
       {/* FULL-BLEED MAP — fills entire screen */}
-      {shouldRenderNativeMap ? (
+      {!listMode ? (
         viewModel.regionResolved ? (
           <MapView
             ref={mapRef}
@@ -822,20 +876,47 @@ export const ExploreMapScreen: React.FC<ExploreMapScreenProps> = ({
           </View>
         )
       ) : (
-        // pointerEvents='none' load-bearing: this absoluteFill
-        // view absorbs taps meant for the job carousel below.
-        <View style={styles.mapUnavailable} pointerEvents='none'>
-          <Ionicons name='map-outline' size={34} color={me.brand} />
-          <Text style={styles.mapUnavailableTitle}>Map unavailable</Text>
-          <Text style={styles.mapUnavailableText}>
-            Google Maps not configured for this build. Review jobs from the
-            cards below.
-          </Text>
+        <View
+          style={[
+            StyleSheet.absoluteFill,
+            { backgroundColor: me.bg, paddingTop: headerHeight },
+          ]}
+        >
+          {!shouldRenderNativeMap && (
+            <Text style={{ padding: 10, color: me.ink2, textAlign: 'center' }}>
+              Map unavailable
+            </Text>
+          )}
+          {viewModel.jobs.length > 0 && (
+            <FlatList
+              testID='discover-list'
+              data={viewModel.jobs}
+              keyExtractor={(job) => job.id}
+              contentContainerStyle={{
+                padding: 16,
+                paddingBottom: insets.bottom + 28,
+                gap: 18,
+                alignItems: 'center',
+              }}
+              renderItem={({ item }) => (
+                <CarouselCard
+                  job={item}
+                  isSelected={false}
+                  onPress={() => handleViewDetails(item.id)}
+                  onBid={() => handleBidNow(item.id)}
+                  onDetails={() => handleViewDetails(item.id)}
+                />
+              )}
+            />
+          )}
         </View>
       )}
 
       {/* ── FLOATING TOP BAR ─────────────────────────────────────────────── */}
-      <View style={[styles.topBar, { paddingTop: insets.top + 8 }]}>
+      <View
+        onLayout={(e) => setHeaderHeight(e.nativeEvent.layout.height)}
+        style={[styles.topBar, { paddingTop: insets.top + 8 }]}
+      >
         {/* Back + Search pill row. The back arrow only renders when it
             can actually do something — as the contractor centre-tab
             ROOT (AppNavigator AddTab) there is no onBackToList and
@@ -854,23 +935,50 @@ export const ExploreMapScreen: React.FC<ExploreMapScreenProps> = ({
             </TouchableOpacity>
           )}
           <View style={styles.searchPill}>
-            <Ionicons name='search' size={18} color={me.ink} />
+            <Ionicons name='compass-outline' size={22} color={me.brand} />
             <View style={styles.searchTextWrap}>
-              <Text style={styles.searchTitle}>Find work on the map</Text>
+              <Text style={styles.searchTitle} numberOfLines={1}>
+                {listMode ? 'Discover jobs' : 'Find work on the map'}
+              </Text>
               <Text style={styles.searchSubtitle} numberOfLines={1}>
-                {categorySubtitle} · {viewModel.jobCount} job
+                {viewModel.searchQuery || categorySubtitle} ·{' '}
+                {viewModel.jobCount} job
                 {viewModel.jobCount !== 1 ? 's' : ''}
               </Text>
             </View>
             <TouchableOpacity
-              style={styles.filterBtn}
-              onPress={viewModel.handleFilterPress}
+              style={[
+                styles.filterBtn,
+                viewModel.searchQuery ? { backgroundColor: me.brand } : null,
+              ]}
+              onPress={() => {
+                viewModel.handleFilterPress();
+                setFiltersOpen(true);
+              }}
               accessibilityRole='button'
               accessibilityLabel='Open filters'
             >
-              <Ionicons name='options-outline' size={16} color={me.ink} />
+              <Ionicons
+                name='options-outline'
+                size={20}
+                color={viewModel.searchQuery ? me.onBrand : me.ink}
+              />
             </TouchableOpacity>
           </View>
+          {shouldRenderNativeMap && (
+            <TouchableOpacity
+              style={styles.backButton}
+              onPress={() => setListRequested((v) => !v)}
+              accessibilityRole='button'
+              accessibilityLabel={listMode ? 'Show job map' : 'Show job list'}
+            >
+              <Ionicons
+                name={listMode ? 'map-outline' : 'list-outline'}
+                size={23}
+                color={me.brand}
+              />
+            </TouchableOpacity>
+          )}
         </View>
 
         {/* Category pills — horizontal scroll */}
@@ -880,7 +988,7 @@ export const ExploreMapScreen: React.FC<ExploreMapScreenProps> = ({
           contentContainerStyle={styles.categoryScroll}
           style={styles.categoryRow}
         >
-          {coverageAreas[0] && (
+          {!listMode && coverageAreas[0] && (
             <TouchableOpacity
               accessibilityRole='button'
               accessibilityLabel='Show saved service area on map'
@@ -937,6 +1045,20 @@ export const ExploreMapScreen: React.FC<ExploreMapScreenProps> = ({
         </ScrollView>
       </View>
 
+      {filtersOpen && (
+        <DiscoveryFilters
+          query={viewModel.searchQuery}
+          category={viewModel.selectedCategory}
+          onClose={() => setFiltersOpen(false)}
+          onApply={(q, cat) => {
+            viewModel.handleSearch(q);
+            viewModel.handleCategorySelect(cat);
+            viewModel.handleJobSelect(null);
+            carouselRef.current?.scrollToOffset({ offset: 0, animated: false });
+            setFiltersOpen(false);
+          }}
+        />
+      )}
       {/* ── MAP OVERLAYS ─────────────────────────────────────────────────── */}
 
       {/* Loading dots */}
@@ -1016,17 +1138,14 @@ export const ExploreMapScreen: React.FC<ExploreMapScreenProps> = ({
           panning the map silently kept showing stale-area results.
           Anchored above the carousel + bottom pills so it never
           overlaps. */}
-      {viewModel.hasPanned && !viewModel.loading && (
+      {!listMode && viewModel.hasPanned && !viewModel.loading && (
         <View
           style={[
             searchAreaStyles.wrapper,
             {
               // 260 (pills) + pill height + gap — the photo header made
               // the card ~50px taller than the old text-only layout.
-              bottom:
-                viewModel.jobs.length > 0
-                  ? insets.bottom + 312
-                  : insets.bottom + 68,
+              bottom: controlsBottom + 52,
             },
           ]}
           pointerEvents='box-none'
@@ -1044,35 +1163,38 @@ export const ExploreMapScreen: React.FC<ExploreMapScreenProps> = ({
         </View>
       )}
 
-      {/* Job count pill — bottom left (raised above carousel) */}
-      <View
-        style={[
-          styles.jobCountPill,
-          {
-            bottom: controlsBottom,
-          },
-        ]}
-      >
-        <Text style={styles.jobCountText}>
-          {viewModel.jobCount} job{viewModel.jobCount !== 1 ? 's' : ''}
-        </Text>
-      </View>
+      {!listMode && (
+        <>
+          {/* Job count pill — bottom left (raised above carousel) */}
+          <View
+            style={[
+              styles.jobCountPill,
+              {
+                bottom: controlsBottom,
+              },
+            ]}
+          >
+            <Text style={styles.jobCountText}>
+              {viewModel.jobCount} job{viewModel.jobCount !== 1 ? 's' : ''}
+            </Text>
+          </View>
 
-      {/* My location button (raised above carousel) */}
-      <TouchableOpacity
-        style={[
-          styles.locationButton,
-          {
-            bottom: controlsBottom,
-          },
-        ]}
-        accessibilityRole='button'
-        accessibilityLabel='Center on my location'
-        onPress={viewModel.centerOnUser}
-      >
-        <Ionicons name='navigate' size={20} color={me.brand} />
-      </TouchableOpacity>
-
+          {/* My location button (raised above carousel) */}
+          <TouchableOpacity
+            style={[
+              styles.locationButton,
+              {
+                bottom: controlsBottom,
+              },
+            ]}
+            accessibilityRole='button'
+            accessibilityLabel='Center on my location'
+            onPress={viewModel.centerOnUser}
+          >
+            <Ionicons name='navigate' size={20} color={me.brand} />
+          </TouchableOpacity>
+        </>
+      )}
       {/* 2026-05-27 audit-77 P2: empty-state guidance card. Renders
           only when we have a successful zero-result fetch — not for
           loading, verification-blocked, or API-error states (those
@@ -1094,7 +1216,22 @@ export const ExploreMapScreen: React.FC<ExploreMapScreenProps> = ({
             pointerEvents='box-none'
           >
             <View style={emptyStateStyles.card}>
-              <Text style={emptyStateStyles.title}>No jobs in this area</Text>
+              <Text style={emptyStateStyles.title}>
+                {viewModel.searchQuery
+                  ? 'No matching jobs'
+                  : 'No jobs in this area'}
+              </Text>
+              {!!viewModel.searchQuery && (
+                <TouchableOpacity
+                  onPress={() => viewModel.handleSearch('')}
+                  accessibilityRole='button'
+                  style={emptyStateStyles.ctaButtonSecondary}
+                >
+                  <Text style={emptyStateStyles.ctaTextSecondary}>
+                    Clear search
+                  </Text>
+                </TouchableOpacity>
+              )}
               {/* 2026-05-27 audit-88 P2: be honest about the search
                   radius. Without this, a contractor outside the visible
                   radius reads "No jobs in this area" as "the app is
@@ -1104,9 +1241,11 @@ export const ExploreMapScreen: React.FC<ExploreMapScreenProps> = ({
                   and derived from DEFAULT_MATCH_RADIUS_KM rather than
                   hardcoded, so the copy can't drift from the query. */}
               <Text style={emptyStateStyles.body}>
-                {viewModel.selectedCategory
-                  ? `No matches within ~${formatMilesFromKm(viewModel.searchRadiusKm ?? DEFAULT_MATCH_RADIUS_KM)}. Clear the trade filter or move the map.`
-                  : `No matches within ~${formatMilesFromKm(viewModel.searchRadiusKm ?? DEFAULT_MATCH_RADIUS_KM)}. Move the map to search another area.`}
+                {listMode
+                  ? 'Try another trade or clear your search.'
+                  : viewModel.selectedCategory
+                    ? `No matches within ~${formatMilesFromKm(viewModel.searchRadiusKm ?? DEFAULT_MATCH_RADIUS_KM)}. Clear the trade filter or move the map.`
+                    : `No matches within ~${formatMilesFromKm(viewModel.searchRadiusKm ?? DEFAULT_MATCH_RADIUS_KM)}. Move the map to search another area.`}
               </Text>
               <View style={emptyStateStyles.ctaRow}>
                 {viewModel.selectedCategory ? (
@@ -1143,8 +1282,11 @@ export const ExploreMapScreen: React.FC<ExploreMapScreenProps> = ({
         )}
 
       {/* Horizontal job card carousel */}
-      {viewModel.jobs.length > 0 && (
+      {!listMode && viewModel.jobs.length > 0 && (
         <View
+          onLayout={(event) =>
+            setCarouselHeight(event.nativeEvent.layout.height)
+          }
           style={[styles.carouselContainer, { bottom: insets.bottom + 12 }]}
         >
           <FlatList
