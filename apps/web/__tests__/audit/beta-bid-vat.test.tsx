@@ -54,8 +54,8 @@ it.each([20, 0])(
     );
     expect(screen.getByLabelText('VAT rate (%)')).toHaveValue(rate);
     expect(
-      screen.getByText('VAT: £' + (rate === 20 ? '0.40' : '0.00'))
-    ).toBeTruthy();
+      screen.getByText('VAT (' + rate + '%)').parentElement
+    ).toHaveTextContent(rate === 20 ? '£0.40' : '£0.00');
     fireEvent.click(screen.getByRole('button', { name: 'Update Bid' }));
     await waitFor(() =>
       expect(mocks.fetch).toHaveBeenCalledWith(

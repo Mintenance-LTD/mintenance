@@ -19,6 +19,7 @@ export interface BidSubmissionClient2025Props {
     amount: number;
     description: string;
     lineItems?: Array<{
+      type?: 'labor' | 'material' | 'equipment';
       description: string;
       quantity: number;
       unitPrice: number;

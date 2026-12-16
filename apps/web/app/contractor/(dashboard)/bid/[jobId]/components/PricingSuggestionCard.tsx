@@ -121,12 +121,12 @@ export function PricingSuggestionCard({
       variants={fadeIn}
       initial='initial'
       animate='animate'
-      className={`${colors.bg} border-2 ${colors.border} rounded-2xl p-6 shadow-lg`}
+      className={`${colors.bg} border-2 ${colors.border} rounded-xl p-3 sm:p-5 [overflow-wrap:anywhere]`}
     >
       {/* Header */}
       <div className='flex items-start justify-between mb-6'>
         <div className='flex items-center gap-3'>
-          <div className='w-12 h-12 bg-gradient-to-br from-purple-500 to-blue-600 rounded-xl flex items-center justify-center shadow-md'>
+          <div className='w-12 h-12 shrink-0 bg-[#17604f] rounded-xl flex items-center justify-center shadow-md'>
             <svg
               className='w-7 h-7 text-white'
               fill='none'
@@ -146,11 +146,13 @@ export function PricingSuggestionCard({
               AI Pricing Suggestion
             </h3>
             <p className='text-sm text-gray-600'>
-              Powered by market data and ML analysis
+              Suggested prices are homeowner totals. Applying a price adjusts
+              your subtotal for the selected VAT rate.
             </p>
           </div>
         </div>
         <button
+          type='button'
           onClick={onDismiss}
           className='text-gray-400 hover:text-gray-600 transition-colors'
           aria-label='Dismiss pricing suggestion'
@@ -176,24 +178,24 @@ export function PricingSuggestionCard({
         <h4 className='text-sm font-semibold text-gray-700 mb-3'>
           Suggested Price Range
         </h4>
-        <div className='grid grid-cols-3 gap-4'>
+        <div className='grid gap-2 sm:grid-cols-3'>
           {/* Minimum */}
           <div className='bg-white rounded-xl p-4 border border-gray-200 text-center'>
             <p className='text-xs text-gray-500 mb-1'>Minimum</p>
-            <p className='text-2xl font-bold text-gray-900'>
+            <p className='text-xl font-bold text-gray-900'>
               £{priceRange.min.toFixed(2)}
             </p>
           </div>
 
           {/* Recommended - Emphasized */}
-          <div className='bg-gradient-to-br from-teal-500 to-emerald-600 rounded-xl p-4 text-center shadow-md transform scale-105'>
+          <div className='bg-[#155547] rounded-xl p-3 text-center'>
             <p className='text-xs text-teal-50 mb-1'>Recommended</p>
-            <p className='text-3xl font-bold text-white'>
+            <p className='text-xl font-bold text-white'>
               £{priceRange.recommended.toFixed(2)}
             </p>
             <div className='mt-2'>
               <span className='inline-block px-3 py-1 bg-white/20 backdrop-blur-sm rounded-full text-xs font-semibold text-white'>
-                {winProbability}% Win Rate
+                Estimated chance · {winProbability}%
               </span>
             </div>
           </div>
@@ -201,7 +203,7 @@ export function PricingSuggestionCard({
           {/* Maximum */}
           <div className='bg-white rounded-xl p-4 border border-gray-200 text-center'>
             <p className='text-xs text-gray-500 mb-1'>Maximum</p>
-            <p className='text-2xl font-bold text-gray-900'>
+            <p className='text-xl font-bold text-gray-900'>
               £{priceRange.max.toFixed(2)}
             </p>
           </div>
@@ -226,7 +228,7 @@ export function PricingSuggestionCard({
           </svg>
           Market Insights
         </h4>
-        <div className='grid grid-cols-2 gap-4'>
+        <div className='grid sm:grid-cols-2 gap-4'>
           <div>
             <p className='text-xs text-gray-500'>Average Bid</p>
             <p className='text-lg font-semibold text-gray-900'>
@@ -387,7 +389,7 @@ export function PricingSuggestionCard({
           </div>
 
           {/* Legend Grid */}
-          <div className='grid grid-cols-2 gap-3'>
+          <div className='grid sm:grid-cols-2 gap-3'>
             <div className='flex items-center gap-2'>
               <div className='w-3 h-3 rounded-sm bg-blue-500 flex-shrink-0'></div>
               <div className='flex-1 min-w-0'>
@@ -429,10 +431,11 @@ export function PricingSuggestionCard({
       )}
 
       {/* Action Buttons */}
-      <div className='flex items-center gap-3'>
+      <div className='flex flex-wrap items-center gap-3'>
         <button
+          type='button'
           onClick={() => onApplyPrice(priceRange.recommended)}
-          className='flex-1 px-6 py-3 bg-gradient-to-r from-teal-600 to-emerald-600 text-white rounded-xl font-semibold hover:from-teal-700 hover:to-emerald-700 shadow-md hover:shadow-lg transition-all flex items-center justify-center gap-2'
+          className='flex-1 px-6 py-3 bg-[#17604f] text-white rounded-xl font-semibold hover:from-teal-700 hover:to-emerald-700 shadow-md hover:shadow-lg transition-all flex items-center justify-center gap-2'
         >
           <svg
             className='w-5 h-5'
@@ -450,6 +453,7 @@ export function PricingSuggestionCard({
           Use £{priceRange.recommended.toFixed(2)}
         </button>
         <button
+          type='button'
           onClick={onDismiss}
           className='px-6 py-3 bg-gray-100 text-gray-700 rounded-xl font-semibold hover:bg-gray-200 transition-all'
         >

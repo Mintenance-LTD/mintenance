@@ -60,8 +60,11 @@ export async function getCsrfToken(): Promise<string> {
  * Get CSRF headers for API requests
  * Convenience function that returns headers with CSRF token
  */
-export async function getCsrfHeaders(): Promise<HeadersInit> {
-  const token = await getCsrfToken();
+export async function getCsrfHeaders(options?: {
+  fresh?: boolean;
+}): Promise<HeadersInit> {
+  // A long-lived form may outlast a cookie rotation in another tab.
+  const token = options?.fresh ? await fetchCSRFToken() : await getCsrfToken();
   return {
     'X-CSRF-Token': token,
   };

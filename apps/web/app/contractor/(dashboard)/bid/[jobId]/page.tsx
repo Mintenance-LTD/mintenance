@@ -77,14 +77,8 @@ export default async function BidSubmissionPage2025({
       <div className='flex flex-col items-center justify-center min-h-screen p-8 me-legacy-fit'>
         <h1 className='text-2xl font-bold text-gray-900 mb-4'>Job Not Found</h1>
         <p className='text-gray-600 mb-6'>
-          The job you're looking for doesn't exist or has been removed.
+          The job you&apos;re looking for doesn't exist or has been removed.
         </p>
-        <p className='text-sm text-gray-500 mb-4'>
-          Job ID: {resolvedParams.jobId}
-        </p>
-        {error?.message && (
-          <p className='text-sm text-red-600 mb-6'>Error: {error.message}</p>
-        )}
         <Link
           href='/contractor/discover'
           className='px-6 py-3 bg-teal-600 text-white rounded-lg hover:bg-teal-700 transition-colors'
@@ -202,6 +196,7 @@ export default async function BidSubmissionPage2025({
   return (
     <div className='me-legacy-fit'>
       <BidSubmissionClient2025
+        key={job.id}
         job={{
           id: job.id,
           title: job.title,
@@ -226,12 +221,17 @@ export default async function BidSubmissionPage2025({
                   existingBid.bid_amount ??
                   existingBid.amount,
                 description:
-                  existingBid.proposal_text || existingBid.description,
+                  existingBid.message ||
+                  existingBid.proposal_text ||
+                  existingBid.description,
                 lineItems:
                   savedQuote?.line_items ?? existingBid.line_items ?? [],
                 taxRate: savedQuote?.tax_rate ?? existingBid.tax_rate ?? 0,
                 terms: savedQuote?.terms ?? existingBid.terms ?? '',
-                estimatedDuration: existingBid.estimated_duration || undefined,
+                estimatedDuration:
+                  existingBid.estimated_duration_days ??
+                  existingBid.estimated_duration ??
+                  undefined,
                 proposedStartDate: existingBid.proposed_start_date
                   ? new Date(existingBid.proposed_start_date)
                       .toISOString()

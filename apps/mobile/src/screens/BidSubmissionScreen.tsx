@@ -847,7 +847,7 @@ const BidSubmissionScreen: React.FC<Props> = ({ route, navigation }) => {
                 style={[styles.input, styles.textArea]}
                 value={description}
                 onChangeText={setDescription}
-                placeholder='Describe the work, materials and any exclusions.'
+                placeholder='Describe your approach, materials and any exclusions.'
                 placeholderTextColor={me.ink3}
                 multiline
                 numberOfLines={6}
