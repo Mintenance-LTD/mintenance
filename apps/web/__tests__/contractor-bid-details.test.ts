@@ -1,3 +1,4 @@
+import { publicJobInstructions } from '@/lib/contractor/bid-details';
 import { describe, it, expect } from 'vitest';
 import {
   canViewBidJob,
@@ -52,4 +53,26 @@ describe('bid details and linked quote state', () => {
     ).toBe(true);
     expect(quoteHasExpired(null)).toBe(false);
   });
+});
+
+it('only gives contractors public instructions with unambiguous UK dates', () => {
+  expect(
+    publicJobInstructions({
+      from_schedule_id: 'internal',
+      schedule_cycle_due: '2026-12-13',
+      contractor_before_photos: true,
+      access: 'private',
+      preferred_start_date: '2026-02-30',
+    })
+  ).toEqual([
+    'Recurring maintenance due 13 December 2026',
+    'Take photos on site before starting work',
+  ]);
+  expect(
+    requirementLines({
+      from_schedule_id: 'private',
+      scheduleId: 'private',
+      contractor_before_photos: false,
+    })
+  ).toEqual([]);
 });

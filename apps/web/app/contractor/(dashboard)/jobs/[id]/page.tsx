@@ -24,7 +24,11 @@ import { Card } from '@/components/ui/Card.unified';
 import { Button } from '@/components/ui/Button';
 import Link from 'next/link';
 import { JobPhotoUpload } from './components/JobPhotoUpload';
-import { contractorJobAction, contractorVisitWindow, pastContractorVisitMessage } from '@mintenance/shared';
+import {
+  contractorJobAction,
+  contractorVisitWindow,
+  pastContractorVisitMessage,
+} from '@mintenance/shared';
 import { disputeHref } from '@/lib/disputes/presentation';
 import { OnMyWayButton } from './components/OnMyWayButton';
 import { PrepareContractButton } from './components/PrepareContractButton';
@@ -173,9 +177,12 @@ export default async function ContractorJobDetailPage({
     .order('id', { ascending: false });
 
   const disputedPayment = escrowRows?.find((row) => row.status === 'disputed');
-  const escrowTransaction = disputedPayment
-    ?? (job.status === 'assigned' ? escrowRows?.find((row) => row.status === 'held') : undefined)
-    ?? escrowRows?.[0];
+  const escrowTransaction =
+    disputedPayment ??
+    (job.status === 'assigned'
+      ? escrowRows?.find((row) => row.status === 'held')
+      : undefined) ??
+    escrowRows?.[0];
 
   const payment = contractorPaymentPresentation({
     status: escrowTransaction?.status,
@@ -232,10 +239,14 @@ export default async function ContractorJobDetailPage({
     hasBeforePhoto: (existingBeforePhotosCount ?? 0) > 0,
     unavailable: !!escrowError,
   });
-  const visitWindow = contractorVisitWindow(job.scheduled_start_date, job.scheduled_end_date);
-  const pastVisit = job.status === 'assigned' && visitWindow?.passed
-    ? `${visitWindow.label}. ${pastContractorVisitMessage(action)}`
-    : null;
+  const visitWindow = contractorVisitWindow(
+    job.scheduled_start_date,
+    job.scheduled_end_date
+  );
+  const pastVisit =
+    job.status === 'assigned' && visitWindow?.passed
+      ? `${visitWindow.label}. ${pastContractorVisitMessage(action)}`
+      : null;
 
   const currentStage = determineStage(
     job.status || 'posted',
@@ -250,12 +261,14 @@ export default async function ContractorJobDetailPage({
     ...(action?.kind === 'dispute'
       ? { title: action.label, subtitle: 'Payment release is paused.' }
       : {}),
-    ...(currentStage === 'ready_to_start' && (action?.kind === 'start' || action?.kind === 'photos')
+    ...(currentStage === 'ready_to_start' &&
+    (action?.kind === 'start' || action?.kind === 'photos')
       ? {
           title: action.label,
-          subtitle: action.kind === 'start'
-            ? 'Payment is secured and before photos are on file. Confirm access with the homeowner before starting.'
-            : 'Payment is secured. Upload at least one before photo to enable Start job.',
+          subtitle:
+            action.kind === 'start'
+              ? 'Payment is secured and before photos are on file. Confirm access with the homeowner before starting.'
+              : 'Payment is secured. Upload at least one before photo to enable Start job.',
         }
       : {}),
     ...(currentStage === 'contract_pending'
@@ -606,7 +619,11 @@ export default async function ContractorJobDetailPage({
           </div>
 
           {/* Stage-specific primary content */}
-          {pastVisit && <p className='mb-4 rounded-lg bg-amber-50 p-3 text-sm text-amber-950'>Visit window passed. {pastVisit}</p>}
+          {pastVisit && (
+            <p className='mb-4 rounded-lg bg-amber-50 p-3 text-sm text-amber-950'>
+              Visit window passed. {pastVisit}
+            </p>
+          )}
           {action?.kind === 'dispute' && (
             <div className='mb-4 space-y-2'>
               <p>{action.detail}</p>
@@ -629,7 +646,8 @@ export default async function ContractorJobDetailPage({
             <StartChecklist
               funded={payment.funded}
               beforePhotoCount={existingBeforePhotosCount ?? 0}
-              windowPassed={windowPassed}
+              windowPassed={windowPassed && currentStage !== 'awaiting_payment'}
+              canUpload={currentStage === 'ready_to_start'}
             />
           )}
           {currentStage === 'contract_pending' && (
@@ -643,42 +661,45 @@ export default async function ContractorJobDetailPage({
           {(currentStage === 'ready_to_start' ||
             currentStage === 'in_progress' ||
             currentStage === 'completed') && (
-            <div id='before-photos'><JobPhotoUpload
-              jobId={resolvedParams.id}
-              jobStatus={job.status || 'posted'}
-              latitude={job.latitude}
-              longitude={job.longitude}
-              location={cleanAddress(job.location)}
-              existingBeforePhotosCount={existingBeforePhotosCount ?? 0}
-            /></div>
-          )}
-
-          {currentStage === 'contract_preparing' && action?.kind !== 'dispute' && (
-            <div
-              style={{
-                marginTop: theme.spacing[2],
-                display: 'flex',
-                flexDirection: 'column',
-                gap: theme.spacing[2],
-              }}
-            >
-              <PrepareContractButton
+            <div id='before-photos'>
+              <JobPhotoUpload
                 jobId={resolvedParams.id}
-                jobTitle={job.title || 'Untitled Job'}
+                jobStatus={job.status || 'posted'}
+                latitude={job.latitude}
+                longitude={job.longitude}
+                location={cleanAddress(job.location)}
+                existingBeforePhotosCount={existingBeforePhotosCount ?? 0}
               />
-              {messageHref && (
-                <Link href={messageHref} className='block'>
-                  <Button
-                    variant='outline'
-                    fullWidth
-                    leftIcon={<MessageCircle className='h-5 w-5' />}
-                  >
-                    Message Homeowner
-                  </Button>
-                </Link>
-              )}
             </div>
           )}
+
+          {currentStage === 'contract_preparing' &&
+            action?.kind !== 'dispute' && (
+              <div
+                style={{
+                  marginTop: theme.spacing[2],
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: theme.spacing[2],
+                }}
+              >
+                <PrepareContractButton
+                  jobId={resolvedParams.id}
+                  jobTitle={job.title || 'Untitled Job'}
+                />
+                {messageHref && (
+                  <Link href={messageHref} className='block'>
+                    <Button
+                      variant='outline'
+                      fullWidth
+                      leftIcon={<MessageCircle className='h-5 w-5' />}
+                    >
+                      Message Homeowner
+                    </Button>
+                  </Link>
+                )}
+              </div>
+            )}
           {currentStage === 'awaiting_payment' &&
             payment.kind === 'pending' &&
             messageHref && (

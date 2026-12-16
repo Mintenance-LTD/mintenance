@@ -402,6 +402,13 @@ export class JobCRUDService {
         new Date().toISOString(),
     };
 
+    if (Array.isArray(raw.public_instructions)) {
+      job.public_instructions = raw.public_instructions.filter(
+        (line): line is string =>
+          typeof line === 'string' && line.trim().length > 0
+      );
+    }
+
     // Optional numeric fields — propagate when present, coerced to
     // real numbers so JobLocationMap and budget math don't crash.
     const budgetMin = toNum(raw.budget_min);

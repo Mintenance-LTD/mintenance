@@ -232,13 +232,13 @@ export function JobScheduling({
             <button
               type='button'
               disabled={reading || saving}
-              className='t-meta underline'
+              className='btn btn-secondary mr-3 mb-2 min-h-11'
               onClick={() => {
                 setReading(true);
                 setRefresh((x) => x + 1);
               }}
             >
-              Refresh dates
+              {reading ? 'Refreshing…' : 'Refresh dates'}
             </button>
           )}
           {!schedule && !loadError && (

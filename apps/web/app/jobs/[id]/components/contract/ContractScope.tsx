@@ -79,7 +79,7 @@ export function ContractScope({ contract, visibleTerms }: ContractScopeProps) {
         <div>
           <div className='flex items-center gap-2 mb-3'>
             <Briefcase className='w-4 h-4 text-teal-600' />
-            <h4 className='text-xs font-semibold uppercase tracking-wider text-gray-400'>
+            <h4 className='text-xs font-semibold uppercase tracking-wider text-gray-600'>
               Scope of Work
             </h4>
           </div>
@@ -103,10 +103,10 @@ export function ContractScope({ contract, visibleTerms }: ContractScopeProps) {
           room scope; legacy contracts get nothing here. */}
       {scopeRooms.length > 0 && (
         <div>
-          <div className='flex items-center justify-between mb-3'>
+          <div className='flex flex-wrap items-center justify-between gap-y-2 mb-3'>
             <div className='flex items-center gap-2'>
               <Ruler className='w-4 h-4 text-teal-600' />
-              <h4 className='text-xs font-semibold uppercase tracking-wider text-gray-400'>
+              <h4 className='text-xs font-semibold uppercase tracking-wider text-gray-600'>
                 Rooms in scope
               </h4>
             </div>
@@ -120,10 +120,10 @@ export function ContractScope({ contract, visibleTerms }: ContractScopeProps) {
             {scopeRooms.map((r, idx) => (
               <li
                 key={r.id ?? `${r.name}-${idx}`}
-                className='flex items-center justify-between gap-3 px-2 py-1.5'
+                className='flex flex-wrap items-center justify-between gap-y-2 gap-3 px-2 py-1.5'
               >
                 <span className='min-w-0 flex-1 text-sm text-gray-900 truncate'>
-                  <span className='text-gray-400'>
+                  <span className='text-gray-600'>
                     {CONTRACT_ROOM_TYPE_LABELS[r.room_type] ?? r.room_type}
                     {' · '}
                   </span>
@@ -144,14 +144,14 @@ export function ContractScope({ contract, visibleTerms }: ContractScopeProps) {
       <div>
         <div className='flex items-center gap-2 mb-3'>
           <PoundSterling className='w-4 h-4 text-teal-600' />
-          <h4 className='text-xs font-semibold uppercase tracking-wider text-gray-400'>
+          <h4 className='text-xs font-semibold uppercase tracking-wider text-gray-600'>
             Payment
           </h4>
         </div>
         <div className='bg-gradient-to-r from-gray-50 to-teal-50/30 border border-gray-100 rounded-xl p-5'>
-          <div className='flex items-center justify-between'>
+          <div className='flex flex-wrap items-center justify-between gap-y-2'>
             <div>
-              <p className='text-[10px] font-semibold uppercase tracking-wider text-gray-400'>
+              <p className='text-xs font-semibold uppercase tracking-wider text-gray-600'>
                 Contract Amount
               </p>
               <p className='text-3xl font-bold text-gray-900 mt-1'>
@@ -165,7 +165,7 @@ export function ContractScope({ contract, visibleTerms }: ContractScopeProps) {
                   Protected Payment
                 </span>
               </div>
-              <p className='text-[10px] text-gray-400 mt-1.5'>
+              <p className='text-xs text-gray-600 mt-1.5'>
                 Held securely by Mintenance
               </p>
             </div>
@@ -178,16 +178,16 @@ export function ContractScope({ contract, visibleTerms }: ContractScopeProps) {
         <div>
           <div className='flex items-center gap-2 mb-3'>
             <Calendar className='w-4 h-4 text-teal-600' />
-            <h4 className='text-xs font-semibold uppercase tracking-wider text-gray-400'>
+            <h4 className='text-xs font-semibold uppercase tracking-wider text-gray-600'>
               {contract.homeowner_signed_at && contract.contractor_signed_at
                 ? 'Signed agreement dates'
                 : 'Agreement dates'}
             </h4>
           </div>
-          <div className='grid grid-cols-2 gap-3'>
+          <div className='grid grid-cols-1 sm:grid-cols-2 gap-3'>
             {contract.start_date && (
               <div className='border border-gray-100 rounded-xl p-4'>
-                <p className='text-[10px] font-semibold uppercase tracking-wider text-gray-400'>
+                <p className='text-xs font-semibold uppercase tracking-wider text-gray-600'>
                   Start Date
                 </p>
                 <p className='text-sm font-medium text-gray-900 mt-1'>
@@ -197,7 +197,7 @@ export function ContractScope({ contract, visibleTerms }: ContractScopeProps) {
             )}
             {contract.end_date && (
               <div className='border border-gray-100 rounded-xl p-4'>
-                <p className='text-[10px] font-semibold uppercase tracking-wider text-gray-400'>
+                <p className='text-xs font-semibold uppercase tracking-wider text-gray-600'>
                   Completion
                 </p>
                 <p className='text-sm font-medium text-gray-900 mt-1'>
@@ -214,14 +214,17 @@ export function ContractScope({ contract, visibleTerms }: ContractScopeProps) {
         <div>
           <div className='flex items-center gap-2 mb-3'>
             <FileText className='w-4 h-4 text-teal-600' />
-            <h4 className='text-xs font-semibold uppercase tracking-wider text-gray-400'>
+            <h4 className='text-xs font-semibold uppercase tracking-wider text-gray-600'>
               Additional Terms
             </h4>
           </div>
           <div className='border border-gray-100 rounded-xl p-4 space-y-2'>
             {visibleTerms.map(([key, value]) => (
-              <div key={key} className='flex gap-3'>
-                <span className='text-xs font-medium text-gray-400 min-w-[100px] capitalize'>
+              <div
+                key={key}
+                className='grid gap-1 sm:grid-cols-[minmax(8rem,35%)_1fr]'
+              >
+                <span className='text-xs font-medium text-gray-600 min-w-[100px] capitalize'>
                   {key.replace(/_/g, ' ')}
                 </span>
                 <span className='text-xs text-gray-700 flex-1 whitespace-pre-wrap'>

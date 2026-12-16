@@ -337,15 +337,14 @@ export function JobPhotoUpload({
           <>
             <label
               htmlFor='photo-upload-input'
-              className='block cursor-pointer border-2 border-dashed border-gray-300 rounded-lg p-6 text-center hover:border-blue-400 transition-colors'
+              className='block cursor-pointer border-2 border-dashed border-teal-300 rounded-xl bg-teal-50/50 p-5 text-center hover:border-teal-700 focus-within:ring-2 focus-within:ring-teal-700 transition-colors'
             >
               <input
                 type='file'
                 multiple
                 accept='image/*'
-                capture='environment'
                 onChange={handleFileSelect}
-                className='hidden'
+                className='sr-only'
                 disabled={
                   !isReady ||
                   isUploading ||
@@ -355,9 +354,9 @@ export function JobPhotoUpload({
                 }
                 id='photo-upload-input'
               />
-              <Upload className='h-8 w-8 mx-auto text-gray-400 mb-2' />
+              <Upload className='h-7 w-7 mx-auto text-teal-700 mb-2' />
               <p className='text-sm text-gray-600'>
-                Tap to take a photo or select from gallery
+                Choose photos from your device
               </p>
             </label>
 
@@ -373,7 +372,7 @@ export function JobPhotoUpload({
                     the work and close-ups of the finished details.
                   </p>
                 )}
-                <div className='grid grid-cols-3 gap-3'>
+                <div className='grid grid-cols-[repeat(auto-fit,minmax(min(100%,135px),1fr))] gap-3'>
                   {previewUrls.map((url, i) => (
                     <div key={url}>
                       <div className='relative group h-24'>
@@ -387,7 +386,7 @@ export function JobPhotoUpload({
                           onClick={() => removePending(i)}
                           aria-label={`Remove photo ${i + 1}`}
                           disabled={isUploading || isSubmittingRework}
-                          className='absolute top-1 right-1 bg-red-500 text-white rounded-full p-1 opacity-0 group-hover:opacity-100 transition-opacity'
+                          className='absolute top-1 right-1 flex h-11 w-11 items-center justify-center bg-slate-900/85 text-white rounded-full hover:bg-red-700 focus-visible:ring-2 focus-visible:ring-white'
                         >
                           <X className='h-3 w-3' />
                         </button>

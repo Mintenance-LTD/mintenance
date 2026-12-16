@@ -19,14 +19,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import {
-  ArrowLeft,
-  MapPin,
-  Calendar,
-  Shield,
-  Sparkles,
-  Wrench,
-} from 'lucide-react';
+import { ArrowLeft, MapPin, Calendar, Shield, Wrench } from 'lucide-react';
 import { getCsrfHeaders } from '@/lib/csrf-client';
 import { logger } from '@mintenance/shared';
 import toast from 'react-hot-toast';
@@ -129,7 +122,10 @@ export function MintEditorialJobDetail({
   supportingPanels,
 }: Props) {
   const router = useRouter();
-  const pending = useMemo(() => pendingOnly(bids), [bids]);
+  const pending = useMemo(
+    () => (acceptedBidOf(bids) ? [] : pendingOnly(bids)),
+    [bids]
+  );
   const recommendedId = useMemo(() => pickRecommended(pending), [pending]);
   const [selectedId, setSelectedId] = useState<string | null>(
     recommendedId || pending[0]?.id || null
@@ -163,7 +159,7 @@ export function MintEditorialJobDetail({
   const aiSummary = acceptedBid
     ? `Bid accepted — ${formatGBP(acceptedBid.amount)} with ${acceptedName}. Bidding is closed for this job.`
     : pending.length === 0
-      ? 'Waiting for bids. We typically see the first bid within an hour of posting.'
+      ? 'You’ll see new bids here as contractors respond.'
       : `${pending.length} ${pending.length === 1 ? 'bid' : 'bids'} in${
           verifiedCount > 0 ? ` (${verifiedCount} verified)` : ''
         }. Median ${formatGBP(med)}.${
@@ -176,7 +172,7 @@ export function MintEditorialJobDetail({
             : ''
         }`;
 
-  const escrowHeld = lifecycle.escrowStatus === 'held' ? job.budget : 0;
+  const escrowHeld = lifecycle.escrowStatus === 'held' && !!acceptedBid;
 
   // The ONLY surface on this theme that routes to the escrow-funding
   // page — without it the lifecycle dead-ends after contract signing
@@ -206,16 +202,19 @@ export function MintEditorialJobDetail({
     },
     {
       Icon: Wrench,
-      text: job.category || 'General',
+      text:
+        job.category
+          ?.replace(/_/g, ' ')
+          .replace(/^./, (c) => c.toUpperCase()) || 'General',
     },
     // 2026-05-22: homeowner-set budget no longer surfaced. When escrow
     // is held we still show the locked amount (it's the agreed price,
     // not the homeowner's ceiling).
-    ...(escrowHeld > 0
+    ...(escrowHeld
       ? [
           {
             Icon: Shield,
-            text: `${formatGBP(escrowHeld)} escrow held`,
+            text: 'Payment held in escrow',
           },
         ]
       : []),
@@ -325,27 +324,7 @@ export function MintEditorialJobDetail({
           </div>
         </div>
 
-        <div className='card card-pad'>
-          <div className='row' style={{ gap: 8, marginBottom: 8 }}>
-            <span
-              style={{
-                width: 22,
-                height: 22,
-                borderRadius: 6,
-                background: 'var(--me-brand-soft)',
-                color: 'var(--me-brand)',
-                display: 'grid',
-                placeItems: 'center',
-              }}
-            >
-              <Sparkles size={13} strokeWidth={1.75} />
-            </span>
-            <div style={{ fontSize: 12, fontWeight: 600 }}>Job summary</div>
-          </div>
-          <p className='t-body' style={{ fontSize: 12, lineHeight: 1.55 }}>
-            {hasDispute ? nextStep.body : aiSummary}
-          </p>
-        </div>
+        <NextStepCard step={nextStep} />
       </div>
 
       {/* Tabs */}
@@ -360,19 +339,39 @@ export function MintEditorialJobDetail({
           overflowX: 'auto',
         }}
       >
-        {TABS.map((t) => {
+        {TABS.map((t, index) => {
           const on = tab === t.id;
           return (
             <button
               key={t.id}
               type='button'
               role='tab'
+              id={'job-tab-' + t.id}
+              tabIndex={on ? 0 : -1}
+              aria-controls='job-panel'
+              onKeyDown={(event) => {
+                const target =
+                  event.key === 'Home'
+                    ? 0
+                    : event.key === 'End'
+                      ? TABS.length - 1
+                      : event.key === 'ArrowRight'
+                        ? (index + 1) % TABS.length
+                        : event.key === 'ArrowLeft'
+                          ? (index + TABS.length - 1) % TABS.length
+                          : null;
+                if (target === null) return;
+                event.preventDefault();
+                setTab(TABS[target].id);
+                document.getElementById('job-tab-' + TABS[target].id)?.focus();
+              }}
               aria-selected={on}
               onClick={() => setTab(t.id)}
               style={{
                 flex: '0 0 auto',
                 minWidth: 'max-content',
-                padding: '10px 2px',
+                padding: '12px 3px',
+                minHeight: 44,
                 fontSize: 13,
                 fontWeight: 600,
                 color: on ? 'var(--me-ink)' : 'var(--me-ink-3)',
@@ -400,21 +399,28 @@ export function MintEditorialJobDetail({
         }}
       >
         <div id='bids' style={{ minWidth: 0 }}>
-          <MintEditorialJobTabBody
-            tab={tab}
-            job={job}
-            property={property}
-            pendingBids={pending}
-            allBids={bids}
-            photos={photos}
-            beforePhotos={beforePhotos}
-            afterPhotos={afterPhotos}
-            buildingAssessment={buildingAssessment}
-            lifecycle={lifecycle}
-            selectedId={selectedId}
-            recommendedId={recommendedId}
-            onSelect={setSelectedId}
-          />
+          <div
+            role='tabpanel'
+            tabIndex={0}
+            id='job-panel'
+            aria-labelledby={'job-tab-' + tab}
+          >
+            <MintEditorialJobTabBody
+              tab={tab}
+              job={job}
+              property={property}
+              pendingBids={pending}
+              allBids={bids}
+              photos={photos}
+              beforePhotos={beforePhotos}
+              afterPhotos={afterPhotos}
+              buildingAssessment={buildingAssessment}
+              lifecycle={lifecycle}
+              selectedId={selectedId}
+              recommendedId={recommendedId}
+              onSelect={setSelectedId}
+            />
+          </div>
           {supportingPanels}
         </div>
 
@@ -423,12 +429,29 @@ export function MintEditorialJobDetail({
           className='col'
           style={{
             gap: 14,
-            position: 'sticky',
-            top: 84,
+            minWidth: 0,
             alignSelf: 'start',
           }}
         >
-          <NextStepCard step={nextStep} />
+          {!hasDispute && (
+            <div className='card card-pad'>
+              <h3 className='t-h4 mb-2'>
+                {acceptedBid ? 'Agreed price' : 'Bid summary'}
+              </h3>
+              <p className='t-body'>
+                {acceptedBid ? (
+                  <>
+                    <strong className='text-xl tabular-nums'>
+                      {formatGBP(acceptedBid.amount)}
+                    </strong>{' '}
+                    with {acceptedName}
+                  </>
+                ) : (
+                  aiSummary
+                )}
+              </p>
+            </div>
+          )}
 
           {selectedBid ? (
             <SelectedContractorCard
@@ -468,7 +491,7 @@ export function MintEditorialJobDetail({
                   : lifecycle.escrowStatus
               }
               escrowDisplay={
-                job.budget > 0 ? formatGBP(job.budget) : 'your funds'
+                acceptedBid ? formatGBP(acceptedBid.amount) : 'the agreed price'
               }
               contractorFirstName='the contractor'
             />

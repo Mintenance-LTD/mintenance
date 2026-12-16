@@ -371,6 +371,7 @@ export const JobPhotoUploadScreen: React.FC<Props> = ({
               {!photo.uploaded && (
                 <TouchableOpacity
                   style={styles.removeButton}
+                  accessibilityRole='button'
                   disabled={uploading}
                   onPress={() => removePhoto(index)}
                   accessibilityLabel={`Remove photo ${index + 1}`}
@@ -384,6 +385,7 @@ export const JobPhotoUploadScreen: React.FC<Props> = ({
           {/* Add Photo Buttons */}
           <TouchableOpacity
             style={styles.addPhotoButton}
+            accessibilityRole='button'
             disabled={uploading}
             onPress={pickFromCamera}
             accessibilityLabel='Take a photo'
@@ -394,6 +396,7 @@ export const JobPhotoUploadScreen: React.FC<Props> = ({
 
           <TouchableOpacity
             style={styles.addPhotoButton}
+            accessibilityRole='button'
             disabled={uploading}
             onPress={pickFromGallery}
             accessibilityLabel='Choose from gallery'
@@ -422,8 +425,16 @@ export const JobPhotoUploadScreen: React.FC<Props> = ({
       >
         {!uploading && photosToUpload.length === 0 ? (
           <View style={styles.uploadGuidance}>
-            <Ionicons name='images-outline' size={20} color={me.brand} accessible={false} />
-            <Text style={styles.uploadGuidanceText} accessibilityLiveRegion='polite'>
+            <Ionicons
+              name='images-outline'
+              size={20}
+              color={me.brand}
+              accessible={false}
+            />
+            <Text
+              style={styles.uploadGuidanceText}
+              accessibilityLiveRegion='polite'
+            >
               {photos.length === 0
                 ? 'Take a photo or choose one from your gallery'
                 : 'All selected photos uploaded'}
@@ -439,7 +450,9 @@ export const JobPhotoUploadScreen: React.FC<Props> = ({
             disabled={uploading}
             accessibilityState={{ busy: uploading, disabled: uploading }}
             accessibilityRole='button'
-            accessibilityLabel={uploading ? 'Uploading photos' : 'Upload photos'}
+            accessibilityLabel={
+              uploading ? 'Uploading photos' : 'Upload photos'
+            }
           >
             {uploading ? (
               <View style={styles.uploadProgressContainer}>

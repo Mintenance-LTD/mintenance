@@ -46,7 +46,7 @@ export function ContractQuoteBreakdown({
           Contractor's Quote
         </h4>
         {quote.quote_number ? (
-          <span className='text-[10px] text-gray-300 ml-auto'>
+          <span className='text-xs text-gray-300 ml-auto'>
             #{quote.quote_number}
           </span>
         ) : null}
@@ -83,7 +83,7 @@ export function ContractQuoteBreakdown({
                         {item.description || '—'}
                       </span>
                       {item.type ? (
-                        <span className='ml-2 text-[10px] uppercase tracking-wider text-gray-600'>
+                        <span className='ml-2 text-xs uppercase tracking-wider text-gray-600'>
                           {item.type}
                         </span>
                       ) : null}
@@ -134,7 +134,7 @@ export function ContractQuoteBreakdown({
 
         {hasTerms ? (
           <div className='pt-3 border-t border-gray-100'>
-            <p className='text-[10px] font-semibold uppercase tracking-wider text-gray-600 mb-1.5'>
+            <p className='text-xs font-semibold uppercase tracking-wider text-gray-600 mb-1.5'>
               Contractor's Terms
             </p>
             <p className='text-xs text-gray-600 whitespace-pre-wrap leading-relaxed'>

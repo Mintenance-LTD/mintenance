@@ -26,7 +26,7 @@ it('does not begin GPS on mount', async () => {
 it('starts GPS only after the explicit funded departure succeeds', async () => {
   m.request.mockResolvedValue({ ok: true });
   render(<LocationSharing jobId='job-1' contractorId='contractor-1' />);
-  fireEvent.click(screen.getByRole('button', { name: /Going to site/i }));
+  fireEvent.click(screen.getByRole('button', { name: /Share live location/i }));
   await waitFor(() =>
     expect(navigator.geolocation.watchPosition).toHaveBeenCalledTimes(1)
   );
@@ -44,7 +44,7 @@ it('does not start GPS when funding is rejected', async () => {
     json: async () => ({ error: { message: 'Payment must be confirmed' } }),
   });
   render(<LocationSharing jobId='job-1' contractorId='contractor-1' />);
-  fireEvent.click(screen.getByRole('button', { name: /Going to site/i }));
+  fireEvent.click(screen.getByRole('button', { name: /Share live location/i }));
   await screen.findByText('Payment must be confirmed');
   expect(navigator.geolocation.watchPosition).not.toHaveBeenCalled();
 });

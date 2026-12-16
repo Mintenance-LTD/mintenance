@@ -194,7 +194,7 @@ function TripStatus({ jobId, appointmentId }: OnMyWayButtonProps) {
           <button
             onClick={() => updateTrip('cancelled')}
             disabled={isLoading}
-            className='text-slate-400 hover:text-red-500 transition-colors p-1'
+            className='text-slate-400 hover:text-red-500 transition-colors p-3'
             title='Cancel trip'
           >
             <X className='w-5 h-5' />
@@ -203,7 +203,7 @@ function TripStatus({ jobId, appointmentId }: OnMyWayButtonProps) {
         <Button
           onClick={() => updateTrip('arrived')}
           disabled={isLoading}
-          className='w-full bg-emerald-600 hover:bg-emerald-700 text-white font-semibold py-3 rounded-xl'
+          className='flex min-h-11 w-full items-center justify-center bg-emerald-600 hover:bg-emerald-700 text-white font-semibold py-3 rounded-xl'
         >
           {isLoading ? (
             <Loader2 className='w-5 h-5 animate-spin mr-2' />
@@ -219,24 +219,25 @@ function TripStatus({ jobId, appointmentId }: OnMyWayButtonProps) {
 
   // Default state - not started
   return (
-    <div className='bg-white border-2 border-slate-200 rounded-2xl p-5'>
+    <div className='card card-pad'>
       <div className='mb-3'>
-        <h3 className='font-semibold text-slate-900'>Heading to this job?</h3>
+        <h3 className='font-semibold text-slate-900'>Travel update</h3>
         <p className='text-sm text-slate-500'>
-          Let the homeowner and admin know you&apos;re on your way
+          Tell the homeowner and admin you’re on your way. This sends a trip
+          update without turning on live location.
         </p>
       </div>
       <Button
         onClick={startTrip}
         disabled={isLoading}
-        className='w-full bg-blue-600 hover:bg-blue-700 text-white font-semibold py-3 rounded-xl'
+        className='flex min-h-11 w-full items-center justify-center bg-[#17634e] hover:bg-[#114e3e] text-white font-semibold py-3 rounded-xl'
       >
         {isLoading ? (
           <Loader2 className='w-5 h-5 animate-spin mr-2' />
         ) : (
           <Navigation className='w-5 h-5 mr-2' />
         )}
-        I&apos;m On My Way
+        I’m on my way
       </Button>
       {error && <p className='text-red-500 text-sm mt-2'>{error}</p>}
     </div>

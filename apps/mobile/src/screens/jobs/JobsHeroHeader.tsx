@@ -13,9 +13,7 @@
  * the filter chips below (which the consumer screen already shows
  * in the row of `All Jobs / Active / Completed` pills).
  *
- * Homeowner-side "+ Add" mint pill stays in the top-right; the search
- * bar stays on a homeowner-only branch since contractors find work via
- * the Discover/Map view, not text search.
+ * Search is available for both roles. Only homeowners can post here.
  */
 import React from 'react';
 import {
@@ -63,7 +61,12 @@ export const JobsHeroHeader: React.FC<JobsHeroHeaderProps> = ({
       <View style={styles.row}>
         <View style={styles.titleBlock}>
           <Text style={styles.eyebrow}>{eyebrow}</Text>
-          <Text style={styles.title} numberOfLines={1}>
+          <Text
+            testID='jobs-heading'
+            accessibilityRole='header'
+            style={styles.title}
+            numberOfLines={1}
+          >
             {title}
           </Text>
           <Text style={styles.subtitle} numberOfLines={2}>
@@ -83,37 +86,36 @@ export const JobsHeroHeader: React.FC<JobsHeroHeaderProps> = ({
         )}
       </View>
 
-      {/* Search — homeowner only. Contractors discover via map / filter
-          chips, not text search, per the mockup. */}
-      {!isContractor && (
-        <View style={styles.searchBar}>
-          <Ionicons
-            name='search'
-            size={18}
-            color={me.ink3}
-            style={styles.searchIcon}
-          />
-          <TextInput
-            style={styles.searchInput}
-            placeholder='Search your jobs'
-            placeholderTextColor={me.ink3}
-            value={searchQuery}
-            onChangeText={onSearchChange}
-            accessibilityLabel='Search jobs'
-            returnKeyType='search'
-          />
-          {searchQuery.length > 0 && (
-            <TouchableOpacity
-              onPress={() => onSearchChange('')}
-              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-              accessibilityRole='button'
-              accessibilityLabel='Clear search'
-            >
-              <Ionicons name='close-circle' size={18} color={me.ink3} />
-            </TouchableOpacity>
-          )}
-        </View>
-      )}
+      <View style={styles.searchBar}>
+        <Ionicons
+          name='search'
+          size={18}
+          color={me.ink3}
+          style={styles.searchIcon}
+        />
+        <TextInput
+          style={styles.searchInput}
+          placeholder={
+            isContractor ? 'Search jobs, ref or area' : 'Search your jobs'
+          }
+          autoCorrect={false}
+          placeholderTextColor={me.ink3}
+          value={searchQuery}
+          onChangeText={onSearchChange}
+          accessibilityLabel='Search jobs'
+          returnKeyType='search'
+        />
+        {searchQuery.length > 0 && (
+          <TouchableOpacity
+            onPress={() => onSearchChange('')}
+            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+            accessibilityRole='button'
+            accessibilityLabel='Clear search'
+          >
+            <Ionicons name='close-circle' size={18} color={me.ink3} />
+          </TouchableOpacity>
+        )}
+      </View>
     </View>
   );
 };

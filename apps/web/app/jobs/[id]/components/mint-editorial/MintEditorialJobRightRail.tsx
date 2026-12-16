@@ -402,29 +402,30 @@ export function HowPaymentWorksCard({
   // Dispute is rendered as a footer note below the 4 numbered
   // steps so the numbered sequence reads as the actual flow.
   const steps = [
-    'You accept the bid · contract drafted to sign',
-    `Both sign · you then fund ${escrowDisplay} into Protected Payment before work starts`,
-    'Work is done · you confirm completion in-app',
+    'Accept a bid to prepare the agreement.',
+    `Once both parties sign, fund the job through Protected Payment (${escrowDisplay}).`,
+    'Review the completed work and confirm it in the app.',
     ['released', 'completed'].includes(escrowStatus || '')
       ? `Payment has been released to ${contractorFirstName}. Bank arrival is tracked separately.`
       : `Payment release to ${contractorFirstName} depends on the current agreement and release checks`,
   ];
   return (
-    <div
+    <details
       className='card card-pad'
       style={{
         background: 'var(--me-bg-2)',
         borderColor: 'transparent',
       }}
     >
-      <div className='row' style={{ gap: 6, marginBottom: 10 }}>
+      <summary className='flex min-h-11 cursor-pointer items-center gap-2 font-semibold'>
         <Shield
           size={14}
           strokeWidth={1.75}
           style={{ color: 'var(--me-brand)' }}
         />
-        <h3 className='t-h4'>How payment works</h3>
-      </div>
+        How payment works{' '}
+        <span className='ml-auto text-sm underline'>Details</span>
+      </summary>
       <div className='col' style={{ gap: 6 }}>
         {steps.map((text, i) => (
           <div
@@ -458,21 +459,8 @@ export function HowPaymentWorksCard({
             <span>{text}</span>
           </div>
         ))}
-        {/* audit-76 P2: dispute path lives outside the numbered
-            sequence — it's not a step everyone takes, just a
-            safety-net assurance. */}
-        <p
-          className='t-meta'
-          style={{
-            margin: '8px 0 0',
-            fontSize: 11,
-            color: 'var(--me-ink-3)',
-          }}
-        >
-          Dispute? Mintenance mediates free.
-        </p>
       </div>
-    </div>
+    </details>
   );
 }
 

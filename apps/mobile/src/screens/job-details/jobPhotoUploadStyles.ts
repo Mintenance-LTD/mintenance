@@ -114,10 +114,14 @@ export const styles = StyleSheet.create({
   },
   removeButton: {
     position: 'absolute',
-    top: 6,
-    right: 6,
+    top: 2,
+    right: 2,
+    width: 44,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
     backgroundColor: 'rgba(255,255,255,0.85)',
-    borderRadius: 14,
+    borderRadius: 22,
   },
   uploadedBadge: {
     position: 'absolute',

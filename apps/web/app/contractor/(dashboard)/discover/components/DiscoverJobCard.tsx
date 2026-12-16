@@ -250,59 +250,11 @@ export function DiscoverJobCard({
           isNew={isNew}
         />
       ) : (
-        <div
-          className='relative flex h-28 items-end gap-2 overflow-hidden p-5 text-white'
-          style={{
-            background:
-              job.category?.toLowerCase() === 'plumbing'
-                ? 'linear-gradient(105deg,#143947,#21687a)'
-                : job.category?.toLowerCase() === 'painting'
-                  ? 'linear-gradient(105deg,#503849,#865a66)'
-                  : 'linear-gradient(105deg,#0c433b,#207d67)',
-          }}
-        >
-          <svg
-            viewBox='0 0 420 112'
-            preserveAspectRatio='xMaxYMid slice'
-            className='pointer-events-none absolute inset-0 h-full w-full'
-            aria-hidden
-          >
-            <g stroke='#b6f5d2' strokeOpacity='.21' fill='none'>
-              {Array.from({ length: 12 }, (_, i) => (
-                <path
-                  key={i}
-                  transform={'translate(0,' + i * 9 + ')'}
-                  d='M-30 -25 Q90 50 211 -5 T450 -40'
-                />
-              ))}
-            </g>
-          </svg>
-          <span className='absolute right-5 top-1/2 grid h-[72px] w-[72px] -translate-y-1/2 place-items-center rounded-full bg-[#D5F4DA]'>
-            <CategoryIcon
-              category={job.category}
-              className='h-9 w-9 text-[#105849]'
-            />
-          </span>
-          <span className='relative max-w-[65%] truncate text-lg font-semibold capitalize'>
-            {job.category?.replace(/_/g, ' ') || 'General'}
-          </span>
-          {distBadge && (
-            <span className='absolute top-4 left-5 bg-black/40 text-white text-xs font-medium px-2 py-0.5 rounded-full flex items-center gap-1'>
-              <MapPin className='w-3 h-3' /> {distBadge}
-            </span>
-          )}
-          {isNew && (
-            <span
-              className='absolute top-4 left-28 text-[10px] font-bold px-2 py-0.5 rounded-full'
-              style={{
-                background: 'var(--me-brand)',
-                color: 'var(--me-on-brand)',
-              }}
-            >
-              NEW
-            </span>
-          )}
-        </div>
+        <TradeCover
+          category={job.category}
+          distBadge={distBadge}
+          isNew={isNew}
+        />
       )}
 
       <div className='p-4 flex flex-1 flex-col'>
@@ -466,6 +418,72 @@ export function DiscoverJobCard({
           </button>
         </div>
       </div>
+    </div>
+  );
+}
+
+export function TradeCover({
+  category,
+  distBadge,
+  isNew,
+}: {
+  category?: string | null;
+  distBadge?: string | null;
+  isNew?: boolean;
+}) {
+  return (
+    <div
+      className='relative flex h-28 items-end gap-2 overflow-hidden p-5 text-white'
+      style={{
+        background:
+          category?.toLowerCase() === 'plumbing'
+            ? 'linear-gradient(105deg,#143947,#21687a)'
+            : category?.toLowerCase() === 'painting'
+              ? 'linear-gradient(105deg,#503849,#865a66)'
+              : 'linear-gradient(105deg,#0c433b,#207d67)',
+      }}
+    >
+      <svg
+        viewBox='0 0 420 112'
+        preserveAspectRatio='xMaxYMid slice'
+        className='pointer-events-none absolute inset-0 h-full w-full'
+        aria-hidden
+      >
+        <g stroke='#b6f5d2' strokeOpacity='.21' fill='none'>
+          {Array.from({ length: 12 }, (_, i) => (
+            <path
+              key={i}
+              transform={'translate(0,' + i * 9 + ')'}
+              d='M-30 -25 Q90 50 211 -5 T450 -40'
+            />
+          ))}
+        </g>
+      </svg>
+      <span className='absolute right-5 top-1/2 grid h-[72px] w-[72px] -translate-y-1/2 place-items-center rounded-full bg-[#D5F4DA]'>
+        <CategoryIcon
+          category={category ?? null}
+          className='h-9 w-9 text-[#105849]'
+        />
+      </span>
+      <span className='relative max-w-[65%] truncate text-lg font-semibold capitalize'>
+        {category?.replace(/_/g, ' ') || 'General'}
+      </span>
+      {distBadge && (
+        <span className='absolute top-4 left-5 bg-black/40 text-white text-xs font-medium px-2 py-0.5 rounded-full flex items-center gap-1'>
+          <MapPin className='w-3 h-3' /> {distBadge}
+        </span>
+      )}
+      {isNew && (
+        <span
+          className='absolute top-4 left-28 text-[10px] font-bold px-2 py-0.5 rounded-full'
+          style={{
+            background: 'var(--me-brand)',
+            color: 'var(--me-on-brand)',
+          }}
+        >
+          NEW
+        </span>
+      )}
     </div>
   );
 }

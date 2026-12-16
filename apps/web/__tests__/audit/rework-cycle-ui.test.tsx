@@ -147,7 +147,7 @@ it('keeps only failed/unattempted files for retry after a partial upload', async
   const files = ['one.png', 'two.png'].map(
     (name) => new File(['image'], name, { type: 'image/png' })
   );
-  fireEvent.change(screen.getByLabelText(/Tap to take a photo/), {
+  fireEvent.change(screen.getByLabelText(/Choose photos from your device/), {
     target: { files },
   });
   fireEvent.click(screen.getByRole('button', { name: 'Upload 2 Photos' }));

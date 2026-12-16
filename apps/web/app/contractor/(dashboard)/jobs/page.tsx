@@ -55,6 +55,8 @@ export default function ContractorJobsPage2025() {
   const [isMintEditorial, setIsMintEditorial] = useState(false);
   useEffect(() => {
     if (typeof document === 'undefined') return;
+    if (new URLSearchParams(window.location.search).get('filter') === 'bid')
+      setFilter('bid');
     setIsMintEditorial(
       document.documentElement.dataset.theme === 'mint-editorial'
     );
@@ -75,17 +77,26 @@ export default function ContractorJobsPage2025() {
   useEffect(() => {
     if (!user) return;
 
+    let active = true;
     setLoadingJobs(true);
     fetchJobsByFilter(filter, categoryFilter)
-      .then(setJobs)
+      .then((rows) => {
+        if (active) setJobs(rows);
+      })
       .catch((error) => {
+        if (!active) return;
         logFetchError(error, 'fetch jobs');
         toast.error(
           error instanceof Error ? error.message : 'Failed to load jobs'
         );
         setJobs([]);
       })
-      .finally(() => setLoadingJobs(false));
+      .finally(() => {
+        if (active) setLoadingJobs(false);
+      });
+    return () => {
+      active = false;
+    };
   }, [user, filter, categoryFilter]);
 
   // Server-side gate already in `/contractor/layout.tsx`. This is

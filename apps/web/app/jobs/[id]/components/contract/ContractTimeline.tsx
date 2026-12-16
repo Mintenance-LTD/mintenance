@@ -33,9 +33,9 @@ function TimelineItem({
       >
         <IconComp className='w-3 h-3' />
       </div>
-      <div className='flex items-center justify-between flex-1 min-w-0'>
+      <div className='flex flex-wrap items-center justify-between gap-y-2 flex-1 min-w-0'>
         <p className='text-xs font-medium text-gray-700'>{label}</p>
-        <p className='text-[10px] text-gray-400 ml-2'>{date}</p>
+        <p className='text-xs text-gray-600 '>{date}</p>
       </div>
     </div>
   );
@@ -46,7 +46,7 @@ export function ContractTimeline({ contract }: ContractTimelineProps) {
     <div className='border-t border-gray-100 pt-6'>
       <div className='flex items-center gap-2 mb-4'>
         <Clock className='w-4 h-4 text-teal-600' />
-        <h4 className='text-xs font-semibold uppercase tracking-wider text-gray-400'>
+        <h4 className='text-xs font-semibold uppercase tracking-wider text-gray-600'>
           Timeline
         </h4>
       </div>

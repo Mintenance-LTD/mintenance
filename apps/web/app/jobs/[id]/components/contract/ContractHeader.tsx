@@ -38,7 +38,7 @@ export function ContractHeader({
       }
       style={isMintEditorial ? { background: 'var(--me-brand)' } : undefined}
     >
-      <div className='flex items-start justify-between'>
+      <div className='flex flex-wrap items-start justify-between gap-3'>
         <div className='flex items-center gap-4'>
           {logoUrl ? (
             <div className='relative w-12 h-12 rounded-xl overflow-hidden bg-white/20 flex-shrink-0 ring-2 ring-white/20'>

@@ -65,7 +65,7 @@ export function ContractManagement(props: ContractManagementProps) {
         <div className='w-10 h-10 rounded-full bg-teal-50 flex items-center justify-center mx-auto mb-3'>
           <Clock className='w-5 h-5 text-teal-500 animate-pulse' />
         </div>
-        <p className='text-sm text-gray-400'>Loading contract...</p>
+        <p className='text-sm text-gray-600'>Loading contract...</p>
       </div>
     );
   }
@@ -150,7 +150,7 @@ export function ContractManagement(props: ContractManagementProps) {
         createdAt={contract.created_at}
         statusConfig={statusConfig}
       />
-      <div className='p-6 space-y-6'>
+      <div className='p-4 sm:p-6 space-y-6 [overflow-wrap:anywhere]'>
         {revision && (
           <p className='font-medium'>
             Version {contract.contract_version} ·{' '}
@@ -196,7 +196,7 @@ export function ContractManagement(props: ContractManagementProps) {
           homeownerSignedAt={contract.homeowner_signed_at}
         />
         <ContractTimeline contract={contract} />
-        <p className='text-[10px] text-gray-300 text-center pt-4 border-t border-gray-50'>
+        <p className='text-sm text-gray-600 text-center pt-4 border-t border-gray-50'>
           Facilitated by Mintenance. Payments held with Protected Payment. By
           signing, both parties agree to the above terms.
         </p>
@@ -206,8 +206,8 @@ export function ContractManagement(props: ContractManagementProps) {
 
   if (revision || contractId) return contractDetail;
 
-  return (
-    <>
+  if (!isModalOpen)
+    return (
       <ContractCompactCard
         contract={contract}
         logoUrl={logoUrl}
@@ -216,20 +216,19 @@ export function ContractManagement(props: ContractManagementProps) {
         isDraft={isDraft}
         onOpenDetail={() => setIsModalOpen(true)}
       />
-      {isModalOpen && (
-        <div className='mt-4'>
-          <div className='flex justify-end mb-2'>
-            <button
-              onClick={() => setIsModalOpen(false)}
-              className='flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-gray-600 bg-gray-50 hover:bg-gray-100 rounded-lg transition-colors border border-gray-200'
-              type='button'
-            >
-              <X className='w-3.5 h-3.5' /> Close
-            </button>
-          </div>
-          {contractDetail}
-        </div>
-      )}
-    </>
+    );
+  return (
+    <div className='mt-4'>
+      <div className='flex justify-end mb-2'>
+        <button
+          onClick={() => setIsModalOpen(false)}
+          className='flex items-center gap-1.5 px-3 py-1.5 min-h-11 text-sm font-medium text-gray-700 bg-gray-50 hover:bg-gray-100 rounded-lg transition-colors border border-gray-200'
+          type='button'
+        >
+          <X className='w-3.5 h-3.5' /> Close contract
+        </button>
+      </div>
+      {contractDetail}
+    </div>
   );
 }

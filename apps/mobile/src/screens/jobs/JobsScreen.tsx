@@ -127,10 +127,16 @@ const JobsScreen: React.FC = () => {
     enabled: !!user && isContractor,
   });
 
-  const { stats, filterCounts } = useJobsListStats(allJobs, bidPendingJobs, isContractor);
-  const { data: contractorJobs } = useContractorJobActions(isContractor ? user?.id : undefined);
+  const { stats, filterCounts } = useJobsListStats(
+    allJobs,
+    bidPendingJobs,
+    isContractor
+  );
+  const { data: contractorJobs } = useContractorJobActions(
+    isContractor ? user?.id : undefined
+  );
   const contractorJobsById = useMemo(
-    () => new Map(contractorJobs?.map(job => [job.id, job])),
+    () => new Map(contractorJobs?.map((job) => [job.id, job])),
     [contractorJobs]
   );
 
@@ -159,7 +165,7 @@ const JobsScreen: React.FC = () => {
     }
 
     if (debouncedQuery.trim()) {
-      const q = debouncedQuery.toLowerCase();
+      const q = debouncedQuery.trim().toLowerCase();
       // 2026-05-23 audit: live `jobs.description` is NOT NULL, but the
       // mobile cache layer + offline transforms can produce partial
       // records (e.g. an outbox draft, or a row dehydrated by an older
@@ -173,7 +179,13 @@ const JobsScreen: React.FC = () => {
         const location =
           typeof j.location === 'string' ? j.location.toLowerCase() : '';
         return (
-          title.includes(q) || description.includes(q) || location.includes(q)
+          title.includes(q) ||
+          description.includes(q) ||
+          location.includes(q) ||
+          (typeof j.id === 'string' &&
+            ('#' + j.id.slice(0, 6).toLowerCase()).includes(q)) ||
+          (typeof j.category === 'string' &&
+            j.category.toLowerCase().includes(q))
         );
       });
     }

@@ -36,8 +36,8 @@ interface Props {
 }
 
 const COMMON_TEMPLATES = [
-  'Confirm Gas Safe certificate is current',
-  'Bring magnetic filter spare',
+  'Confirm access instructions',
+  'Check parking arrangements',
   'Take "before" photos when on site',
   'Notify customer 30 mins before arrival',
 ];
@@ -45,6 +45,7 @@ const COMMON_TEMPLATES = [
 export function HomeownerChecklistEditor({ jobId, jobStatus }: Props) {
   const [items, setItems] = useState<ChecklistItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
   const [adding, setAdding] = useState(false);
   const [newLabel, setNewLabel] = useState('');
   const [removingId, setRemovingId] = useState<string | null>(null);
@@ -52,14 +53,18 @@ export function HomeownerChecklistEditor({ jobId, jobStatus }: Props) {
   const allowEdit = jobStatus === 'posted' || jobStatus === 'assigned';
 
   const load = useCallback(async () => {
+    setLoading(true);
+    setLoadError(false);
     try {
       const res = await fetch(`/api/jobs/${jobId}/checklist`, {
         credentials: 'include',
       });
-      if (!res.ok) return;
+      if (!res.ok) throw new Error('Checklist unavailable');
       const data = await res.json();
-      setItems(Array.isArray(data.items) ? data.items : []);
+      if (!Array.isArray(data.items)) throw new Error('Invalid checklist');
+      setItems(data.items);
     } catch (err) {
+      setLoadError(true);
       logger.error('Error fetching homeowner checklist', err);
     } finally {
       setLoading(false);
@@ -70,9 +75,9 @@ export function HomeownerChecklistEditor({ jobId, jobStatus }: Props) {
     load();
   }, [load]);
 
-  const handleAdd = async (label: string) => {
+  const handleAdd = async (label: string, fromTemplate = false) => {
     const text = label.trim();
-    if (!text || adding) return;
+    if (!text || adding || removingId) return;
     setAdding(true);
     try {
       const csrf = await getCsrfHeaders();
@@ -88,7 +93,7 @@ export function HomeownerChecklistEditor({ jobId, jobStatus }: Props) {
       }
       const data = await res.json();
       setItems((prev) => [...prev, data.item]);
-      setNewLabel('');
+      if (!fromTemplate) setNewLabel('');
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Failed to add item');
     } finally {
@@ -97,7 +102,7 @@ export function HomeownerChecklistEditor({ jobId, jobStatus }: Props) {
   };
 
   const handleRemove = async (id: string) => {
-    if (removingId) return;
+    if (adding || removingId) return;
     setRemovingId(id);
     const previous = items;
     setItems((prev) => prev.filter((i) => i.id !== id));
@@ -117,7 +122,21 @@ export function HomeownerChecklistEditor({ jobId, jobStatus }: Props) {
     }
   };
 
-  if (loading) return null;
+  if (loading)
+    return (
+      <div role='status' className='card card-pad'>
+        Loading checklist…
+      </div>
+    );
+  if (loadError)
+    return (
+      <div className='card card-pad'>
+        <p role='alert'>We couldn’t load the pre-arrival checklist.</p>
+        <button type='button' className='btn btn-outline mt-3' onClick={load}>
+          Retry checklist
+        </button>
+      </div>
+    );
 
   // Hide the card entirely when the job is past assignment AND no
   // items exist — there's nothing to look at and editing isn't
@@ -182,7 +201,7 @@ export function HomeownerChecklistEditor({ jobId, jobStatus }: Props) {
                     <CheckCircle2
                       size={16}
                       strokeWidth={1.75}
-                      style={{ color: 'var(--me-ok)', fill: 'var(--me-ok)' }}
+                      style={{ color: 'var(--me-ok)', fill: 'none' }}
                     />
                   ) : (
                     <Circle
@@ -195,6 +214,7 @@ export function HomeownerChecklistEditor({ jobId, jobStatus }: Props) {
                     style={{
                       fontSize: 13,
                       flex: 1,
+                      overflowWrap: 'anywhere',
                       textDecoration: done ? 'line-through' : 'none',
                       color: done ? 'var(--me-ink-3)' : 'var(--me-ink)',
                     }}
@@ -205,10 +225,15 @@ export function HomeownerChecklistEditor({ jobId, jobStatus }: Props) {
                     <button
                       type='button'
                       onClick={() => handleRemove(item.id)}
-                      disabled={removingId === item.id}
+                      disabled={adding || !!removingId}
                       className='btn btn-ghost btn-sm'
                       aria-label={`Remove ${item.label}`}
-                      style={{ padding: '4px 6px', color: 'var(--me-err)' }}
+                      style={{
+                        minWidth: 44,
+                        minHeight: 44,
+                        padding: '4px 6px',
+                        color: 'var(--me-err)',
+                      }}
                     >
                       {removingId === item.id ? (
                         <Loader2
@@ -233,24 +258,32 @@ export function HomeownerChecklistEditor({ jobId, jobStatus }: Props) {
               <input
                 type='text'
                 className='field'
+                aria-label='New checklist item'
                 placeholder='Add an item…'
                 value={newLabel}
                 onChange={(e) => setNewLabel(e.target.value)}
                 onKeyDown={(e) => {
-                  if (e.key === 'Enter') {
+                  if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
                     e.preventDefault();
                     handleAdd(newLabel);
                   }
                 }}
                 maxLength={200}
                 disabled={adding}
-                style={{ flex: 1, fontSize: 13, padding: '8px 10px' }}
+                style={{
+                  flex: 1,
+                  minWidth: 0,
+                  minHeight: 44,
+                  fontSize: 16,
+                  padding: '8px 10px',
+                }}
               />
               <button
                 type='button'
                 className='btn btn-primary btn-sm'
                 onClick={() => handleAdd(newLabel)}
-                disabled={adding || !newLabel.trim()}
+                style={{ minHeight: 44 }}
+                disabled={adding || !!removingId || !newLabel.trim()}
               >
                 {adding ? (
                   <Loader2
@@ -278,10 +311,15 @@ export function HomeownerChecklistEditor({ jobId, jobStatus }: Props) {
                     <button
                       key={t}
                       type='button'
-                      onClick={() => handleAdd(t)}
+                      onClick={() => handleAdd(t, true)}
                       disabled={adding}
                       className='chip'
-                      style={{ fontSize: 11 }}
+                      style={{
+                        fontSize: 13,
+                        whiteSpace: 'normal',
+                        minHeight: 44,
+                        height: 'auto',
+                      }}
                     >
                       {t}
                     </button>

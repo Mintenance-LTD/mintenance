@@ -171,7 +171,7 @@ function formatGbp(amount: number) {
   return new Intl.NumberFormat('en-GB', {
     style: 'currency',
     currency: 'GBP',
-    minimumFractionDigits: 0,
+    minimumFractionDigits: 2,
   }).format(amount);
 }
 
@@ -283,13 +283,18 @@ export function MintEditorialJobDetailView({
 
       {/* Header */}
       <div className='col' style={{ gap: 10 }}>
-        <h1 className='t-h1'>{job.title || 'Untitled job'}</h1>
+        <h1 className='t-h1 [overflow-wrap:anywhere]'>
+          {job.title || 'Untitled job'}
+        </h1>
         <div
           className='row'
           style={{ gap: 12, alignItems: 'center', flexWrap: 'wrap' }}
         >
           <span className={`badge ${badgeClass}`}>
             {statusLabel(job.status)}
+          </span>
+          <span className='t-meta'>
+            Job #{job.id.slice(0, 6).toUpperCase()}
           </span>
           {job.location ? (
             <span
@@ -346,7 +351,7 @@ export function MintEditorialJobDetailView({
         }}
       >
         {/* ════════ LEFT MAIN COLUMN ════════ */}
-        <div className='col' style={{ gap: 16 }}>
+        <div className='col' style={{ gap: 16, minWidth: 0 }}>
           {/* Job progress pill segments */}
           <div className='card card-pad'>
             <div className='col' style={{ gap: 14 }}>
@@ -354,7 +359,7 @@ export function MintEditorialJobDetailView({
               <div
                 style={{
                   display: 'grid',
-                  gridTemplateColumns: `repeat(${steps.length}, minmax(0,1fr))`,
+                  gridTemplateColumns: `repeat(auto-fit, minmax(min(100%,75px),1fr))`,
                   overflowWrap: 'anywhere',
                   gap: 6,
                 }}
@@ -375,7 +380,7 @@ export function MintEditorialJobDetailView({
                     <span
                       className='t-meta'
                       style={{
-                        fontSize: 11,
+                        fontSize: 12,
                         fontWeight: step.state === 'current' ? 700 : 500,
                         color:
                           step.state === 'complete' || step.state === 'current'
@@ -396,7 +401,10 @@ export function MintEditorialJobDetailView({
             <div
               id='start-checklist'
               className='card card-pad scroll-mt-24'
-              style={{ borderLeft: '4px solid var(--me-brand)' }}
+              style={{
+                borderLeft: '4px solid var(--me-brand)',
+                overflowWrap: 'anywhere',
+              }}
             >
               <div className='col' style={{ gap: 14 }}>
                 <div className='col' style={{ gap: 4 }}>
@@ -428,7 +436,10 @@ export function MintEditorialJobDetailView({
                   <StartChecklist
                     funded={payment.funded}
                     beforePhotoCount={existingBeforePhotosCount}
-                    windowPassed={windowPassed}
+                    windowPassed={
+                      windowPassed && currentStage !== 'awaiting_payment'
+                    }
+                    canUpload={currentStage === 'ready_to_start'}
                   />
                 )}
 
@@ -614,21 +625,12 @@ export function MintEditorialJobDetailView({
               currentStage === 'ready_to_start' ||
               currentStage === 'in_progress' ||
               currentStage === 'completed') && (
-              <div className='card card-pad'>
-                <div className='col' style={{ gap: 10 }}>
-                  <div className='between' style={{ alignItems: 'center' }}>
-                    <h3 className='t-h3'>Contract</h3>
-                    <span className='badge badge-ok'>Signed</span>
-                  </div>
-                  <ContractManagement
-                    jobId={job.id}
-                    userRole='contractor'
-                    userId={userId}
-                  />
-                </div>
-              </div>
+              <ContractManagement
+                jobId={job.id}
+                userRole='contractor'
+                userId={userId}
+              />
             )}
-
           {/* Scheduling */}
           <JobVisitHistory jobId={job.id} role='contractor' />
           {(currentStage === 'waiting_to_start' ||
@@ -657,13 +659,7 @@ export function MintEditorialJobDetailView({
             currentStage === 'waiting_to_start' ||
             currentStage === 'ready_to_start' ||
             currentStage === 'in_progress') && (
-            <div
-              style={{
-                display: 'grid',
-                gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))',
-                gap: 12,
-              }}
-            >
+            <div className='grid gap-3' id='job-travel'>
               <OnMyWayButton jobId={job.id} contractorId={userId} />
               <LocationSharing jobId={job.id} contractorId={userId} />
             </div>
@@ -671,7 +667,7 @@ export function MintEditorialJobDetailView({
         </div>
 
         {/* ════════ RIGHT SIDEBAR ════════ */}
-        <aside className='col' style={{ gap: 12, position: 'sticky', top: 20 }}>
+        <aside className='col' style={{ gap: 12, minWidth: 0 }}>
           {/* Customer card */}
           {homeowner ? (
             <div className='card card-pad'>
@@ -731,42 +727,6 @@ export function MintEditorialJobDetailView({
               </div>
             </div>
           ) : null}
-
-          {/* Job info — Budget meta removed 2026-05-22; contractors set
-              their own price on each bid. */}
-          <div className='card card-pad'>
-            <div className='col' style={{ gap: 12 }}>
-              <h3 className='t-h3'>Job details</h3>
-              <div className='col' style={{ gap: 10 }}>
-                {job.location ? (
-                  <div
-                    className='between'
-                    style={{ alignItems: 'flex-start', gap: 12 }}
-                  >
-                    <span className='t-meta'>Location</span>
-                    <span
-                      style={{
-                        fontSize: 13,
-                        fontWeight: 500,
-                        textAlign: 'right',
-                        maxWidth: '60%',
-                      }}
-                    >
-                      {cleanAddress(job.location)}
-                    </span>
-                  </div>
-                ) : null}
-                {job.created_at ? (
-                  <div className='between'>
-                    <span className='t-meta'>Posted</span>
-                    <span style={{ fontSize: 13, fontWeight: 500 }}>
-                      {formatPostedDate(job.created_at)}
-                    </span>
-                  </div>
-                ) : null}
-              </div>
-            </div>
-          </div>
 
           {/* Map + Navigate — shown when the job has either explicit
               lat/lng or a location string we can hand to Google/Apple

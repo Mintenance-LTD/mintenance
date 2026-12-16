@@ -74,7 +74,6 @@ interface Props {
 export function MintEditorialJobTabBody({
   tab,
   job,
-  property,
   pendingBids,
   allBids,
   photos,
@@ -98,7 +97,8 @@ export function MintEditorialJobTabBody({
     (allBids ?? []).find((b) => b.status === 'accepted') ?? null;
   return (
     <div className='col' style={{ gap: 18, minWidth: 0 }}>
-      {tab === 'bids' || tab === 'overview' ? (
+      {tab === 'bids' ||
+      (tab === 'overview' && !acceptedBid && pendingBids.length > 0) ? (
         pendingBids.length > 0 ? (
           <CompareBidsTable
             bids={pendingBids}
@@ -135,7 +135,7 @@ export function MintEditorialJobTabBody({
               Waiting for bids
             </h2>
             <p className='t-body'>
-              Most jobs get their first bid within an hour of posting.
+              New bids will appear here for you to compare.
             </p>
           </div>
         )
@@ -229,17 +229,11 @@ export function MintEditorialJobTabBody({
           >
             {job.description || 'No description provided.'}
           </p>
-          <div className='row' style={{ gap: 8, flexWrap: 'wrap' }}>
+          {photos.length > 0 && (
             <span className='badge badge-mute'>
               {photos.length} {photos.length === 1 ? 'photo' : 'photos'}
             </span>
-            {job.category ? (
-              <span className='badge badge-mute'>{job.category}</span>
-            ) : null}
-            {property?.address ? (
-              <span className='badge badge-mute'>{property.address}</span>
-            ) : null}
-          </div>
+          )}
         </div>
       ) : null}
 
