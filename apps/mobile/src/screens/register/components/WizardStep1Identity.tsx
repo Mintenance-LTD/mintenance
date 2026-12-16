@@ -34,16 +34,26 @@ function useSecureInput(
   validate: (text?: string) => void
 ): TextInputProps {
   const initial = React.useRef(value);
+  // Secure fields can receive multiple native events in one render.
+  // Use the event's value even when a later edit matches the previous render.
+  const latest = React.useRef(value);
+  const commit = (text: string) => {
+    if (text !== latest.current) {
+      latest.current = text;
+      onChangeText(text);
+    }
+  };
   if (Platform.OS !== 'ios') {
     return { value, onChangeText, onBlur: () => validate() };
   }
   return {
     defaultValue: initial.current,
-    onChangeText,
+    onChangeText: commit,
+    onSubmitEditing: ({ nativeEvent }) => commit(nativeEvent.text),
     // The final UIKit editing event carries the committed text even if
     // intermediate change events were batched. Never infer it from blur.
     onEndEditing: ({ nativeEvent: { text } }) => {
-      if (text !== value) onChangeText(text);
+      commit(text);
       validate(text);
     },
   };
@@ -145,9 +155,12 @@ export const WizardStep1Identity: React.FC<WizardStep1IdentityProps> = ({
         spellCheck={false}
         returnKeyType='next'
         submitBehavior='submit'
-        onSubmitEditing={() => confirmRef.current?.focus()}
         placeholder='Create a password'
         {...passwordInput}
+        onSubmitEditing={(event) => {
+          passwordInput.onSubmitEditing?.(event);
+          confirmRef.current?.focus();
+        }}
         errorText={errors.password}
         leftIcon='lock-closed-outline'
         rightIcon={passwordVisible ? 'eye-off-outline' : 'eye-outline'}
@@ -165,7 +178,22 @@ export const WizardStep1Identity: React.FC<WizardStep1IdentityProps> = ({
         fullWidth
         required
       />
-      <PasswordStrengthBar password={password} />
+      {/* Keep the confirmation field stationary as the first key arrives.
+          Moving the next secure input can interrupt the iOS keyboard. */}
+      {Platform.OS === 'ios' ? (
+        <View style={{ minHeight: 84, justifyContent: 'center' }}>
+          {password ? (
+            <PasswordStrengthBar password={password} />
+          ) : (
+            <Text style={styles.rules}>
+              Use 8 or more characters with upper and lower case letters, a
+              number and a symbol from @$!%*?&.
+            </Text>
+          )}
+        </View>
+      ) : (
+        <PasswordStrengthBar password={password} />
+      )}
 
       <Input
         mint
@@ -204,6 +232,7 @@ export const WizardStep1Identity: React.FC<WizardStep1IdentityProps> = ({
 };
 
 const styles = StyleSheet.create({
+  rules: { color: me.ink2, fontSize: 13, lineHeight: 19 },
   stepHeading: {
     fontFamily: me.font.display,
     fontSize: 20,

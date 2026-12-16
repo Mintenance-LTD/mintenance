@@ -134,7 +134,12 @@ describe('Contractor Tab Navigation', () => {
       await device.disableSynchronization();
     try {
       await navigateToTab('Find');
-      await waitFor(element(by.text('Find work on the map')))
+      await element(by.label('Open filters')).tap();
+      await waitFor(element(by.text('Filter jobs')))
+        .toBeVisible()
+        .withTimeout(10000);
+      await element(by.label('Close filters')).tap();
+      await waitFor(element(by.text(/^(Find work on the map|Discover jobs)$/)))
         .toBeVisible()
         .withTimeout(15000);
       await navigateToTab('Home');

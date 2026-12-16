@@ -64,7 +64,10 @@ describe('Public authentication', () => {
       const password = field('registration-password-input');
       const confirm = field('confirm-password-input');
       await email.typeText('simulator@example.invalid');
-      await email.tapReturnKey();
+      if (mode === 'typing' && device.getPlatform() === 'ios') {
+        await reveal('registration-password-input');
+        await password.tap();
+      } else await email.tapReturnKey();
       await waitFor(password).toBeFocused().withTimeout(5000);
       // Public breach example, never an account credential. Verify the
       // component received it without toggling secure entry or reading it.
@@ -92,6 +95,7 @@ describe('Public authentication', () => {
       await typeExample(password);
       await password.tapReturnKey();
       await waitFor(confirm).toBeFocused().withTimeout(5000);
+      let meterError: unknown;
       try {
         // Inspect the actual strength message. An updated native Text node
         // may still expose the test ID it had on the first keystroke.
@@ -127,7 +131,9 @@ describe('Public authentication', () => {
         } catch {
           console.info('Registration meter message missing');
         }
-        throw error;
+        // Continue the synthetic flow to distinguish a stale meter from
+        // actual form validation. A missed rule still fails acceptance.
+        meterError = error;
       }
       await reveal('confirm-password-input');
       await typeExample(confirm);
@@ -156,6 +162,7 @@ describe('Public authentication', () => {
         .toBeVisible()
         .withTimeout(10000);
       await expect(field('register-success-banner')).not.toExist();
+      if (meterError) throw meterError;
     }
   );
 

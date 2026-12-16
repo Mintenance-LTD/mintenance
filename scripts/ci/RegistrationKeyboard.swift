@@ -1,0 +1,44 @@
+import XCTest
+
+// No account, real password or network submission. Exercise visible software
+// keys separately from Detox's text injection and inspect only public rules.
+final class RegistrationKeyboard: XCTestCase {
+    @MainActor func testSoftwareKeys() {
+        continueAfterFailure = false
+        let app = XCUIApplication(bundleIdentifier: "com.mintenance.app")
+        app.launch()
+        defer { app.terminate() }
+        func control(_ id: String) -> XCUIElement {
+            app.descendants(matching: .any).matching(identifier: id).firstMatch
+        }
+        let signIn = control("Sign in to an existing account")
+        XCTAssertTrue(signIn.waitForExistence(timeout: 75))
+        signIn.tap()
+        let registration = control("open-registration")
+        XCTAssertTrue(registration.waitForExistence(timeout: 25))
+        if !registration.isHittable { app.swipeUp() }
+        registration.tap()
+        let field = control("registration-password-input")
+        XCTAssertTrue(field.waitForExistence(timeout: 25))
+        field.tap()
+        let keyboard = app.keyboards.firstMatch
+        XCTAssertTrue(keyboard.waitForExistence(timeout: 8))
+        print("Mint QA software keyboard visible")
+        func press(_ names: [String]) {
+            let predicate = NSPredicate(format: "label IN %@ OR identifier IN %@", names, names)
+            let key = keyboard.descendants(matching: .any).matching(predicate).firstMatch
+            XCTAssertTrue(key.waitForExistence(timeout: 5))
+            key.tap()
+        }
+        if !keyboard.keys["P"].exists { press(["shift", "Shift"]) }
+        press(["P"])
+        for letter in "assword" { press([String(letter)]) }
+        print("Mint QA letter keys tapped")
+        press(["more", "123", "numbers", "Numbers"])
+        press(["1"])
+        press(["!","exclamation mark"])
+        print("Mint QA number and symbol tapped")
+        XCTAssertTrue(control("password-format-ready").waitForExistence(timeout: 10))
+        print("Mint QA software keyboard met all five rules")
+    }
+}
