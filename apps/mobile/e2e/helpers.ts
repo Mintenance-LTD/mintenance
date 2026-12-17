@@ -415,13 +415,37 @@ export async function openPaymentHistory() {
   await navigateToTab('Profile');
   await openMenuItem('profile-scroll', 'Settings');
   await openMenuItem('settings-scroll', 'Payment History');
+  await waitFor(element(by.id('payment-history-back')))
+    .toBeVisible()
+    .withTimeout(10000);
   await waitFor(element(by.text('Payment history')))
     .toBeVisible()
     .withTimeout(10000);
 }
 
-export async function backToProfile() {
-  await element(by.label('Go back')).tap();
+// Wait for the outgoing control to disappear before targeting the next
+// screen. Native stacks can briefly expose both screens during a transition.
+export async function goBackFrom(
+  screen: 'payment-history' | 'settings' | 'escrow' | 'documents'
+) {
+  const back = element(by.id(screen + '-back'));
+  await waitFor(back).toBeVisible().withTimeout(10000);
+  await waitFor(back).toHaveLabel('Go back').withTimeout(5000);
+  await back.tap();
+  await waitFor(back).not.toBeVisible().withTimeout(10000);
+}
+
+export async function returnFromPaymentHistory() {
+  await goBackFrom('payment-history');
+  await waitFor(element(by.id('settings-scroll')))
+    .toBeVisible()
+    .withTimeout(10000);
+  await backToProfile('settings');
+}
+
+export async function backToProfile(from?: 'settings' | 'escrow') {
+  if (from) await goBackFrom(from);
+  else await element(by.label('Go back')).tap();
   await waitFor(element(by.id('profile-scroll')))
     .toBeVisible()
     .withTimeout(10000);

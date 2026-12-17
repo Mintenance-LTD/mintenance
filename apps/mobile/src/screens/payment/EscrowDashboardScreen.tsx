@@ -193,6 +193,7 @@ const EscrowDashboardScreen: React.FC<Props> = ({ navigation }) => {
           <TouchableOpacity
             onPress={() => navigation.goBack()}
             accessibilityRole='button'
+            testID='escrow-back'
             accessibilityLabel='Go back'
             style={styles.backBtn}
           >

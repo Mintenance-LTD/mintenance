@@ -190,22 +190,12 @@ export const WizardStep1Identity: React.FC<WizardStep1IdentityProps> = ({
         fullWidth
         required
       />
-      {/* Keep the confirmation field stationary as the first key arrives.
-          Moving the next secure input can interrupt the iOS keyboard. */}
-      {Platform.OS === 'ios' ? (
-        <View style={{ minHeight: 84, justifyContent: 'center' }}>
-          {password ? (
-            <PasswordStrengthBar password={password} />
-          ) : (
-            <Text style={styles.rules}>
-              Use 8 or more characters with upper and lower case letters, a
-              number and a symbol from @$!%*?&.
-            </Text>
-          )}
-        </View>
-      ) : (
-        <PasswordStrengthBar password={password} />
-      )}
+      {/* Keep the meter mounted and the confirmation field stationary from
+          the first keystroke while the iOS secure editor has focus. */}
+      <PasswordStrengthBar
+        password={password}
+        showGuidance={Platform.OS === 'ios'}
+      />
 
       <SecureInput
         mint
@@ -244,7 +234,6 @@ export const WizardStep1Identity: React.FC<WizardStep1IdentityProps> = ({
 };
 
 const styles = StyleSheet.create({
-  rules: { color: me.ink2, fontSize: 13, lineHeight: 19 },
   stepHeading: {
     fontFamily: me.font.display,
     fontSize: 20,

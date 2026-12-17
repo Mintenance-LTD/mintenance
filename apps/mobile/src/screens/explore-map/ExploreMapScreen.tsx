@@ -937,7 +937,11 @@ export const ExploreMapScreen: React.FC<ExploreMapScreenProps> = ({
           <View style={styles.searchPill}>
             <Ionicons name='compass-outline' size={22} color={me.brand} />
             <View style={styles.searchTextWrap}>
-              <Text style={styles.searchTitle} numberOfLines={1}>
+              <Text
+                testID='discover-heading'
+                style={styles.searchTitle}
+                numberOfLines={1}
+              >
                 {listMode ? 'Discover jobs' : 'Find work on the map'}
               </Text>
               <Text style={styles.searchSubtitle} numberOfLines={1}>

@@ -5,7 +5,7 @@
  */
 import { execFileSync } from 'node:child_process';
 import { expect } from 'detox';
-import { freshInstall } from './fresh-install';
+import { freshInstall, isHostedQASimulator } from './fresh-install';
 import {
   dashboardHeading,
   expectAssignedJob,
@@ -178,14 +178,40 @@ describe('Contractor connection indicator', () => {
   });
 });
 
+async function backgroundAndResume() {
+  if (device.getPlatform() !== 'ios' || !isHostedQASimulator(device.id, process.env)) {
+    await device.sendToHome();
+    await device.launchApp({ newInstance: false });
+    return;
+  }
+
+  // The suspended app cannot always reply to Detox's waitForBackground.
+  // Switch apps on this disposable simulator, then verify that Mintenance
+  // resumed its original process. A crash or a cold launch must fail.
+  const launch = (bundle: 'com.mintenance.app' | 'com.apple.Preferences') => {
+    const output = execFileSync('xcrun', ['simctl', 'launch', device.id, bundle], {
+      encoding: 'utf8', timeout: 20000, stdio: 'pipe',
+    });
+    const pid = output.trim().match(/: (\d+)$/)?.[1];
+    if (!pid) throw new Error('Simulator did not report a process ID');
+    return pid;
+  };
+  const original = launch('com.mintenance.app');
+  launch('com.apple.Preferences');
+  // Allow the system app switch to finish without querying a suspended app.
+  await new Promise((resolve) => setTimeout(resolve, 2500));
+  if (launch('com.mintenance.app') !== original)
+    throw new Error('Mintenance restarted during the background check');
+  await waitFor(element(by.id('jobs-list'))).toExist().withTimeout(10000);
+}
+
 it('retains assigned job data when the app resumes', async () => {
   await freshInstall();
   await loginAsHomeowner();
   await navigateToTab('Jobs');
   await expectAssignedJob();
   await disconnect();
-  await device.sendToHome();
-  await device.launchApp({ newInstance: false });
+  await backgroundAndResume();
   if (restoreRequired)
     await waitFor(offline()).toBeVisible().withTimeout(15000);
   await expectAssignedJob();

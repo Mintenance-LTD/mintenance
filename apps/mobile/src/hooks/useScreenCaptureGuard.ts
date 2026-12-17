@@ -2,6 +2,12 @@ import { useEffect } from 'react';
 import * as ScreenCapture from 'expo-screen-capture';
 import { logger } from '../utils/logger';
 
+// Expo coalesces calls with the same key and releases that key on the
+// first allow. A stack can keep Login mounted underneath Register or MFA.
+// Only enter/leave the native guard at the boundaries of the protected stack.
+let protectedScreens = 0;
+const captureKey = 'mintenance-sensitive-screens';
+
 /**
  * Prevent screenshots, screen recording, and Android screen-share of
  * the mounting component.
@@ -31,27 +37,27 @@ export function useScreenCaptureGuard(enabled = true): void {
   useEffect(() => {
     if (!enabled) return;
 
-    let cancelled = false;
-
-    (async () => {
-      try {
-        await ScreenCapture.preventScreenCaptureAsync();
-      } catch (error) {
-        // Non-fatal — the UX degradation of a missed guard is small
-        // compared to crashing the screen. Log so Sentry surfaces it.
-        logger.warn(
-          '[screen-capture-guard] preventScreenCaptureAsync failed',
-          error instanceof Error ? { message: error.message } : { error }
-        );
-      }
-    })();
+    protectedScreens++;
+    if (protectedScreens === 1)
+      void (async () => {
+        try {
+          await ScreenCapture.preventScreenCaptureAsync(captureKey);
+        } catch (error) {
+          // Non-fatal — the UX degradation of a missed guard is small
+          // compared to crashing the screen. Log so Sentry surfaces it.
+          logger.warn(
+            '[screen-capture-guard] preventScreenCaptureAsync failed',
+            error instanceof Error ? { message: error.message } : { error }
+          );
+        }
+      })();
 
     return () => {
-      if (cancelled) return;
-      cancelled = true;
-      (async () => {
+      protectedScreens--;
+      if (protectedScreens !== 0) return;
+      void (async () => {
         try {
-          await ScreenCapture.allowScreenCaptureAsync();
+          await ScreenCapture.allowScreenCaptureAsync(captureKey);
         } catch (error) {
           logger.warn(
             '[screen-capture-guard] allowScreenCaptureAsync failed',

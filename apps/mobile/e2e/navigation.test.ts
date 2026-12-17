@@ -10,6 +10,8 @@ import {
   tabButton,
   openMenuItem,
   openPaymentHistory,
+  returnFromPaymentHistory,
+  goBackFrom,
 } from './helpers';
 
 describe('Tab Navigation', () => {
@@ -63,11 +65,7 @@ describe('Profile Sub-Screen Navigation', () => {
 
   it('navigates to payment history through Settings and back', async () => {
     await openPaymentHistory();
-    await element(by.id('payment-history-back')).tap();
-    await waitFor(element(by.id('settings-scroll')))
-      .toBeVisible()
-      .withTimeout(10000);
-    await backToProfile();
+    await returnFromPaymentHistory();
   });
 
   it('navigates to escrow and back', async () => {
@@ -77,16 +75,12 @@ describe('Profile Sub-Screen Navigation', () => {
     )
       .toBeVisible()
       .withTimeout(15000);
-    await backToProfile();
+    await backToProfile('escrow');
   });
 
   it('returns to Home from a nested screen', async () => {
     await openPaymentHistory();
-    await element(by.id('payment-history-back')).tap();
-    await waitFor(element(by.id('settings-scroll')))
-      .toBeVisible()
-      .withTimeout(10000);
-    await backToProfile();
+    await returnFromPaymentHistory();
     await navigateToTab('Home');
   });
 });
@@ -112,10 +106,13 @@ describe('Contractor Tab Navigation', () => {
   it('opens Documents from Business and returns', async () => {
     await navigateToTab('Business');
     await openMenuItem('business-scroll', 'Documents: Files & certs');
+    await waitFor(element(by.id('documents-back')))
+      .toBeVisible()
+      .withTimeout(10000);
     await waitFor(element(by.text('Documents')))
       .toBeVisible()
       .withTimeout(10000);
-    await element(by.label('Go back')).tap();
+    await goBackFrom('documents');
     await waitFor(element(by.id('business-scroll')))
       .toBeVisible()
       .withTimeout(10000);
@@ -139,9 +136,18 @@ describe('Contractor Tab Navigation', () => {
         .toBeVisible()
         .withTimeout(10000);
       await element(by.label('Close filters')).tap();
-      await waitFor(element(by.text(/^(Find work on the map|Discover jobs)$/)))
-        .toBeVisible()
-        .withTimeout(15000);
+      await waitFor(element(by.text('Filter jobs')))
+        .not.toBeVisible()
+        .withTimeout(10000);
+      const title = element(by.id('discover-heading'));
+      await waitFor(title).toBeVisible().withTimeout(15000);
+      try {
+        await expect(title).toHaveText('Find work on the map');
+      } catch {
+        // The list is the intentional fallback when MapKit is unavailable.
+        await expect(title).toHaveText('Discover jobs');
+      }
+      await expect(element(by.label('Open filters'))).toBeVisible();
       await navigateToTab('Home');
     } finally {
       await device.terminateApp();

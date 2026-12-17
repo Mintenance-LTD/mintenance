@@ -145,7 +145,29 @@ describe('Public authentication', () => {
         await field('register-button').tap();
       };
       await next();
-      await waitFor(field('first-name-input')).toExist().withTimeout(10000);
+      try {
+        await waitFor(field('first-name-input')).toExist().withTimeout(10000);
+      } catch (error) {
+        // Only classify known public validation messages. No field values,
+        // screenshots or view hierarchies are needed to diagnose a failure.
+        for (const [kind, message] of [
+          ['length', 'Must be at least 8 characters'],
+          ['confirmation', 'Passwords do not match'],
+          ['terms', 'Please accept the terms and conditions'],
+          ['email', 'Please enter a valid email'],
+          ['empty', 'Password is required'],
+        ]) {
+          try {
+            await waitFor(element(by.text(message)).atIndex(0))
+              .toExist()
+              .withTimeout(500);
+            console.info('Registration validation blocked on', kind);
+          } catch {
+            // An absent message is expected for unrelated rules.
+          }
+        }
+        throw error;
+      }
       await field('registration-scroll').scrollTo('top');
       await field('first-name-input').typeText('Synthetic');
       await field('first-name-input').tapReturnKey();

@@ -206,6 +206,7 @@ export const SettingsHubScreen: React.FC = () => {
             (navigation as unknown as { goBack: () => void }).goBack()
           }
           accessibilityRole='button'
+          testID='settings-back'
           accessibilityLabel='Go back'
           hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
         >

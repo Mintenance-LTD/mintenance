@@ -571,12 +571,20 @@ describe('RegisterScreen', () => {
     const { getByTestId, queryByTestId } = render(<RegisterScreen />);
     const editor = getByTestId('registration-password-input');
     const onChange = editor.props.onChangeText;
+    const initialMeter = queryByTestId('password-format-incomplete');
     let value = '';
     for (const key of 'Password1!') {
       value += key;
       fireEvent.changeText(editor, value);
-      if (Platform.OS === 'ios')
+      if (Platform.OS === 'ios') {
         expect(editor.props.onChangeText).toBe(onChange);
+        if (key === 'P' || key === 'a') {
+          expect(getByTestId('password-format-incomplete')).toBe(initialMeter);
+          expect(initialMeter?.props.accessibilityLabel).toBe(
+            `${key === 'P' ? 1 : 2} of 5 password requirements met`
+          );
+        }
+      }
     }
     expect(getByTestId('password-format-ready')).toBeTruthy();
     fireEvent.changeText(editor, value.slice(0, -1));

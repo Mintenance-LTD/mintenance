@@ -9,6 +9,7 @@ import {
   navigateToTab,
   openMenuItem,
   openPaymentHistory,
+  returnFromPaymentHistory,
 } from './helpers';
 
 describe('Payment Flow - Homeowner', () => {
@@ -38,11 +39,7 @@ describe('Payment Flow - Homeowner', () => {
       }
     });
     it('returns to the profile via Settings', async () => {
-      await element(by.id('payment-history-back')).tap();
-      await waitFor(element(by.id('settings-scroll')))
-        .toBeVisible()
-        .withTimeout(10000);
-      await backToProfile();
+      await returnFromPaymentHistory();
     });
   });
 
@@ -101,7 +98,7 @@ describe('Payment Flow - Homeowner', () => {
       ).toBeVisible();
     });
     it('returns to the profile', async () => {
-      await backToProfile();
+      await backToProfile('escrow');
     });
   });
 });
