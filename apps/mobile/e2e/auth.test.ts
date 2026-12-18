@@ -85,6 +85,19 @@ describe('Public authentication', () => {
       };
       await reveal('registration-password-input');
       await typeExample(password);
+      if (mode === 'typing' && device.getPlatform() === 'ios') {
+        // Check the public meter on both sides of the focus handoff. No
+        // typed text, secure field attributes or screenshots in diagnostics.
+        try {
+          await waitFor(element(by.text(/.*Format requirements met.*/)))
+            .toExist()
+            .withTimeout(5000);
+          console.info('Registration meter ready before Next');
+        } catch {
+          console.info('Registration meter incomplete before Next');
+        }
+        await expect(password).toBeFocused();
+      }
       await password.tapReturnKey();
       await waitFor(confirm).toBeFocused().withTimeout(5000);
       let meterError: unknown;
