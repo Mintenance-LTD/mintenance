@@ -15,6 +15,10 @@ Install `20261218184248_verify_password_compatibility.sql` after the original gu
 - Older apps and direct Supabase clients can still submit a password without the server check. Compatibility protects the updated application flows only. A deployment does not update installed apps. Roll out the new mobile build and verify adoption and recovery before the strict cutover.
 - The release preflight requires matching mode and readiness responses from the production project plus a public known-breached range probe. A missing or ambiguous policy fails closed. Check the actual client journeys separately.
 
+### Mobile beta gateway
+
+The production gateway in `supabase/functions/mobile-api-relay` keeps the legacy password-only probe local. A signup email selects the fixed production broker. Only verified beta users can submit a reset with a matching bearer and recent recovery credentials. The production entrypoint restricts extra Auth routes during this release. Do not copy the staging origin or project ID. Deploy only the handler and index after the web release is ready. Test both gateways with `node --experimental-strip-types --test supabase/functions/mobile-api-relay/handler.test.ts supabase/functions/mobile-api-relay/password-check.test.ts scripts/staging/mobile-api-relay/handler.test.ts`.
+
 ## Strict writes
 
 1. Web and mobile send the new password to Mintenance over HTTPS. The server validates its exact UTF-8 representation and rejects passwords over 72 bytes. Only the five-character SHA-1 prefix goes to the range service. A timeout, redirect, partial HTTP response, malformed response or positive match stops the write.

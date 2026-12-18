@@ -1,7 +1,10 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { withApiHandler } from '@/lib/api/with-api-handler';
-import { approvePasswordWrite } from '@/lib/checked-password';
+import {
+  approvePasswordWrite,
+  validatePasswordEncoding,
+} from '@/lib/checked-password';
 import { checkPasswordBreach } from '@mintenance/auth';
 import {
   BadRequestError,
@@ -72,6 +75,7 @@ export const POST = withApiHandler(
       );
     }
 
+    validatePasswordEncoding(password);
     const result = await checkPasswordBreach(password);
     if (result.checked !== true) {
       throw new ServiceUnavailableError('Password security check');

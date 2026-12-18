@@ -9,7 +9,7 @@ import {
 type Target =
   { email: string; userId?: never } | { userId: string; email?: never };
 
-async function requireCleanPassword(password: string) {
+export function validatePasswordEncoding(password: string) {
   // Do not check one value and persist a truncated or differently encoded one.
   if (
     Buffer.byteLength(password, 'utf8') > 72 ||
@@ -20,6 +20,9 @@ async function requireCleanPassword(password: string) {
       'Use a password of at most 72 UTF-8 bytes without invalid characters.'
     );
   }
+}
+async function requireCleanPassword(password: string) {
+  validatePasswordEncoding(password);
   const validation = PasswordValidator.validate(password, {
     minLength: 8,
     maxLength: 72,

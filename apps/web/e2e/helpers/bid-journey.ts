@@ -18,7 +18,7 @@ export async function submitAndVerifyBid(
   await page
     .getByRole('textbox', { name: /subtotal before VAT/i })
     .fill('150.50');
-  await page.getByLabel(/VAT rate/i).fill('20');
+  await page.getByRole('spinbutton', { name: /VAT rate/i }).fill('20');
   await expect(
     page.getByRole('status', { name: 'Homeowner total' })
   ).toContainText('£180.60');
@@ -30,6 +30,7 @@ export async function submitAndVerifyBid(
   start.setDate(start.getDate() + 7);
   await page
     .getByLabel(/proposed start date/i)
+    .filter({ visible: true })
     .fill(start.toISOString().slice(0, 10));
   const responsePromise = page.waitForResponse(
     (response) =>
