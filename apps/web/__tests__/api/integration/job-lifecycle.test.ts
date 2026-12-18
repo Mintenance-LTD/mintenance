@@ -813,7 +813,35 @@ describe('Job Lifecycle - 2. Bid submitted', () => {
   });
 
   it('should create a bid with status "pending" for a posted job', async () => {
-    // Job is posted and open for bids
+    // A contractor's request client can read its own bid, but the
+    // participants policy hides the homeowner's unassigned listing.
+    const userFrom = vi.fn((table: string) => {
+      expect(table).toBe('bids');
+      return mocks.supabaseFrom(table);
+    });
+    mocks.createRequestScopedClient.mockReturnValue({ from: userFrom });
+    const listing = {
+      select: vi.fn().mockReturnThis(),
+      eq: vi.fn().mockReturnThis(),
+      in: vi.fn().mockReturnThis(),
+      is: vi.fn().mockReturnThis(),
+      neq: vi.fn().mockReturnThis(),
+      maybeSingle: vi.fn().mockResolvedValue({
+        data: {
+          id: JOB_ID,
+          title: 'Fix leaking tap',
+          status: 'posted',
+          homeowner_id: homeownerUser.id,
+          homeowner: {
+            id: homeownerUser.id,
+            email: homeownerUser.email,
+            first_name: 'Alice',
+          },
+          contractor_id: null,
+        },
+        error: null,
+      }),
+    };
     mocks.supabaseFrom.mockImplementation((table: string) => {
       if (table === 'profiles') {
         // 2026-05-26 audit-63 gate: route reads the contractor's
@@ -834,29 +862,7 @@ describe('Job Lifecycle - 2. Bid submitted', () => {
         };
       }
       if (table === 'jobs') {
-        return {
-          select: vi.fn().mockReturnValue({
-            eq: vi.fn().mockReturnValue({
-              single: vi.fn().mockResolvedValue({
-                data: {
-                  id: JOB_ID,
-                  title: 'Fix leaking tap',
-                  status: 'posted',
-                  budget: 200,
-                  homeowner_id: homeownerUser.id,
-                  homeowner: {
-                    id: homeownerUser.id,
-                    email: homeownerUser.email,
-                    first_name: 'Alice',
-                    last_name: 'Homeowner',
-                  },
-                  contractor_id: null,
-                },
-                error: null,
-              }),
-            }),
-          }),
-        };
+        return listing;
       }
       if (table === 'bids') {
         return {
@@ -899,6 +905,17 @@ describe('Job Lifecycle - 2. Bid submitted', () => {
     expect(body.success).toBe(true);
     expect(body.bid.status).toBe('pending');
     expect(body.bid.jobId).toBe(JOB_ID);
+    expect(listing.eq).toHaveBeenCalledWith('id', JOB_ID);
+    expect(listing.in).toHaveBeenCalledWith('status', ['posted', 'open']);
+    for (const field of ['contractor_id', 'deleted_at', 'archived_at', 'cancelled_at']) {
+      expect(listing.is).toHaveBeenCalledWith(field, null);
+    }
+    expect(listing.neq).toHaveBeenCalledWith('homeowner_id', contractorUser.id);
+    expect(userFrom).toHaveBeenCalledWith('bids');
+    expect(mocks.prepareQuoteData).toHaveBeenCalledWith(
+      expect.anything(), contractorUser.id, 'Fix leaking tap', 'Alice', ''
+    );
+    expect(JSON.stringify(body)).not.toContain(homeownerUser.email);
   });
 });
 

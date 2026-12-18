@@ -19,9 +19,11 @@ vi.mock('@/lib/api/with-api-handler', () => ({
 vi.mock('@/lib/api/supabaseServer', () => ({
   serverSupabase: {
     rpc: (name: string, args: unknown) =>
-      name === 'prepare_checked_password'
-        ? Promise.resolve({ data: 'Mw1!' + 'a'.repeat(64), error: null })
-        : m.rpc(name, args),
+      name === 'password_write_mode'
+        ? Promise.resolve({ data: 'strict', error: null })
+        : name === 'prepare_checked_password'
+          ? Promise.resolve({ data: 'Mw1!' + 'a'.repeat(64), error: null })
+          : m.rpc(name, args),
     from: () => ({ select: () => ({ eq: () => ({ single: m.snapshot }) }) }),
     auth: { admin: { getUserById: m.identity, updateUserById: m.update } },
   },

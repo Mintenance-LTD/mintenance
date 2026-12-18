@@ -100,7 +100,7 @@ export function registerReview48Journeys() {
     await page.setViewportSize({ width: 360, height: 800 });
     const propertyPath = `/properties/${process.env.E2E_REVIEW_PROPERTY_ID}`;
     await page.goto(propertyPath);
-    const tabs = page.getByRole('tablist', { name: 'Property sections' });
+    const tabs = page.getByRole('combobox', { name: 'Property section' });
     await expect(tabs).toBeVisible();
     for (const name of [
       'Overview',
@@ -111,11 +111,9 @@ export function registerReview48Journeys() {
       'Assessments',
       'Manage',
     ]) {
-      const tab = tabs.getByRole('tab', { name, exact: true });
-      await tab.scrollIntoViewIfNeeded();
-      await tab.click();
-      await expect(tab).toHaveAttribute('aria-selected', 'true');
-      const box = await tab.boundingBox();
+      await tabs.selectOption({ label: name });
+      await expect(tabs.locator('option:checked')).toHaveText(name);
+      const box = await tabs.boundingBox();
       expect(box).toBeTruthy();
       expect(box!.x).toBeGreaterThanOrEqual(0);
       expect(box!.x + box!.width).toBeLessThanOrEqual(361);
@@ -125,7 +123,7 @@ export function registerReview48Journeys() {
         new URL(r.url()).pathname === `/api${propertyPath}/activity` &&
         r.request().method() === 'GET'
     );
-    await tabs.getByRole('tab', { name: 'Timeline', exact: true }).click();
+    await tabs.selectOption({ label: 'Timeline' });
     expect((await history).ok()).toBe(true);
     await expect(
       page.getByText('Synthetic schedule homeowner').first()

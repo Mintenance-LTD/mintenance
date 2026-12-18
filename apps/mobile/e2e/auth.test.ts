@@ -80,14 +80,10 @@ describe('Public authentication', () => {
         }
         if (mode === 'replacement') {
           await target.replaceText('Password1!');
-        } else if (device.getPlatform() === 'ios') {
-          // Keep the secure keyboard focused across layout changes. Exercise
-          // each key independently, including the first strength-meter render.
-          for (const key of 'Password1!') {
-            await expect(target).toBeFocused();
-            await target.typeText(key);
-          }
         } else {
+          // A separate Detox action for each character re-enters the secure
+          // iOS field. Type one uninterrupted keyboard sequence instead.
+          await expect(target).toBeFocused();
           await target.typeText('Password1!');
         }
       };

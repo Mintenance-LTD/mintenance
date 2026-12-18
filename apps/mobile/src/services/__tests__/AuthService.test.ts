@@ -149,6 +149,9 @@ describe('AuthService', () => {
     };
 
     it.each([
+      { checked: true, isBreached: false, authUrl:'https://staging.example.invalid',mode:'compatibility',ticket:'Mw1!'+'a'.repeat(64) },
+      { checked: true, isBreached: false, authUrl:'https://other.invalid',mode:'compatibility' },
+      { checked: false, isBreached: false, authUrl:'https://staging.example.invalid',mode:'compatibility' },
       { checked: true, isBreached: true },
       { checked: false, isBreached: false },
       { isBreached: false },
@@ -172,6 +175,13 @@ describe('AuthService', () => {
         'Please try again shortly'
       );
       expect(supabase.auth.signUp).not.toHaveBeenCalled();
+    });
+
+    it('uses the checked input only for explicit same-project compatibility',async()=>{
+      (mobileApiClient.post as jest.Mock).mockResolvedValueOnce({checked:true,isBreached:false,authUrl:'https://staging.example.invalid',mode:'compatibility'});
+      (supabase.auth.signUp as jest.Mock).mockResolvedValueOnce({data:{user:mockUser,session:mockSession},error:null});
+      await AuthService.signUp(signUpData);
+      expect(supabase.auth.signUp).toHaveBeenCalledWith(expect.objectContaining({password:signUpData.password}));
     });
 
     it('should sign up a new user successfully', async () => {

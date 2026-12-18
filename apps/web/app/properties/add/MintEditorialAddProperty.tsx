@@ -1,8 +1,7 @@
 'use client';
 
-/* eslint-disable @next/next/no-img-element */
 
-import { PropertyPhotoPicker } from '../components/PropertyPhotoPicker';
+import { PropertyPhotoPicker,PropertyPhotoPreview } from '../components/PropertyPhotoPicker';
 
 import React from 'react';
 import Link from 'next/link';
@@ -39,7 +38,6 @@ const PROPERTY_TYPES = [
 interface Props {
   mapPin?: React.ReactNode;
   formData: AddPropertyFormData;
-  imagePreviews: string[];
   isSubmitting: boolean;
   onInputChange: (field: keyof AddPropertyFormData, value: string) => void;
   onImageUpload: (files: File[]) => void;
@@ -50,7 +48,6 @@ interface Props {
 export function MintEditorialAddProperty({
   mapPin,
   formData,
-  imagePreviews,
   isSubmitting,
   onInputChange,
   onImageUpload,
@@ -259,10 +256,10 @@ export function MintEditorialAddProperty({
             </label>
             <PropertyPhotoPicker
               onFiles={onImageUpload}
-              count={imagePreviews.length}
+              count={formData.images.length}
               disabled={isSubmitting}
             />
-            {imagePreviews.length > 0 ? (
+            {formData.images.length > 0 ? (
               <div
                 style={{
                   display: 'grid',
@@ -271,7 +268,7 @@ export function MintEditorialAddProperty({
                   marginTop: 14,
                 }}
               >
-                {imagePreviews.map((preview, index) => (
+                {formData.images.map((preview, index) => (
                   <div
                     key={index}
                     style={{
@@ -282,8 +279,7 @@ export function MintEditorialAddProperty({
                       border: '1px solid var(--me-line)',
                     }}
                   >
-                    <img
-                      src={preview}
+                    <PropertyPhotoPreview file={preview}
                       alt={`Photo ${index + 1}`}
                       style={{
                         width: '100%',
@@ -342,9 +338,8 @@ export function MintEditorialAddProperty({
 
         <aside className='min-w-0 space-y-4 xl:sticky xl:top-24'>
           <section className='card overflow-hidden'>
-            {imagePreviews[0] ? (
-              <img
-                src={imagePreviews[0]}
+            {formData.images[0] ? (
+              <PropertyPhotoPreview file={formData.images[0]}
                 alt='Property cover preview'
                 className='h-44 w-full object-cover'
               />

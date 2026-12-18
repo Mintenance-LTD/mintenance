@@ -107,7 +107,7 @@ async function main() {
       status: 'posted',
       category: 'plumbing',
       urgency: 'medium',
-      location: 'London',
+      location: '12 Example Street, London, SW1A 1AA',
       city: 'London',
       postcode: 'SW1A 1AA',
       latitude: 51.501,

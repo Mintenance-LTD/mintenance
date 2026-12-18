@@ -77,7 +77,7 @@ export const POST = withApiHandler(
       if (!verification.success)
         throw new UnauthorizedError('Invalid MFA code');
     }
-    const ticket = await preparePasswordWrite(newPassword, { userId: user.id });
+    const approvedPassword = await preparePasswordWrite(newPassword, { userId: user.id });
     const { data: operation, error: beginError } = await serverSupabase.rpc(
       'begin_password_change',
       { p_user_id: user.id, p_expected_revoked_at: snapshot.tokens_revoked_at }
@@ -91,7 +91,7 @@ export const POST = withApiHandler(
     let confirmed = false;
     try {
       const result = await serverSupabase.auth.admin.updateUserById(user.id, {
-        password: ticket,
+        password: approvedPassword,
       });
       confirmed = !result.error && result.data?.user?.id === user.id;
     } catch {

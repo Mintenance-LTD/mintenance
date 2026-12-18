@@ -28,7 +28,10 @@ const signup = (body: object = { password, signupEmail }) =>
 beforeEach(() => {
   vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', authUrl);
   lookup.mockReset().mockResolvedValue({ checked: true, isBreached: false });
-  rpc.mockReset().mockResolvedValue({ data: ticket, error: null });
+  rpc
+    .mockReset()
+    .mockResolvedValueOnce({ data: 'strict', error: null })
+    .mockResolvedValue({ data: ticket, error: null });
 });
 afterEach(() => vi.unstubAllEnvs());
 it('binds a fresh bcrypt verifier to the checked signup, without exposing it to mobile', async () => {
@@ -41,7 +44,8 @@ it('binds a fresh bcrypt verifier to the checked signup, without exposing it to 
     authUrl,
   });
   expect(lookup).toHaveBeenCalledWith(password);
-  const [name, body] = rpc.mock.calls[0];
+  expect(rpc.mock.calls[0]).toEqual(['password_write_mode']);
+  const [name, body] = rpc.mock.calls[1];
   expect(name).toBe('prepare_checked_password');
   expect(body).toEqual({
     p_user_id: null,
@@ -90,4 +94,35 @@ it.each([
   await expect(
     preparePasswordWrite(password, { userId: 'synthetic' })
   ).rejects.toMatchObject({ statusCode: 503 });
+});
+
+it('never returns the checked password or a ticket in compatibility mode', async () => {
+  rpc.mockReset().mockResolvedValue({ data: 'compatibility', error: null });
+  const response = await signup();
+  expect(await response.json()).toEqual({
+    checked: true,
+    isBreached: false,
+    authUrl,
+    mode: 'compatibility',
+  });
+  expect(await preparePasswordWrite(password, { userId: 'synthetic' })).toBe(
+    password
+  );
+  expect(lookup).toHaveBeenCalledTimes(2);
+  expect(rpc.mock.calls).toEqual([
+    ['password_write_mode'],
+    ['password_write_mode'],
+  ]);
+});
+it.each([null, false, 'unavailable', '', {}, 'compat'])(
+  'rejects unknown policy %j',
+  async (data) => {
+    rpc.mockReset().mockResolvedValue({ data, error: null });
+    await expect(signup()).rejects.toMatchObject({ statusCode: 503 });
+    expect(rpc).toHaveBeenCalledTimes(1);
+  }
+);
+it('does not trust compatibility if the policy RPC reports an error', async () => {
+  rpc.mockReset().mockResolvedValue({ data: 'compatibility', error: {} });
+  await expect(signup()).rejects.toMatchObject({ statusCode: 503 });
 });
