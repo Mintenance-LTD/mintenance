@@ -7,6 +7,16 @@ import {
   openLogin,
 } from './helpers';
 
+// openLogin disables automatic iOS synchronisation for the welcome loop.
+// UIKit reports focus and visibility before its keyboard snapshot stops
+// intercepting taps. Allow that transition to finish, then check the actual
+// control again. This pause never substitutes for a screen or field assertion.
+async function settleIosTransition() {
+  if (device.getPlatform() === 'ios') {
+    await new Promise((resolve) => setTimeout(resolve, 1100));
+  }
+}
+
 describe('Public authentication', () => {
   // Start clean even when another suite ran first. These cases never sign in,
   // so restart the process between cases without reinstalling the entire app.
@@ -16,6 +26,7 @@ describe('Public authentication', () => {
     else await device.launchApp({ newInstance: true });
     firstCase = false;
     await openLogin();
+    await settleIosTransition();
   }, 360000);
 
   it('opens sign in from the launch screen', async () => {
@@ -63,12 +74,16 @@ describe('Public authentication', () => {
       const email = field('registration-email-input');
       const password = field('registration-password-input');
       const confirm = field('confirm-password-input');
+      await settleIosTransition();
+      await waitFor(email).toBeVisible().withTimeout(10000);
       await email.typeText('simulator@example.invalid');
+      await settleIosTransition();
       if (mode === 'typing' && device.getPlatform() === 'ios') {
         await reveal('registration-password-input');
         await password.tap();
       } else await email.tapReturnKey();
       await waitFor(password).toBeFocused().withTimeout(5000);
+      await settleIosTransition();
       // Public breach example, never an account credential. Verify the
       // component received it without toggling secure entry or reading it.
       const typeExample = async (target: typeof password) => {
@@ -100,6 +115,7 @@ describe('Public authentication', () => {
       }
       await password.tapReturnKey();
       await waitFor(confirm).toBeFocused().withTimeout(5000);
+      await settleIosTransition();
       let meterError: unknown;
       try {
         // Inspect the actual strength message. An updated native Text node
@@ -143,6 +159,7 @@ describe('Public authentication', () => {
       await reveal('confirm-password-input');
       await typeExample(confirm);
       await confirm.tapReturnKey();
+      await settleIosTransition();
       await reveal('terms-checkbox');
       await field('terms-checkbox').tap();
       const next = async () => {
@@ -194,10 +211,12 @@ describe('Public authentication', () => {
   );
 
   it('opens the password reset screen', async () => {
-    await element(by.id('forgot-password-link')).tap();
+    const resetLink = element(by.id('forgot-password-link'));
+    await waitFor(resetLink).toBeVisible().withTimeout(10000);
+    await resetLink.tap();
     await waitFor(element(by.text('Reset Password')))
       .toBeVisible()
-      .withTimeout(5000);
+      .withTimeout(15000);
   });
 });
 
