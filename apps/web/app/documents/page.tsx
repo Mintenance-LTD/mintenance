@@ -1,7 +1,8 @@
 'use client';
 
 import { Suspense, useState, useEffect, useMemo, useCallback } from 'react';
-import { useSearchParams } from 'next/navigation';
+import { useCurrentUser } from '@/hooks/useCurrentUser';
+import { redirect, useSearchParams } from 'next/navigation';
 import {
   FileText,
   Gavel,
@@ -45,6 +46,9 @@ interface ApiResponse {
 
 // ─── Main Component ──────────────────────────────────────────────────
 export default function HomeownerDocumentsPage() {
+  const { user, loading } = useCurrentUser();
+  if (loading) return <p role='status'>Loading job paperwork…</p>;
+  if (user?.role === 'contractor') redirect('/contractor/documents');
   return (
     <Suspense fallback={<p role='status'>Loading job paperwork…</p>}>
       <PaperworkHub />

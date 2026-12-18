@@ -13,7 +13,7 @@ import {
 } from '@/lib/errors/api-error';
 import { validateRequest } from '@/lib/validation/validator';
 import { AIResponseCache } from '@/lib/services/cache/AIResponseCache';
-import { getAppUrl } from '@/lib/env';
+import { resolveJobAddressEdit } from './job-address';
 import { updateJobSchema } from './shared';
 
 export async function handlePut(
@@ -74,7 +74,6 @@ export async function handlePut(
   const payload = validation.data;
   let aiAnalysisResult = null;
   let buildingSurveyResult = null;
-  let geocodeResult = null;
 
   // Audit step 4 finish (2026-04-29): coalesce the deprecated alias
   // fields (`priority` → `urgency`, `images` → `photoUrls`) into
@@ -178,29 +177,8 @@ export async function handlePut(
     }
   }
 
-  // Geocode location if address changed
-  if (payload.location || payload.city || payload.postcode) {
-    const fullAddress =
-      `${payload.location || ''}, ${payload.city || ''}, ${payload.postcode || ''}`.trim();
-    if (fullAddress.length > 2) {
-      try {
-        const geocodeResponse = await fetch(
-          `${getAppUrl()}/api/geocode?address=${encodeURIComponent(fullAddress)}`
-        );
-
-        if (geocodeResponse.ok) {
-          geocodeResult = await geocodeResponse.json();
-        }
-      } catch (geocodeError) {
-        logger.warn('Geocoding failed', {
-          error: geocodeError,
-          service: 'jobs',
-          jobId,
-          address: fullAddress,
-        });
-      }
-    }
-  }
+  const addressEdit = await resolveJobAddressEdit(existingJob, payload);
+  const geocodeResult = addressEdit?.coordinates ?? null;
 
   // Update job in database
   const updatePayload: Record<string, unknown> = {
@@ -227,10 +205,10 @@ export async function handlePut(
   if (payload.endDate !== undefined) updatePayload.end_date = payload.endDate;
   if (payload.flexibleTimeline !== undefined)
     updatePayload.flexible_timeline = payload.flexibleTimeline;
-  if (payload.location || payload.city || payload.postcode) {
-    const fullAddress =
-      `${payload.location || ''}, ${payload.city || ''}, ${payload.postcode || ''}`.trim();
-    updatePayload.location = fullAddress;
+  if (addressEdit) {
+    updatePayload.location = addressEdit.location;
+    updatePayload.latitude = geocodeResult?.latitude ?? null;
+    updatePayload.longitude = geocodeResult?.longitude ?? null;
   }
   if (payload.city !== undefined) updatePayload.city = payload.city;
   if (payload.postcode !== undefined) updatePayload.postcode = payload.postcode;
@@ -239,10 +217,6 @@ export async function handlePut(
   if (payload.requirements !== undefined)
     updatePayload.requirements = payload.requirements;
 
-  if (geocodeResult) {
-    updatePayload.latitude = geocodeResult.latitude;
-    updatePayload.longitude = geocodeResult.longitude;
-  }
 
   // Get current job status before update
   const { data: currentJob } = await userDb

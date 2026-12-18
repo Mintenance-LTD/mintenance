@@ -6,7 +6,9 @@ import { mobileApiClient } from '../../utils/mobileApiClient';
 
 jest.mock('../../utils/mobileApiClient');
 jest.mock('../../config/supabase', () => ({
-  supabase: { auth: { updateUser: jest.fn() } },
+  supabase: {
+    auth: { getSession: jest.fn(), signOut: jest.fn(), updateUser: jest.fn() },
+  },
 }));
 jest.mock('../../hooks/useScreenCaptureGuard', () => ({
   useScreenCaptureGuard: jest.fn(),
@@ -44,7 +46,9 @@ const post = mobileApiClient.post as jest.Mock;
 const update = supabase.auth.updateUser as jest.Mock;
 beforeEach(() => {
   jest.clearAllMocks();
-  update.mockResolvedValue({ error: null });
+  (supabase.auth.getSession as jest.Mock).mockResolvedValue({
+    data: { session: { access_token: 'access', refresh_token: 'refresh' } },
+  });
 });
 function submit() {
   const screen = render(
@@ -65,15 +69,18 @@ function submit() {
   return screen;
 }
 it('updates the password only after a completed clean lookup', async () => {
-  post.mockResolvedValue({ checked: true, isBreached: false });
+  post.mockResolvedValue({ success: true });
   const screen = submit();
   await waitFor(() =>
     expect(screen.getByText('Password Updated!')).toBeTruthy()
   );
-  expect(post).toHaveBeenCalledWith('/api/auth/check-password-breach', {
+  expect(post).toHaveBeenCalledWith('/api/auth/reset-password', {
+    accessToken: 'access',
+    refreshToken: 'refresh',
     password: 'SyntheticFresh9!',
   });
-  expect(update).toHaveBeenCalledWith({ password: 'SyntheticFresh9!' });
+  expect(update).not.toHaveBeenCalled();
+  expect(supabase.auth.signOut).toHaveBeenCalledWith({ scope: 'local' });
 });
 it.each([
   { checked: true, isBreached: true },
@@ -93,5 +100,24 @@ it('keeps the existing password when the lookup fails', async () => {
   await waitFor(() =>
     expect(screen.getByText(/Please try again shortly/)).toBeTruthy()
   );
+  expect(update).not.toHaveBeenCalled();
+});
+
+it('requires a full session and never falls back to a direct update', async () => {
+  (supabase.auth.getSession as jest.Mock).mockResolvedValue({
+    data: { session: null },
+  });
+  const screen = submit();
+  await waitFor(() =>
+    expect(screen.getByText(/link has expired/)).toBeTruthy()
+  );
+  expect(post).not.toHaveBeenCalled();
+  expect(update).not.toHaveBeenCalled();
+});
+it('shows a breach rejection without signing out or writing the password', async () => {
+  post.mockRejectedValue(new Error('Password has appeared in a data breach'));
+  const screen = submit();
+  await waitFor(() => expect(screen.getByText(/breach/)).toBeTruthy());
+  expect(supabase.auth.signOut).not.toHaveBeenCalled();
   expect(update).not.toHaveBeenCalled();
 });

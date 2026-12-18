@@ -241,7 +241,7 @@ export function PropertyFileHub({
           {loading ? (
             <p role='status'>Loading files…</p>
           ) : (
-            <div className='pw-table-wrap'>
+            <div className='pw-table-wrap' role='region' aria-label='Property documents' tabIndex={0}>
               <table className='pw-table'>
                 <thead>
                   <tr>

@@ -1,5 +1,6 @@
 'use client';
 
+import { SessionRetry } from '@/components/auth/SessionRetry';
 import { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { readPendingRefund, submitRefund } from '@/lib/payments/refund-request';
@@ -90,7 +91,12 @@ export default function TransactionDetailPage2025() {
 
 function TransactionReceipt({ transactionId }: { transactionId: string }) {
   const router = useRouter();
-  const { user, loading: loadingUser } = useCurrentUser();
+  const {
+    user,
+    loading: loadingUser,
+    error: sessionError,
+    refresh: retrySession,
+  } = useCurrentUser();
 
   const [transaction, setTransaction] = useState<Transaction | null>(null);
   const [loading, setLoading] = useState(true);
@@ -323,6 +329,8 @@ function TransactionReceipt({ transactionId }: { transactionId: string }) {
     }
   };
 
+  if (!loadingUser && !user && sessionError)
+    return <SessionRetry retry={retrySession} />;
   if (loadingUser || (user && loading)) {
     return (
       <div className='min-h-screen flex items-center justify-center'>

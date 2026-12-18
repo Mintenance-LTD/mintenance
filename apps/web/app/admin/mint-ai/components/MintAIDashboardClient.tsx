@@ -96,6 +96,9 @@ interface RoutingStats {
 }
 
 interface DashboardData {
+  coverage: ReturnType<
+    typeof import('@/lib/ai/workflow-coverage').workflowCoverage
+  > | null;
   shadow: ShadowStats;
   buffer: BufferStats;
   training: TrainingStats;
@@ -263,8 +266,7 @@ export function MintAIDashboardClient() {
             Mint AI Pipeline
           </h2>
           <p className='text-[#566166] text-lg mt-2'>
-            Qwen 7B distillation, shadow comparisons, training buffer,
-            calibration
+            Survey activity, risk forecasts and model monitoring
           </p>
         </div>
         <button
@@ -275,6 +277,40 @@ export function MintAIDashboardClient() {
         </button>
       </div>
 
+      <section className='rounded-2xl bg-white p-6 space-y-3 border border-gray-100'>
+        <h3 className='text-lg font-bold text-gray-900'>Last 30 days</h3>
+        {data.coverage ? (
+          <>
+            <div className='grid gap-4 sm:grid-cols-2 text-gray-800'>
+              <div>
+                <strong>{data.coverage.assessments} photo checks</strong>
+                <p>
+                  {data.coverage.needsPhotos} needed more evidence ·{' '}
+                  {data.coverage.otherFailures} other failures
+                </p>
+                <p>
+                  {data.coverage.awaitingValidation} awaiting validation or
+                  review
+                </p>
+              </div>
+              <div>
+                <strong>
+                  {data.coverage.forecasts} forecasts across{' '}
+                  {data.coverage.jobs} jobs
+                </strong>
+                <p>{data.coverage.observed} with recorded outcomes</p>
+              </div>
+            </div>
+            <p className='text-sm text-gray-600'>
+              Latest 500 records per group. Validation is tracked separately
+              from analysis. These counts and model agreement do not measure
+              independent accuracy.
+            </p>
+          </>
+        ) : (
+          <p>Recent activity unavailable. Try refreshing.</p>
+        )}
+      </section>
       {/* Top Metrics */}
       <div className='grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-4'>
         <MetricCard
@@ -285,7 +321,7 @@ export function MintAIDashboardClient() {
         <MetricCard
           title='Training Buffer'
           value={buffer.unused}
-          subtitle={`/ ${buffer.trainingThreshold} for auto-train`}
+          subtitle='Customer data reuse paused'
           color={buffer.readyForTraining ? '#10B981' : '#F59E0B'}
         />
         <MetricCard
@@ -296,12 +332,12 @@ export function MintAIDashboardClient() {
         <MetricCard
           title='Calibration Categories'
           value={calibration.totalCategories}
-          subtitle={`Avg accuracy: ${(calibration.avgAccuracy * 100).toFixed(0)}%`}
+          subtitle={`Calibration: ${(calibration.avgAccuracy * 100).toFixed(0)}%`}
         />
         <MetricCard
           title='Routing Decisions'
           value={routing.total}
-          subtitle={`Student acc: ${(routing.avgStudentAccuracy * 100).toFixed(0)}%`}
+          subtitle={`Routing estimate: ${(routing.avgStudentAccuracy * 100).toFixed(0)}%`}
         />
         <MetricCard
           title='Assessments'
@@ -313,12 +349,12 @@ export function MintAIDashboardClient() {
       {/* Training Buffer Progress */}
       <div className='bg-white rounded-2xl p-6 border border-gray-100'>
         <h3 className='text-lg font-bold text-[#2a3439] mb-4'>
-          Training Buffer Progress
+          Training buffer inventory
         </h3>
         <ProgressBar
           value={buffer.unused}
           max={buffer.trainingThreshold}
-          label='Unused examples (auto-triggers at threshold)'
+          label='Unused examples · automatic training paused'
           color={buffer.readyForTraining ? '#10B981' : '#3B82F6'}
         />
         <div className='grid grid-cols-4 gap-4 mt-4'>

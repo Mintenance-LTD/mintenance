@@ -29,6 +29,7 @@ const ICON_NAME_MAP: Readonly<Record<string, keyof typeof LucideIcons>> = {
   home: 'Home',
   dashboard: 'LayoutDashboard',
   jobs: 'Briefcase',
+  package: 'Package',
   discover: 'Compass',
   search: 'Search',
   messages: 'MessageCircle',

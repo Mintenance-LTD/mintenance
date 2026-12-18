@@ -226,16 +226,8 @@ function NotificationRow({
   const isUnread = !notification.is_read;
   return (
     <div
-      role='button'
-      tabIndex={0}
-      onClick={onClick}
-      onKeyDown={(e) => {
-        if (e.key === 'Enter' || e.key === ' ') {
-          e.preventDefault();
-          onClick();
-        }
-      }}
       style={{
+        position: 'relative',
         display: 'grid',
         gridTemplateColumns: '44px 1fr auto',
         gap: 14,
@@ -246,9 +238,18 @@ function NotificationRow({
       }}
     >
       <IconForType type={notification.type} />
-      <div
+      <button
+        type='button'
+        onClick={onClick}
+        className="after:absolute after:inset-0 after:content-['']"
         style={{
+          position: 'static',
           minWidth: 0,
+          textAlign: 'left',
+          padding: 0,
+          border: 0,
+          background: 'transparent',
+          cursor: 'pointer',
           display: 'flex',
           flexDirection: 'column',
           gap: 4,
@@ -257,7 +258,8 @@ function NotificationRow({
         {/* Sentence-style row text. We preserve newlines from the
             message field but expect the server-side notification
             builder to keep title + message terse for this layout. */}
-        <p
+        {isUnread && <span className="sr-only">Unread</span>}
+        <span
           className='t-body'
           style={{
             margin: 0,
@@ -284,7 +286,7 @@ function NotificationRow({
               </span>
             </>
           ) : null}
-        </p>
+        </span>
         {notification.action_status === 'no_longer_actionable' && (
           <span className='w-fit rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700'>
             No longer actionable
@@ -321,7 +323,7 @@ function NotificationRow({
         >
           {formatTimeAgo(notification.created_at)}
         </span>
-      </div>
+      </button>
       <div
         style={{
           display: 'flex',
@@ -332,7 +334,7 @@ function NotificationRow({
       >
         {isUnread ? (
           <span
-            aria-label='Unread'
+            aria-hidden='true'
             style={{
               width: 8,
               height: 8,
@@ -349,7 +351,7 @@ function NotificationRow({
             e.stopPropagation();
             onDelete();
           }}
-          style={{ padding: '4px 6px' }}
+          style={{ position: 'relative', padding: '4px 6px' }}
         >
           <Trash2
             size={14}

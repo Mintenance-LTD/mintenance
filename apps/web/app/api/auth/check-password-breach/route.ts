@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { withApiHandler } from '@/lib/api/with-api-handler';
+import { preparePasswordWrite } from '@/lib/checked-password';
 import { checkPasswordBreach } from '@mintenance/auth';
 import {
   BadRequestError,
@@ -12,15 +13,15 @@ import {
 const checkPasswordBreachSchema = z
   .object({
     password: z.string().min(1).max(128),
+    signupEmail: z.string().trim().email().max(320).optional(),
   })
   .strict();
 
 /**
  * POST /api/auth/check-password-breach
  *
- * Pre-signup / pre-password-change HIBP probe. Mobile clients call this before
- * signup and password reset. Web routes (/api/auth/register,
- * /api/auth/reset-password) already wrap checkPasswordBreach inline.
+ * Mobile sign-up receives a one-use value bound to the requested email.
+ * Older versions may still probe breach status, but cannot authorise a write.
  *
  * The endpoint receives the raw password over HTTPS, identical privacy posture
  * to the existing register endpoint. The password is never persisted; only the
@@ -34,7 +35,7 @@ export const POST = withApiHandler(
   {
     auth: false,
     csrf: false,
-    rateLimit: { maxRequests: 20, windowMs: 60_000 },
+    rateLimit: { maxRequests: 5, windowMs: 60_000, criticality: 'auth' },
   },
   async (request) => {
     let raw: unknown;
@@ -49,17 +50,32 @@ export const POST = withApiHandler(
         parsed.error.issues[0]?.message ?? 'Password is required'
       );
     }
-    const { password } = parsed.data;
+    const { password, signupEmail } = parsed.data;
+    const headers = { 'Cache-Control': 'private, no-store' };
+    if (signupEmail) {
+      const authUrl = process.env.NEXT_PUBLIC_SUPABASE_URL?.replace(/\/$/, '');
+      if (!authUrl) throw new ServiceUnavailableError('Password protection');
+      const ticket = await preparePasswordWrite(password, {
+        email: signupEmail,
+      });
+      return NextResponse.json(
+        { checked: true, isBreached: false, authUrl, ticket },
+        { headers }
+      );
+    }
 
     const result = await checkPasswordBreach(password);
     if (result.checked !== true) {
       throw new ServiceUnavailableError('Password security check');
     }
 
-    return NextResponse.json({
-      checked: true,
-      isBreached: result.isBreached,
-      occurrences: result.occurrences ?? null,
-    });
+    return NextResponse.json(
+      {
+        checked: true,
+        isBreached: result.isBreached,
+        occurrences: result.occurrences ?? null,
+      },
+      { headers }
+    );
   }
 );

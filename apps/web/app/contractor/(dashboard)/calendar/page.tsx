@@ -34,7 +34,6 @@ import {
 
 export default function ContractorCalendarPage() {
   const [currentDate, setCurrentDate] = useState(new Date());
-  const [view, setView] = useState<'month' | 'week' | 'day'>('month');
   const [selectedDate, setSelectedDate] = useState<Date | null>(null);
   const [loading, setLoading] = useState(true);
   const [savingAvailability, setSavingAvailability] = useState(false);
@@ -262,50 +261,51 @@ export default function ContractorCalendarPage() {
         <div className='grid grid-cols-1 lg:grid-cols-3 gap-8'>
           {/* Calendar */}
           <div className='lg:col-span-2'>
-            <div className='bg-white rounded-xl border border-gray-200 p-6'>
-              <div className='flex items-center justify-between mb-6'>
+            <div className='bg-white rounded-xl border border-gray-200 p-2 sm:p-6'>
+              <div className='flex flex-wrap gap-2 items-center justify-between mb-6'>
                 <h2 className='text-xl font-semibold text-gray-900'>
                   {monthName}
                 </h2>
                 <div className='flex items-center gap-4'>
-                  <div className='flex gap-1 bg-gray-100 p-1 rounded-lg'>
-                    {(['month', 'week', 'day'] as const).map((v) => (
-                      <button
-                        key={v}
-                        onClick={() => setView(v)}
-                        className={`px-4 py-1.5 rounded-md text-sm font-medium transition-colors ${
-                          view === v
-                            ? 'bg-white text-gray-900 shadow-sm'
-                            : 'text-gray-600 hover:text-gray-900'
-                        }`}
-                      >
-                        {v.charAt(0).toUpperCase() + v.slice(1)}
-                      </button>
-                    ))}
-                  </div>
+                  <button
+                    className='min-h-11 text-sm font-semibold text-teal-800'
+                    onClick={() => {
+                      const today = new Date();
+                      setCurrentDate(today);
+                      setSelectedDate(today);
+                    }}
+                  >
+                    Today
+                  </button>
                   <div className='flex gap-1'>
                     <button
-                      onClick={() =>
+                      aria-label='Previous month'
+                      onClick={() => {
+                        setSelectedDate(null);
                         setCurrentDate(
                           new Date(
                             currentDate.getFullYear(),
-                            currentDate.getMonth() - 1
+                            currentDate.getMonth() - 1,
+                            1
                           )
-                        )
-                      }
+                        );
+                      }}
                       className='p-2 hover:bg-gray-100 rounded-lg transition-colors'
                     >
                       <ChevronLeft className='w-5 h-5 text-gray-700' />
                     </button>
                     <button
-                      onClick={() =>
+                      aria-label='Next month'
+                      onClick={() => {
+                        setSelectedDate(null);
                         setCurrentDate(
                           new Date(
                             currentDate.getFullYear(),
-                            currentDate.getMonth() + 1
+                            currentDate.getMonth() + 1,
+                            1
                           )
-                        )
-                      }
+                        );
+                      }}
                       className='p-2 hover:bg-gray-100 rounded-lg transition-colors'
                     >
                       <ChevronRight className='w-5 h-5 text-gray-700' />
@@ -333,22 +333,35 @@ export default function ContractorCalendarPage() {
                     <div
                       key={index}
                       onClick={() => day && setSelectedDate(day)}
-                      className={`min-h-[100px] p-2 bg-white transition-all cursor-pointer ${
+                      className={`min-h-16 sm:min-h-[100px] p-0.5 sm:p-2 bg-white transition-all cursor-pointer ${
                         day ? 'hover:bg-gray-50' : 'bg-gray-50 cursor-default'
                       }`}
                     >
                       {day && (
                         <div>
-                          <div
-                            className={`text-sm mb-2 flex items-center justify-center w-7 h-7 rounded-full mx-auto ${
+                          <button
+                            type='button'
+                            aria-label={day.toLocaleDateString('en-GB', {
+                              dateStyle: 'full',
+                            })}
+                            aria-pressed={
+                              selectedDate?.toDateString() ===
+                              day.toDateString()
+                            }
+                            className={`text-sm mb-2 aria-pressed:ring-2 aria-pressed:ring-teal-700 flex items-center justify-center w-7 h-7 rounded-full mx-auto ${
                               isCurrentDay
                                 ? 'bg-teal-600 text-white font-semibold'
                                 : 'text-gray-900'
                             }`}
                           >
                             {day.getDate()}
-                          </div>
-                          <div className='space-y-1'>
+                          </button>
+                          {dayEvents.length > 0 && (
+                            <span className='block sm:hidden text-center text-xs text-teal-800'>
+                              {dayEvents.length}
+                            </span>
+                          )}
+                          <div className='hidden sm:block space-y-1'>
                             {dayEvents.slice(0, 2).map((event) => (
                               <div
                                 key={event.id}
@@ -488,6 +501,7 @@ export default function ContractorCalendarPage() {
                       <label className='relative inline-flex items-center cursor-pointer'>
                         <input
                           type='checkbox'
+                          aria-label={`Available on ${day}`}
                           checked={settings.enabled}
                           onChange={(e) =>
                             setAvailability({
@@ -504,6 +518,7 @@ export default function ContractorCalendarPage() {
                       <div className='flex items-center gap-2 text-sm'>
                         <input
                           type='time'
+                          aria-label={`${day} start time`}
                           value={settings.start}
                           onChange={(e) =>
                             setAvailability({
@@ -511,11 +526,12 @@ export default function ContractorCalendarPage() {
                               [day]: { ...settings, start: e.target.value },
                             })
                           }
-                          className='flex-1 px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-teal-500 focus:border-transparent'
+                          className='min-w-0 flex-1 px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-teal-500 focus:border-transparent'
                         />
                         <span className='text-gray-500'>-</span>
                         <input
                           type='time'
+                          aria-label={`${day} end time`}
                           value={settings.end}
                           onChange={(e) =>
                             setAvailability({
@@ -523,7 +539,7 @@ export default function ContractorCalendarPage() {
                               [day]: { ...settings, end: e.target.value },
                             })
                           }
-                          className='flex-1 px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-teal-500 focus:border-transparent'
+                          className='min-w-0 flex-1 px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-teal-500 focus:border-transparent'
                         />
                       </div>
                     )}

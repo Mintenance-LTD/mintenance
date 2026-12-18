@@ -1,3 +1,4 @@
+import { lookupUkPostcode } from '@/lib/services/geocoding/forward-geocode';
 import { NextResponse } from 'next/server';
 import { logger } from '@mintenance/shared';
 import { checkPublicRateLimit } from '@/lib/middleware/public-rate-limiter-redis';
@@ -16,11 +17,10 @@ const GEOCODING_REQUEST_TIMEOUT_MS = 8_000;
  * - Input validation and sanitization
  * - All requests logged for abuse detection
  */
-// auth-check: ok — public geocoding proxy used by the landing page's
-// service-area search bar before sign-in. Server-side API key keeps
-// the credential off the client; per-IP rate limit prevents abuse.
+// The page middleware requires a session. Server-side callers should use
+// forwardGeocodeUk directly so they do not need to forward browser cookies.
 export const GET = withApiHandler(
-  { auth: false, rateLimit: false },
+  { rateLimit: false },
   async (request) => {
     const rateLimitResult = await checkPublicRateLimit(request, 'search');
 
@@ -68,17 +68,19 @@ export const GET = withApiHandler(
 
     const apiKey = process.env.GOOGLE_MAPS_API_KEY;
     if (!apiKey) {
-      logger.error(
-        'GOOGLE_MAPS_API_KEY not configured',
-        new Error('Missing API key'),
-        {
-          service: 'geocoding',
-        }
-      );
-      return NextResponse.json(
-        { error: 'Geocoding service not configured' },
-        { status: 500 }
-      );
+      const hit = await lookupUkPostcode(address);
+      if (!hit) {
+        return NextResponse.json(
+          { error: 'Could not locate this address. Check the full UK postcode or choose a map pin.' },
+          { status: 422 }
+        );
+      }
+      return NextResponse.json({
+        latitude: hit.latitude,
+        longitude: hit.longitude,
+        formatted_address: hit.postcode,
+        precision: 'postcode',
+      });
     }
 
     const encodedAddress = encodeURIComponent(address);

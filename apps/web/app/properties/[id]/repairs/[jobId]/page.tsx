@@ -64,15 +64,16 @@ export default async function PropertyRepairPage({
           <p className='text-sm text-slate-600'>
             {repair.property.name} · Property repair
           </p>
-          <h1 className='t-h1'>{repair.title}</h1>
+          <h1 className='t-h1 break-words'>{repair.title}</h1>
           <p className='mt-2 font-medium'>
             {PROPERTY_JOB_STATUS_LABELS[repair.status] || repair.status}
           </p>
-          <p className='mt-2 text-sm text-slate-600'>
-            Job reference {repair.id}
-          </p>
+          <details className='mt-2 text-sm text-slate-600'>
+            <summary className='cursor-pointer font-medium py-2'>Job reference</summary>
+            <code className='select-all break-all'>{repair.id}</code>
+          </details>
           {repair.description && (
-            <p className='mt-4 whitespace-pre-wrap'>{repair.description}</p>
+            <p className='mt-4 whitespace-pre-wrap break-words'>{repair.description}</p>
           )}
         </header>
         <section className='card card-pad space-y-2'>

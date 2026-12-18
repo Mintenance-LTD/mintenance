@@ -1,5 +1,5 @@
 // globals: true in vitest.config — do not import from 'vitest' directly (breaks in v4)
-import { render } from '@testing-library/react';
+import { render, fireEvent } from '@testing-library/react';
 import { ContractorDiscoverClient } from '../ContractorDiscoverClient';
 
 // Mock dependencies
@@ -22,38 +22,6 @@ vi.mock('@/components/maps', () => ({
   DynamicGoogleMap: () => <div data-testid='map'>Map</div>,
 }));
 
-vi.mock('./LocationPromptModal', () => ({
-  LocationPromptModal: () => (
-    <div data-testid='location-modal'>Location Modal</div>
-  ),
-}));
-
-vi.mock('./DiscoverJobCard', () => ({
-  DiscoverJobCard: ({ job }: { job: { title: string } }) => (
-    <div data-testid='job-card'>{job.title}</div>
-  ),
-}));
-
-vi.mock('./DiscoverFilters', () => ({
-  DiscoverFilters: () => <div data-testid='discover-filters' />,
-}));
-
-vi.mock('./DiscoverSkeletonCard', () => ({
-  DiscoverSkeletonCard: () => <div data-testid='skeleton-card' />,
-}));
-
-vi.mock('./DiscoverJobsEmptyState', () => ({
-  DiscoverJobsEmptyState: () => <div data-testid='empty-state' />,
-}));
-
-vi.mock('./DiscoverQuickStats', () => ({
-  DiscoverQuickStats: () => <div data-testid='quick-stats' />,
-}));
-
-vi.mock('./DiscoverMapMarkers', () => ({
-  updateMapMarkers: vi.fn(() => []),
-}));
-
 vi.mock('react-hot-toast', () => ({
   default: {
     success: vi.fn(),
@@ -71,36 +39,6 @@ vi.mock('@mintenance/shared', async (importOriginal) => ({
     debug: vi.fn(),
   },
 }));
-
-vi.mock('lucide-react', () => {
-  const stub = () => <span data-testid='icon' />;
-  return {
-    MapPin: stub,
-    List: stub,
-    Map: stub,
-    LayoutGrid: stub,
-    Filter: stub,
-    X: stub,
-    Heart: stub,
-    Search: stub,
-    ChevronRight: stub,
-    ChevronLeft: stub,
-    Bookmark: stub,
-    BookmarkCheck: stub,
-    Users: stub,
-    Brain: stub,
-    Bot: stub,
-    Maximize2: stub,
-    Wrench: stub,
-    Zap: stub,
-    Home: stub,
-    Paintbrush: stub,
-    Layers: stub,
-    Leaf: stub,
-    Sparkles: stub,
-    Hammer: stub,
-  };
-});
 
 const mockJobs = [
   {
@@ -160,10 +98,18 @@ const mockContractorLocation = {
 describe('ContractorDiscoverClient', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({ jobIds: ['job-1'] }),
+      })
+    );
   });
 
-  it('should render without crashing', () => {
-    const { container } = render(
+  afterEach(() => vi.unstubAllGlobals());
+  it('shows the selected search centre and filters', async () => {
+    const { findByRole, getByRole } = render(
       <ContractorDiscoverClient
         jobs={mockJobs}
         contractorId='contractor-1'
@@ -171,19 +117,25 @@ describe('ContractorDiscoverClient', () => {
         radiusSearchAvailable
       />
     );
-    expect(container).toBeDefined();
+    expect(await findByRole('button', { name: /Saved jobs.*1/ })).toBeDefined();
+    expect(getByRole('searchbox', { name: 'Search jobs' })).toBeDefined();
+    expect(getByRole('heading', { name: 'Discover jobs' })).toBeDefined();
   });
 
-  it('should display discover interface', () => {
-    const { container } = render(
+  it('restores skipped jobs without clearing the saved shortlist', async () => {
+    const { findByRole, getByRole, getAllByRole } = render(
       <ContractorDiscoverClient
         jobs={mockJobs}
         contractorId='contractor-1'
         contractorLocation={mockContractorLocation}
-        radiusSearchAvailable
+        radiusSearchAvailable={false}
       />
     );
-    // Component renders job discovery interface
-    expect(container).toBeDefined();
+    const saved = await findByRole('button', { name: /Saved jobs.*1/ });
+    fireEvent.click(getAllByRole('button', { name: 'Skip job' })[0]);
+    fireEvent.click(getByRole('button', { name: /Restore skipped/ }));
+    fireEvent.click(saved);
+    expect(getByRole('button', { name: 'Unsave job' })).toBeDefined();
+    expect(getAllByRole('button', { name: /^View & bid/ })).toHaveLength(1);
   });
 });

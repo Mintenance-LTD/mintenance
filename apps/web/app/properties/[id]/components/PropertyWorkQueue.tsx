@@ -16,17 +16,20 @@ export function PropertyWorkQueue({
     status: string;
     contractor?: string | null;
     category?: string;
+    archived?: boolean;
   }[];
 }) {
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState('open');
   const [limit, setLimit] = useState(10);
-  const openCount = jobs.filter((j) => isOpenPropertyJob(j.status)).length;
+  const openCount = jobs.filter(
+    (j) => !j.archived && isOpenPropertyJob(j.status)
+  ).length;
   const visible = jobs.filter(
     (j) =>
       (status === 'all' ||
         (status === 'open'
-          ? isOpenPropertyJob(j.status)
+          ? !j.archived && isOpenPropertyJob(j.status)
           : j.status === status)) &&
       `${j.title} ${j.contractor ?? ''}`
         .toLowerCase()
@@ -95,7 +98,7 @@ export function PropertyWorkQueue({
           )}
         </select>
       </div>
-      <div className='pw-table-wrap'>
+      <div className='pw-table-wrap' role='region' aria-label='Maintenance actions' tabIndex={0}>
         <table className='pw-table'>
           <thead>
             <tr>
@@ -117,20 +120,23 @@ export function PropertyWorkQueue({
                   <WorkspaceBadge
                     tone={j.status === 'cancelled' ? 'neutral' : ''}
                   >
+                    {j.archived && 'Archived · '}
                     {PROPERTY_JOB_STATUS_LABELS[j.status] || j.status}
                   </WorkspaceBadge>
                 </td>
                 <td>
                   <Link className='pw-btn pw-btn-small' href={`/jobs/${j.id}`}>
-                    {j.status === 'posted'
-                      ? 'Review bids'
-                      : j.status === 'assigned'
-                        ? 'View schedule & next steps'
-                        : j.status === 'in_progress'
-                          ? 'Check progress'
-                          : j.status === 'completed'
-                            ? 'Review completion'
-                            : 'View job'}{' '}
+                    {j.archived
+                      ? 'View record'
+                      : j.status === 'posted'
+                        ? 'Review bids'
+                        : j.status === 'assigned'
+                          ? 'View schedule & next steps'
+                          : j.status === 'in_progress'
+                            ? 'Check progress'
+                            : j.status === 'completed'
+                              ? 'Review completion'
+                              : 'View job'}{' '}
                     <ArrowRight size={15} />
                   </Link>
                 </td>

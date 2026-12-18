@@ -136,7 +136,7 @@ export function UserDetailHeader({
             <div
               style={{
                 fontSize: '14px',
-                color: '#64748B',
+                color: '#475569',
                 display: 'flex',
                 alignItems: 'center',
                 gap: theme.spacing[4],
@@ -200,7 +200,7 @@ export function UserDetailHeader({
         >
           {profile.companyName && (
             <div>
-              <span style={{ color: '#64748B' }}>Company:</span>{' '}
+              <span style={{ color: '#475569' }}>Company:</span>{' '}
               <span style={{ color: '#0F172A', fontWeight: 500 }}>
                 {profile.companyName}
               </span>
@@ -208,7 +208,7 @@ export function UserDetailHeader({
           )}
           {profile.licenseNumber && (
             <div>
-              <span style={{ color: '#64748B' }}>License:</span>{' '}
+              <span style={{ color: '#475569' }}>License:</span>{' '}
               <span style={{ color: '#0F172A', fontWeight: 500 }}>
                 {profile.licenseNumber}
               </span>
@@ -216,7 +216,7 @@ export function UserDetailHeader({
           )}
           {profile.businessAddress && (
             <div>
-              <span style={{ color: '#64748B' }}>Address:</span>{' '}
+              <span style={{ color: '#475569' }}>Address:</span>{' '}
               <span style={{ color: '#0F172A', fontWeight: 500 }}>
                 {profile.businessAddress}
               </span>
@@ -224,7 +224,7 @@ export function UserDetailHeader({
           )}
           {profile.yearsExperience != null && (
             <div>
-              <span style={{ color: '#64748B' }}>Experience:</span>{' '}
+              <span style={{ color: '#475569' }}>Experience:</span>{' '}
               <span style={{ color: '#0F172A', fontWeight: 500 }}>
                 {profile.yearsExperience} years
               </span>
@@ -232,7 +232,7 @@ export function UserDetailHeader({
           )}
           {profile.insuranceProvider && (
             <div>
-              <span style={{ color: '#64748B' }}>Insurance:</span>{' '}
+              <span style={{ color: '#475569' }}>Insurance:</span>{' '}
               <span style={{ color: '#0F172A', fontWeight: 500 }}>
                 {profile.insuranceProvider}
                 {profile.insuranceExpiryDate &&

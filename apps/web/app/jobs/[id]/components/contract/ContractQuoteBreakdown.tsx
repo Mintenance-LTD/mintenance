@@ -42,11 +42,11 @@ export function ContractQuoteBreakdown({
     <div>
       <div className='flex items-center gap-2 mb-3'>
         <Receipt className='w-4 h-4 text-teal-600' />
-        <h4 className='text-xs font-semibold uppercase tracking-wider text-gray-400'>
+        <h4 className='text-xs font-semibold uppercase tracking-wider text-gray-600'>
           Contractor's Quote
         </h4>
         {quote.quote_number ? (
-          <span className='text-[10px] text-gray-300 ml-auto'>
+          <span className='text-xs text-gray-300 ml-auto'>
             #{quote.quote_number}
           </span>
         ) : null}
@@ -57,7 +57,7 @@ export function ContractQuoteBreakdown({
           <div className='overflow-x-auto'>
             <table className='w-full text-xs'>
               <thead>
-                <tr className='text-gray-400 border-b border-gray-100'>
+                <tr className='text-gray-600 border-b border-gray-100'>
                   <th className='text-left font-medium uppercase tracking-wider py-2'>
                     Item
                   </th>
@@ -83,7 +83,7 @@ export function ContractQuoteBreakdown({
                         {item.description || '—'}
                       </span>
                       {item.type ? (
-                        <span className='ml-2 text-[10px] uppercase tracking-wider text-gray-300'>
+                        <span className='ml-2 text-xs uppercase tracking-wider text-gray-600'>
                           {item.type}
                         </span>
                       ) : null}
@@ -134,7 +134,7 @@ export function ContractQuoteBreakdown({
 
         {hasTerms ? (
           <div className='pt-3 border-t border-gray-100'>
-            <p className='text-[10px] font-semibold uppercase tracking-wider text-gray-400 mb-1.5'>
+            <p className='text-xs font-semibold uppercase tracking-wider text-gray-600 mb-1.5'>
               Contractor's Terms
             </p>
             <p className='text-xs text-gray-600 whitespace-pre-wrap leading-relaxed'>

@@ -422,7 +422,10 @@ export const ContractViewScreen: React.FC<Props> = ({ route, navigation }) => {
           {savingPdf ? (
             <ActivityIndicator size='small' color={me.ink} />
           ) : (
-            <Ionicons name='download-outline' size={18} color={me.ink} />
+            <>
+              <Ionicons name='download-outline' size={18} color={me.ink} />
+              <Text style={{ color: me.ink, fontWeight: '600' }}>PDF</Text>
+            </>
           )}
         </TouchableOpacity>
         <View
@@ -449,11 +452,33 @@ export const ContractViewScreen: React.FC<Props> = ({ route, navigation }) => {
         )}
         <View style={styles.screenHeader}>
           <Text style={styles.eyebrow}>
-            {isPreview
-              ? `Agreement #${contract.id.slice(0, 8).toUpperCase()}`
-              : 'Contract'}
+            Agreement #{contract.id.slice(0, 8).toUpperCase()}
           </Text>
-          <Text style={styles.headline}>Contract</Text>
+          <Text style={styles.headline} accessibilityRole='header'>
+            Contract
+          </Text>
+        </View>
+        <View style={styles.amountCard}>
+          <View style={styles.amountRow}>
+            <View style={{ flexShrink: 1 }}>
+              <Text style={styles.amountLabel}>Contract amount</Text>
+              <Text style={styles.amountValue}>
+                £
+                {Number(contract.amount).toLocaleString('en-GB', {
+                  minimumFractionDigits: 2,
+                  maximumFractionDigits: 2,
+                })}
+              </Text>
+            </View>
+            <View style={styles.escrowBadge}>
+              <Ionicons name='create-outline' size={14} color={me.brand} />
+              <Text style={styles.escrowBadgeText}>
+                {Number(!!contract.contractor_signed_at) +
+                  Number(!!contract.homeowner_signed_at)}{' '}
+                of 2 signatures
+              </Text>
+            </View>
+          </View>
         </View>
         {pdfFailed && (
           <Text accessibilityLiveRegion='polite'>
@@ -529,25 +554,6 @@ export const ContractViewScreen: React.FC<Props> = ({ route, navigation }) => {
           contract.status !== 'draft' && (
             <CustomerCancellation contractId={contract.id} />
           )}
-
-        <View style={styles.amountCard}>
-          <View style={styles.amountRow}>
-            <View>
-              <Text style={styles.amountLabel}>Contract amount</Text>
-              <Text style={styles.amountValue}>
-                £
-                {Number(contract.amount).toLocaleString('en-GB', {
-                  minimumFractionDigits: 2,
-                  maximumFractionDigits: 2,
-                })}
-              </Text>
-            </View>
-            <View style={styles.escrowBadge}>
-              <Ionicons name='shield-checkmark' size={14} color={me.brand} />
-              <Text style={styles.escrowBadgeText}>Stripe payments</Text>
-            </View>
-          </View>
-        </View>
 
         {quoteItems.length > 0 && (
           <View style={styles.scopeCard}>

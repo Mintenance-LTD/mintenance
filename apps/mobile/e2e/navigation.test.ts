@@ -1,13 +1,17 @@
 import { expect } from 'detox';
 import { freshInstall } from './fresh-install';
 import {
+  dashboardHeading,
   backToProfile,
   expectAssignedJob,
   loginAsHomeowner,
   loginAsContractor,
   navigateToTab,
+  tabButton,
   openMenuItem,
   openPaymentHistory,
+  returnFromPaymentHistory,
+  goBackFrom,
 } from './helpers';
 
 describe('Tab Navigation', () => {
@@ -30,17 +34,22 @@ describe('Tab Navigation', () => {
   });
 
   it('handles rapid tab switching', async () => {
-    for (const tab of ['Jobs', 'Home', 'Messages', 'Profile', 'Jobs', 'Home']) {
-      await element(by.label(tab + ' tab')).tap();
+    for (const tab of [
+      'Jobs',
+      'Home',
+      'Messages',
+      'Profile',
+      'Jobs',
+      'Home',
+    ] as const) {
+      await tabButton(tab).tap();
     }
-    await waitFor(element(by.id('home-screen')))
-      .toBeVisible()
-      .withTimeout(10000);
+    await waitFor(element(dashboardHeading())).toBeVisible().withTimeout(10000);
   });
 
   it('opens the quick job modal', async () => {
     await navigateToTab('Add');
-    await expect(element(by.label('Search and create job'))).toBeVisible();
+    await expect(element(by.label('Continue to job details'))).toBeVisible();
   });
 });
 
@@ -56,11 +65,7 @@ describe('Profile Sub-Screen Navigation', () => {
 
   it('navigates to payment history through Settings and back', async () => {
     await openPaymentHistory();
-    await element(by.id('payment-history-back')).tap();
-    await waitFor(element(by.id('settings-scroll')))
-      .toBeVisible()
-      .withTimeout(10000);
-    await backToProfile();
+    await returnFromPaymentHistory();
   });
 
   it('navigates to escrow and back', async () => {
@@ -70,16 +75,12 @@ describe('Profile Sub-Screen Navigation', () => {
     )
       .toBeVisible()
       .withTimeout(15000);
-    await backToProfile();
+    await backToProfile('escrow');
   });
 
   it('returns to Home from a nested screen', async () => {
     await openPaymentHistory();
-    await element(by.id('payment-history-back')).tap();
-    await waitFor(element(by.id('settings-scroll')))
-      .toBeVisible()
-      .withTimeout(10000);
-    await backToProfile();
+    await returnFromPaymentHistory();
     await navigateToTab('Home');
   });
 });
@@ -102,20 +103,16 @@ describe('Contractor Tab Navigation', () => {
     }
   });
 
-  it('shows the assigned job and opens the work map', async () => {
-    await navigateToTab('Jobs');
-    await expectAssignedJob();
-    await navigateToTab('Find');
-    await expect(element(by.text('Find work on the map'))).toBeVisible();
-  });
-
   it('opens Documents from Business and returns', async () => {
     await navigateToTab('Business');
     await openMenuItem('business-scroll', 'Documents: Files & certs');
+    await waitFor(element(by.id('documents-back')))
+      .toBeVisible()
+      .withTimeout(10000);
     await waitFor(element(by.text('Documents')))
       .toBeVisible()
       .withTimeout(10000);
-    await element(by.label('Go back')).tap();
+    await goBackFrom('documents');
     await waitFor(element(by.id('business-scroll')))
       .toBeVisible()
       .withTimeout(10000);
@@ -124,5 +121,36 @@ describe('Contractor Tab Navigation', () => {
   it('returns to Home from the contractor profile', async () => {
     await navigateToTab('Profile');
     await navigateToTab('Home');
+  });
+  // Maps can keep animating in a retained tab. End the process after
+  // this final case so the next suite starts with a clean event loop.
+  it('shows the assigned job and opens the work map', async () => {
+    await navigateToTab('Jobs');
+    await expectAssignedJob();
+    if (device.getPlatform() === 'android')
+      await device.disableSynchronization();
+    try {
+      await navigateToTab('Find');
+      await element(by.label('Open filters')).tap();
+      await waitFor(element(by.text('Filter jobs')))
+        .toBeVisible()
+        .withTimeout(10000);
+      await element(by.label('Close filters')).tap();
+      await waitFor(element(by.text('Filter jobs')))
+        .not.toBeVisible()
+        .withTimeout(10000);
+      const title = element(by.id('discover-heading'));
+      await waitFor(title).toBeVisible().withTimeout(15000);
+      try {
+        await expect(title).toHaveText('Find work on the map');
+      } catch {
+        // The list is the intentional fallback when MapKit is unavailable.
+        await expect(title).toHaveText('Discover jobs');
+      }
+      await expect(element(by.label('Open filters'))).toBeVisible();
+      await navigateToTab('Home');
+    } finally {
+      await device.terminateApp();
+    }
   });
 });

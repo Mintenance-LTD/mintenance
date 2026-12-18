@@ -1,22 +1,27 @@
 'use client';
-import { ContractorPageWrapper } from '@/app/contractor/components/ContractorPageWrapper';
 
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
-import { AnimatePresence } from 'framer-motion';
-import { AlertTriangle, Check } from 'lucide-react';
-import { fadeIn } from '@/lib/animations/variants';
+import {
+  Check,
+  ListChecks,
+  Loader2,
+  PoundSterling,
+  ReceiptText,
+  Send,
+  Sparkles,
+} from 'lucide-react';
 import toast from 'react-hot-toast';
-import { MotionDiv } from '@/components/ui/MotionDiv';
+import { ContractorPageWrapper } from '@/app/contractor/components/ContractorPageWrapper';
 import { getCsrfHeaders } from '@/lib/csrf-client';
 import { PricingSuggestionCard } from './PricingSuggestionCard';
 import { BidJobDetailsPanel } from './BidJobDetailsPanel';
 import { BidFormAdvancedMode } from './BidFormAdvancedMode';
 import {
-  logger,
   platformFeeBreakdown,
   formatPlatformFeePercent,
 } from '@mintenance/shared';
+import { calculateBid, money, newLine, linePence } from './bidPricing';
 import type {
   BidSubmissionClient2025Props,
   LineItem,
@@ -24,835 +29,568 @@ import type {
   BidJobRoomScope,
 } from './bidSubmissionTypes';
 
-export function BidSubmissionClient2025(props: BidSubmissionClient2025Props) {
-  const { job, existingBid, platformFeeRate } = props || {};
+const field =
+  'mt-2 block min-h-12 w-full min-w-0 rounded-xl border border-[#b7cac0] bg-white px-3 py-3 text-base font-normal text-[#182c24] placeholder:text-[#697970] focus:outline-[#17604f] aria-[invalid=true]:border-[#b84031]';
+const card = 'min-w-0 rounded-2xl border border-[#d5e2da] bg-white p-4 sm:p-6';
+const label = 'block min-w-0 text-sm font-semibold';
+const errorStyle = 'mt-2 text-sm text-[#a13325]';
+const segment =
+  'inline-flex min-h-11 min-w-0 flex-1 items-center justify-center gap-2 rounded-lg px-2 text-sm font-semibold text-[#365348] hover:bg-white aria-pressed:bg-[#185e4c] aria-pressed:text-white';
+const sessionError =
+  'We couldn’t verify this session. Your draft is still here. Try again or sign in again in another tab.';
+
+async function postBidRequest(
+  path: '/api/agents/pricing/suggest' | '/api/contractor/submit-bid',
+  payload: object
+) {
+  // Refresh before a write, never replay a bid after an ambiguous network error.
+  const headers = await getCsrfHeaders({ fresh: true });
+  return fetch(path, {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json', ...headers },
+    body: JSON.stringify(payload),
+  });
+}
+
+export function BidSubmissionClient2025({
+  job,
+  existingBid,
+  platformFeeRate,
+}: BidSubmissionClient2025Props) {
   const router = useRouter();
-  const [amount, setAmount] = useState(existingBid?.amount?.toString() || '');
-  const [description, setDescription] = useState(
-    existingBid?.description || ''
-  );
-  const [showAdvanced, setShowAdvanced] = useState(
+  const form = useRef<HTMLFormElement>(null);
+  const [amount, setAmount] = useState(existingBid?.amount?.toString() ?? '');
+  const [advanced, setAdvanced] = useState(
     Boolean(existingBid?.lineItems?.length)
   );
-  const [lineItems, setLineItems] = useState<LineItem[]>(
-    existingBid?.lineItems?.map((item, index) => ({
-      ...item,
-      id: `existing-${index}`,
-      type: 'labor' as const,
-    })) || []
+  const [lineItems, setItems] = useState<LineItem[]>(() =>
+    existingBid?.lineItems?.length
+      ? existingBid.lineItems.map((item, index) => ({
+          ...item,
+          id: 'saved-' + index,
+          type: item.type ?? 'labor',
+        }))
+      : [newLine('first')]
   );
-  const [taxRate, setTaxRate] = useState(existingBid?.taxRate ?? 20);
-  const [terms, setTerms] = useState(existingBid?.terms || '');
-  const [estimatedDuration, setEstimatedDuration] = useState<number | ''>(
-    existingBid?.estimatedDuration || ''
+  const [rate, setRate] = useState(String(existingBid?.taxRate ?? 20));
+  const [terms, setTerms] = useState(existingBid?.terms ?? '');
+  const [proposal, setProposal] = useState(existingBid?.description ?? '');
+  const [days, setDays] = useState(
+    existingBid?.estimatedDuration?.toString() ?? ''
   );
-  const [proposedStartDate, setProposedStartDate] = useState(
-    existingBid?.proposedStartDate || ''
-  );
-  const [submitting, setSubmitting] = useState(false);
-  const [loadingSuggestion, setLoadingSuggestion] = useState(false);
-  const [pricingSuggestion, setPricingSuggestion] =
-    useState<PricingSuggestion | null>(null);
-  const [showPricingSuggestion, setShowPricingSuggestion] = useState(false);
+  const [start, setStart] = useState(existingBid?.proposedStartDate ?? '');
+  const [busy, setBusy] = useState(false);
+  const [attempted, setAttempted] = useState(false);
+  const [submitError, setSubmitError] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [priceError, setPriceError] = useState('');
+  const [suggestion, setSuggestion] = useState<PricingSuggestion | null>(null);
+  const [rooms, setRooms] = useState<BidJobRoomScope[]>([]);
+  const [dirty, setDirty] = useState(false);
 
-  // Hydration-safe Mint Editorial detection. Kept above all early
-  // returns so the hook count stays stable (rules-of-hooks).
-  // When the cookie is set we (1) replace the Tailwind hero with a
-  // canonical .t-h1 header and (2) pass `me-legacy-fit` to the
-  // ContractorPageWrapper so the existing Tailwind colour utilities
-  // inside the form body (bg-white, bg-gray-50, border-gray-200,
-  // teal-600, rose-600, emerald-600) get mapped to mint-palette
-  // tones by the override layer in mint-editorial.css.
-  const [isMintEditorial, setIsMintEditorial] = useState(false);
   useEffect(() => {
-    if (typeof document === 'undefined') return;
-    setIsMintEditorial(
-      document.documentElement.dataset.theme === 'mint-editorial'
-    );
-  }, []);
+    const controller = new AbortController();
+    fetch(`/api/jobs/${job.id}/rooms`, {
+      credentials: 'same-origin',
+      signal: controller.signal,
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!controller.signal.aborted && Array.isArray(data?.rooms))
+          setRooms(data.rooms);
+      })
+      .catch(() => {
+        /* Room-specific pricing is optional. */
+      });
+    return () => controller.abort();
+  }, [job.id]);
 
-  // Property Rooms Slice 2 — fetch this job's room scope so the
-  // line-item composer can offer "Bill by m²" + "Apply to room".
-  // Empty array for legacy jobs → toolbar self-hides in
-  // BidFormAdvancedMode and the original UX is preserved.
-  const [roomsInScope, setRoomsInScope] = useState<BidJobRoomScope[]>([]);
   useEffect(() => {
-    if (!job?.id) return;
-    let cancelled = false;
-    (async () => {
-      try {
-        const res = await fetch(`/api/jobs/${job.id}/rooms`, {
-          credentials: 'include',
-        });
-        if (!res.ok) return; // 404 / 403 — quietly hide toolbar
-        const json = await res.json();
-        if (!cancelled) {
-          setRoomsInScope((json.rooms ?? []) as BidJobRoomScope[]);
-        }
-      } catch (e) {
-        logger.warn('BidSubmissionClient2025: load job_rooms failed', {
-          service: 'ui',
-          error: e instanceof Error ? e.message : String(e),
-        });
-      }
-    })();
-    return () => {
-      cancelled = true;
+    if (!dirty) return;
+    const warn = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = true;
     };
-  }, [job?.id]);
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [dirty]);
 
-  const homeownerName =
-    job?.homeowner?.first_name && job?.homeowner?.last_name
-      ? (job.homeowner.first_name + ' ' + job.homeowner.last_name).trim()
-      : job?.homeowner?.email || 'Homeowner';
-
-  const subtotal = useMemo(
-    () =>
-      lineItems.length === 0
-        ? parseFloat(amount) || 0
-        : lineItems.reduce((sum, item) => sum + item.total, 0),
-    [lineItems, amount]
-  );
-  const laborTotal = useMemo(
-    () =>
-      lineItems
-        .filter((i) => i.type === 'labor')
-        .reduce((s, i) => s + i.total, 0),
-    [lineItems]
-  );
-  const materialTotal = useMemo(
-    () =>
-      lineItems
-        .filter((i) => i.type === 'material')
-        .reduce((s, i) => s + i.total, 0),
-    [lineItems]
-  );
-  const equipmentTotal = useMemo(
-    () =>
-      lineItems
-        .filter((i) => i.type === 'equipment')
-        .reduce((s, i) => s + i.total, 0),
-    [lineItems]
-  );
-  const taxAmount = Math.round(subtotal * taxRate) / 100;
-  const totalAmount = Math.round((subtotal + taxAmount) * 100) / 100;
-  // Tier-aware rate (decimal), resolved server-side and passed in.
-  // formatPlatformFeePercent + platformFeeBreakdown are shared with the
-  // job-detail view and mobile so the label and maths never diverge.
-  const platformFeePercentLabel = formatPlatformFeePercent(platformFeeRate);
-  const { platformFee, netToContractor: youWillReceive } = platformFeeBreakdown(
+  const { subtotal, taxAmount, totalAmount, taxRate, validRate, validPrice } =
+    calculateBid(amount, rate, advanced ? lineItems : undefined);
+  const { platformFee, netToContractor } = platformFeeBreakdown(
     totalAmount,
     platformFeeRate
   );
+  const count = proposal.trim().length;
+  const today = new Date().toLocaleDateString('sv-SE', {
+    timeZone: 'Europe/London',
+  });
+  const validStart = !!start && start >= today;
+  const validDays =
+    /^\d+$/.test(days) && Number(days) >= 1 && Number(days) <= 365;
+  const validProposal = count >= 50 && count <= 5000;
+  const valid =
+    validPrice && validRate && validProposal && validDays && validStart;
+  const hasPrice = validPrice && validRate;
+  const button = existingBid ? 'Update Bid' : 'Submit Bid';
 
-  useEffect(() => {
-    if (lineItems.length > 0 && subtotal > 0) {
-      const newAmount = subtotal.toFixed(2);
-      setAmount((current) => (current === newAmount ? current : newAmount));
+  function cancel() {
+    if (!dirty || window.confirm('Discard your changes to this bid?')) {
+      setDirty(false);
+      router.push(`/contractor/bid/${job.id}/details`);
     }
-  }, [totalAmount, lineItems.length, subtotal]);
+  }
 
-  const addLineItem = () =>
-    setLineItems([
-      ...lineItems,
-      {
-        id: Math.random().toString(),
-        description: '',
-        type: 'labor',
-        quantity: 1,
-        unitPrice: 0,
-        total: 0,
-      },
-    ]);
-
-  const updateLineItem = (
-    id: string,
-    field: keyof LineItem,
-    value: string | number | null
-  ) => {
-    setLineItems(
-      lineItems.map((item) => {
-        if (item.id !== id) return item;
-        const updated = { ...item, [field]: value } as LineItem;
-        if (field === 'quantity' || field === 'unitPrice')
-          updated.total = updated.quantity * updated.unitPrice;
-        return updated;
-      })
-    );
-  };
-
-  const removeLineItem = (id: string) =>
-    setLineItems(lineItems.filter((item) => item.id !== id));
-
-  const handleGetPricingSuggestion = async () => {
+  async function getPricing() {
+    if (loading) return;
+    setLoading(true);
+    setPriceError('');
+    setSuggestion(null);
     try {
-      setLoadingSuggestion(true);
-      const response = await fetch('/api/agents/pricing/suggest', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          jobId: job.id,
-          proposedPrice: amount ? parseFloat(amount) : undefined,
-        }),
+      const response = await postBidRequest('/api/agents/pricing/suggest', {
+        jobId: job.id,
+        proposedPrice: hasPrice ? totalAmount : undefined,
       });
-      const data = await response.json();
-      if (!response.ok) {
-        toast.error(
-          data.message || data.error || 'Failed to get pricing suggestion'
+      if (response.status === 401 || response.status === 403) {
+        setPriceError(sessionError);
+        return;
+      }
+      if (response.status === 404) {
+        setPriceError(
+          'There aren’t enough similar jobs to suggest a price. You can still enter your own.'
         );
         return;
       }
-      setPricingSuggestion(data.suggestion);
-      setShowPricingSuggestion(true);
-      toast.success('AI pricing suggestion generated!');
-    } catch (error) {
-      logger.error('Error fetching pricing suggestion:', error, {
-        service: 'ui',
-      });
-      toast.error('Failed to get pricing suggestion. Please try again.');
+      if (!response.ok) throw new Error();
+      const data = await response.json();
+      const result: PricingSuggestion = data?.suggestion;
+      const range = result?.priceRange,
+        market = result?.marketData;
+      if (
+        !range ||
+        !market ||
+        ![
+          range.min,
+          range.recommended,
+          range.max,
+          market.averageBid,
+          market.medianBid,
+          market.rangeMin,
+          market.rangeMax,
+        ].every(Number.isFinite) ||
+        range.recommended <= 0
+      )
+        throw new Error();
+      setSuggestion(result);
+    } catch {
+      setPriceError(
+        'Pricing help is unavailable. Try again or enter your own price.'
+      );
     } finally {
-      setLoadingSuggestion(false);
+      setLoading(false);
     }
-  };
+  }
 
-  const handleApplyPricingSuggestion = (price: number) => {
-    setAmount(price.toFixed(2));
-    setShowPricingSuggestion(false);
-    toast.success('Applied suggested price: £' + price.toFixed(2));
-  };
-  const handleDismissPricingSuggestion = () => setShowPricingSuggestion(false);
+  // Pricing recommendations are compared to the submitted customer total
+  // on the server. Convert to a subtotal before applying VAT once.
+  function applyPrice(total: number) {
+    const base = (total / (1 + taxRate / 100)).toFixed(2);
+    setAmount(base);
+    setDirty(true);
+    setSuggestion(null);
+    const actual = calculateBid(base, rate).totalAmount;
+    toast.success('Homeowner total updated to ' + money(actual));
+  }
 
-  const handleSubmit = async () => {
-    if (!amount || !description) {
-      toast.error('Please provide a bid amount and proposal description');
-      return;
-    }
-    const bidAmount = parseFloat(amount);
-    if (isNaN(bidAmount) || bidAmount <= 0) {
-      toast.error('Please enter a valid bid amount');
-      return;
-    }
-    if (description.trim().length < 50) {
-      toast.error(
-        'Proposal must be at least 50 characters (currently ' +
-          description.trim().length +
-          ')'
+  async function submit(event: React.FormEvent) {
+    event.preventDefault();
+    if (busy) return;
+    setAttempted(true);
+    setSubmitError('');
+    if (!valid) {
+      requestAnimationFrame(() =>
+        form.current
+          ?.querySelector<HTMLElement>('[aria-invalid="true"]')
+          ?.focus()
       );
       return;
     }
-    if (
-      !estimatedDuration ||
-      typeof estimatedDuration !== 'number' ||
-      estimatedDuration < 1
-    ) {
-      toast.error('Please enter a valid estimated duration (at least 1 day)');
-      return;
-    }
-    if (!proposedStartDate) {
-      toast.error('Please select a proposed start date');
-      return;
-    }
-
-    if (job.budget) {
-      const jobBudget = parseFloat(job.budget);
-      if (!isNaN(jobBudget) && totalAmount > jobBudget) {
-        const excess = totalAmount - jobBudget;
-        const maxBase =
-          taxRate > 0
-            ? (jobBudget / (1 + taxRate / 100)).toFixed(2)
-            : jobBudget.toFixed(2);
-        let errorMsg =
-          'Your total bid amount (£' +
-          totalAmount.toFixed(2) +
-          ') exceeds the job budget (£' +
-          jobBudget.toFixed(2) +
-          ') by £' +
-          excess.toFixed(2) +
-          '.';
-        if (taxAmount > 0)
-          errorMsg +=
-            '\n\nThis includes ' +
-            taxRate +
-            '% tax (£' +
-            taxAmount.toFixed(2) +
-            ').\nMaximum base amount (before tax): £' +
-            maxBase;
-        if (lineItems.length > 0)
-          errorMsg +=
-            '\n\nThis includes ' + lineItems.length + ' line item(s).';
-        errorMsg +=
-          '\n\nPlease adjust your bid amount to stay within the budget.';
-        toast.error(errorMsg, {
-          duration: 10000,
-          style: {
-            maxWidth: '500px',
-            whiteSpace: 'pre-line',
-            fontSize: '14px',
-            padding: '16px',
-          },
-          icon: <AlertTriangle className='w-5 h-5' />,
-        });
-        return;
-      }
-    }
-
+    setBusy(true);
     try {
-      setSubmitting(true);
-      const quoteData = {
-        lineItems:
-          lineItems.length > 0
-            ? lineItems.map((li) => {
-                // Property Rooms Slice 2 — forward `unit` and
-                // `room_id` only when set, so the persisted payload
-                // for legacy "Each" + no-room rows is byte-identical
-                // to the pre-Slice-2 shape.
-                const base: {
-                  description: string;
-                  quantity: number;
-                  unitPrice: number;
-                  total: number;
-                  unit?: 'item' | 'sqm';
-                  room_id?: string | null;
-                } = {
-                  description: li.description,
-                  quantity: li.quantity,
-                  unitPrice: li.unitPrice,
-                  total: li.total,
-                };
-                if (li.unit && li.unit !== 'item') base.unit = li.unit;
-                if (li.room_id) base.room_id = li.room_id;
-                return base;
-              })
-            : undefined,
+      const response = await postBidRequest('/api/contractor/submit-bid', {
+        jobId: job.id,
+        proposalText: proposal.trim(),
+        bidAmount: totalAmount,
         subtotal,
         taxRate,
         taxAmount,
         totalAmount,
+        estimatedDuration: Number(days),
+        proposedStartDate: start,
         terms: terms.trim() || undefined,
-      };
-      const csrfHeaders = await getCsrfHeaders();
-      const durationValue =
-        typeof estimatedDuration === 'number' ? estimatedDuration : undefined;
-      const startDateValue =
-        proposedStartDate && proposedStartDate.trim() !== ''
-          ? proposedStartDate.trim()
-          : undefined;
-      const requestPayload = {
-        jobId: job.id,
-        bidAmount: totalAmount,
-        proposalText: description.trim(),
-        ...quoteData,
-        ...(durationValue !== undefined && {
-          estimatedDuration: durationValue,
-        }),
-        ...(startDateValue !== undefined && {
-          proposedStartDate: startDateValue,
-        }),
-      };
-      const response = await fetch('/api/contractor/submit-bid', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', ...csrfHeaders },
-        body: JSON.stringify(requestPayload),
+        lineItems: advanced
+          ? lineItems.map((item) => ({
+              description: item.description.trim(),
+              type: item.type,
+              quantity: item.quantity,
+              unitPrice: item.unitPrice,
+              total: linePence(item) / 100,
+              unit: item.unit === 'sqm' ? 'sqm' : undefined,
+              room_id: item.room_id || undefined,
+            }))
+          : undefined,
       });
-
-      if (!response.ok) {
-        let errorData;
-        try {
-          errorData = await response.json();
-        } catch {
-          throw new Error(
-            'Failed to submit bid: ' + (response.statusText || 'Unknown error')
-          );
-        }
-        let errorMessage =
-          errorData.error ||
-          errorData.errorMessages?.[0] ||
-          'Failed to submit bid';
-        if (
-          errorMessage.includes('cannot exceed job budget') ||
-          errorMessage.includes('exceeds job budget')
-        ) {
-          const excessMatch = errorMessage.match(/£(\d+\.?\d*).*£(\d+\.?\d*)/);
-          if (excessMatch) {
-            const b = parseFloat(excessMatch[1]);
-            const bg = parseFloat(excessMatch[2]);
-            const ex = b - bg;
-            errorMessage =
-              'Your total bid amount (£' +
-              b.toFixed(2) +
-              ') exceeds the job budget (£' +
-              bg.toFixed(2) +
-              ') by £' +
-              ex.toFixed(2) +
-              '.';
-            errorMessage +=
-              lineItems.length > 0 || taxAmount > 0
-                ? ' This includes your line items and ' +
-                  taxRate +
-                  '% tax. Please adjust your pricing to stay within the budget.'
-                : ' Please reduce your bid amount to stay within the budget.';
-          }
-        }
-        throw new Error(errorMessage);
+      const data = await response.json().catch(() => null);
+      if (!response.ok || data?.success !== true) {
+        const message =
+          data?.message || data?.errorMessages?.[0] || data?.error;
+        setSubmitError(
+          response.status === 401 || /csrf/i.test(String(message))
+            ? sessionError
+            : response.status < 500 && typeof message === 'string'
+              ? message
+              : 'We couldn’t confirm the bid. Check your bid history before trying again.'
+        );
+        setBusy(false);
+        return;
       }
-
-      const data = await response.json();
-      toast.success(data.message || 'Bid submitted successfully!');
-      setTimeout(() => {
-        router.push('/contractor/bid');
-      }, 1200);
-    } catch (error) {
-      const errorMessage =
-        error instanceof Error ? error.message : 'Failed to submit bid';
-      toast.error(errorMessage, {
-        duration:
-          errorMessage.includes('exceeds') || errorMessage.includes('budget')
-            ? 8000
-            : 5000,
-        style: { maxWidth: '500px' },
-      });
-    } finally {
-      setSubmitting(false);
+      setDirty(false);
+      toast.success(existingBid ? 'Bid updated' : 'Bid submitted');
+      router.push('/contractor/bid');
+    } catch {
+      setSubmitError(
+        'We couldn’t confirm the bid. Your draft is still here. Check your bid history before trying again.'
+      );
+      setBusy(false);
     }
-  };
+  }
 
   return (
-    <ContractorPageWrapper className={isMintEditorial ? 'me-legacy-fit' : ''}>
-      {/* Hero Header — Mint Editorial branch swaps in the canonical
-          .t-h1 treatment so the typography matches the rest of the
-          editorial chrome. The form body below it keeps its existing
-          Tailwind structure; me-legacy-fit on the wrapper maps the
-          colour utilities to the mint palette. */}
-      {isMintEditorial ? (
-        <div
-          className='between'
-          style={{ marginBottom: 22, gap: 16, alignItems: 'flex-start' }}
+    <ContractorPageWrapper className='me-legacy-fit'>
+      <div className='mb-5 flex flex-wrap items-center justify-between gap-2'>
+        <h1 className='text-3xl font-bold tracking-tight sm:text-4xl'>
+          {existingBid ? 'Update your bid' : 'Submit a bid'}
+        </h1>
+        <button
+          type='button'
+          onClick={cancel}
+          disabled={busy}
+          className='min-h-11 rounded-lg px-3 text-sm font-semibold text-[#275848] hover:bg-white'
         >
-          <div className='col' style={{ gap: 4 }}>
-            <h1 className='t-h1'>
-              {existingBid ? 'Update your bid' : 'Submit a bid'}
-            </h1>
-            <p className='t-body'>
-              Set your price, share your approach, and tell the homeowner when
-              you can start.
-            </p>
-          </div>
-          <button onClick={() => router.back()} className='btn btn-ghost'>
-            Cancel
-          </button>
-        </div>
-      ) : (
-        <MotionDiv
-          className='bg-white border border-gray-200 rounded-xl p-8 mb-6'
-          initial={{ opacity: 0, y: -20 }}
-          animate={{ opacity: 1, y: 0 }}
-        >
-          <div className='flex items-start justify-between gap-8'>
-            <div className='flex items-center gap-4'>
-              <div className='w-16 h-16 bg-teal-50 rounded-2xl flex items-center justify-center'>
-                <svg
-                  className='w-9 h-9 text-teal-600'
-                  fill='none'
-                  viewBox='0 0 24 24'
-                  stroke='currentColor'
+          Cancel
+        </button>
+      </div>
+      <BidJobDetailsPanel job={job} rooms={rooms} />
+      <form
+        ref={form}
+        noValidate
+        onSubmit={submit}
+        onChange={() => {
+          setDirty(true);
+          setSubmitError('');
+        }}
+        className='mt-5 grid min-w-0 items-start gap-5 lg:grid-cols-[minmax(0,1.8fr)_minmax(18rem,1fr)]'
+      >
+        <fieldset disabled={busy} className='min-w-0 space-y-5'>
+          <section className={card}>
+            <div className='mb-5 flex flex-wrap items-center justify-between gap-3'>
+              <h2 className='text-xl font-bold'>Your price</h2>
+              <div
+                role='group'
+                aria-label='Quote type'
+                className='flex min-w-0 grow rounded-xl bg-[#edf3ef] p-1 sm:grow-0'
+              >
+                <button
+                  type='button'
+                  className={segment}
+                  aria-pressed={!advanced}
+                  onClick={() => setAdvanced(false)}
                 >
-                  <path
-                    strokeLinecap='round'
-                    strokeLinejoin='round'
-                    strokeWidth={2}
-                    d='M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z'
-                  />
-                </svg>
-              </div>
-              <div>
-                <h1 className='text-4xl font-bold mb-1 text-gray-900'>
-                  {existingBid ? 'Update Your Bid' : 'Submit a Bid'}
-                </h1>
-                <p className='text-gray-600 text-lg'>
-                  Provide your quote and proposal details
-                </p>
+                  <PoundSterling aria-hidden size={16} />
+                  Simple
+                </button>
+                <button
+                  type='button'
+                  className={segment}
+                  aria-pressed={advanced}
+                  onClick={() => setAdvanced(true)}
+                >
+                  <ListChecks aria-hidden size={17} />
+                  Itemised
+                </button>
               </div>
             </div>
-            <button
-              onClick={() => router.back()}
-              className='px-6 py-3 bg-gray-100 text-gray-700 rounded-xl font-semibold hover:bg-gray-200 transition-all'
+            {advanced && (
+              <BidFormAdvancedMode
+                lineItems={lineItems}
+                rooms={rooms}
+                showErrors={attempted}
+                onChange={(items) => {
+                  setItems(items);
+                  setDirty(true);
+                }}
+              />
+            )}
+            <div
+              className={
+                advanced
+                  ? 'mt-4 grid gap-3 sm:grid-cols-2'
+                  : 'grid gap-3 sm:grid-cols-[minmax(0,2fr)_minmax(7rem,1fr)]'
+              }
             >
-              Cancel
-            </button>
-          </div>
-        </MotionDiv>
-      )}
-
-      <div className='w-full space-y-6'>
-        <div className='grid grid-cols-1 lg:grid-cols-3 gap-6'>
-          <div className='lg:col-span-1'>
-            <BidJobDetailsPanel job={job} homeownerName={homeownerName} />
-          </div>
-
-          <div className='lg:col-span-2'>
-            <MotionDiv
-              className='bg-white rounded-2xl border border-gray-200 shadow-sm p-6 space-y-6'
-              variants={fadeIn}
-              initial='initial'
-              animate='animate'
-            >
-              <div className='flex items-center justify-between pb-4 border-b border-gray-200'>
-                <h2 className='text-xl font-bold text-gray-900'>Your Quote</h2>
-                <button
-                  onClick={() => setShowAdvanced(!showAdvanced)}
-                  className='px-4 py-2 bg-gray-100 text-gray-700 rounded-xl font-medium text-sm hover:bg-gray-200 transition-all flex items-center gap-2'
-                >
-                  <svg
-                    className='w-4 h-4'
-                    fill='none'
-                    viewBox='0 0 24 24'
-                    stroke='currentColor'
-                  >
-                    <path
-                      strokeLinecap='round'
-                      strokeLinejoin='round'
-                      strokeWidth={2}
-                      d='M9 7h6m0 10v-3m-3 3h.01M9 17h.01M9 14h.01M12 14h.01M15 11h.01M12 11h.01M9 11h.01M7 21h10a2 2 0 002-2V5a2 2 0 00-2-2H7a2 2 0 00-2 2v14a2 2 0 002 2z'
-                    />
-                  </svg>
-                  {showAdvanced ? 'Simple Quote' : 'Advanced Quote'}
-                </button>
-              </div>
-
-              <AnimatePresence mode='wait'>
-                {!showAdvanced ? (
-                  <MotionDiv
-                    key='simple'
-                    initial={{ opacity: 0, x: -20 }}
-                    animate={{ opacity: 1, x: 0 }}
-                    exit={{ opacity: 0, x: 20 }}
-                    className='space-y-6'
-                  >
-                    <div>
-                      <div className='flex items-center justify-between mb-2'>
-                        <label
-                          htmlFor='bid-amount'
-                          className='block text-sm font-medium text-gray-700'
-                        >
-                          Subtotal before VAT (£) *
-                        </label>
-                        <button
-                          onClick={handleGetPricingSuggestion}
-                          disabled={loadingSuggestion}
-                          className='px-4 py-2 bg-gradient-to-r from-purple-600 to-blue-600 text-white rounded-lg font-medium text-sm hover:from-purple-700 hover:to-blue-700 shadow-sm hover:shadow-md transition-all disabled:opacity-50 flex items-center gap-2'
-                        >
-                          {loadingSuggestion ? (
-                            <>
-                              <div className='w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin' />
-                              <span className='sr-only'>Generating</span>
-                            </>
-                          ) : (
-                            <>
-                              <svg
-                                className='w-4 h-4'
-                                fill='none'
-                                viewBox='0 0 24 24'
-                                stroke='currentColor'
-                              >
-                                <path
-                                  strokeLinecap='round'
-                                  strokeLinejoin='round'
-                                  strokeWidth={2}
-                                  d='M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z'
-                                />
-                              </svg>
-                              AI Pricing Help
-                            </>
-                          )}
-                        </button>
-                      </div>
-                      <div className='relative'>
-                        <span className='pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-gray-500 text-lg leading-none'>
-                          £
-                        </span>
-                        <input
-                          id='bid-amount'
-                          disabled={lineItems.length > 0}
-                          title={
-                            lineItems.length > 0
-                              ? 'Edit the itemised breakdown to change this subtotal.'
-                              : undefined
-                          }
-                          type='number'
-                          value={amount}
-                          onChange={(e) => setAmount(e.target.value)}
-                          placeholder='0.00'
-                          step='0.01'
-                          min='0'
-                          className={`w-full pl-10 pr-4 py-3 border rounded-xl focus:ring-2 focus:ring-teal-500 focus:border-teal-500 text-lg ${!amount ? 'border-gray-300' : 'border-teal-300'}`}
-                          required
-                        />
-                      </div>
-                      {!amount && (
-                        <div className='text-sm text-rose-600 mt-1'>
-                          Bid amount is required
-                        </div>
-                      )}
-                    </div>
-                    {showPricingSuggestion && pricingSuggestion && (
-                      <PricingSuggestionCard
-                        suggestion={pricingSuggestion}
-                        onApplyPrice={handleApplyPricingSuggestion}
-                        onDismiss={handleDismissPricingSuggestion}
-                      />
-                    )}
-                    {amount && parseFloat(amount) > 0 && (
-                      <div className='bg-gray-50 border border-gray-200 rounded-xl p-6'>
-                        <h4 className='text-sm font-medium text-gray-900 mb-4'>
-                          Pricing Breakdown
-                        </h4>
-                        <div className='space-y-3'>
-                          <div className='flex justify-between items-center'>
-                            <span className='text-sm text-gray-600'>
-                              Subtotal before VAT
-                            </span>
-                            <span className='text-sm font-medium text-gray-900'>
-                              £{subtotal.toFixed(2)}
-                            </span>
-                          </div>
-                          <div className='flex justify-between items-center'>
-                            <label htmlFor='basic-tax-rate'>VAT rate (%)</label>
-                            <input
-                              id='basic-tax-rate'
-                              type='number'
-                              min='0'
-                              max='100'
-                              step='0.01'
-                              value={taxRate}
-                              onChange={(e) =>
-                                setTaxRate(Number(e.target.value))
-                              }
-                              className='w-24 border rounded p-2'
-                            />
-                          </div>
-                          <p>VAT: £{taxAmount.toFixed(2)}</p>
-                          <p className='font-semibold'>
-                            Customer total: £{totalAmount.toFixed(2)}
-                          </p>
-                          <div className='flex justify-between items-center'>
-                            <span className='text-sm text-gray-600'>
-                              Platform fee ({platformFeePercentLabel})
-                            </span>
-                            <span className='text-sm font-medium text-rose-600'>
-                              -£{platformFee.toFixed(2)}
-                            </span>
-                          </div>
-                          <div className='pt-3 border-t border-gray-300'>
-                            <div className='flex justify-between items-center'>
-                              <span className='text-base font-semibold text-gray-900'>
-                                Estimated contractor entitlement
-                              </span>
-                              <span className='text-lg font-bold text-emerald-600'>
-                                £{youWillReceive.toFixed(2)}
-                              </span>
-                            </div>
-                          </div>
-                        </div>
-                        <p className='text-xs text-gray-500 mt-4'>
-                          This is an estimate after the platform fee, not a
-                          completed payout. Card processing is charged to the
-                          platform; actual fees and bank payout status are
-                          recorded separately.
-                        </p>
-                      </div>
-                    )}
-                  </MotionDiv>
-                ) : (
-                  <MotionDiv
-                    key='advanced'
-                    initial={{ opacity: 0, x: 20 }}
-                    animate={{ opacity: 1, x: 0 }}
-                    exit={{ opacity: 0, x: -20 }}
-                  >
-                    <BidFormAdvancedMode
-                      lineItems={lineItems}
-                      taxRate={taxRate}
-                      taxAmount={taxAmount}
-                      subtotal={subtotal}
-                      totalAmount={totalAmount}
-                      laborTotal={laborTotal}
-                      materialTotal={materialTotal}
-                      equipmentTotal={equipmentTotal}
-                      platformFeeRate={platformFeeRate}
-                      platformFee={platformFee}
-                      youWillReceive={youWillReceive}
-                      terms={terms}
-                      jobBudget={job.budget}
-                      roomsInScope={roomsInScope}
-                      onAddLineItem={addLineItem}
-                      onUpdateLineItem={updateLineItem}
-                      onRemoveLineItem={removeLineItem}
-                      onTaxRateChange={setTaxRate}
-                      onTermsChange={setTerms}
-                    />
-                  </MotionDiv>
-                )}
-              </AnimatePresence>
-
-              {/* Proposal Description */}
-              <div>
-                <label
-                  htmlFor='bid-description'
-                  className='block text-sm font-medium text-gray-700 mb-2'
-                >
-                  Proposal Description * (minimum 50 characters)
+              {advanced ? (
+                <div className={label}>
+                  Subtotal before VAT
+                  <p className='mt-2 py-3 text-lg tabular-nums'>
+                    {money(subtotal)}
+                  </p>
+                </div>
+              ) : (
+                <label className={label}>
+                  Subtotal before VAT (£)
+                  <input
+                    className={field}
+                    type='text'
+                    inputMode='decimal'
+                    autoComplete='off'
+                    placeholder='0.00'
+                    value={amount}
+                    required
+                    aria-invalid={attempted && !validPrice}
+                    aria-describedby='price-help'
+                    onChange={(e) => {
+                      setAmount(e.target.value.replace(/^£\s*/, ''));
+                      setSuggestion(null);
+                    }}
+                  />
                 </label>
+              )}
+              <label className={label}>
+                VAT rate (%)
+                <input
+                  type='number'
+                  inputMode='decimal'
+                  className={field}
+                  value={rate}
+                  required
+                  step='0.01'
+                  min='0'
+                  max='100'
+                  aria-invalid={attempted && !validRate}
+                  aria-describedby='price-help'
+                  onChange={(e) => {
+                    setRate(e.target.value);
+                    setSuggestion(null);
+                  }}
+                />
+              </label>
+            </div>
+            <div id='price-help' className='mt-2 text-sm text-[#476055]'>
+              <p>Enter 0 if you don’t charge VAT.</p>
+              {attempted && !validPrice && (
+                <p className={errorStyle}>
+                  {advanced
+                    ? 'Check all items and give the quote a positive total.'
+                    : 'Enter a positive price with up to two decimal places.'}
+                </p>
+              )}
+              {attempted && !validRate && (
+                <p className={errorStyle}>
+                  Enter a VAT rate from 0 to 100 with up to two decimal places.
+                </p>
+              )}
+            </div>
+            <div className='mt-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t border-[#deebe4] pt-3'>
+              <span className='py-2 text-sm font-semibold text-[#164e40] lg:hidden'>
+                Homeowner total · {hasPrice ? money(totalAmount) : '—'}
+              </span>
+              {!advanced && (
+                <button
+                  type='button'
+                  className='inline-flex min-h-11 items-center gap-2 rounded-xl bg-[#e6f3ed] px-3 text-sm font-semibold text-[#145441] hover:bg-[#d7eae2]'
+                  onClick={getPricing}
+                  disabled={loading}
+                >
+                  {loading ? (
+                    <Loader2 size={17} aria-hidden className='animate-spin' />
+                  ) : (
+                    <Sparkles size={17} aria-hidden />
+                  )}
+                  {loading ? 'Checking prices…' : 'AI pricing help'}
+                </button>
+              )}
+            </div>
+            {!advanced && priceError && (
+              <p className='mt-2 text-sm text-[#81431a]' role='alert'>
+                {priceError}
+              </p>
+            )}
+            {!advanced && suggestion && validRate && (
+              <div className='mt-4'>
+                <PricingSuggestionCard
+                  suggestion={suggestion}
+                  onApplyPrice={applyPrice}
+                  onDismiss={() => setSuggestion(null)}
+                />
+              </div>
+            )}
+          </section>
+          <section className={card + ' space-y-4'}>
+            <h2 className='text-xl font-bold'>Proposal and timing</h2>
+            <div>
+              <label className={label}>
+                Your proposal
                 <textarea
-                  id='bid-description'
-                  value={description}
-                  onChange={(e) => setDescription(e.target.value)}
-                  placeholder="Explain your approach, timeline, and what's included in your quote..."
-                  rows={6}
-                  className={`w-full px-4 py-3 border rounded-xl focus:ring-2 focus:ring-teal-500 focus:border-teal-500 ${!description ? 'border-gray-300' : description.trim().length < 50 ? 'border-rose-300' : 'border-teal-300'}`}
+                  className={field}
+                  rows={4}
                   maxLength={5000}
                   required
+                  value={proposal}
+                  aria-invalid={attempted && !validProposal}
+                  aria-describedby='proposal-count'
+                  placeholder='Describe the work, materials and any exclusions.'
+                  onChange={(e) => setProposal(e.target.value)}
                 />
-                <div
-                  className={`text-sm mt-1 ${!description ? 'text-rose-600' : description.trim().length < 50 ? 'text-rose-600' : 'text-teal-600'}`}
-                >
-                  {!description ? (
-                    'Description is required'
-                  ) : (
-                    <>
-                      {description.trim().length} / 50 characters minimum
-                      {description.trim().length >= 50 && (
-                        <Check
-                          size={14}
-                          aria-hidden='true'
-                          style={{
-                            display: 'inline',
-                            marginLeft: 4,
-                            verticalAlign: 'text-bottom',
-                          }}
-                        />
-                      )}
-                    </>
-                  )}
-                </div>
-              </div>
-
-              {/* Duration and Start Date */}
-              <div className='grid grid-cols-1 md:grid-cols-2 gap-4'>
-                <div>
-                  <label
-                    htmlFor='bid-duration'
-                    className='block text-sm font-medium text-gray-700 mb-2'
-                  >
-                    Estimated Duration (days) *
-                  </label>
-                  <input
-                    id='bid-duration'
-                    type='number'
-                    value={estimatedDuration}
-                    onChange={(e) => {
-                      const v = e.target.value;
-                      if (v === '') setEstimatedDuration('');
-                      else {
-                        const n = parseInt(v, 10);
-                        setEstimatedDuration(isNaN(n) ? '' : n);
-                      }
-                    }}
-                    placeholder='e.g., 2'
-                    min='1'
-                    max='365'
-                    className='w-full px-4 py-3 border border-gray-300 rounded-xl focus:ring-2 focus:ring-teal-500 focus:border-teal-500'
-                    required
-                  />
-                  <p className='text-xs text-gray-500 mt-1'>
-                    How many days will this job take?
-                  </p>
-                </div>
-                <div>
-                  <label
-                    htmlFor='bid-start-date'
-                    className='block text-sm font-medium text-gray-700 mb-2'
-                  >
-                    Proposed Start Date *
-                  </label>
-                  <input
-                    id='bid-start-date'
-                    type='date'
-                    value={proposedStartDate}
-                    onChange={(e) => setProposedStartDate(e.target.value)}
-                    min={new Date().toISOString().split('T')[0]}
-                    className='w-full px-4 py-3 border border-gray-300 rounded-xl focus:ring-2 focus:ring-teal-500 focus:border-teal-500'
-                    required
-                  />
-                  <p className='text-xs text-gray-500 mt-1'>
-                    When can you start this job?
-                  </p>
-                </div>
-              </div>
-
-              {/* Actions */}
-              <div className='flex items-center justify-end gap-3 pt-4 border-t border-gray-200'>
-                <button
-                  onClick={() => router.back()}
-                  disabled={submitting}
-                  className='px-6 py-3 bg-gray-100 text-gray-700 rounded-xl font-semibold hover:bg-gray-200 transition-all disabled:opacity-50'
-                >
-                  Cancel
-                </button>
-                <button
-                  onClick={(e) => {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    if (!submitting) handleSubmit();
-                    else
-                      toast.error(
-                        'Please wait, your bid is already being submitted...'
-                      );
-                  }}
-                  disabled={submitting || !amount || !description}
-                  type='button'
-                  className='px-6 py-3 bg-teal-600 text-white rounded-xl font-semibold hover:bg-teal-700 shadow-sm hover:shadow-md transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2 cursor-pointer'
-                  style={{
-                    cursor:
-                      submitting || !amount || !description
-                        ? 'not-allowed'
-                        : 'pointer',
-                  }}
-                  aria-label={existingBid ? 'Update Bid' : 'Submit Bid'}
-                  title={
-                    !amount || !description
-                      ? 'Please fill in bid amount and description to submit'
-                      : ''
+              </label>
+              <div
+                id='proposal-count'
+                className='mt-1 flex flex-wrap justify-between gap-2 text-sm text-[#486056]'
+              >
+                <span
+                  className={
+                    attempted && !validProposal ? 'text-[#a13325]' : ''
                   }
                 >
-                  {submitting ? (
-                    <>
-                      <div className='w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin' />
-                      Submitting...
-                    </>
+                  {validProposal ? (
+                    <span className='inline-flex items-center gap-1'>
+                      <Check aria-hidden size={16} />
+                      Minimum met
+                    </span>
+                  ) : count ? (
+                    `${50 - count} more ${count === 49 ? 'character' : 'characters'} needed`
                   ) : (
-                    <>
-                      <svg
-                        className='w-5 h-5'
-                        fill='none'
-                        viewBox='0 0 24 24'
-                        stroke='currentColor'
-                      >
-                        <path
-                          strokeLinecap='round'
-                          strokeLinejoin='round'
-                          strokeWidth={2}
-                          d='M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z'
-                        />
-                      </svg>
-                      {existingBid ? 'Update Bid' : 'Submit Bid'}
-                    </>
+                    'At least 50 characters'
                   )}
-                </button>
+                </span>
+                <span>{count} / 5,000</span>
               </div>
-            </MotionDiv>
+            </div>
+            <div className='grid gap-4 sm:grid-cols-2'>
+              <div>
+                <label className={label}>
+                  Proposed start date
+                  <input
+                    type='date'
+                    className={field}
+                    value={start}
+                    onChange={(e) => setStart(e.target.value)}
+                    min={today}
+                    required
+                    aria-invalid={attempted && !validStart}
+                  />
+                </label>
+                {attempted && !validStart && (
+                  <p className={errorStyle}>Choose today or a future date.</p>
+                )}
+              </div>
+              <div>
+                <label className={label}>
+                  Duration (days)
+                  <input
+                    type='number'
+                    inputMode='numeric'
+                    className={field}
+                    value={days}
+                    onChange={(e) => setDays(e.target.value)}
+                    min={1}
+                    max={365}
+                    step={1}
+                    placeholder='e.g. 2'
+                    required
+                    aria-invalid={attempted && !validDays}
+                  />
+                </label>
+                {attempted && !validDays && (
+                  <p className={errorStyle}>Enter 1 to 365 whole days.</p>
+                )}
+              </div>
+            </div>
+            <details open={!!existingBid?.terms}>
+              <summary className='cursor-pointer py-3 text-sm font-semibold text-[#185a48]'>
+                Additional terms (optional)
+              </summary>
+              <textarea
+                className={field}
+                aria-label='Additional terms'
+                maxLength={2000}
+                rows={3}
+                value={terms}
+                onChange={(e) => setTerms(e.target.value)}
+                placeholder='Warranty, materials or other conditions'
+              />
+            </details>
+          </section>
+        </fieldset>
+        <aside className={card + ' lg:sticky lg:top-5'}>
+          <h2 className='mb-5 flex items-center gap-2 text-xl font-bold'>
+            <ReceiptText aria-hidden size={21} className='text-[#17604f]' />
+            Bid summary
+          </h2>
+          <div className='space-y-3 text-sm tabular-nums [overflow-wrap:anywhere]'>
+            <div className='flex flex-wrap justify-between gap-1'>
+              <span>Subtotal</span>
+              <strong>{validPrice ? money(subtotal) : '—'}</strong>
+            </div>
+            <div className='flex flex-wrap justify-between gap-1'>
+              <span>VAT{validRate ? ' (' + taxRate + '%)' : ''}</span>
+              <strong>{hasPrice ? money(taxAmount) : '—'}</strong>
+            </div>
+            <div
+              className='rounded-xl bg-[#155547] p-4 text-white'
+              aria-live='polite'
+            >
+              <p className='font-medium'>Homeowner total</p>
+              <p className='mt-1 text-3xl font-bold tracking-tight'>
+                {hasPrice ? money(totalAmount) : '—'}
+              </p>
+            </div>
+            <div className='flex flex-wrap justify-between gap-2 pt-2'>
+              <span>
+                Platform fee ({formatPlatformFeePercent(platformFeeRate)})
+              </span>
+              <span>{hasPrice ? '−' + money(platformFee) : '—'}</span>
+            </div>
+            <div className='flex flex-wrap justify-between gap-2 border-t border-[#dce8e1] pt-3 text-base font-bold'>
+              <span>After platform fee</span>
+              <span>{hasPrice ? money(netToContractor) : '—'}</span>
+            </div>
+            <p className='text-sm leading-relaxed text-[#486056]'>
+              Includes any VAT you charge. The minimum fee is 50p, capped at the
+              bid amount.
+            </p>
           </div>
-        </div>
-      </div>
+          {attempted && !valid && (
+            <p role='alert' className={errorStyle}>
+              Check the highlighted fields before sending.
+            </p>
+          )}
+          {submitError && (
+            <p role='alert' className={errorStyle}>
+              {submitError}
+            </p>
+          )}
+          <button
+            type='submit'
+            disabled={busy}
+            aria-label={button}
+            className='mt-5 flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#17604f] px-4 py-3 font-bold text-white hover:bg-[#124638] disabled:opacity-70'
+          >
+            <Send aria-hidden size={17} />
+            {busy ? 'Sending…' : existingBid ? 'Update bid' : 'Submit bid'}
+          </button>
+        </aside>
+      </form>
     </ContractorPageWrapper>
   );
 }

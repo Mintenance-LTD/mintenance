@@ -17,6 +17,7 @@ vi.mock('@/lib/csrf-client', () => ({
 }));
 vi.mock('next/image', () => ({
   default: ({ src, alt }: { src: string; alt: string }) => (
+    // eslint-disable-next-line @next/next/no-img-element -- lightweight next/image test double
     <img src={src} alt={alt} />
   ),
 }));
@@ -136,7 +137,12 @@ it.each([
     fireEvent.click(
       screen.getByRole('button', { name: `Create ${label} report` })
     );
-    expect(screen.getByLabelText('Inspection type')).toHaveValue(kind);
+    expect(
+      screen.getByRole('button', {
+        name: `Create ${label} report`,
+        pressed: true,
+      })
+    ).toBeVisible();
     fireEvent.change(screen.getByLabelText('Report title'), {
       target: { value: 'Condition record' },
     });
@@ -181,7 +187,12 @@ it('keeps written observations when changing inspection type and lets the user c
     screen.getByRole('button', { name: 'Create Check-out report' })
   );
   expect(screen.getByLabelText('Observations')).toHaveValue('Existing notes');
-  expect(screen.getByLabelText('Inspection type')).toHaveValue('check_out');
+  expect(
+    screen.getByRole('button', {
+      name: 'Create Check-out report',
+      pressed: true,
+    })
+  ).toBeVisible();
   fireEvent.click(screen.getByRole('button', { name: 'Cancel report' }));
   expect(confirm).toHaveBeenCalledWith(
     expect.stringContaining('Leave without saving?')
@@ -319,14 +330,20 @@ it('filters all-room albums by room and date and resets the date when changing r
 });
 it('uploads to the selected room with CSRF, locks room changes and refreshes after confirmation', async () => {
   const pending = deferred<ReturnType<typeof response>>();
+  const bedroom = {
+    ...photo,
+    id: 'bed',
+    room_type: 'bedroom',
+    file_name: 'Bedroom.png',
+  };
   let uploaded = false;
   request.mockImplementation(async (_url, options) =>
     options?.method === 'POST'
       ? pending.promise
       : response({
           photos: uploaded
-            ? [photo, { ...photo, id: 'new', file_name: 'New.png' }]
-            : [photo],
+            ? [photo, bedroom, { ...photo, id: 'new', file_name: 'New.png' }]
+            : [photo, bedroom],
         })
   );
   render(<RoomPhotoGallery propertyId='property' />);

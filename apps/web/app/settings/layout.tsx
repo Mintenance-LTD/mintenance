@@ -1,3 +1,4 @@
+import DashboardLayout from '@/app/dashboard/layout';
 import type { Metadata } from 'next';
 import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
@@ -38,5 +39,7 @@ export default async function SettingsLayout({
     redirect('/login?redirect=/settings');
   }
 
+  if (user.role === 'homeowner')
+    return <DashboardLayout>{children}</DashboardLayout>;
   return <>{children}</>;
 }

@@ -43,13 +43,26 @@ export const ContractorLocationSection: React.FC<Props> = ({
       latitude: Number.NaN,
       longitude: Number.NaN,
     },
-    autoStartIfPermitted: true,
+    autoStartIfPermitted: false,
   });
 
   return (
     <View>
-      <Text style={styles.sectionEyebrow}>Location tracking</Text>
+      <Text style={styles.sectionEyebrow}>Live location</Text>
 
+      {!hasArrived && !isTracking && hasDestination && (
+        <Text
+          style={{
+            fontSize: 14,
+            lineHeight: 21,
+            color: me.ink2,
+            marginBottom: 12,
+          }}
+        >
+          Start a trip to share your live location with the homeowner. You can
+          stop sharing here at any time.
+        </Text>
+      )}
       {error && <Text style={styles.errorText}>{error}</Text>}
 
       {hasArrived ? (
@@ -95,10 +108,10 @@ export const ContractorLocationSection: React.FC<Props> = ({
               style={styles.stopButton}
               onPress={() => stopTracking()}
               accessibilityRole='button'
-              accessibilityLabel='Stop tracking'
+              accessibilityLabel='Stop sharing location'
             >
               <Ionicons name='stop-circle-outline' size={16} color={me.errFg} />
-              <Text style={styles.stopButtonText}>Stop</Text>
+              <Text style={styles.stopButtonText}>Stop sharing</Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -108,11 +121,18 @@ export const ContractorLocationSection: React.FC<Props> = ({
           onPress={() => startTracking({ createTrip: true })}
           disabled={!hasDestination}
           accessibilityRole='button'
-          accessibilityLabel='Going to site'
+          accessibilityState={{ disabled: !hasDestination }}
+          accessibilityLabel={
+            hasDestination
+              ? 'Start trip and share location'
+              : 'Job location unavailable'
+          }
         >
           <Ionicons name='navigate' size={18} color={me.onBrand} />
           <Text style={styles.startButtonText}>
-            {hasDestination ? 'Going to site' : 'Job location unavailable'}
+            {hasDestination
+              ? 'Start trip and share location'
+              : 'Job location unavailable'}
           </Text>
         </TouchableOpacity>
       )}
@@ -198,11 +218,9 @@ const styles = StyleSheet.create({
     color: me.ink,
     letterSpacing: me.displayTracking,
   },
-  trackingActions: {
-    flexDirection: 'row',
-    gap: 10,
-  },
+  trackingActions: { flexWrap: 'wrap', flexDirection: 'row', gap: 10 },
   arrivedButton: {
+    minHeight: 44,
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
@@ -218,6 +236,7 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   stopButton: {
+    minHeight: 44,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
@@ -248,6 +267,8 @@ const styles = StyleSheet.create({
     opacity: 0.5,
   },
   startButtonText: {
+    flexShrink: 1,
+    textAlign: 'center',
     color: me.onBrand,
     fontSize: 15,
     fontWeight: '700',

@@ -20,11 +20,22 @@ export async function getContractorStats(
           : '< 4h';
 
     // Map today's scheduled jobs to the mobile format
-    const scheduledJobs: ScheduledJob[] = (
-      stats.todaysAppointments as DatabaseTodaysJobRow[]
-    ).map((job) => ({
-      time: new Date(job.scheduled_start_date).toLocaleTimeString('en-US', {
-        hour: 'numeric',
+    const appointments = (stats.todaysAppointments as DatabaseTodaysJobRow[])
+      .slice()
+      .sort(
+        (a, b) =>
+          Date.parse(a.scheduled_start_date) -
+          Date.parse(b.scheduled_start_date)
+      );
+    const now = Date.now();
+    const nextIndex = appointments.findIndex(
+      (job) =>
+        job.status !== 'in_progress' &&
+        Date.parse(job.scheduled_start_date) >= now
+    );
+    const scheduledJobs: ScheduledJob[] = appointments.map((job) => ({
+      time: new Date(job.scheduled_start_date).toLocaleTimeString('en-GB', {
+        hour: '2-digit',
         minute: '2-digit',
       }),
       client:
@@ -33,6 +44,8 @@ export async function getContractorStats(
       location: job.location,
       type: job.title,
       jobId: job.id,
+      homeownerId: job.homeowner_id,
+      status: job.status,
     }));
 
     return {
@@ -45,25 +58,13 @@ export async function getContractorStats(
       responseTime,
       successRate: stats.successRate,
       todaysAppointments: scheduledJobs.length,
-      nextAppointment: scheduledJobs[0],
+      nextAppointment: scheduledJobs[nextIndex],
       todaysJobs: scheduledJobs,
     };
   } catch (error) {
     const errorInstance =
       error instanceof Error ? error : new Error(String(error));
     logger.error('Error fetching contractor stats:', errorInstance);
-    // Return default values on error
-    return {
-      activeJobs: 0,
-      monthlyEarnings: 0,
-      rating: 0,
-      completedJobs: 0,
-      totalJobs: 0,
-      totalJobsCompleted: 0,
-      responseTime: '< 2h',
-      successRate: 0,
-      todaysAppointments: 0,
-      todaysJobs: [],
-    };
+    throw errorInstance;
   }
 }

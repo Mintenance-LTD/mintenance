@@ -280,7 +280,7 @@ describe('Input', () => {
       );
 
       const input = getByTestId('test-input');
-      expect(input.props.placeholderTextColor).toBe(me.ink4);
+      expect(input.props.placeholderTextColor).toBe(me.ink2);
     });
 
     it('should use variant-specific placeholder color for filled variant', () => {
@@ -551,7 +551,7 @@ describe('Input', () => {
       );
 
       const input = getByTestId('test-input');
-      expect(input.props.placeholderTextColor).toBe(me.ink4);
+      expect(input.props.placeholderTextColor).toBe(me.ink2);
     });
 
     it('should fallback to theme color when variant color is undefined', () => {

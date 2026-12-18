@@ -8,11 +8,70 @@
  */
 
 import React from 'react';
-import { Text, View, StyleSheet } from 'react-native';
+import {
+  Platform,
+  Text,
+  View,
+  StyleSheet,
+  type TextInput,
+  type TextInputProps,
+} from 'react-native';
 import { Input } from '../../../components/ui/Input';
 import { PasswordStrengthBar } from '../../../components/ui/PasswordStrengthBar';
 import { TermsSection } from './TermsSection';
 import { me } from '../../../design-system/mint-editorial';
+
+// Keep AutoFill's suggestion compatible with our symbol requirement.
+const passwordRules =
+  'minlength: 8; required: upper; required: lower; required: digit; required: [@$!%*?&];';
+
+// The meter changes after every key. Keep that render out of the native
+// iPhone editor so that UIKit retains the selection and marked text.
+const SecureInput = React.memo(Input);
+
+function useSecureInput(
+  value: string,
+  onChangeText: (text: string) => void,
+  validate: (text?: string) => void,
+  next?: React.RefObject<TextInput | null>
+): TextInputProps {
+  const initial = React.useRef(value);
+  const callbacks = React.useRef({ onChangeText, validate });
+  React.useLayoutEffect(() => {
+    callbacks.current = { onChangeText, validate };
+  }, [onChangeText, validate]);
+
+  const nativeInput = React.useMemo<TextInputProps>(() => {
+    // Seed a revisited step once. An empty seed should leave the editor
+    // completely native on first entry, including during AutoFill.
+    let latest = initial.current;
+    const commit = (text: string) => {
+      if (text === latest) return;
+      latest = text;
+      callbacks.current.onChangeText(text);
+    };
+    return {
+      defaultValue: initial.current || undefined,
+      onChangeText: commit,
+      onSubmitEditing: ({ nativeEvent }) => {
+        commit(nativeEvent.text);
+        next?.current?.focus();
+      },
+      onEndEditing: ({ nativeEvent: { text } }) => {
+        commit(text);
+        callbacks.current.validate(text);
+      },
+    };
+  }, [next]);
+
+  if (Platform.OS === 'ios') return nativeInput;
+  return {
+    value,
+    onChangeText,
+    onBlur: () => validate(),
+    onSubmitEditing: next ? () => next.current?.focus() : undefined,
+  };
+}
 
 interface WizardStep1IdentityProps {
   email: string;
@@ -29,8 +88,8 @@ interface WizardStep1IdentityProps {
   onChangePassword: (value: string) => void;
   onChangeConfirmPassword: (value: string) => void;
   onBlurEmail: () => void;
-  onBlurPassword: () => void;
-  onBlurConfirmPassword: () => void;
+  onBlurPassword: (text?: string) => void;
+  onBlurConfirmPassword: (text?: string) => void;
   onTogglePasswordVisibility: () => void;
   onToggleTerms: () => void;
   onShowTerms: () => void;
@@ -55,6 +114,20 @@ export const WizardStep1Identity: React.FC<WizardStep1IdentityProps> = ({
   onShowTerms,
   onShowPrivacy,
 }) => {
+  const passwordRef = React.useRef<TextInput>(null);
+  const confirmRef = React.useRef<TextInput>(null);
+  const passwordInput = useSecureInput(
+    password,
+    onChangePassword,
+    onBlurPassword,
+    confirmRef
+  );
+  const confirmationInput = useSecureInput(
+    confirmPassword,
+    onChangeConfirmPassword,
+    onBlurConfirmPassword
+  );
+
   return (
     <View>
       <Text style={styles.stepHeading}>Account Details</Text>
@@ -64,8 +137,11 @@ export const WizardStep1Identity: React.FC<WizardStep1IdentityProps> = ({
 
       <Input
         mint
-        testID='email-input'
+        testID='registration-email-input'
         label='Email'
+        returnKeyType='next'
+        submitBehavior='submit'
+        onSubmitEditing={() => passwordRef.current?.focus()}
         placeholder='you@example.com'
         value={email}
         onChangeText={onChangeEmail}
@@ -76,7 +152,7 @@ export const WizardStep1Identity: React.FC<WizardStep1IdentityProps> = ({
         autoCapitalize='none'
         autoCorrect={false}
         accessibilityHint='Enter your email address for account creation'
-        textContentType='emailAddress'
+        textContentType={Platform.OS === 'ios' ? 'username' : 'emailAddress'}
         autoComplete='email'
         variant='outline'
         size='lg'
@@ -85,43 +161,61 @@ export const WizardStep1Identity: React.FC<WizardStep1IdentityProps> = ({
         containerStyle={styles.fieldSpacing}
       />
 
-      <Input
+      <SecureInput
         mint
-        testID='password-input'
+        testID='registration-password-input'
+        ref={passwordRef}
         label='Password'
+        autoCapitalize='none'
+        autoCorrect={false}
+        spellCheck={false}
+        returnKeyType='next'
+        submitBehavior='submit'
         placeholder='Create a password'
-        value={password}
-        onChangeText={onChangePassword}
-        onBlur={onBlurPassword}
+        {...passwordInput}
         errorText={errors.password}
         leftIcon='lock-closed-outline'
         rightIcon={passwordVisible ? 'eye-off-outline' : 'eye-outline'}
         onRightIconPress={onTogglePasswordVisibility}
+        rightIconAccessibilityLabel={
+          passwordVisible ? 'Hide password' : 'Show password'
+        }
         secureTextEntry={!passwordVisible}
         accessibilityHint='Create a secure password with at least 8 characters'
         textContentType='newPassword'
-        autoComplete='password-new'
+        passwordRules={passwordRules}
+        autoComplete='new-password'
         variant='outline'
         size='lg'
         fullWidth
         required
       />
-      <PasswordStrengthBar password={password} />
+      {/* Keep the meter mounted and the confirmation field stationary from
+          the first keystroke while the iOS secure editor has focus. */}
+      <PasswordStrengthBar
+        password={password}
+        showGuidance={Platform.OS === 'ios'}
+      />
 
-      <Input
+      <SecureInput
         mint
         testID='confirm-password-input'
+        ref={confirmRef}
         label='Confirm Password'
+        autoCapitalize='none'
+        autoCorrect={false}
+        spellCheck={false}
+        returnKeyType='done'
+        submitBehavior='blurAndSubmit'
         placeholder='Re-enter password'
-        value={confirmPassword}
-        onChangeText={onChangeConfirmPassword}
-        onBlur={onBlurConfirmPassword}
+        {...confirmationInput}
         errorText={errors.confirmPassword}
         leftIcon='lock-closed-outline'
         secureTextEntry
         accessibilityHint='Re-enter your password to confirm it matches'
         textContentType='newPassword'
-        autoComplete='password-new'
+        passwordRules={passwordRules}
+        autoComplete='new-password'
         variant='outline'
         size='lg'
         fullWidth

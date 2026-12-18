@@ -398,14 +398,14 @@ const useJobsMapViewModel = (): JobsMapViewModel => {
   const filteredJobs = jobs.filter((j) => {
     if (
       selectedCategory &&
-      j.category.toLowerCase() !== selectedCategory.toLowerCase()
+      (j.category ?? '').toLowerCase() !== selectedCategory.toLowerCase()
     )
       return false;
     if (searchQuery) {
       const q = searchQuery.toLowerCase();
       return (
         j.title.toLowerCase().includes(q) ||
-        j.category.toLowerCase().includes(q)
+        (j.category ?? '').toLowerCase().includes(q)
       );
     }
     return true;

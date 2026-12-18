@@ -345,10 +345,12 @@ export async function checkPasswordBreach(password: string): Promise<{
           'User-Agent': 'Mintenance-Security-Check',
           'Add-Padding': 'true',
         },
+        redirect: 'error',
+        cache: 'no-store',
         signal: controller.signal,
       }
     );
-    if (!response.ok) {
+    if (response.status !== 200 || response.redirected) {
       logger.warn('Could not check password breach status', {
         status: response.status,
       });
@@ -357,7 +359,12 @@ export async function checkPasswordBreach(password: string): Promise<{
     const text = await response.text();
     const lines = text.trim().split(/\r?\n/);
     // A proxy error page or truncated/malformed response is not a clean result.
-    if (!lines.every((line) => /^[A-F0-9]{35}:\d+$/i.test(line))) {
+    // Padded ranges have at least 800 records. Current ranges can exceed
+    // 1,000. Never treat a short, partial or padding-only range as clean.
+    if (text.length > 512_000 || lines.length < 800 ||
+        !lines.every((line) => /^[A-F0-9]{35}:\d{1,12}$/i.test(line)) ||
+        !lines.some((line) => Number(line.slice(36)) > 0) ||
+        new Set(lines.map((line) => line.slice(0,35).toUpperCase())).size !== lines.length) {
       return { checked: false, isBreached: false };
     }
     for (const line of lines) {

@@ -64,6 +64,10 @@ vi.mock('@/lib/api/supabaseServer', () => ({
           s.queries(table, column, value);
           return q;
         },
+        is: (column: string, value: null) => {
+          s.queries(table, column, value);
+          return q;
+        },
         single: async () => result(),
         maybeSingle: async () => result(),
         order: async () => result(),
@@ -102,6 +106,8 @@ it.each(['mint-editorial', 'default'])(
       })
     );
     expect(s.queries).toHaveBeenCalledWith('jobs', 'homeowner_id', 'owner');
+    expect(s.queries).toHaveBeenCalledWith('jobs', 'deleted_at', null);
+    expect(s.queries).not.toHaveBeenCalledWith('jobs', 'archived_at', null);
     expect(s.queries).toHaveBeenCalledWith('jobs', 'property_id', 'property');
   }
 );
@@ -130,6 +136,8 @@ it.each(['viewer', 'manager', 'admin'])(
       'accepted'
     );
     expect(s.queries).toHaveBeenCalledWith('jobs', 'homeowner_id', 'owner');
+    expect(s.queries).toHaveBeenCalledWith('jobs', 'deleted_at', null);
+    expect(s.queries).not.toHaveBeenCalledWith('jobs', 'archived_at', null);
     expect(s.queries).toHaveBeenCalledWith(
       'recurring_schedules',
       'owner_id',

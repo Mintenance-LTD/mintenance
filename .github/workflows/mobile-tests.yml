@@ -2,6 +2,12 @@ name: Mobile App Testing
 
 on:
   workflow_dispatch:
+    inputs:
+      intel_simulator:
+        description: Use a standard Intel Mac if hosted ARM simulators are unavailable
+        required: false
+        type: boolean
+        default: false
   push:
     branches: [main, develop]
     paths:
@@ -16,7 +22,7 @@ on:
       - 'packages/**'
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name == 'workflow_dispatch' && github.sha || 'automatic' }}
   cancel-in-progress: true
 
 # Repo default GITHUB_TOKEN is read-only; the quality-gate job posts a PR
@@ -286,6 +292,7 @@ jobs:
     timeout-minutes: 60
     env:
       MINTENANCE_AGENCY_DEVICE_QA: '1'
+      MOBILE_E2E_AUTH_FIRST: '1'
       EXPO_PUBLIC_ENVIRONMENT: staging
       EXPO_PUBLIC_USE_MOCK: 'false'
       EXPO_PUBLIC_ENABLE_CRASH_REPORTING: 'false'
@@ -316,6 +323,20 @@ jobs:
         with:
           # The action defaults to the retired "tools" SDK package.
           packages: platform-tools
+      - name: Install the React Native NDK before starting Gradle
+        timeout-minutes: 8
+        run: |
+          # Let sdkmanager validate its own downloads. Retry a broken
+          # archive here, never an app build or a failed device assertion.
+          ndk=$(awk -F '"' '/^ndkVersion = / {print $2}' node_modules/react-native/gradle/libs.versions.toml)
+          [[ "$ndk" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 1
+          for attempt in 1 2 3; do
+            if sdkmanager --install "ndk;$ndk" && test -x "$ANDROID_HOME/ndk/$ndk/ndk-build"; then
+              exit 0
+            fi
+            if [[ "$attempt" == 3 ]]; then exit 1; fi
+            sleep $((attempt * 10))
+          done
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | \
@@ -327,43 +348,53 @@ jobs:
           npx expo prebuild --no-install --platform android
           node e2e/prepare-android.cjs
           npx detox build -C ./e2e/detox.ci.cjs -c android.att.release
+          (cd android && ./gradlew --stop)
       - name: Run E2E tests
         env:
           MOBILE_E2E_HOMEOWNER_EMAIL: ${{ secrets.MOBILE_E2E_HOMEOWNER_EMAIL }}
           MOBILE_E2E_HOMEOWNER_PASSWORD: ${{ secrets.MOBILE_E2E_HOMEOWNER_PASSWORD }}
           MOBILE_E2E_CONTRACTOR_EMAIL: ${{ secrets.MOBILE_E2E_CONTRACTOR_EMAIL }}
           MOBILE_E2E_CONTRACTOR_PASSWORD: ${{ secrets.MOBILE_E2E_CONTRACTOR_PASSWORD }}
+          MOBILE_E2E_PHOTO_HOMEOWNER_EMAIL: ${{ secrets.MOBILE_E2E_PHOTO_HOMEOWNER_EMAIL }}
+          MOBILE_E2E_PHOTO_HOMEOWNER_PASSWORD: ${{ secrets.MOBILE_E2E_PHOTO_HOMEOWNER_PASSWORD }}
+          MOBILE_E2E_PHOTO_CONTRACTOR_EMAIL: ${{ secrets.MOBILE_E2E_PHOTO_CONTRACTOR_EMAIL }}
+          MOBILE_E2E_PHOTO_CONTRACTOR_PASSWORD: ${{ secrets.MOBILE_E2E_PHOTO_CONTRACTOR_PASSWORD }}
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0 (2026-07-27: old pin no longer resolves upstream)
         with:
           api-level: 34
-          target: google_apis
+          # Match the installed-APK check. Keep the test runner responsive
+          # while Gradle's build cache and instrumentation are resident.
+          target: default
+          ram-size: 3072M
+          cores: 2
           arch: x86_64
           profile: pixel_7 # was pixel_8 — id no longer in the runner SDK device list (2026-07-27)
           disable-animations: true
           # Never restore or save a signed-in emulator's writable disk.
           force-avd-creation: true
           script: |
+            adb -e wait-for-device
             adb -e shell svc power stayon true
             adb -e shell input keyevent KEYCODE_WAKEUP
             adb -e shell input keyevent KEYCODE_HOME
+            python3 scripts/ci/smoke-android-qa.py --detox
             cd apps/mobile && node e2e/with-fixtures.cjs npx detox test -C ./e2e/detox.ci.cjs -c android.att.release
-      - name: Upload artifacts
-        if: always()
-        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
-        with:
-          name: detox-android-results
-          path: apps/mobile/artifacts/
-          retention-days: 7
+      # Raw Detox artifacts can contain signed-in screens and device logs.
+      # Keep only the job result and sanitised diagnostics.
 
   e2e-ios:
     name: E2E Tests (iOS)
-    runs-on: macos-latest
+    # Keep both architectures on the same macOS generation.
+    runs-on: ${{ inputs.intel_simulator && 'macos-15-intel' || 'macos-15' }}
     needs: [unit-tests, e2e-secrets-gate]
     # Draft PRs run JavaScript tests without compiling native apps.
     if: (github.event_name != 'pull_request' || github.event.pull_request.draft == false) && needs.e2e-secrets-gate.outputs.has-staging == 'true' && (github.ref == 'refs/heads/main' || github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch')
-    timeout-minutes: 90
+    timeout-minutes: ${{ github.event_name == 'workflow_dispatch' && 180 || 90 }}
     env:
       MINTENANCE_AGENCY_DEVICE_QA: '1'
+      # Run all suites together on manual iOS checks. Any failed case
+      # still fails Jest, the device job and the release quality gate.
+      MOBILE_E2E_AUTH_FIRST: ${{ github.event_name == 'workflow_dispatch' && '0' || '1' }}
       EXPO_PUBLIC_ENVIRONMENT: staging
       EXPO_PUBLIC_USE_MOCK: 'false'
       EXPO_PUBLIC_ENABLE_CRASH_REPORTING: 'false'
@@ -387,10 +418,17 @@ jobs:
       - run: npm run build:packages
       - name: Select an installed iPhone simulator
         run: |
+          defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool NO
           xcodebuild -version
           udid=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; print(next(d["udid"] for devices in json.load(sys.stdin)["devices"].values() for d in devices if d["name"].startswith("iPhone")))')
           echo "DETOX_IOS_UDID=$udid" >> "$GITHUB_ENV"
-          brew tap wix/brew
+          # Runner DNS can fail during the initial GitHub clone. Keep
+          # retries limited to dependency setup, before any tests start.
+          for attempt in 1 2 3; do
+            if brew tap wix/brew; then break; fi
+            if [[ "$attempt" == 3 ]]; then exit 1; fi
+            sleep $((attempt * 10))
+          done
           brew trust --formula wix/brew/applesimutils
           brew install wix/brew/applesimutils
       - name: Generate iOS native project
@@ -401,20 +439,40 @@ jobs:
       - name: Build iOS app
         working-directory: apps/mobile
         run: npx detox build -C ./e2e/detox.ci.cjs -c ios.sim.release
+      - name: Wait for the clean iPhone simulator before starting the Jest clock
+        id: ios_boot
+        timeout-minutes: 10
+        run: xcrun simctl bootstatus "$DETOX_IOS_UDID" -b
+      - name: Exercise the simulator software keyboard on a fresh staging install
+        if: github.event_name == 'workflow_dispatch'
+        timeout-minutes: 16
+        run: |
+          set -eo pipefail
+          xcrun simctl install "$DETOX_IOS_UDID" apps/mobile/ios/build/Build/Products/Release-iphonesimulator/Mintenance.app
+          if ! ruby -rxcodeproj -e 'exit' 2>/dev/null; then
+            gem install --user-install --no-document xcodeproj -v 1.27.0
+          fi
+          ruby scripts/ci/registration-keyboard.rb
+          cd "$RUNNER_TEMP/KeyboardProbe"
+          # Do not upload or print raw attachments or view hierarchies.
+          xcodebuild test -project KeyboardProbe.xcodeproj -scheme KeyboardProbe \
+            -destination "platform=iOS Simulator,id=$DETOX_IOS_UDID" \
+            -parallel-testing-enabled NO -maximum-test-execution-time-allowance 420 \
+            2>&1 | awk '/^Mint QA / || /RegistrationKeyboard.swift:[0-9]+: error:/{print substr($0,1,150)}'
       - run: node e2e/with-fixtures.cjs npx detox test -C ./e2e/detox.ci.cjs -c ios.sim.release
+        if: "!cancelled() && steps.ios_boot.outcome == 'success'"
         env:
           MOBILE_E2E_HOMEOWNER_EMAIL: ${{ secrets.MOBILE_E2E_HOMEOWNER_EMAIL }}
           MOBILE_E2E_HOMEOWNER_PASSWORD: ${{ secrets.MOBILE_E2E_HOMEOWNER_PASSWORD }}
           MOBILE_E2E_CONTRACTOR_EMAIL: ${{ secrets.MOBILE_E2E_CONTRACTOR_EMAIL }}
           MOBILE_E2E_CONTRACTOR_PASSWORD: ${{ secrets.MOBILE_E2E_CONTRACTOR_PASSWORD }}
+          MOBILE_E2E_PHOTO_HOMEOWNER_EMAIL: ${{ secrets.MOBILE_E2E_PHOTO_HOMEOWNER_EMAIL }}
+          MOBILE_E2E_PHOTO_HOMEOWNER_PASSWORD: ${{ secrets.MOBILE_E2E_PHOTO_HOMEOWNER_PASSWORD }}
+          MOBILE_E2E_PHOTO_CONTRACTOR_EMAIL: ${{ secrets.MOBILE_E2E_PHOTO_CONTRACTOR_EMAIL }}
+          MOBILE_E2E_PHOTO_CONTRACTOR_PASSWORD: ${{ secrets.MOBILE_E2E_PHOTO_CONTRACTOR_PASSWORD }}
         working-directory: apps/mobile
-      - name: Upload artifacts
-        if: always()
-        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
-        with:
-          name: detox-ios-results
-          path: apps/mobile/artifacts/
-          retention-days: 7
+      # Raw Detox artifacts can contain signed-in screens and device logs.
+      # Keep only the job result and sanitised diagnostics.
 
   test-summary:
     name: Test Summary
@@ -433,7 +491,7 @@ jobs:
         run: |
           echo "# 📊 Mobile Test Suite Results" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
-          echo "✅ All test jobs completed" >> $GITHUB_STEP_SUMMARY
+          echo "Results for each test job" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
           echo "## Test Jobs Status:" >> $GITHUB_STEP_SUMMARY
           echo "- Unit Tests: ${{ needs.unit-tests.result }}" >> $GITHUB_STEP_SUMMARY
@@ -488,7 +546,8 @@ jobs:
             ${statusEmoji(e2eAndroid)} **E2E Android**: ${e2eAndroid}
             ${statusEmoji(e2eIos)} **E2E iOS**: ${e2eIos}
 
-            ${unitTests === 'success' && integrationTests === 'success' && serviceTests === 'success'
+            ${unitTests === 'success' && integrationTests === 'success' && serviceTests === 'success' &&
+              [e2eAndroid, e2eIos].every(status => ['success', 'skipped'].includes(status))
               ? '✅ Required tests passed. Native tests may be skipped; this does not authorize a build or release.'
               : '❌ Some tests failed. Please fix the issues before merging.'}
             `;

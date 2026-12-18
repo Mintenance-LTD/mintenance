@@ -1,3 +1,4 @@
+import { Picker } from '@react-native-picker/picker';
 /**
  * JobPostingScreen tests.
  *
@@ -115,11 +116,12 @@ describe('JobPostingScreen', () => {
     jest.clearAllMocks();
   });
 
-  const renderJobPostingScreen = () => {
+  const renderJobPostingScreen = (presetCategory?: string) => {
     const queryClient = createTestQueryClient();
     return render(
       <QueryClientProvider client={queryClient}>
         <JobPostingScreen
+          route={{ params: { presetCategory } }}
           navigation={{ navigate: mockNavigate, goBack: mockGoBack } as any}
         />
       </QueryClientProvider>
@@ -157,13 +159,13 @@ describe('JobPostingScreen', () => {
   };
 
   it('renders job posting form correctly', () => {
-    const { getByTestId, getByText } = renderJobPostingScreen();
+    const { UNSAFE_getByType, getByTestId, getByText } =
+      renderJobPostingScreen();
 
     expect(getByTestId('job-title-input')).toBeTruthy();
     expect(getByTestId('job-description-input')).toBeTruthy();
     expect(getByTestId('job-location-input')).toBeTruthy();
-    // The category Picker renders test-accessible option rows.
-    expect(getByTestId('category-option-plumbing')).toBeTruthy();
+    expect(UNSAFE_getByType(Picker)).toBeTruthy();
     expect(getByTestId('job-priority-select')).toBeTruthy();
     expect(getByTestId('add-photo-button')).toBeTruthy();
     expect(getByText('Post Job')).toBeTruthy();
@@ -212,14 +214,24 @@ describe('JobPostingScreen', () => {
     });
   });
 
+  it.each(['plumbing', 'electrical', 'painting', 'gardening', 'unrecognised'])(
+    'opens the correct category for %s',
+    (value) => {
+      const screen = renderJobPostingScreen(value);
+      expect(screen.UNSAFE_getByType(Picker).props.selectedValue).toBe(
+        value === 'unrecognised' ? 'handyman' : value
+      );
+    }
+  );
+
   it('selects job category correctly', async () => {
-    const { getByTestId } = renderJobPostingScreen();
+    const { UNSAFE_getByType } = renderJobPostingScreen();
 
     await act(async () => {
-      fireEvent.press(getByTestId('category-option-plumbing'));
+      fireEvent(UNSAFE_getByType(Picker), 'valueChange', 'plumbing');
     });
 
-    expect(getByTestId('category-option-plumbing')).toBeTruthy();
+    expect(UNSAFE_getByType(Picker).props.selectedValue).toBe('plumbing');
   });
 
   it('selects job priority correctly', async () => {
@@ -291,11 +303,12 @@ describe('JobPostingScreen', () => {
       buildMutationMock({ mutateAsync: mockMutateAsync })
     );
 
-    const { getByTestId, getByText } = renderJobPostingScreen();
+    const { UNSAFE_getByType, getByTestId, getByText } =
+      renderJobPostingScreen();
 
     await fillRequiredText(getByTestId);
     await act(async () => {
-      fireEvent.press(getByTestId('category-option-plumbing'));
+      fireEvent(UNSAFE_getByType(Picker), 'valueChange', 'plumbing');
       fireEvent.press(getByText('High'));
     });
     await addPhoto(getByTestId);

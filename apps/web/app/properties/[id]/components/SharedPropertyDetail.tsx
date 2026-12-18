@@ -29,7 +29,7 @@ export function SharedPropertyDetail({
   property: { id: string; name: string; address: string };
   role: 'admin' | 'manager' | 'viewer';
   canCreateJob: boolean;
-  jobs: { id: string; title: string; status: string }[];
+  jobs: { id: string; title: string; status: string; archived?:boolean }[];
   schedules: PropertySchedule[];
   certificates: PropertyCertificateRecord[];
 }) {
@@ -85,7 +85,7 @@ export function SharedPropertyDetail({
                       {job.title}
                     </Link>
                     <span>
-                      {PROPERTY_JOB_STATUS_LABELS[job.status] || job.status}
+                      {job.archived && 'Archived · '}{PROPERTY_JOB_STATUS_LABELS[job.status] || job.status}
                     </span>
                   </li>
                 ))}

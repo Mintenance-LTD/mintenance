@@ -1,3 +1,4 @@
+import { ReportObservation } from '../../components/ai/ReportObservation';
 /**
  * Re-open a saved survey.
  *
@@ -246,6 +247,12 @@ export const AssessmentDetailScreen: React.FC<Props> = ({
               aiLoading={false}
               frameUrls={frameUrls}
             />
+            {data?.id === assessmentId && user?.id && !loadFailed && (
+              <ReportObservation
+                key={user.id + assessmentId}
+                id={assessmentId}
+              />
+            )}
           </>
         )}
         {loadFailed === false &&

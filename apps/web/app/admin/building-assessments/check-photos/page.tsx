@@ -70,7 +70,7 @@ export default function CheckPhotosPage() {
         <label className='block'>
           Photos to assess
           <input
-            className='mt-2 block'
+            className='mt-2 block w-full min-w-0 max-w-full'
             type='file'
             accept='image/jpeg,image/png,image/webp'
             multiple

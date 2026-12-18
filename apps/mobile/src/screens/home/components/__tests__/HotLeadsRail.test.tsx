@@ -138,7 +138,7 @@ describe('HotLeadsRail — queryFn', () => {
 });
 
 describe('HotLeadsRail — populated rail', () => {
-  it('renders header with row count and warm count (hotCount > 0)', () => {
+  it('labels the capped preview independently of the total number of bids', () => {
     queryState.data = [
       makeBid({
         id: 'a',
@@ -149,11 +149,11 @@ describe('HotLeadsRail — populated rail', () => {
     const { getByText } = render(
       <HotLeadsRail onOpenJob={jest.fn()} onSeeAll={jest.fn()} />
     );
-    expect(getByText('Active bids · 1 · 1 warm')).toBeTruthy();
-    expect(getByText('See all →')).toBeTruthy();
+    expect(getByText('Recent bids')).toBeTruthy();
+    expect(getByText('View jobs')).toBeTruthy();
   });
 
-  it('omits warm suffix when nothing is hot (hotCount === 0)', () => {
+  it('does not infer homeowner interest from timestamps', () => {
     queryState.data = [
       makeBid({
         id: 'cold',
@@ -165,7 +165,7 @@ describe('HotLeadsRail — populated rail', () => {
     const { getByText, queryByText } = render(
       <HotLeadsRail onOpenJob={jest.fn()} onSeeAll={jest.fn()} />
     );
-    expect(getByText('Active bids · 1')).toBeTruthy();
+    expect(getByText('Recent bids')).toBeTruthy();
     expect(queryByText(/warm/)).toBeNull();
   });
 
@@ -196,7 +196,7 @@ describe('HotLeadsRail — populated rail', () => {
       <HotLeadsRail onOpenJob={jest.fn()} onSeeAll={jest.fn()} />
     );
     // Newest (0.2h) + Mid (10h) are both within the 24h hot window.
-    expect(getByText('Active bids · 3 · 2 warm')).toBeTruthy();
+    expect(getByText('Recent bids')).toBeTruthy();
     // The oldest of the four (50h) drops off the slice(0,3).
     expect(queryByText(/Oldest/)).toBeNull();
     expect(getByText(/Newest/)).toBeTruthy();
@@ -210,7 +210,7 @@ describe('HotLeadsRail — interactions', () => {
     const { getByText } = render(
       <HotLeadsRail onOpenJob={jest.fn()} onSeeAll={onSeeAll} />
     );
-    fireEvent.press(getByText('See all →'));
+    fireEvent.press(getByText('View jobs'));
     expect(onSeeAll).toHaveBeenCalledTimes(1);
   });
 
@@ -244,7 +244,7 @@ describe('HotLeadsRail — per-row conditionals', () => {
       <HotLeadsRail onOpenJob={jest.fn()} onSeeAll={jest.fn()} />
     );
     expect(getByText(/Warm one · £1,500/)).toBeTruthy();
-    expect(getByText('Warm')).toBeTruthy();
+    expect(getByText('Pending')).toBeTruthy();
   });
 
   it('cool row shows the freshness label as pill text', () => {
@@ -260,7 +260,7 @@ describe('HotLeadsRail — per-row conditionals', () => {
       <HotLeadsRail onOpenJob={jest.fn()} onSeeAll={jest.fn()} />
     );
     // 72h -> "3d" pill, subline "... · 3d ago"
-    expect(getByText('3d')).toBeTruthy();
+    expect(getByText('Pending')).toBeTruthy();
     expect(getByText(/York · 3d ago/)).toBeTruthy();
   });
 
@@ -314,7 +314,7 @@ describe('HotLeadsRail — per-row conditionals', () => {
 });
 
 describe('HotLeadsRail — fmtAmount + freshness buckets', () => {
-  it('shows "Now" freshness for a sub-1h bid', () => {
+  it('shows "Just now" for a sub-1h bid', () => {
     queryState.data = [
       makeBid({
         id: 'now',
@@ -326,7 +326,7 @@ describe('HotLeadsRail — fmtAmount + freshness buckets', () => {
     const { getByText } = render(
       <HotLeadsRail onOpenJob={jest.fn()} onSeeAll={jest.fn()} />
     );
-    expect(getByText(/Ely · Now ago/)).toBeTruthy();
+    expect(getByText(/Ely · Just now/)).toBeTruthy();
   });
 
   it('renders empty amount when amount is not a finite number', () => {
@@ -343,7 +343,7 @@ describe('HotLeadsRail — fmtAmount + freshness buckets', () => {
       <HotLeadsRail onOpenJob={jest.fn()} onSeeAll={jest.fn()} />
     );
     // Title still rendered; amount portion empty -> "NoAmount · "
-    expect(getByText(/NoAmount ·\s*$/)).toBeTruthy();
+    expect(getByText(/^NoAmount$/)).toBeTruthy();
   });
 
   it('renders empty freshness for an unparseable date (NaN ms)', () => {
@@ -406,7 +406,7 @@ describe('HotLeadsRail — fmtAmount + freshness buckets', () => {
     const { getByText } = render(
       <HotLeadsRail onOpenJob={jest.fn()} onSeeAll={jest.fn()} />
     );
-    // updated within 24h via bid.updated_at -> Warm
-    expect(getByText('Warm')).toBeTruthy();
+    // updated within 24h via bid.updated_at -> Pending
+    expect(getByText('Pending')).toBeTruthy();
   });
 });

@@ -251,16 +251,13 @@ export function PortfolioWorkspace({
   }
 
   return (
-    <main className='min-h-screen bg-slate-50 text-slate-950'>
-      <div className='border-b border-slate-200 bg-white'>
+    <section className='min-w-0 text-slate-950'>
+      <div className='border-b border-slate-200'>
         <div className='mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-4 px-4 py-2 sm:px-8'>
           <Link href={crm ? inboxHref : '/properties'} className={secondary}>
             <ArrowLeft size={16} aria-hidden='true' />{' '}
             {crm ? 'Portfolio Inbox' : 'Properties'}
           </Link>
-          <span className='hidden text-sm font-semibold text-slate-500 sm:block'>
-            Mintenance · Property management
-          </span>
         </div>
       </div>
 
@@ -590,6 +587,6 @@ export function PortfolioWorkspace({
           />
         )}
       </div>
-    </main>
+    </section>
   );
 }

@@ -8,7 +8,7 @@ import { me } from '../../../../design-system/mint-editorial';
 export const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: me.bg2,
+    backgroundColor: me.bg,
   },
   header: {
     flexDirection: 'row',
@@ -29,6 +29,8 @@ export const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   headerTitle: {
+    flexShrink: 1,
+    textAlign: 'center',
     fontSize: 18,
     fontWeight: '700',
     color: me.ink,
@@ -57,7 +59,7 @@ export const styles = StyleSheet.create({
   propertyLabel: {
     fontSize: 12,
     fontWeight: '700',
-    color: me.ink3,
+    color: me.ink2,
     textTransform: 'uppercase',
     letterSpacing: 0.8,
     marginBottom: 8,
@@ -91,23 +93,29 @@ export const styles = StyleSheet.create({
     marginBottom: 14,
   },
 
-  templateGrid: {
+  templateToggle: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
+    alignItems: 'center',
+    minHeight: 48,
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    backgroundColor: me.brandSoft,
     gap: 10,
   },
+  toggleLabel: { flex: 1, fontWeight: '600', fontSize: 15, color: me.brand2 },
+  templateGrid: { gap: 8, paddingTop: 10 },
   templateCard: {
-    width: '31%',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    padding: 12,
+    borderWidth: 1,
+    borderColor: me.line,
     backgroundColor: me.surface,
-    borderRadius: 16,
-    padding: 14,
-    alignItems: 'flex-start',
-    minHeight: 110,
-    ...me.shadow.card,
+    borderRadius: 14,
   },
-  templateCardActive: {
-    backgroundColor: me.bg2,
-  },
+  templateCardActive: { borderColor: me.brand2 },
+  templateCopy: { flex: 1 },
   templateIconCircle: {
     width: 36,
     height: 36,
@@ -115,21 +123,8 @@ export const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  templateTitle: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: me.ink,
-    marginTop: 8,
-  },
-  templateTitleActive: {
-    color: me.ink,
-  },
-  templateBudget: {
-    fontSize: 11,
-    color: me.ink3,
-    marginTop: 4,
-  },
-
+  templateTitle: { fontSize: 15, fontWeight: '600', color: me.ink },
+  templateBudget: { fontSize: 13, color: me.ink2, marginTop: 3 },
   inputLabel: {
     fontSize: 14,
     fontWeight: '500',
@@ -138,7 +133,10 @@ export const styles = StyleSheet.create({
     marginTop: 4,
   },
   input: {
-    backgroundColor: me.bg2,
+    backgroundColor: me.surface,
+    borderWidth: 1,
+    borderColor: me.line,
+    minHeight: 50,
     borderRadius: 12,
     paddingHorizontal: 14,
     paddingVertical: 12,
@@ -184,8 +182,10 @@ export const styles = StyleSheet.create({
   urgencyChip: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 18,
+    paddingHorizontal: 10,
     paddingVertical: 12,
+    minHeight: 48,
+    justifyContent: 'center',
     borderRadius: 12,
     gap: 6,
     flex: 1,
@@ -196,6 +196,7 @@ export const styles = StyleSheet.create({
     borderColor: 'rgba(0,0,0,0.1)',
   },
   urgencyText: {
+    flexShrink: 1,
     fontSize: 14,
     fontWeight: '600',
   },
@@ -214,10 +215,6 @@ export const styles = StyleSheet.create({
   },
 
   footer: {
-    position: 'absolute',
-    bottom: 0,
-    left: 0,
-    right: 0,
     backgroundColor: me.surface,
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: me.line,
@@ -229,8 +226,8 @@ export const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: me.ink,
-    borderRadius: 28,
+    backgroundColor: me.brand2,
+    borderRadius: 14,
     paddingVertical: 16,
     gap: 8,
     minHeight: 56,

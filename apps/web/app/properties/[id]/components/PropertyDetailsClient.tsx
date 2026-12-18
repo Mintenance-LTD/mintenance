@@ -47,6 +47,7 @@ import { PropertyFileHub } from './PropertyFileHub';
 import './property-workspace.css';
 
 interface Job {
+  archived?:boolean;
   id: string;
   title: string;
   status: 'completed' | 'in_progress' | 'posted' | 'cancelled';
@@ -65,6 +66,7 @@ interface Property {
   type: string;
   bedrooms: number;
   bathrooms: number;
+  portfolioLinked?: boolean;
   squareFeet: number;
   yearBuilt: number;
   images: string[];
@@ -724,7 +726,7 @@ export default function PropertyDetailsClient({
                     <div>
                       <div className='text-xs text-gray-500 mb-1'>Size</div>
                       <div className='font-medium text-gray-900'>
-                        {property.squareFeet.toLocaleString()} sq m
+                        {property.squareFeet.toLocaleString()} sq ft
                       </div>
                     </div>
                   )}
@@ -898,7 +900,7 @@ export default function PropertyDetailsClient({
                           <span
                             className={`px-2.5 py-0.5 rounded-full text-xs font-medium ${getStatusBadge(job.status)}`}
                           >
-                            {job.status === 'in_progress'
+                            {job.archived && 'Archived · '}{job.status === 'in_progress'
                               ? 'In Progress'
                               : job.status.charAt(0).toUpperCase() +
                                 job.status.slice(1)}
@@ -927,7 +929,10 @@ export default function PropertyDetailsClient({
 
         {/* Assessments Tab — Building assessments captured on web/mobile */}
         {activeTab === 'assessments' && (
-          <PropertyAssessments propertyId={property.id} />
+          <PropertyAssessments
+            propertyId={property.id}
+            portfolioLinked={property.portfolioLinked}
+          />
         )}
 
         {/* Manage Tab — Premium Features */}

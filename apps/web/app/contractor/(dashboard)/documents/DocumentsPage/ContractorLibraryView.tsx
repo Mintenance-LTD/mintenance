@@ -301,7 +301,7 @@ export function ContractorLibraryView({
         <div
           style={{
             display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fill, minmax(360px, 1fr))',
+            gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 360px), 1fr))',
             gap: 14,
           }}
         >
@@ -321,7 +321,7 @@ export function ContractorLibraryView({
                   borderLeft: `4px solid ${s.borderColor}`,
                   padding: 18,
                   display: 'grid',
-                  gridTemplateColumns: '60px 1fr auto',
+                  gridTemplateColumns: 'min(15%, 60px) minmax(0, 1fr) auto',
                   gap: 16,
                   alignItems: 'flex-start',
                 }}

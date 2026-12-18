@@ -193,15 +193,13 @@ describe('HomeScreen', () => {
       });
     });
 
-    it('shows the editorial greeting with the business name', async () => {
+    it('uses the contractor’s first name when no business name is set', async () => {
       mockUserService.getContractorStats.mockResolvedValue({} as any);
 
       const { getByText } = renderHome();
 
       await waitFor(() => {
-        // ContractorDashboard greeting: "{getTimeGreeting()}, {businessName}"
-        // businessName falls back to first + last name.
-        expect(getByText('Good morning, John Doe')).toBeTruthy();
+        expect(getByText('Good morning, John')).toBeTruthy();
       });
     });
   });

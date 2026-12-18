@@ -63,12 +63,7 @@ export function MintEditorialDisputeCreate({ escrowId }: Props) {
     let active = true;
     setContext(null);
     setLoadError('');
-    if (!escrowId) {
-      setLoadError(
-        'Open this form from the payment or job you want to dispute.'
-      );
-      return;
-    }
+    if (!escrowId) return;
     fetch('/api/disputes/context?escrowId=' + encodeURIComponent(escrowId), {
       cache: 'no-store',
     })
@@ -167,6 +162,23 @@ export function MintEditorialDisputeCreate({ escrowId }: Props) {
       setSubmitting(false);
     }
   }
+  if (!escrowId)
+    return (
+      <section className='card card-pad mx-auto max-w-xl'>
+        <h1 className='t-h2'>Choose a payment to dispute</h1>
+        <p className='t-body my-4'>
+          Open this form from the payment or job you want to dispute.
+        </p>
+        <div className='flex flex-wrap gap-3'>
+          <Link className='btn btn-primary' href='/payments'>
+            View payments
+          </Link>
+          <Link className='btn btn-secondary' href='/jobs'>
+            Back to jobs
+          </Link>
+        </div>
+      </section>
+    );
   if (loadError)
     return (
       <div role='alert' className='card card-pad'>

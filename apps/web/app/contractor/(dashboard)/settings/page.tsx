@@ -1,5 +1,6 @@
 'use client';
 
+import { SessionRetry } from '@/components/auth/SessionRetry';
 import React from 'react';
 import { useRouter } from 'next/navigation';
 import toast from 'react-hot-toast';
@@ -13,7 +14,8 @@ import {
   Bot,
   Palette,
 } from 'lucide-react';
-import { AgentAutomationPanel } from '@/components/agents/AgentAutomationPanel';
+import { AccountBackLink } from '@/components/account/AccountBackLink';
+import { AssistanceOptions } from '@/components/account/AssistanceOptions';
 import { ProfileSection } from './components/ProfileSection';
 import { AccountSecuritySection } from './components/AccountSecuritySection';
 import { NotificationPreferencesForm } from '@/app/settings/notifications/components/NotificationPreferencesForm';
@@ -34,6 +36,8 @@ export default function ContractorSettingsPage() {
   const router = useRouter();
   const {
     user,
+    sessionError,
+    retrySession,
     loadingUser,
     activeSection,
     setActiveSection,
@@ -63,6 +67,8 @@ export default function ContractorSettingsPage() {
     handleExportData,
   } = useContractorSettingsData();
 
+  if (!loadingUser && !user && sessionError)
+    return <SessionRetry retry={retrySession} />;
   if (loadingUser) {
     return (
       <div className='flex items-center justify-center min-h-screen bg-gray-50'>
@@ -90,7 +96,7 @@ export default function ContractorSettingsPage() {
     { key: 'payments' as SectionKey, label: 'Payments', icon: CreditCard },
     {
       key: 'automation' as SectionKey,
-      label: 'AI Agent Automation',
+      label: 'AI & Automation',
       icon: Bot,
     },
     { key: 'privacy' as SectionKey, label: 'Privacy', icon: Shield },
@@ -114,6 +120,7 @@ export default function ContractorSettingsPage() {
             paddingRight: 24,
           }}
         >
+          <AccountBackLink href='/contractor/dashboard-enhanced' />
           <h1 className='t-h1'>Settings</h1>
           <p className='t-body'>
             Manage your account settings and preferences.
@@ -122,6 +129,7 @@ export default function ContractorSettingsPage() {
       ) : (
         <div className='bg-white border-b border-gray-200'>
           <div className='max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8'>
+            <AccountBackLink href='/contractor/dashboard-enhanced' />
             <h1 className='text-3xl font-semibold text-gray-900'>Settings</h1>
             <p className='text-gray-600 mt-1'>
               Manage your account settings and preferences
@@ -131,13 +139,14 @@ export default function ContractorSettingsPage() {
       )}
 
       <div className='max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8'>
-        <div className='flex gap-8'>
-          <aside className='w-72 flex-shrink-0'>
+        <div className='flex flex-col lg:flex-row items-start gap-6'>
+          <aside className='w-full lg:w-60 flex-shrink-0'>
             <nav
+              aria-label='Settings sections'
               className={
                 isMintEditorial
-                  ? 'card sticky top-8'
-                  : 'bg-white rounded-xl border border-gray-200 overflow-hidden sticky top-8'
+                  ? 'card grid grid-cols-2 lg:grid-cols-1'
+                  : 'grid grid-cols-2 lg:grid-cols-1 bg-white rounded-xl border border-gray-200 overflow-hidden'
               }
               style={
                 isMintEditorial ? { padding: 6, overflow: 'hidden' } : undefined
@@ -150,6 +159,7 @@ export default function ContractorSettingsPage() {
                   return (
                     <button
                       key={section.key}
+                      aria-current={isActive ? 'page' : undefined}
                       onClick={() => setActiveSection(section.key)}
                       style={{
                         width: '100%',
@@ -185,6 +195,7 @@ export default function ContractorSettingsPage() {
                 return (
                   <button
                     key={section.key}
+                    aria-current={isActive ? 'page' : undefined}
                     onClick={() => setActiveSection(section.key)}
                     className={`w-full text-left px-6 py-4 hover:bg-gray-50 transition-colors flex items-center gap-3 border-l-4 ${isActive ? 'border-teal-600 bg-teal-50/50 font-semibold text-gray-900' : 'border-transparent text-gray-600'}`}
                   >
@@ -198,7 +209,7 @@ export default function ContractorSettingsPage() {
             </nav>
           </aside>
 
-          <main className='flex-1'>
+          <div className='min-w-0 w-full flex-1'>
             {activeSection === 'profile' && (
               <ProfileSection
                 user={user}
@@ -226,7 +237,7 @@ export default function ContractorSettingsPage() {
               />
             )}
             {activeSection === 'notifications' && (
-              <NotificationPreferencesForm />
+              <NotificationPreferencesForm role='contractor' />
             )}
             {activeSection === 'payments' && (
               <PaymentsSection
@@ -247,29 +258,7 @@ export default function ContractorSettingsPage() {
                 }}
               />
             )}
-            {activeSection === 'automation' && (
-              <div className='space-y-6'>
-                <div className='col' style={{ gap: 4, marginBottom: 16 }}>
-                  <h1
-                    className={
-                      isMintEditorial
-                        ? 't-h2'
-                        : 'text-3xl font-bold text-gray-900 mb-2'
-                    }
-                  >
-                    AI Agent Automation
-                  </h1>
-                  <p
-                    className={
-                      isMintEditorial ? 't-body' : 'text-gray-600 mb-6'
-                    }
-                  >
-                    Control how AI agents assist you
-                  </p>
-                </div>
-                <AgentAutomationPanel />
-              </div>
-            )}
+            {activeSection === 'automation' && <AssistanceOptions contractor />}
             {activeSection === 'privacy' && (
               <div className='space-y-6'>
                 <div
@@ -316,7 +305,7 @@ export default function ContractorSettingsPage() {
             {activeSection === 'appearance' && (
               <AppearanceSection redirectPath='/contractor/settings?section=appearance' />
             )}
-          </main>
+          </div>
         </div>
       </div>
     </div>

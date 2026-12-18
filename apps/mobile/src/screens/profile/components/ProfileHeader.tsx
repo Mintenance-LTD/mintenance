@@ -66,7 +66,7 @@ export const ProfileHeader: React.FC<ProfileHeaderProps> = ({
     ? user?.skills?.[0]
       ? user.skills[0].charAt(0).toUpperCase() + user.skills[0].slice(1)
       : 'Professional Contractor'
-    : 'Homeowner';
+    : null;
 
   return (
     <View style={[styles.hero, { paddingTop: topInset + 24 }]}>
@@ -93,9 +93,11 @@ export const ProfileHeader: React.FC<ProfileHeaderProps> = ({
         {displayName}
       </Text>
 
-      <Text style={styles.subtitle} numberOfLines={1}>
-        {subtitleText}
-      </Text>
+      {subtitleText ? (
+        <Text style={styles.subtitle} numberOfLines={1}>
+          {subtitleText}
+        </Text>
+      ) : null}
 
       {user?.email ? (
         <Text style={styles.emailText} numberOfLines={1}>

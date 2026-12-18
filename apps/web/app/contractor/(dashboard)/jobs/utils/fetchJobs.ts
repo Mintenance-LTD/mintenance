@@ -32,7 +32,8 @@ export async function fetchJobStats(): Promise<JobStats> {
 
   const active = allJobs.filter(
     (j) =>
-      !j.archived_at && ['in_progress', 'assigned', 'disputed'].includes(j.status)
+      !j.archived_at &&
+      ['in_progress', 'assigned', 'disputed'].includes(j.status)
   ).length;
   const pending = allJobs.filter(
     (j) => !j.archived_at && (j.status === 'pending' || j.status === 'posted')
@@ -48,9 +49,10 @@ export async function fetchJobStats(): Promise<JobStats> {
     .filter(
       (j) =>
         j.status === 'completed' ||
-        (!j.archived_at && ['assigned', 'in_progress', 'disputed'].includes(j.status))
+        (!j.archived_at &&
+          ['assigned', 'in_progress', 'disputed'].includes(j.status))
     )
-    .reduce((sum, j) => sum + (j.total_amount ?? j.budget ?? 0), 0);
+    .reduce((sum, j) => sum + Number(j.total_amount ?? j.budget ?? 0), 0);
 
   return { active, pending, completed, totalValue };
 }

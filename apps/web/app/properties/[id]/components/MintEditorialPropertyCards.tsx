@@ -2,7 +2,12 @@
 
 import Link from 'next/link';
 import {
-  ArrowRight,
+  BedDouble,
+  Bath,
+  CalendarDays,
+  House,
+  Maximize2,
+  FolderOpen,
   CheckCircle2,
   Clock,
   Edit3,
@@ -21,6 +26,7 @@ export interface PropertyShape {
   type: string;
   bedrooms: number;
   bathrooms: number;
+  portfolioLinked?: boolean;
   squareFeet: number;
   yearBuilt: number;
   images: string[];
@@ -37,6 +43,7 @@ export interface PropertyShape {
 }
 
 export interface JobItem {
+  archived?: boolean;
   id: string;
   title: string;
   status: string;
@@ -127,7 +134,7 @@ export function PropertyHeader({
   stats: Stats;
 }) {
   return (
-    <div className='card card-pad-lg' style={{ marginBottom: 18 }}>
+    <div className='pw-summary'>
       <div className='between' style={{ marginBottom: 16, gap: 16 }}>
         <div className='col' style={{ gap: 4, minWidth: 0 }}>
           <h1 className='t-h1'>{property.name}</h1>
@@ -145,7 +152,7 @@ export function PropertyHeader({
             className='btn btn-secondary btn-sm'
             aria-label='Edit property'
           >
-            <Edit3 size={13} strokeWidth={1.75} />
+            <Edit3 size={15} strokeWidth={1.75} /> Edit
           </Link>
         </div>
       </div>
@@ -153,7 +160,7 @@ export function PropertyHeader({
         className='me-prop-stats'
         style={{
           display: 'grid',
-          gridTemplateColumns: 'repeat(3, minmax(0, 1fr)) auto',
+          gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
           gap: 16,
           paddingTop: 12,
           borderTop: '1px solid var(--me-line-2)',
@@ -162,12 +169,12 @@ export function PropertyHeader({
       >
         <StatTile
           icon={<CheckCircle2 size={16} strokeWidth={1.75} />}
-          label='Completed'
+          label='Completed jobs'
           value={String(stats.completedJobs)}
         />
         <StatTile
           icon={<Clock size={16} strokeWidth={1.75} />}
-          label='Active'
+          label='Open jobs'
           value={String(stats.activeJobs)}
         />
         <StatTile
@@ -175,11 +182,21 @@ export function PropertyHeader({
           label='Completed job budgets'
           value={stats.totalSpent > 0 ? formatGBP(stats.totalSpent) : '—'}
         />
+      </div>
+      <div className='pw-property-actions'>
         <Link
+          className='btn btn-primary'
           href={`/jobs/create?property_id=${property.id}`}
-          className='btn btn-primary me-prop-stats-cta'
         >
-          <Plus size={14} strokeWidth={2} /> Post a job
+          <Plus size={16} />
+          Post a job
+        </Link>
+        <Link
+          className='btn btn-secondary'
+          href={`/properties/${property.id}?tab=manage&manage=records`}
+        >
+          <FolderOpen size={16} />
+          Property records
         </Link>
       </div>
     </div>
@@ -188,7 +205,13 @@ export function PropertyHeader({
 
 export function PropertyDetailsCard({ property }: { property: PropertyShape }) {
   const items: { label: string; value: string }[] = [
-    { label: 'Type', value: property.type || '—' },
+    {
+      label: 'Type',
+      value:
+        property.type
+          ?.replace(/_/g, ' ')
+          .replace(/^./, (c) => c.toUpperCase()) || '—',
+    },
     {
       label: 'Year built',
       value: property.yearBuilt > 0 ? String(property.yearBuilt) : '—',
@@ -208,134 +231,35 @@ export function PropertyDetailsCard({ property }: { property: PropertyShape }) {
       value: `${property.squareFeet.toLocaleString('en-GB')} sq ft`,
     });
   }
+  const icons = [House, CalendarDays, BedDouble, Bath, Maximize2];
   return (
-    <div className='card card-pad'>
-      <h2 className='t-h3' style={{ marginBottom: 14 }}>
-        Property details
-      </h2>
-      <div
-        style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
-          gap: 16,
-        }}
-      >
-        {items.map((it) => (
-          <div key={it.label} className='col' style={{ gap: 2 }}>
-            <div className='t-meta'>{it.label}</div>
-            <div
-              style={{
-                fontSize: 16,
-                fontWeight: 600,
-                color: 'var(--me-ink)',
-              }}
-            >
-              {it.value}
+    <section className='pw-card pw-facts'>
+      <h2>Property details</h2>
+      <dl>
+        {items.map(({ label, value }, index) => {
+          const Icon = icons[index];
+          return (
+            <div key={label}>
+              <dt>
+                <Icon size={17} aria-hidden />
+                {label}
+              </dt>
+              <dd>{value}</dd>
             </div>
-          </div>
-        ))}
-      </div>
-    </div>
+          );
+        })}
+      </dl>
+    </section>
   );
 }
 
 export function PropertyHealthCard({
+  property,
   jobs,
 }: {
   property: PropertyShape;
   jobs: JobItem[];
   stats: Stats;
 }) {
-  return <PropertyWorkSummary jobs={jobs} />;
-}
-
-function statusBadge(status: string) {
-  const s = (status || '').toLowerCase();
-  if (s === 'posted' || s === 'pending')
-    return <span className='badge badge-warn'>Awaiting bids</span>;
-  if (s === 'assigned')
-    return <span className='badge badge-info'>Assigned</span>;
-  if (s === 'in_progress')
-    return <span className='badge badge-info'>In progress</span>;
-  if (s === 'completed')
-    return <span className='badge badge-ok'>Completed</span>;
-  return <span className='badge badge-mute'>{status}</span>;
-}
-
-export function RecentJobsCard({
-  jobs,
-  propertyId,
-}: {
-  jobs: JobItem[];
-  propertyId: string;
-}) {
-  const recent = jobs.slice(0, 6);
-  return (
-    <div className='card'>
-      <div
-        className='between'
-        style={{
-          padding: '16px 20px',
-          borderBottom: '1px solid var(--me-line-2)',
-        }}
-      >
-        <h2 className='t-h3'>Jobs at this property · {jobs.length}</h2>
-        <Link
-          href={`/jobs?property_id=${propertyId}`}
-          className='btn btn-ghost btn-sm'
-        >
-          View all <ArrowRight size={12} strokeWidth={1.75} />
-        </Link>
-      </div>
-      {recent.length === 0 ? (
-        <div style={{ padding: '40px 20px', textAlign: 'center' }}>
-          <p className='t-body' style={{ marginBottom: 12 }}>
-            No jobs yet for this property.
-          </p>
-          <Link
-            href={`/jobs/create?property_id=${propertyId}`}
-            className='btn btn-primary'
-          >
-            <Plus size={14} strokeWidth={2} /> Post the first job
-          </Link>
-        </div>
-      ) : (
-        recent.map((j) => (
-          <Link
-            key={j.id}
-            href={`/jobs/${j.id}`}
-            className='job-row'
-            style={{
-              cursor: 'pointer',
-              color: 'inherit',
-              textDecoration: 'none',
-            }}
-          >
-            <div
-              className='job-thumb'
-              style={{
-                background: 'var(--me-cat-default-bg)',
-                color: 'var(--me-cat-default-fg)',
-              }}
-            >
-              {j.category.slice(0, 2).toUpperCase()}
-            </div>
-            <div className='col' style={{ gap: 4, minWidth: 0 }}>
-              <div className='row' style={{ gap: 8 }}>
-                <h3 className='t-h4'>{j.title}</h3>
-                {statusBadge(j.status)}
-              </div>
-              <div className='t-meta'>
-                {j.contractor ? `${j.contractor} · ` : ''}
-                {new Date(j.date).toLocaleDateString('en-GB')}
-              </div>
-            </div>
-            <div className='me-list-amount'>
-              {j.amount > 0 ? formatGBP(j.amount) : '—'}
-            </div>
-          </Link>
-        ))
-      )}
-    </div>
-  );
+  return <PropertyWorkSummary jobs={jobs} propertyId={property.id} />;
 }

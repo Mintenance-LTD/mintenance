@@ -1,172 +1,121 @@
 import { NextResponse } from 'next/server';
 import { serverSupabase } from '@/lib/api/supabaseServer';
 import { logger } from '@mintenance/shared';
-import { BadRequestError, ConflictError } from '@/lib/errors/api-error';
+import {
+  BadRequestError,
+  ConflictError,
+  InternalServerError,
+} from '@/lib/errors/api-error';
 import { validateRequest } from '@/lib/validation/validator';
 import { z } from 'zod';
 import { withApiHandler } from '@/lib/api/with-api-handler';
 
-/**
- * Geocode Manager
- * Handles address geocoding using Google Maps Geocoding API
- */
-class GeocodeManager {
-  private apiKey: string | undefined;
+import {
+  forwardGeocodeUk,
+  isInsideUkBounds,
+} from '@/lib/services/geocoding/forward-geocode';
+import { extractPostcode } from '@/lib/services/location/postcode-api';
 
-  constructor() {
-    this.apiKey = process.env.GOOGLE_MAPS_API_KEY;
-  }
+// These are approximate city centres. Never substitute an unrelated location.
+const ukCities: Record<string, { lat: number; lng: number }> = {
+  london: { lat: 51.5074, lng: -0.1278 },
+  manchester: { lat: 53.4808, lng: -2.2426 },
+  birmingham: { lat: 52.4862, lng: -1.8904 },
+  leeds: { lat: 53.8008, lng: -1.5491 },
+  glasgow: { lat: 55.8642, lng: -4.2518 },
+  liverpool: { lat: 53.4084, lng: -2.9916 },
+  edinburgh: { lat: 55.9533, lng: -3.1883 },
+  bristol: { lat: 51.4545, lng: -2.5879 },
+  sheffield: { lat: 53.3811, lng: -1.4701 },
+  cardiff: { lat: 51.4816, lng: -3.1791 },
+  belfast: { lat: 54.5973, lng: -5.9301 },
+  newcastle: { lat: 54.9783, lng: -1.6178 },
+};
 
-  async geocodeAddress(address: string): Promise<{ lat: number; lng: number } | null> {
-    if (!this.apiKey) {
-      logger.warn('GOOGLE_MAPS_API_KEY not configured, using fallback coordinates', {
-        service: 'geocoding',
-      });
-      return this.getFallbackCoordinates(address);
-    }
+const schema = z.object({
+  city: z.string().trim().min(1).max(200),
+  state: z.string().trim().max(200).optional(),
+  zipCode: z.string().trim().max(20).optional(),
+  serviceRadius: z.number().min(1).max(500).default(25),
+  country: z.string().trim().max(100).default('UK'),
+});
 
-    try {
-      const encodedAddress = encodeURIComponent(address);
-      const url = `https://maps.googleapis.com/maps/api/geocode/json?address=${encodedAddress}&key=${this.apiKey}`;
-
-      const response = await fetch(url);
-      const data = await response.json();
-
-      if (data.status === 'OK' && data.results && data.results.length > 0) {
-        const location = data.results[0].geometry.location;
-        return { lat: location.lat, lng: location.lng };
-      }
-
-      logger.error('Geocoding failed', new Error(`Geocoding status: ${data.status}`), {
-        service: 'geocoding',
-        status: data.status,
-        errorMessage: data.error_message,
-      });
-      return this.getFallbackCoordinates(address);
-    } catch (error) {
-      logger.error('Geocoding API error', error, { service: 'geocoding' });
-      return this.getFallbackCoordinates(address);
-    }
-  }
-
-  private getFallbackCoordinates(location: string): { lat: number; lng: number } {
-    const locationLower = location.toLowerCase();
-
-    // Common UK cities - approximate coordinates
-    const ukCities: Record<string, { lat: number; lng: number }> = {
-      'london': { lat: 51.5074, lng: -0.1278 },
-      'manchester': { lat: 53.4808, lng: -2.2426 },
-      'birmingham': { lat: 52.4862, lng: -1.8904 },
-      'leeds': { lat: 53.8008, lng: -1.5491 },
-      'glasgow': { lat: 55.8642, lng: -4.2518 },
-      'liverpool': { lat: 53.4084, lng: -2.9916 },
-      'edinburgh': { lat: 55.9533, lng: -3.1883 },
-      'bristol': { lat: 51.4545, lng: -2.5879 },
-      'sheffield': { lat: 53.3811, lng: -1.4701 },
-      'cardiff': { lat: 51.4816, lng: -3.1791 },
-      'belfast': { lat: 54.5973, lng: -5.9301 },
-      'newcastle': { lat: 54.9783, lng: -1.6178 },
-    };
-
-    for (const [city, coords] of Object.entries(ukCities)) {
-      if (locationLower.includes(city)) {
-        return coords;
-      }
-    }
-
-    logger.warn('No coordinates found for location, defaulting to London', {
-      service: 'geocoding', location,
-    });
-    return { lat: 51.5074, lng: -0.1278 };
-  }
-}
-
-/**
- * POST /api/contractor/add-service-area
- * Adds a new service area for a contractor with geocoding
- */
 export const POST = withApiHandler(
   { roles: ['contractor'], rateLimit: { maxRequests: 30 } },
   async (request, { user }) => {
-    const addServiceAreaSchema = z.object({
-      city: z.string().min(1, 'City is required').max(200),
-      state: z.string().min(1, 'State is required').max(200),
-      zipCode: z.string().max(20).optional(),
-      serviceRadius: z.number().min(1).max(500).optional(),
-      country: z.string().max(100).default('USA'),
-    });
-
-    const validation = await validateRequest(request as never, addServiceAreaSchema);
+    const validation = await validateRequest(request, schema);
     if (validation instanceof NextResponse) return validation;
-    const { data } = validation;
-    const { city, state, zipCode, serviceRadius, country } = data;
-
-    // Build location string for geocoding
-    const locationString = `${city}, ${state}, ${country}`;
-
-    const geocoder = new GeocodeManager();
-    const coordinates = await geocoder.geocodeAddress(locationString);
-
-    if (!coordinates) {
-      throw new BadRequestError('Could not geocode the provided location');
+    const { city, state, zipCode, serviceRadius, country } = validation.data;
+    if (!/^(UK|GB|United Kingdom|Great Britain)$/i.test(country)) {
+      throw new BadRequestError('Choose a UK service area.');
+    }
+    const postcode = extractPostcode(zipCode || city);
+    if (zipCode && !postcode)
+      throw new BadRequestError('Enter a full UK postcode.');
+    const address = postcode || [city, state, 'UK'].filter(Boolean).join(', ');
+    const hit = await forwardGeocodeUk(address);
+    const fallback =
+      !postcode && Object.prototype.hasOwnProperty.call(ukCities, city.toLowerCase())
+        ? ukCities[city.toLowerCase()]
+        : null;
+    const latitude = hit?.latitude ?? fallback?.lat;
+    const longitude = hit?.longitude ?? fallback?.lng;
+    if (
+      latitude == null ||
+      longitude == null ||
+      !isInsideUkBounds(latitude, longitude)
+    ) {
+      throw new BadRequestError(
+        'Could not locate this area. Try a full UK postcode.'
+      );
     }
 
-    // Check if area already exists
-    const { data: existing } = await serverSupabase
-      .from('service_areas')
-      .select('id')
-      .eq('contractor_id', user.id)
-      .eq('city', city)
-      .eq('state', state)
-      .single();
-
-    if (existing) {
-      throw new ConflictError('Service area already exists for this location');
-    }
-
-    // Insert new service area
-    const { data: newArea, error: insertError } = await serverSupabase
+    const areaName = postcode || [city, state].filter(Boolean).join(', ');
+    const { data: newArea, error } = await serverSupabase
       .from('service_areas')
       .insert({
         contractor_id: user.id,
-        city,
-        state,
-        zip_code: zipCode,
-        country,
-        service_radius: serviceRadius || 25,
-        latitude: coordinates.lat,
-        longitude: coordinates.lng,
+        area_name: areaName,
+        city: postcode ? null : city,
+        state: state || null,
+        zip_code: postcode,
+        postal_codes: postcode ? [postcode] : [],
+        country: 'UK',
+        service_radius: serviceRadius,
+        radius_km: serviceRadius,
+        center_latitude: latitude,
+        center_longitude: longitude,
         is_active: true,
-        priority: 0,
       })
-      .select()
+      .select(
+        'id,area_name,city,state,zip_code,country,radius_km,center_latitude,center_longitude,is_active,priority_level'
+      )
       .single();
-
-    // Ensure contractor remains visible on homeowner radar
-    await serverSupabase
-      .from('profiles')
-      .update({
-        is_visible_on_map: true,
-        last_location_visibility_at: new Date().toISOString(),
-      })
-      .eq('id', user.id);
-
-    if (insertError) {
-      logger.error('Error inserting service area', insertError, {
-        service: 'service_areas', userId: user.id, city, state,
+    if (error?.code === '23505')
+      throw new ConflictError('This service area already exists.');
+    if (error || !newArea) {
+      logger.error('Error inserting service area', error, {
+        service: 'service_areas',
+        userId: user.id,
       });
-      throw insertError;
+      throw new InternalServerError('Failed to save service area.');
     }
-
-    return NextResponse.json({
-      id: newArea.id,
-      city: newArea.city,
-      state: newArea.state,
-      zipCode: newArea.zip_code,
-      serviceRadius: newArea.service_radius,
-      isActive: newArea.is_active,
-      latitude: newArea.latitude,
-      longitude: newArea.longitude,
-    }, { status: 201 });
+    // Map visibility is a separate preference. Adding coverage must not change it.
+    return NextResponse.json(
+      {
+        id: newArea.id,
+        location: newArea.area_name,
+        city: newArea.city,
+        state: newArea.state,
+        zipCode: newArea.zip_code,
+        country: newArea.country,
+        serviceRadius: newArea.radius_km,
+        isActive: newArea.is_active,
+        latitude: Number(newArea.center_latitude),
+        longitude: Number(newArea.center_longitude),
+        priority: newArea.priority_level,
+      },
+      { status: 201 }
+    );
   }
 );

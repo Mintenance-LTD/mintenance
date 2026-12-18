@@ -8,6 +8,7 @@ interface ProgressBarProps {
   value: number;
   /** Optional accessible label shown above the bar */
   label?: string;
+  ariaLabel?: string;
   /** Colour tone applied to the progress indicator */
   tone?: ProgressTone;
   /** Whether to render the numeric value alongside the bar */
@@ -29,6 +30,7 @@ const toneToColor: Record<ProgressTone, string> = {
 export function ProgressBar({
   value,
   label,
+  ariaLabel,
   tone = 'primary',
   showValue = true,
   height = 8,
@@ -64,6 +66,7 @@ export function ProgressBar({
       )}
       <div
         role='progressbar'
+        aria-label={ariaLabel || label || 'Progress'}
         aria-valuenow={Math.round(safeValue)}
         aria-valuemin={0}
         aria-valuemax={100}

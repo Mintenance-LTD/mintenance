@@ -159,6 +159,8 @@ export const styles = StyleSheet.create({
     color: me.ink,
   },
   amountRow: {
+    flexWrap: 'wrap',
+    gap: 10,
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
@@ -188,8 +190,8 @@ export const styles = StyleSheet.create({
     ...me.shadow.card,
   },
   amountLabel: {
-    fontSize: 11,
-    color: me.ink3,
+    fontSize: 12,
+    color: me.ink2,
     fontWeight: '700',
     textTransform: 'uppercase',
     letterSpacing: 1.4,
@@ -257,8 +259,10 @@ export const styles = StyleSheet.create({
     fontWeight: '600',
   },
   pdfButton: {
-    width: 40,
-    height: 40,
+    flexDirection: 'row',
+    gap: 5,
+    paddingHorizontal: 10,
+    minHeight: 44,
     borderRadius: 20,
     alignItems: 'center',
     justifyContent: 'center',

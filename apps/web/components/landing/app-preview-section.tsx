@@ -3,7 +3,7 @@
 import Image from 'next/image';
 
 /**
- * App Preview Section — shows real screenshots of the platform
+ * App Preview Section — shows the platform using fictional demo data
  * in device mockup frames to build credibility and excitement.
  *
  * Pre-compressed WebP stills from the reviewed, fictional-data demo footage.
@@ -53,8 +53,8 @@ export function AppPreviewSection() {
           <div className='absolute -bottom-8 -left-4 w-40 sm:w-48 rounded-3xl overflow-hidden shadow-2xl border-4 border-white rotate-[-4deg] hidden md:block z-10'>
             <Image
               src='/media/landing/mobile-homeowner-home.webp'
-              width={600}
-              height={1259}
+              width={780}
+              height={1688}
               unoptimized
               alt='Homeowner mobile app: active projects, bids received'
               className='w-full h-auto'
@@ -66,10 +66,10 @@ export function AppPreviewSection() {
           <div className='absolute -bottom-8 -right-4 w-40 sm:w-48 rounded-3xl overflow-hidden shadow-2xl border-4 border-white rotate-[4deg] hidden md:block z-10'>
             <Image
               src='/media/landing/mobile-contractor-map.webp'
-              width={600}
-              height={1259}
+              width={780}
+              height={1688}
               unoptimized
-              alt='Current contractor mobile map with illustrative demo locations'
+              alt='Contractor mobile map with illustrative demo locations'
               className='w-full h-auto'
               loading='lazy'
             />

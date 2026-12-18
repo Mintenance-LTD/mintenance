@@ -171,3 +171,71 @@ test('repository migration baseline and new files are valid', () => {
   assert.ok(required.some((x) => x.name === 'release_migration_gate'));
   assert.ok(required.some((x) => x.name === 'stripe_chargeback_journal'));
 });
+
+test('only staging accepts reviewed bundles with every pinned record', async () => {
+  const root = path.resolve(__dirname, '..');
+  const batches = require('./release-staging-batches.json');
+  const files = new Set(batches.flatMap((batch) => Object.keys(batch.files)));
+  const required = requiredMigrations(root);
+  const records = batches.flatMap((batch) => batch.records);
+  const rows = [
+    ...required.filter((r) => !files.has(r.version + '_' + r.name + '.sql')),
+    ...records.filter(
+      (r, i) =>
+        records.findIndex((b) => b.name === r.name) === i &&
+        !required.some((item) => item.name === r.name)
+    ),
+  ].map((r) => records.find((b) => b.name === r.name) ?? r);
+  const request = async (url) =>
+    Response.json(
+      url.pathname.endsWith('release_security_status')
+        ? {
+            jobs_rls: true,
+            job_updates: true,
+            message_inserts: true,
+            private_storage: true,
+            private_rpc: true,
+            visit_conflicts: true,
+          }
+        : rows
+    );
+  const env = {
+    ...production,
+    VERCEL_ENV: 'preview',
+    REQUIRE_SCHEMA_CHECK: 'true',
+    NEXT_PUBLIC_SUPABASE_URL: 'https://pzothyoipifjwnypzcuv.supabase.co',
+  };
+  assert.equal(
+    (await checkRelease({ root, env, request })).checked,
+    required.length
+  );
+  await assert.rejects(
+    checkRelease({ root, env: production, request }),
+    /missing/
+  );
+  for (const record of records) {
+    const wrong = rows.map((row) =>
+      row.name === record.name ? { ...row, version: '999' } : row
+    );
+    assert.throws(() => verifyApplied(required, wrong, root), /missing/);
+  }
+  assert.throws(
+    () =>
+      verifyApplied(
+        [...required, { version: '001', name: 'unreviewed' }],
+        rows,
+        root
+      ),
+    /unreviewed/
+  );
+});
+test('staging batch coverage requires the reviewed source content', (t) => {
+  const root = fixture(t);
+  const [batch] = require('./release-staging-batches.json');
+  const file = Object.keys(batch.files)[0];
+  fs.writeFileSync(path.join(root, 'supabase/migrations', file), 'SELECT 1;');
+  assert.throws(
+    () => verifyApplied(requiredMigrations(root), batch.records, root),
+    /source changed/
+  );
+});

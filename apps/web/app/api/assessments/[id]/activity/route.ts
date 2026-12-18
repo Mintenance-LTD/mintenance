@@ -51,7 +51,9 @@ export const GET = withApiHandler(
     if (error) throw new InternalServerError('Survey activity is unavailable');
     const images = await Promise.all(
       source.images.map(async (image) => {
-        const [url] = await resignAssessmentUrls([image.image_url], 3600, id);
+        const [url] = await resignAssessmentUrls([image.image_url], 3600, id, source.row.user_id, {
+          jobId: source.row.job_id, viewerId: user.id, admin: user.role === 'admin',
+        });
         return {
           id: image.id,
           imageIndex: image.image_index,

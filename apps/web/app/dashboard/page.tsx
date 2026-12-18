@@ -159,6 +159,7 @@ export default async function DashboardPage2025() {
   const { data: allBidCounts } = await serverSupabase
     .from('bids')
     .select('job_id')
+    .eq('status', 'pending')
     .in('job_id', jobIds);
 
   // Batch query 3: Get all contractors at once
@@ -242,13 +243,24 @@ export default async function DashboardPage2025() {
   });
 
   // Prepare pending bids for the "Bids Received" section
+  const acceptingBids = new Set(
+    activeJobs
+      .filter(
+        (job) =>
+          !job.contractor_id &&
+          !disputedJobIds.has(job.id) &&
+          ['posted', 'open', 'pending'].includes(job.status ?? '')
+      )
+      .map((job) => job.id)
+  );
   const pendingBids = allBids
-    .filter((bid) => bid.status === 'pending')
+    .filter(
+      (bid) => bid.status === 'pending' && acceptingBids.has(bid.job?.id ?? '')
+    )
     .sort(
       (a, b) =>
         new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
     )
-    .slice(0, 10)
     .map((bid) => ({
       id: bid.id,
       amount: Number(bid.amount || bid.total_amount || 0),
@@ -369,7 +381,7 @@ export default async function DashboardPage2025() {
     paymentStatuses,
     pendingBids,
     allBids,
-    postedJobs,
+    postedJobs: postedJobs.filter((job) => acceptingBids.has(job.id)),
     properties: properties as unknown as Parameters<
       typeof buildNeedsYouFeed
     >[0]['properties'],

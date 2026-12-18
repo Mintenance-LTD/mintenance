@@ -6,6 +6,7 @@ if (typeof window !== 'undefined') {
 
 import { serverSupabase } from '@/lib/api/supabaseServer';
 import bcrypt from 'bcryptjs';
+import { preparePasswordWrite } from '@/lib/checked-password';
 import { PasswordValidator } from '@mintenance/auth';
 import { logger } from '@mintenance/shared';
 
@@ -211,7 +212,7 @@ export class DatabaseManager {
     // Actually update the password in Supabase Auth
     const { error: authError } = await serverSupabase.auth.admin.updateUserById(
       userId,
-      { password: newPassword },
+      { password: await preparePasswordWrite(newPassword, { userId }) },
     );
     if (authError) {
       logger.error('Failed to update password via Supabase Auth', authError, {

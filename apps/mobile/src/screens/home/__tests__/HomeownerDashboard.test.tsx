@@ -625,7 +625,7 @@ describe('HomeownerDashboard', () => {
         params: { presetCategory: 'plumbing' },
       });
 
-      fireEvent.press(getByLabelText('Post a electrical job'));
+      fireEvent.press(getByLabelText('Post an electrical job'));
       expect(mockNavigate).toHaveBeenCalledWith('JobsTab', {
         screen: 'JobPosting',
         params: { presetCategory: 'electrical' },
@@ -640,7 +640,7 @@ describe('HomeownerDashboard', () => {
       fireEvent.press(getByLabelText('Post a garden job'));
       expect(mockNavigate).toHaveBeenCalledWith('JobsTab', {
         screen: 'JobPosting',
-        params: { presetCategory: 'garden' },
+        params: { presetCategory: 'gardening' },
       });
     });
   });
@@ -859,7 +859,7 @@ describe('HomeownerDashboard', () => {
       expect(mockGetBidsByJobs).toHaveBeenCalledWith(['j1'], 'pending');
     });
 
-    it('bids queryFn swallows a fetch rejection via the catch branch', async () => {
+    it('handles a rejected bids query without crashing the dashboard', async () => {
       queryState.homeownerJobs = { data: [{ id: 'j1', status: 'posted' }] };
       mockGetBidsByJobs.mockRejectedValue(new Error('boom'));
       expect(() => render(<HomeownerDashboard />)).not.toThrow();

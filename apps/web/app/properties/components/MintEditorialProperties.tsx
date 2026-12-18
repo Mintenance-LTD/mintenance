@@ -1,7 +1,18 @@
+'use client';
+import { useState } from 'react';
 /* eslint-disable @next/next/no-img-element */
 import Link from 'next/link';
 import type { ReactNode } from 'react';
-import { Plus, MapPin, ArrowRight, Building2, Star } from 'lucide-react';
+import {
+  Plus,
+  MapPin,
+  ArrowRight,
+  Building2,
+  Star,
+  Search,
+  FolderOpen,
+  ClipboardList,
+} from 'lucide-react';
 import { HomeownerPageWrapper } from '@/app/dashboard/components/HomeownerPageWrapper';
 import { PendingPropertyInvites } from './PendingPropertyInvites';
 
@@ -33,7 +44,7 @@ const formatGBP = (n: number) =>
   }).format(n);
 
 const formatJobs = (active: number, done: number): string => {
-  if (active === 0 && done === 0) return 'No jobs yet';
+  if (active === 0 && done === 0) return 'No active jobs';
   const parts: string[] = [];
   if (active > 0) parts.push(`${active} active`);
   if (done > 0) parts.push(`${done} done`);
@@ -41,89 +52,79 @@ const formatJobs = (active: number, done: number): string => {
 };
 
 function PropertyCard({ p }: { p: PropertyStats }) {
-  const photo = p.photos?.[0] ?? null;
+  const [broken, setBroken] = useState(false);
+  const name = p.property_name || p.address || 'Untitled property';
+  const url = '/properties/' + p.id;
+  const photo = p.photos?.[0];
   return (
-    <article className='card' style={{ overflow: 'hidden' }}>
-      <div
-        style={{
-          height: 160,
-          background: 'var(--me-bg-2)',
-          position: 'relative',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-        }}
-      >
-        {photo ? (
+    <article
+      className='card flex min-w-0 flex-col overflow-hidden'
+      style={{ padding: 0 }}
+    >
+      <div className='flex flex-1 items-start gap-4 p-5'>
+        {photo && !broken ? (
           <img
+            loading='lazy'
             src={photo}
-            alt={p.property_name ?? p.address ?? 'Property'}
-            style={{
-              width: '100%',
-              height: '100%',
-              objectFit: 'cover',
-              display: 'block',
-            }}
+            onError={() => setBroken(true)}
+            alt=''
+            className='size-16 shrink-0 rounded-xl object-cover sm:size-20'
           />
         ) : (
-          <Building2
-            size={36}
-            strokeWidth={1.25}
-            style={{ color: 'var(--me-ink-3)' }}
-          />
-        )}
-        {p.is_primary ? (
-          <span
-            className='badge badge-brand'
-            style={{ position: 'absolute', top: 12, left: 12 }}
-          >
-            <Star size={11} strokeWidth={2} /> Primary
+          <span className='grid size-16 shrink-0 place-items-center rounded-xl bg-emerald-50 text-teal-800 sm:size-20'>
+            <Building2 size={29} strokeWidth={1.6} />
           </span>
-        ) : null}
-      </div>
-      <div className='card-pad col' style={{ gap: 10 }}>
-        <div className='col' style={{ gap: 2 }}>
-          <h3 className='t-h3' style={{ fontSize: 20 }}>
-            {p.property_name || p.address || 'Untitled property'}
+        )}
+        <div className='min-w-0 [overflow-wrap:anywhere]'>
+          {p.is_primary && (
+            <span className='badge badge-brand mb-1'>
+              <Star size={12} />
+              Primary
+            </span>
+          )}
+          <h3 className='t-h3'>
+            <Link href={url} className='hover:underline'>
+              {name}
+            </Link>
           </h3>
-          <div
-            className='t-meta'
-            style={{ display: 'flex', alignItems: 'center', gap: 4 }}
-          >
-            <MapPin size={11} strokeWidth={1.75} />
-            {p.address || 'No address'}
-          </div>
+          {p.address !== name && (
+            <p className='t-meta mt-1 flex items-start gap-1'>
+              <MapPin className='mt-0.5 shrink-0' size={14} />
+              {p.address || 'No address'}
+            </p>
+          )}
         </div>
-        <div
-          className='row'
-          style={{
-            gap: 18,
-            paddingTop: 8,
-            borderTop: '1px solid var(--me-line-2)',
-            flexWrap: 'wrap',
-          }}
+      </div>
+      <dl className='mx-5 grid grid-cols-2 gap-3 border-y border-emerald-950/10 py-4'>
+        <div>
+          <dt className='t-meta'>Jobs</dt>
+          <dd className='mt-1 font-semibold'>
+            {formatJobs(p.activeJobs, p.completedJobs)}
+          </dd>
+        </div>
+        <div>
+          <dt className='t-meta'>Completed job budgets</dt>
+          <dd className='mt-1 font-semibold'>
+            {p.totalSpent > 0 ? formatGBP(p.totalSpent) : '—'}
+          </dd>
+        </div>
+      </dl>
+      <div className='flex flex-wrap items-center justify-between gap-2 p-4'>
+        <Link
+          className='btn btn-ghost btn-sm'
+          aria-label={'Records for ' + name}
+          href={url + '?tab=manage&manage=records'}
         >
-          <div className='col' style={{ gap: 0 }}>
-            <div className='t-meta'>Jobs</div>
-            <div className='me-list-amount' style={{ fontSize: 18 }}>
-              {formatJobs(p.activeJobs, p.completedJobs)}
-            </div>
-          </div>
-          <div className='col' style={{ gap: 0 }}>
-            <div className='t-meta'>Completed job budgets</div>
-            <div className='me-list-amount' style={{ fontSize: 18 }}>
-              {p.totalSpent > 0 ? formatGBP(p.totalSpent) : '—'}
-            </div>
-          </div>
-          <div style={{ flex: 1 }} />
-          <Link
-            href={`/properties/${p.id}`}
-            aria-label={`Open ${p.property_name || p.address || 'property'}`}
-            className='btn btn-secondary btn-sm'
-          >
-            Open <ArrowRight size={13} strokeWidth={1.75} />
-          </Link>
-        </div>
+          <FolderOpen size={16} />
+          Records
+        </Link>
+        <Link
+          href={url}
+          className='btn btn-secondary btn-sm'
+          aria-label={'Open ' + name}
+        >
+          Open <ArrowRight size={15} />
+        </Link>
       </div>
     </article>
   );
@@ -134,6 +135,16 @@ export function MintEditorialProperties({
   propertyLimit,
   sharedProperties,
 }: Props) {
+  const [search, setSearch] = useState('');
+  const [active, setActive] = useState(false);
+  const query = search.trim().toLowerCase().replace(/\s+/g, '');
+  const filtered = properties.filter(
+    (p) =>
+      (!active || p.activeJobs > 0) &&
+      [p.property_name, p.address].some((value) =>
+        (value ?? '').toLowerCase().replace(/\s+/g, '').includes(query)
+      )
+  );
   const atLimit =
     propertyLimit !== 'unlimited' && properties.length >= propertyLimit;
   const limitLabel =
@@ -143,31 +154,31 @@ export function MintEditorialProperties({
 
   return (
     <HomeownerPageWrapper>
-      <div className='between' style={{ marginBottom: 18 }}>
-        <div className='col' style={{ gap: 4 }}>
+      <div className='mb-6 flex flex-wrap items-center justify-between gap-4'>
+        <div>
           <h1 className='t-h1'>Your properties</h1>
-          <p className='t-body'>
-            Keep maintenance, jobs and documents in one place across every home
-            you manage.
+          <p className='t-body mt-1'>
+            Manage jobs, inspections and documents by address.
           </p>
         </div>
-        <div className='row flex-wrap' style={{ gap: 8 }}>
+        <div className='flex flex-wrap items-center gap-3'>
           <PendingPropertyInvites compact />
-          {limitLabel ? <span className='t-meta'>{limitLabel}</span> : null}
-          <Link
-            href='/properties/add'
-            className='btn btn-primary btn-sm'
-            aria-disabled={atLimit || undefined}
-            style={{
-              pointerEvents: atLimit ? 'none' : undefined,
-              opacity: atLimit ? 0.5 : 1,
-            }}
-          >
-            <Plus size={13} strokeWidth={2} /> Add property
-          </Link>
+          {limitLabel && <span className='t-meta'>{limitLabel}</span>}
+          {atLimit ? (
+            <Link
+              href='/homeowner/subscription'
+              className='btn btn-secondary btn-sm'
+            >
+              Property limit reached · View plan
+            </Link>
+          ) : (
+            <Link href='/properties/add' className='btn btn-primary btn-sm'>
+              <Plus size={16} />
+              Add property
+            </Link>
+          )}
         </div>
       </div>
-
       {sharedProperties}
 
       {properties.length === 0 ? (
@@ -179,22 +190,74 @@ export function MintEditorialProperties({
             No properties of your own yet. Add one so every job and maintenance
             record stays tied to the right address.
           </p>
-          <Link href='/properties/add' className='btn btn-primary'>
-            <Plus size={14} strokeWidth={2} /> Add your first property
-          </Link>
+          {!atLimit && (
+            <Link href='/properties/add' className='btn btn-primary'>
+              <Plus size={14} strokeWidth={2} /> Add your first property
+            </Link>
+          )}
         </div>
       ) : (
-        <div
-          style={{
-            display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fill, minmax(360px, 1fr))',
-            gap: 18,
-          }}
-        >
-          {properties.map((p) => (
-            <PropertyCard key={p.id} p={p} />
-          ))}
-        </div>
+        <section aria-label='Owned properties'>
+          <div className='mb-4 flex flex-wrap items-center justify-between gap-3'>
+            <h2 className='t-h2'>
+              Owned by you{' '}
+              <span className='t-meta' aria-live='polite'>
+                ({filtered.length} of {properties.length})
+              </span>
+            </h2>
+            <div className='flex min-w-0 flex-wrap items-center gap-2'>
+              <label className='flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-xl border border-emerald-900/20 bg-white px-3 focus-within:ring-2 focus-within:ring-teal-700'>
+                <Search size={17} aria-hidden />
+                <input
+                  type='search'
+                  className='min-w-0 w-full bg-transparent text-sm outline-none'
+                  placeholder='Find a name or address'
+                  aria-label='Search owned properties'
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                />
+              </label>
+              <button
+                type='button'
+                aria-pressed={active}
+                onClick={() => setActive(!active)}
+                className={
+                  'btn btn-sm ' + (active ? 'btn-primary' : 'btn-secondary')
+                }
+              >
+                <ClipboardList size={15} />
+                Active jobs
+              </button>
+            </div>
+          </div>
+          {filtered.length ? (
+            <div
+              className='grid gap-4'
+              style={{
+                gridTemplateColumns:
+                  'repeat(auto-fill,minmax(min(100%,360px),1fr))',
+              }}
+            >
+              {filtered.map((p) => (
+                <PropertyCard key={p.id} p={p} />
+              ))}
+            </div>
+          ) : (
+            <div className='card p-6 text-center'>
+              <p className='mb-3'>No properties match these filters.</p>
+              <button
+                className='btn btn-secondary'
+                type='button'
+                onClick={() => {
+                  setSearch('');
+                  setActive(false);
+                }}
+              >
+                Clear filters
+              </button>
+            </div>
+          )}
+        </section>
       )}
     </HomeownerPageWrapper>
   );

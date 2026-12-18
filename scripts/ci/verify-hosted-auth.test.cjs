@@ -1,38 +1,77 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { checkHostedAuth } = require('./verify-hosted-auth.cjs');
-
-test('checks the production auth setting with a bounded read-only request', async () => {
+const config = {
+  key: 'synthetic',
+  url: 'https://ukrjudtlvapiajkjbcrd.supabase.co',
+};
+test('queries the pinned production guard without sending any password', async () => {
   await checkHostedAuth({
-    token: 'synthetic',
+    ...config,
     request: async (url, options) => {
-      assert.equal(
-        url,
-        'https://api.supabase.com/v1/projects/ukrjudtlvapiajkjbcrd/config/auth'
-      );
-      assert.equal(options.method, undefined);
+      assert.equal(url, config.url + '/rest/v1/rpc/password_guard_ready');
+      assert.equal(options.method, 'POST');
+      assert.equal(options.body, '{}');
       assert.equal(options.redirect, 'error');
+      assert.equal(options.cache, 'no-store');
+      assert.equal(options.headers.apikey, config.key);
       assert.ok(options.signal);
-      return new Response(JSON.stringify({ password_hibp_enabled: true }));
+      return new Response('true');
     },
   });
 });
-
-test('blocks missing credentials, disabled settings and unavailable config', async () => {
+test('never sends credentials to another project or to a redirected destination', async () => {
   await assert.rejects(checkHostedAuth(), /credential/);
+  for (const url of [
+    undefined,
+    'https://pzothyoipifjwnypzcuv.supabase.co',
+    config.url + '.invalid',
+  ]) {
+    await assert.rejects(
+      checkHostedAuth({ ...config, url, request: () => assert.fail() }),
+      /target mismatch/
+    );
+  }
   await assert.rejects(
     checkHostedAuth({
-      token: 'synthetic',
-      request: async () =>
-        new Response(JSON.stringify({ password_hibp_enabled: false })),
+      ...config,
+      request: async () => ({
+        redirected: true,
+        status: 200,
+        json: async () => true,
+      }),
     }),
-    /leaked-password protection/
+    /unverified/
+  );
+});
+test('blocks disabled, missing and malformed guards and transport failures', async () => {
+  for (const body of [
+    'false',
+    'null',
+    '"true"',
+    '{}',
+    'invalid',
+    '{"password_hibp_enabled":true}',
+  ]) {
+    await assert.rejects(
+      checkHostedAuth({ ...config, request: async () => new Response(body) }),
+      /unverified/
+    );
+  }
+  await assert.rejects(
+    checkHostedAuth({
+      ...config,
+      request: async () => new Response('true', { status: 403 }),
+    }),
+    /unverified/
   );
   await assert.rejects(
     checkHostedAuth({
-      token: 'synthetic',
-      request: async () => new Response('denied', { status: 403 }),
+      ...config,
+      request: async () => {
+        throw new Error('offline');
+      },
     }),
-    /could not be checked/
+    /offline/
   );
 });

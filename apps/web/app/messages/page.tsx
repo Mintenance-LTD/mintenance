@@ -1,4 +1,5 @@
 'use client';
+import { SessionRetry } from '@/components/auth/SessionRetry';
 import {
   fetchThreadMessages,
   type Message,
@@ -111,7 +112,12 @@ function MessagesPageContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const queryClient = useQueryClient();
-  const { user, loading: loadingUser } = useCurrentUser();
+  const {
+    user,
+    loading: loadingUser,
+    error: sessionError,
+    refresh: retrySession,
+  } = useCurrentUser();
   const { csrfToken } = useCSRF();
   const [selectedConversation, setSelectedConversation] =
     useState<Conversation | null>(null);
@@ -156,18 +162,27 @@ function MessagesPageContent() {
       },
     });
 
+  const [dismissedJob, setDismissedJob] = useState<string | null>(null);
+  const closeConversation = () => {
+    const target = searchParams.get('jobId');
+    setDismissedJob(target);
+    setSelectedConversation(null);
+    if (target) router.replace('/messages', { scroll: false });
+  };
+
   // Auto-select conversation from URL params when conversations load
   useEffect(() => {
     if (conversations.length > 0 && !selectedConversation) {
       const targetJobId = searchParams.get('jobId');
-      if (targetJobId) {
+      if (!targetJobId && dismissedJob) setDismissedJob(null);
+      if (targetJobId && targetJobId !== dismissedJob) {
         const match = conversations.find(
           (c: Conversation) => c.id === targetJobId
         );
         if (match) setSelectedConversation(match);
       }
     }
-  }, [conversations, searchParams, selectedConversation]);
+  }, [conversations, searchParams, selectedConversation, dismissedJob]);
 
   // Fetch messages for selected conversation via React Query
   const { data: messages = [], isLoading: loadingMessages } = useQuery<
@@ -311,10 +326,10 @@ function MessagesPageContent() {
 
   // Redirect if not logged in
   useEffect(() => {
-    if (!loadingUser && !user) {
+    if (!loadingUser && !sessionError && !user) {
       router.push('/login?redirect=/messages');
     }
-  }, [user, loadingUser, router]);
+  }, [user, loadingUser, sessionError, router]);
 
   // Phase-2 chrome fit: when Mint Editorial is active, the sidebar
   // already has a "Messages" entry, so the per-page "Back to Dashboard"
@@ -335,6 +350,8 @@ function MessagesPageContent() {
     );
   }, []);
 
+  if (!loadingUser && !user && sessionError)
+    return <SessionRetry retry={retrySession} />;
   if (loadingUser) {
     return <LoadingSpinner fullScreen message='Loading messages...' />;
   }
@@ -357,6 +374,8 @@ function MessagesPageContent() {
           </div>
         </div>
         <div
+          className='me-inbox'
+          data-open={!!selectedConversation}
           style={{
             display: 'flex',
             height: 'calc(100vh - 220px)',
@@ -376,6 +395,7 @@ function MessagesPageContent() {
           />
           {selectedConversation ? (
             <MintEditorialMessagesChat
+              onBack={closeConversation}
               conversation={selectedConversation}
               messages={messages}
               currentUserId={user.id}
@@ -441,7 +461,7 @@ function MessagesPageContent() {
             <>
               {/* Mobile back button */}
               <button
-                onClick={() => setSelectedConversation(null)}
+                onClick={closeConversation}
                 className='md:hidden flex items-center gap-2 px-4 py-3 border-b border-gray-200 text-gray-600 hover:text-gray-900'
               >
                 <ArrowLeft className='w-5 h-5' />

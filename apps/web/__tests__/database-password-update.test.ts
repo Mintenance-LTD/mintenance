@@ -11,6 +11,9 @@
  */
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 
+vi.mock('@/lib/checked-password', () => ({
+  preparePasswordWrite: vi.fn(async () => 'one-use-ticket'),
+}));
 // Hoisted mocks — must be defined before the module under test imports
 const mocks = vi.hoisted(() => ({
   updateUserById: vi.fn(),
@@ -89,7 +92,7 @@ describe('DatabaseManager.updateUserPassword (regression)', () => {
     expect(result).toBe(true);
     expect(mocks.updateUserById).toHaveBeenCalledTimes(1);
     expect(mocks.updateUserById).toHaveBeenCalledWith('user-abc', {
-      password: strongPassword,
+      password: 'one-use-ticket',
     });
   });
 

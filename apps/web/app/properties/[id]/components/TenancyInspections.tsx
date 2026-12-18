@@ -1,6 +1,18 @@
 'use client';
 import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
+import {
+  ArrowUpRight,
+  Pencil,
+  FileText,
+  Plus,
+  Check,
+  FolderOpen,
+  FolderPlus,
+  ClipboardList,
+  DoorOpen,
+  DoorClosed,
+} from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import {
   INSPECTION_KINDS,
@@ -111,7 +123,7 @@ function TenancyWorkspace({
 }) {
   const [revision, setRevision] = useState(0);
   const [page, setPage] = useState(0);
-  const [selectedFolder, setFolder] = useState<TenancyFolder | null>(null);
+  const [selectedFolderId, setFolderId] = useState<string | null>(null);
   const [create, setCreate] = useState(false);
   const [editing, setEditing] = useState<TenancyFolder | null>(null);
   const [draft, setDraft] = useState({ label: '', starts_on: '', ends_on: '' });
@@ -141,7 +153,6 @@ function TenancyWorkspace({
     isInspectionDate(draft.starts_on) &&
     isInspectionDate(draft.ends_on) &&
     draft.ends_on < draft.starts_on;
-  const [savedFolderId, setSavedFolderId] = useState<string | null>(null);
   const [saveMessage, setSaveMessage] = useState('');
   const folders = useRecords<InspectionPage<TenancyFolder>>(
     '/api/properties/' +
@@ -152,18 +163,13 @@ function TenancyWorkspace({
         : 'offset=' + page),
     revision
   );
-  const folder = initialFolderId
-    ? (folders.data?.items.find((item) => item.id === initialFolderId) ?? null)
-    : selectedFolder;
-  useEffect(() => {
-    if (!savedFolderId || !folders.data || folders.loadedRevision !== revision)
-      return;
-    const saved = folders.data.items.find((item) => item.id === savedFolderId);
-    if (saved) {
-      setFolder(saved);
-      setSavedFolderId(null);
-    }
-  }, [folders.data, folders.loadedRevision, revision, savedFolderId]);
+  // Resolve the selection from the current response so reopening the editor
+  // cannot reuse the pre-save label, dates or optimistic-lock revision.
+  const folderId = initialFolderId || selectedFolderId;
+  const folder =
+    folders.loadedRevision === revision
+      ? (folders.data?.items.find((item) => item.id === folderId) ?? null)
+      : null;
   async function saveFolder(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (
@@ -207,7 +213,7 @@ function TenancyWorkspace({
           'The folder save was not confirmed. Reload folders before retrying.'
         );
       setCreate(false);
-      setSavedFolderId(result.id);
+      setFolderId(result.id);
       setSaveMessage(
         editing ? 'Tenancy folder changes saved.' : 'Tenancy folder created.'
       );
@@ -266,9 +272,14 @@ function TenancyWorkspace({
       aria-labelledby='tenancy-folders-title'
     >
       <div className='flex flex-wrap items-center justify-between gap-3'>
-        <h4 id='tenancy-folders-title' className='font-semibold'>
-          Tenancy & inspections
-        </h4>
+        <div className='pw-record-title'>
+          <span className='pw-icon'>
+            <FolderOpen size={20} />
+          </span>
+          <h4 id='tenancy-folders-title' className='font-semibold'>
+            Tenancy & inspections
+          </h4>
+        </div>
         {folders.data?.canCreate &&
           !initialFolderId &&
           (!!folders.data.items.length || create) && (
@@ -278,13 +289,14 @@ function TenancyWorkspace({
               onClick={toggleFolderForm}
               aria-expanded={create}
             >
+              {!create && <FolderPlus className='mr-2 inline' size={16} />}
               {create ? 'Cancel folder editing' : 'New tenancy folder'}
             </button>
           )}
       </div>
-      <p className='mt-2 text-sm text-gray-600'>
-        Keep check-in, routine and check-out reports together. Only current
-        property members can open report links.
+      <p className='pw-record-note text-sm text-gray-600'>
+        Choose a folder to see its inspection history. Only current property
+        members can open report links.
       </p>
       {saveMessage && (
         <p role='status' className='my-3 text-sm text-teal-800'>
@@ -305,7 +317,7 @@ function TenancyWorkspace({
               if (error.includes('changed')) {
                 setCreate(false);
                 setEditing(null);
-                setFolder(null);
+                setFolderId(null);
               }
               setError('');
               setRevision((v) => v + 1);
@@ -319,7 +331,7 @@ function TenancyWorkspace({
         <form
           key={editing?.id ?? 'new'}
           onSubmit={saveFolder}
-          className='my-4 grid gap-3 rounded-lg bg-gray-50 p-4'
+          className='pw-report-form my-4 grid gap-3 rounded-lg bg-gray-50 p-4'
         >
           <fieldset disabled={busy} className='min-w-0 grid gap-3'>
             <legend className='font-semibold'>
@@ -469,40 +481,42 @@ function TenancyWorkspace({
       )}
       {folders.data && (
         <>
-          <div className='my-4 flex flex-wrap items-end gap-3'>
-            <label className='min-w-0 flex-1 text-sm'>
-              Tenancy folder
-              <select
-                disabled={busy || reportSaving || !!initialFolderId}
-                className={control}
-                value={folder?.id ?? ''}
-                onChange={(e) => {
-                  if (reportDirty && !window.confirm(leavePrompt)) return;
-                  setFolder(
-                    folders.data?.items.find((f) => f.id === e.target.value) ??
-                      null
-                  );
-                }}
-              >
-                <option value=''>Choose a tenancy</option>
-                {folders.data.items.map((f) => (
-                  <option key={f.id} value={f.id}>
-                    {f.label} · {tenancyStatus(f)} ·{' '}
-                    {tenancyPeriodLabel(f.starts_on, f.ends_on)}
-                    {f.check_out_recorded || recordedCheckouts.has(f.id)
-                      ? ' · Check-out recorded'
-                      : ''}
-                  </option>
-                ))}
-              </select>
-            </label>
+          <div className='pw-folder-picker my-4 flex flex-wrap items-end gap-3'>
+            {folders.data.items.length > 0 && (
+              <label className='min-w-0 flex-1 text-sm font-semibold'>
+                Tenancy folder
+                <select
+                  aria-label='Tenancy folder'
+                  disabled={busy || reportSaving || !!initialFolderId}
+                  className={control}
+                  value={folder?.id ?? ''}
+                  onChange={(e) => {
+                    if (reportDirty && !window.confirm(leavePrompt)) return;
+                    setFolderId(e.target.value || null);
+                  }}
+                >
+                  <option value=''>Choose a tenancy</option>
+                  {folders.data.items.map((f) => (
+                    <option key={f.id} value={f.id}>
+                      {f.label} · {tenancyStatus(f)} ·{' '}
+                      {f.starts_on === f.ends_on
+                        ? formatTenancyDate(f.starts_on)
+                        : tenancyPeriodLabel(f.starts_on, f.ends_on)}
+                      {f.check_out_recorded || recordedCheckouts.has(f.id)
+                        ? ' · Check-out recorded'
+                        : ''}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
             {page > 0 && (
               <button
                 className='min-h-11 px-3 underline'
                 disabled={busy || reportSaving}
                 onClick={() => {
                   if (reportDirty && !window.confirm(leavePrompt)) return;
-                  setFolder(null);
+                  setFolderId(null);
                   setPage((v) => Math.max(0, v - 25));
                 }}
               >
@@ -515,37 +529,38 @@ function TenancyWorkspace({
                 disabled={busy || reportSaving}
                 onClick={() => {
                   if (reportDirty && !window.confirm(leavePrompt)) return;
-                  setFolder(null);
+                  setFolderId(null);
                   setPage((v) => v + 25);
                 }}
               >
                 More folders
               </button>
             )}
+            {folder && folders.data.canCreate && (
+              <button
+                type='button'
+                className='pw-edit-folder min-h-11'
+                disabled={busy || reportSaving}
+                onClick={() => {
+                  setError('');
+                  setDateWarning(null);
+                  setConfirmedDates(false);
+                  setOverlap(null);
+                  setConfirmedOverlap(false);
+                  setSaveMessage('');
+                  setEditing(folder);
+                  setDraft({
+                    label: folder.label,
+                    starts_on: folder.starts_on,
+                    ends_on: folder.ends_on ?? '',
+                  });
+                  setCreate(true);
+                }}
+              >
+                <Pencil size={15} aria-hidden /> Edit tenancy folder
+              </button>
+            )}
           </div>
-          {folder && folders.data.canCreate && (
-            <button
-              className='min-h-11 underline'
-              disabled={busy || reportSaving}
-              onClick={() => {
-                setError('');
-                setDateWarning(null);
-                setConfirmedDates(false);
-                setOverlap(null);
-                setConfirmedOverlap(false);
-                setSaveMessage('');
-                setEditing(folder);
-                setDraft({
-                  label: folder.label,
-                  starts_on: folder.starts_on,
-                  ends_on: folder.ends_on ?? '',
-                });
-                setCreate(true);
-              }}
-            >
-              Edit tenancy folder
-            </button>
-          )}
           {!folders.data.items.length && (
             <p className='text-sm'>No tenancy folders yet.</p>
           )}
@@ -567,7 +582,28 @@ function TenancyWorkspace({
                 Create your first tenancy folder
               </button>
             )}
-          <InspectionChoices disabled reason='Select a tenancy first' />
+          {folders.data.items.length > 0 && !create && (
+            <div className='pw-inspection-guide' aria-label='Inspection types'>
+              <strong>Inspection types</strong>
+              <div>
+                {INSPECTION_KINDS.map(({ value, label }, i) => {
+                  const Icon =
+                    [DoorOpen, ClipboardList, DoorClosed][i] ?? ClipboardList;
+                  return (
+                    <button
+                      disabled
+                      type='button'
+                      key={value}
+                      aria-label={`Create ${label} report`}
+                    >
+                      <Icon size={16} />
+                      {label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
         </>
       )}
       {folder && folders.data && (
@@ -604,21 +640,36 @@ function InspectionChoices({
   onSelect?: (kind: InspectionKind) => void;
 }) {
   return (
-    <div className='pw-stats' style={{ marginTop: 20, marginBottom: 16 }}>
-      {INSPECTION_KINDS.map((kind) => (
-        <button
-          key={kind.value}
-          type='button'
-          className='pw-inspection-choice'
-          disabled={disabled}
-          aria-label={`Create ${kind.label} report`}
-          aria-pressed={selected === kind.value}
-          onClick={() => onSelect?.(kind.value)}
-        >
-          <strong>{kind.label}</strong>
-          <span>{reason || 'Create report'}</span>
-        </button>
-      ))}
+    <div className='pw-choices' role='group' aria-label='Inspection type'>
+      <div className='pw-choice-label'>
+        {selected ? 'Inspection type' : 'Start a report'}
+      </div>
+      <div className='pw-choice-grid'>
+        {INSPECTION_KINDS.map(({ value, label }) => {
+          const Icon =
+            value === 'check_in'
+              ? DoorOpen
+              : value === 'check_out'
+                ? DoorClosed
+                : ClipboardList;
+          return (
+            <button
+              key={value}
+              type='button'
+              className='pw-inspection-choice'
+              disabled={disabled}
+              aria-label={`Create ${label} report`}
+              aria-pressed={selected === value}
+              onClick={() => onSelect?.(value)}
+            >
+              <Icon size={19} aria-hidden />
+              <strong>{label}</strong>
+              {selected === value ? <Check size={16} aria-hidden /> : null}
+            </button>
+          );
+        })}
+      </div>
+      {reason && <p className='pw-muted'>{reason}</p>}
     </div>
   );
 }
@@ -708,13 +759,19 @@ function FolderReports({
     }
   }
   return (
-    <div className='border-t pt-4'>
-      <div className='flex flex-wrap items-center justify-between gap-2'>
+    <div className='pw-folder-history'>
+      <div className='pw-folder-info flex flex-wrap items-center justify-between gap-2'>
         <div>
-          <h5 className='font-semibold'>{folder.label}</h5>
-          <p className='mt-1 text-sm text-gray-600'>
-            {tenancyStatus(folder)} ·{' '}
-            {tenancyPeriodLabel(folder.starts_on, folder.ends_on)}
+          <div className='pw-folder-label'>
+            <span data-state={tenancyStatus(folder)}>
+              {tenancyStatus(folder)}
+            </span>
+            <h5>{folder.label}</h5>
+          </div>
+          <p className='pw-muted'>
+            {folder.starts_on === folder.ends_on
+              ? formatTenancyDate(folder.starts_on)
+              : tenancyPeriodLabel(folder.starts_on, folder.ends_on)}
           </p>
           {folder.check_out_recorded && (
             <p className='mt-1 text-sm font-semibold text-teal-900'>
@@ -725,7 +782,7 @@ function FolderReports({
         {reports.data?.canCreate && (
           <div className='flex flex-wrap items-center gap-3'>
             <button
-              className={button}
+              className={create ? 'pw-edit-folder' : button}
               disabled={saving}
               onClick={() => {
                 if (create) closeForm();
@@ -736,6 +793,9 @@ function FolderReports({
               }}
               aria-expanded={create}
             >
+              {!create && !draft && (
+                <Plus className='mr-1 inline' size={16} aria-hidden />
+              )}
               {create
                 ? 'Close inspection form'
                 : draft
@@ -793,7 +853,6 @@ function FolderReports({
           draftKey={draftKey}
           onDraftChange={setDraft}
           kind={kind}
-          onKindChange={setKind}
           onSavingChange={onSavingChange}
           onDirtyChange={onDirtyChange}
           cancel={closeForm}
@@ -826,19 +885,30 @@ function FolderReports({
           No inspections in this tenancy yet.
         </p>
       )}
-      <ul className='divide-y'>
+      {!!reports.data?.items.length && (
+        <h5 className='pw-history-title'>Inspection history</h5>
+      )}
+      <ul className='pw-reports divide-y'>
         {reports.data?.items.map((report) => (
           <li key={report.id} className='py-3'>
             <Link
-              className='block min-h-11 font-semibold text-teal-900 underline'
+              className='pw-report-link'
+              aria-label={report.title}
               href={inspectionReportPath(propertyId, report.id)}
             >
-              {report.title}
+              <FileText size={20} aria-hidden />
+              <span>
+                <strong>{report.title}</strong>
+                <small>
+                  {INSPECTION_KINDS.find((k) => k.value === report.kind)?.label}{' '}
+                  ·{' '}
+                  {isInspectionDate(report.inspected_on ?? '')
+                    ? formatTenancyDate(report.inspected_on)
+                    : 'Date unavailable'}
+                </small>
+              </span>
+              <ArrowUpRight size={17} aria-hidden />
             </Link>
-            <p className='text-sm text-gray-600'>
-              {INSPECTION_KINDS.find((k) => k.value === report.kind)?.label} ·
-              Inspection date {report.inspected_on}
-            </p>
             {report.corrected_by_report_id && (
               <Link
                 className='text-sm text-teal-900 underline'
@@ -883,7 +953,6 @@ function ReportForm({
   onDraftChange,
   saved,
   kind,
-  onKindChange,
   onSavingChange,
   onDirtyChange,
   cancel,
@@ -896,7 +965,6 @@ function ReportForm({
   onDraftChange: (draft: InspectionDraft | null) => void;
   saved: (id: string) => void;
   kind: InspectionKind;
-  onKindChange: (kind: InspectionKind) => void;
   onSavingChange: (saving: boolean) => void;
   onDirtyChange: (dirty: boolean) => void;
   cancel: () => void;
@@ -907,7 +975,7 @@ function ReportForm({
     revision
   );
   const initial = correction?.report;
-  const initialKind = useRef(kind);
+  const [initialKind] = useState(kind);
   const [selected, setSelected] = useState<string[]>(
     () =>
       draft?.photoIds ??
@@ -981,7 +1049,7 @@ function ReportForm({
     inspectedOn !== (initial?.inspected_on ?? '') ||
     notes !== (initial?.notes ?? '') ||
     reason !== (initial?.date_exception_reason ?? '') ||
-    kind !== initialKind.current ||
+    kind !== initialKind ||
     noIssues !== (initial?.outcome === 'no_issues_found') ||
     selected.length !== initialPhotos.length ||
     selected.some((id) => !initialPhotos.includes(id));
@@ -1149,7 +1217,7 @@ function ReportForm({
   return (
     <form
       onSubmit={submit}
-      className='my-4 grid gap-3 rounded-lg bg-gray-50 p-4'
+      className='pw-report-form my-4 grid gap-3 rounded-lg bg-gray-50 p-4'
     >
       <fieldset disabled={busy || uploading} className='min-w-0 grid gap-3'>
         {correction && (
@@ -1157,33 +1225,17 @@ function ReportForm({
             Correct {correction.report.title}
           </legend>
         )}
-        <label className='text-sm'>
-          Report title
-          <input
-            required
-            maxLength={160}
-            name='title'
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-            className={control}
-          />
-        </label>
-        <div className='grid gap-3 sm:grid-cols-2'>
+        <div className='pw-report-fields'>
           <label className='text-sm'>
-            Inspection type
-            <select
-              name='kind'
+            Report title
+            <input
+              required
+              maxLength={160}
+              name='title'
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
               className={control}
-              value={kind}
-              disabled={!!correction}
-              onChange={(e) => onKindChange(e.target.value as InspectionKind)}
-            >
-              {INSPECTION_KINDS.map((k) => (
-                <option key={k.value} value={k.value}>
-                  {k.label}
-                </option>
-              ))}
-            </select>
+            />
           </label>
           <label className='text-sm'>
             Inspection date
@@ -1203,8 +1255,9 @@ function ReportForm({
           </label>
         </div>
         <p id='inspection-tenancy-dates' className='text-sm text-gray-600'>
-          Current tenancy dates · {folder.starts_on} to{' '}
-          {folder.ends_on ?? 'no end date set'}
+          {tenancyStatus(folder) === 'Ended'
+            ? 'This tenancy has ended. Use the actual inspection date.'
+            : 'Use the date the inspection took place.'}
         </p>
         {exception && (
           <div className='rounded border border-amber-400 bg-amber-50 p-3'>
@@ -1230,6 +1283,7 @@ function ReportForm({
           Observations
           <textarea
             name='notes'
+            aria-label='Observations'
             value={notes}
             onChange={(e) => {
               setNotes(e.target.value);

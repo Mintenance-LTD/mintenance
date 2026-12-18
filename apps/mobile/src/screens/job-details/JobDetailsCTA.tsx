@@ -103,9 +103,7 @@ export function getPriorityCTA({
       //   - pending  → "Edit Bid" CTA (existingBidId flow)
       //   - withdrawn → "Submit a New Bid" (submit-bid revives
       //     withdrawn → pending per audit-31 P1)
-      //   - rejected → status-only (cannot re-bid on rejection per
-      //     the same audit)
-      //   - accepted → status-only (job moved past bidding)
+      //   - final decisions → the existing read-only bid record
       const status = (myBid.status || 'sent').toLowerCase();
       const isEditable = status === 'pending';
       const canResubmit = status === 'withdrawn';
@@ -148,17 +146,22 @@ export function getPriorityCTA({
           />
         );
       }
-      // Accepted / rejected: status-only, no destination
+      // BidSubmission re-checks status before offering any edits.
       return (
         <StickyBottomCTA
           price={myBid.amount ? myBid.amount : undefined}
           priceLabel='Your bid'
-          buttonText={`Bid ${statusLabel}`}
-          onPress={() => {}}
+          buttonText='View bid'
+          onPress={() =>
+            navigation.navigate('BidSubmission', {
+              jobId: job.id,
+              existingBidId: myBid.id,
+            })
+          }
           secondaryText={
             status === 'accepted'
               ? 'You won this job — wait for the homeowner to fund escrow.'
-              : 'This bid is no longer editable.'
+              : `${statusLabel} · Read-only bid`
           }
         />
       );
@@ -318,6 +321,7 @@ export function getPriorityCTA({
     }
     return (
       <StickyBottomCTA
+        testID='before-photos'
         buttonText='Upload Before Photos'
         onPress={() =>
           navigation.navigate('PhotoUpload', {

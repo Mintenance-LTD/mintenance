@@ -1,7 +1,9 @@
 'use client';
 
+import { SessionRetry } from '@/components/auth/SessionRetry';
 import React from 'react';
-import { AgentAutomationPanel } from '@/components/agents/AgentAutomationPanel';
+import { AccountBackLink } from '@/components/account/AccountBackLink';
+import { AssistanceOptions } from '@/components/account/AssistanceOptions';
 import { HomeownerPageWrapper } from '@/app/dashboard/components/HomeownerPageWrapper';
 import { useSettingsState } from './_components/use-settings-state';
 import { SettingsSidebar } from './_components/settings-sidebar';
@@ -11,19 +13,6 @@ import { NotificationsSection } from './_components/notifications-section';
 import { AppearanceSection } from './_components/appearance-section';
 import { PhoneVerificationDialog } from './_components/phone-verification-dialog';
 
-/**
- * /settings — Direction A · Mint Editorial.
- *
- * 2026-05-15 design-system rebuild. The content subtree is wrapped in
- * `data-theme='mint-editorial' .me-root` so the `--me-*` tokens +
- * `.card` / `.field` / `.t-h1` primitives resolve regardless of the
- * user's global theme cookie — settings always renders in Mint
- * Editorial (this is also the page that hosts the theme toggle).
- *
- * `me-legacy-fit` is kept on the wrapper because the embedded
- * `AgentAutomationPanel` is still a legacy Tailwind component; the
- * shim maps its classes onto the Mint palette.
- */
 export default function SettingsPage2025({
   params: _params,
   searchParams: _searchParams,
@@ -34,8 +23,17 @@ export default function SettingsPage2025({
   // Note: params and searchParams are Promises in Next.js 16, but we use hooks instead
   // Accepting them here prevents React DevTools serialization errors
   const settings = useSettingsState();
-  const { user, loadingUser, activeSection, setActiveSection } = settings;
+  const {
+    user,
+    sessionError,
+    retrySession,
+    loadingUser,
+    activeSection,
+    setActiveSection,
+  } = settings;
 
+  if (!loadingUser && !user && sessionError)
+    return <SessionRetry retry={retrySession} />;
   if (loadingUser) {
     return (
       <div
@@ -77,19 +75,17 @@ export default function SettingsPage2025({
     <HomeownerPageWrapper>
       <div
         data-theme='mint-editorial'
-        className='me-root me-legacy-fit settings-page'
-        style={{ padding: '28px 32px' }}
+        className='me-root settings-page mx-auto max-w-6xl'
+        style={{ minHeight: 0 }}
       >
-        <div
-          className='settings-shell'
-          style={{ display: 'flex', gap: 28, maxWidth: 1180 }}
-        >
+        <AccountBackLink href='/dashboard' />
+        <div className='settings-shell grid items-start gap-6 lg:grid-cols-[222px_minmax(0,1fr)] lg:gap-8'>
           <SettingsSidebar
             activeSection={activeSection}
             onSectionChange={setActiveSection}
           />
 
-          <main style={{ flex: 1, minWidth: 0 }}>
+          <div className='min-w-0'>
             {activeSection === 'profile' && (
               <ProfileSection
                 userInitial={userInitial}
@@ -126,27 +122,9 @@ export default function SettingsPage2025({
               />
             )}
 
-            {activeSection === 'notifications' && (
-              <NotificationsSection
-                notificationPrefs={settings.notificationPrefs}
-                setNotificationPrefs={settings.setNotificationPrefs}
-                isSaving={settings.isSaving}
-                onSave={settings.handleSaveNotifications}
-              />
-            )}
+            {activeSection === 'notifications' && <NotificationsSection />}
 
-            {activeSection === 'automation' && (
-              <div>
-                <h1 className='t-h1' style={{ marginBottom: 4 }}>
-                  AI &amp; Automation
-                </h1>
-                <p className='t-body' style={{ margin: '0 0 20px' }}>
-                  Control how AI agents assist you with bids, pricing,
-                  scheduling, and more.
-                </p>
-                <AgentAutomationPanel />
-              </div>
-            )}
+            {activeSection === 'automation' && <AssistanceOptions />}
 
             {activeSection === 'payments' && (
               <div>
@@ -297,7 +275,7 @@ export default function SettingsPage2025({
                 </div>
               </div>
             )}
-          </main>
+          </div>
         </div>
 
         <PhoneVerificationDialog

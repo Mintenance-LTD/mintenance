@@ -1,88 +1,169 @@
-/**
- * Building Assessment Card Component
- * Displays comprehensive AI building assessment results
- */
-
-import React, { useState } from 'react';
-import { View, StyleSheet, Alert } from 'react-native';
-import UnifiedAIServiceMobile from '../../services/UnifiedAIServiceMobile';
-import { logger } from '../../utils/logger';
-import { BuildingAssessment, BuildingAssessmentCardProps } from './building-assessment/types';
-import { RunAssessmentButton, LoadingState } from './building-assessment/AssessmentStates';
-import { AssessmentHeader } from './building-assessment/AssessmentHeader';
-import { AssessmentBody } from './building-assessment/AssessmentBody';
-import { theme } from '../../theme';
-
-export const BuildingAssessmentCard: React.FC<BuildingAssessmentCardProps> = ({
+import React, { useState, useRef } from 'react';
+import {
+  Text,
+  View,
+  TouchableOpacity,
+  ActivityIndicator,
+  StyleSheet,
+} from 'react-native';
+import {
+  assessJobPhotos,
+  photoCheckError,
+  type AnalysisResult,
+} from '../../screens/ai/analyzeWithMintAI';
+import {
+  VisibleEvidenceCard,
+  isObservationResult,
+  type ObservationResult,
+} from './VisibleEvidenceCard';
+import { ReportObservation } from './ReportObservation';
+import { me } from '../../design-system/mint-editorial';
+type Result = AnalysisResult | ObservationResult;
+export function BuildingAssessmentCard({
   images,
-  jobDetails,
-  onAssessmentComplete,
-  onCorrection,
-}) => {
-  const [assessment, setAssessment] = useState<BuildingAssessment | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [expanded, setExpanded] = useState(true);
-
-  const runAssessment = async () => {
-    if (images.length === 0) {
-      Alert.alert('No Images', 'Please add photos to run AI assessment');
-      return;
-    }
-    setLoading(true);
+  description,
+  initialResult,
+}: {
+  images: string[];
+  initialResult?: Result;
+  description: string;
+}) {
+  const [result, setResult] = useState<Result | undefined>(initialResult);
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState('');
+  const lock = useRef(false);
+  const run = async () => {
+    if (lock.current) return;
+    lock.current = true;
+    setBusy(true);
+    setFailed('');
     try {
-      const result = await UnifiedAIServiceMobile.assessBuilding(images, jobDetails);
-      if (result) {
-        setAssessment(result);
-        onAssessmentComplete?.(result);
-        if (result.safetyHazards.criticalFlags.length > 0) {
-          Alert.alert(
-          'Safety Hazards Detected',
-          'Critical safety issues: ' + result.safetyHazards.criticalFlags.join(', '),
-          [{ text: 'Acknowledge', style: 'default' }]
-          );
-        }
-      }
+      setResult(await assessJobPhotos(images, description));
     } catch (error) {
-      logger.error('Assessment failed:', error, { service: 'ui' });
-      Alert.alert('Assessment Failed', 'Unable to analyze images. Please try again.');
+      setFailed(photoCheckError(error));
     } finally {
-      setLoading(false);
+      lock.current = false;
+      setBusy(false);
     }
   };
-
-  const submitCorrections = async () => {
-    if (!assessment) return;
-    const corrections = [{
-      field: 'damageType',
-      originalValue: assessment.damageAssessment.damageType,
-      correctedValue: 'water_damage',
-      userId: 'user_id',
-      timestamp: new Date().toISOString(),
-      confidence: 0.9,
-    }];
-    const success = await UnifiedAIServiceMobile.submitCorrections(assessment.id, corrections);
-    if (success) {
-      Alert.alert('Success', 'Your corrections have been submitted for model training');
-      onCorrection?.(assessment.id, corrections);
-    }
-  };
-
-  if (!assessment && !loading) {
-    return <RunAssessmentButton onPress={runAssessment} disabled={loading || images.length === 0} />;
-  }
-  if (loading) return <LoadingState />;
-  if (!assessment) return null;
-
   return (
-    <View style={styles.container}>
-      <AssessmentHeader assessment={assessment} expanded={expanded} onToggle={() => setExpanded(!expanded)} />
-      {expanded && (
-        <AssessmentBody assessment={assessment} onSubmitCorrections={submitCorrections} onRerun={runAssessment} />
+    <View style={s.box}>
+      <Text style={s.title}>Photo check</Text>
+      {result ? (
+        <PhotoFindings result={result} />
+      ) : (
+        <>
+          <Text accessibilityLiveRegion='polite' style={s.copy}>
+            {failed
+              ? `${failed} You can still post without a check.`
+              : 'Optional. Check what is visible before you post. You can still describe the job yourself.'}
+          </Text>
+          <TouchableOpacity
+            accessibilityRole='button'
+            disabled={busy}
+            style={s.button}
+            onPress={run}
+          >
+            {busy && <ActivityIndicator color={me.brand2} />}
+            <Text style={s.action}>
+              {busy
+                ? 'Checking photos…'
+                : failed
+                  ? 'Retry photo check'
+                  : 'Check photos'}
+            </Text>
+          </TouchableOpacity>
+        </>
       )}
     </View>
   );
-};
-
-const styles = StyleSheet.create({
-  container: { backgroundColor: theme.colors.backgroundSecondary, borderRadius: 12, marginVertical: 8 },
+}
+export function PhotoFindings({ result }: { result: Result }) {
+  return (
+    <View style={{ gap: 10 }}>
+      {isObservationResult(result) ? (
+        <VisibleEvidenceCard assessment={result} />
+      ) : (
+        <>
+          {result.warnings?.map((warning, i) => (
+            <Text key={i} accessibilityRole='alert' style={s.title}>
+              Safety concern · {warning}
+            </Text>
+          ))}
+          {result.needsOnsiteInspection ? (
+            <>
+              <Text style={s.title}>An on-site inspection is needed</Text>
+              <Text style={s.copy}>
+                {result.onsiteInspectionReason ||
+                  'These photos cannot establish the cause or repair cost.'}
+              </Text>
+            </>
+          ) : (
+            <>
+              <Text style={s.title}>{result.damageType}</Text>
+              {!!result.severity && (
+                <Text style={s.copy}>
+                  Reported severity · {result.severity}
+                </Text>
+              )}
+              {!!result.ricsConditionRating && (
+                <Text style={s.copy}>
+                  Condition rating · {result.ricsConditionRating}
+                </Text>
+              )}
+              {!!result.probableCause && (
+                <Text style={s.copy}>
+                  Possible cause · {result.probableCause}
+                </Text>
+              )}
+              {result.estimatedCostMin != null &&
+                result.estimatedCostMax != null && (
+                  <Text style={s.copy}>
+                    Indicative cost · £
+                    {result.estimatedCostMin.toLocaleString('en-GB')}–£
+                    {result.estimatedCostMax.toLocaleString('en-GB')}
+                  </Text>
+                )}
+            </>
+          )}
+          {result.recommendedActions.map((action, i) => (
+            <Text key={i} style={s.copy}>
+              {action}
+            </Text>
+          ))}
+          <Text style={s.note}>
+            A photo check cannot confirm safety or replace an inspection or
+            contractor quote.
+          </Text>
+        </>
+      )}
+      {!!result.assessmentId && (
+        <ReportObservation key={result.assessmentId} id={result.assessmentId} />
+      )}
+    </View>
+  );
+}
+const s = StyleSheet.create({
+  box: {
+    backgroundColor: me.surface,
+    borderRadius: 16,
+    padding: 16,
+    gap: 12,
+    marginVertical: 12,
+    borderWidth: 1,
+    borderColor: me.line,
+  },
+  title: { color: me.ink, fontSize: 18, fontWeight: '700' },
+  copy: { fontSize: 15, lineHeight: 22, color: me.ink },
+  note: { color: me.ink2, lineHeight: 20 },
+  action: { color: me.brand2, fontWeight: '700', fontSize: 15 },
+  button: {
+    minHeight: 48,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    borderRadius: 12,
+    backgroundColor: me.brandSoft,
+  },
 });

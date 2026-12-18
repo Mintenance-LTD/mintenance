@@ -1,9 +1,16 @@
 'use client';
 
-import { PAYMENT_RELEASE_COPY } from '@mintenance/shared';
 import Link from 'next/link';
 import { DashboardOnboarding } from '@/components/onboarding/OnboardingWrapper';
-import { Plus, FileText } from 'lucide-react';
+import {
+  Plus,
+  ChartNoAxesCombined,
+  ClipboardList,
+  MessagesSquare,
+  ShieldCheck,
+  CircleCheck,
+  ArrowUpRight,
+} from 'lucide-react';
 import styles from './HomeownerDashboard.module.css';
 import { MintEditorialShell } from './mint-editorial/MintEditorialShell';
 import { MintEditorialJobsPanel } from './mint-editorial/MintEditorialJobsPanel';
@@ -36,8 +43,44 @@ export function MintEditorialHomeownerDashboard({
     month: 'long',
   });
   const firstName = homeowner.name?.split(' ')[0] || 'there';
-  const bidsWaiting = pendingBids?.length ?? 0;
+  const bidsWaiting = activeJobs.reduce(
+    (count, job) =>
+      count +
+      (['posted', 'open', 'pending'].includes(job.status) ? job.bidsCount : 0),
+    0
+  );
   const topBid = pendingBids?.[0];
+  const dispute = activeJobs.find((job) => job.status === 'disputed');
+  const summary = [
+    {
+      label: 'Active jobs',
+      value: metrics.activeJobs,
+      Icon: ClipboardList,
+      href: '/jobs',
+      tone: 'green',
+    },
+    {
+      label: 'Open bids',
+      value: bidsWaiting,
+      Icon: MessagesSquare,
+      href: '/jobs?view=awaiting',
+      tone: 'gold',
+    },
+    {
+      label: 'Held in escrow',
+      value: formatGBP(escrowHeld),
+      Icon: ShieldCheck,
+      href: '/payments',
+      tone: 'blue',
+    },
+    {
+      label: 'Completed',
+      value: metrics.completedJobs,
+      Icon: CircleCheck,
+      href: '/jobs?view=done',
+      tone: 'green',
+    },
+  ];
 
   return (
     <MintEditorialShell
@@ -53,14 +96,18 @@ export function MintEditorialHomeownerDashboard({
           <div className='t-eyebrow'>{today}</div>
           <h1 className='t-h1'>Good day, {firstName}.</h1>
           <p className='t-body' style={{ maxWidth: 540 }}>
-            {activeJobs.length === 0
-              ? 'Nothing on your plate. When you post a job, verified local tradespeople will respond with bids.'
-              : `You have ${activeJobs.length} active ${activeJobs.length === 1 ? 'job' : 'jobs'} and ${bidsWaiting} ${bidsWaiting === 1 ? 'bid' : 'bids'} waiting for you.`}
+            {dispute
+              ? 'A dispute is under review. You can follow its progress below.'
+              : bidsWaiting
+                ? `${bidsWaiting} ${bidsWaiting === 1 ? 'bid is' : 'bids are'} ready for review.`
+                : activeJobs.length
+                  ? 'Track your current work and upcoming visits.'
+                  : 'Start a job or review your previous work.'}
           </p>
         </div>
         <div className='row' style={{ gap: 8 }}>
           <Link href='/financials' className='btn btn-secondary btn-sm'>
-            <FileText size={14} strokeWidth={1.75} /> Export
+            <ChartNoAxesCombined size={16} /> Financials
           </Link>
           <Link href='/jobs/create' className='btn btn-primary'>
             <Plus size={14} strokeWidth={2} /> New job
@@ -71,44 +118,28 @@ export function MintEditorialHomeownerDashboard({
       <DashboardOnboarding />
       {/* KPI row */}
       <div className={styles.metrics}>
-        <div className='kpi'>
-          <div className='label'>Active jobs</div>
-          <div className='num'>{metrics.activeJobs}</div>
-          <div className='sub'>
-            <span>across your properties</span>
-          </div>
-        </div>
-        <div className='kpi'>
-          <div className='label'>Open bids</div>
-          <div className='num'>{bidsWaiting}</div>
-          <div className='sub'>
-            <span>awaiting review</span>
-          </div>
-        </div>
-        <div className='kpi'>
-          <div className='label'>Held in escrow</div>
-          <div className='num'>{formatGBP(escrowHeld)}</div>
-          <div className='sub'>
-            <span>
-              {escrowHeld > 0
-                ? PAYMENT_RELEASE_COPY.compact
-                : 'no active payments yet'}
+        {summary.map(({ label, value, Icon, href, tone }) => (
+          <Link
+            key={label}
+            href={href}
+            className={styles.metric}
+            data-tone={tone}
+          >
+            <span className={styles.symbol}>
+              <Icon size={19} />
             </span>
-          </div>
-        </div>
-        <div className='kpi'>
-          <div className='label'>Completed</div>
-          <div className='num'>{metrics.completedJobs}</div>
-          <div className='sub'>
-            <span>all-time jobs</span>
-          </div>
-        </div>
+            <span>{label}</span>
+            <ArrowUpRight size={15} aria-hidden />
+            <strong>{value}</strong>
+          </Link>
+        ))}
       </div>
 
       {/* Two-column layout */}
       <div className={styles.content}>
         <MintEditorialJobsPanel activeJobs={activeJobs} />
         <MintEditorialSidePanel
+          dispute={dispute}
           topBid={topBid}
           needsYou={needsYou}
           appointments={upcomingAppointments ?? []}

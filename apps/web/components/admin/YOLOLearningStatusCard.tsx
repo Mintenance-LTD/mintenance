@@ -68,7 +68,7 @@ export function YOLOLearningStatusCard() {
       <AdminCard padding='lg' className='h-full'>
         <div className='flex items-center gap-3 mb-4'>
           <div className='w-10 h-10 rounded-full bg-slate-100 flex items-center justify-center'>
-            <Icon name='brain' size={20} color='#3B82F6' />
+            <Icon name='brain' size={20} color='#1d4b9d' />
           </div>
           <h3 className='text-sm font-semibold text-slate-900'>
             YOLO Learning
@@ -87,7 +87,7 @@ export function YOLOLearningStatusCard() {
       <AdminCard padding='lg' className='h-full'>
         <div className='flex items-center gap-3 mb-4'>
           <div className='w-10 h-10 rounded-full bg-slate-100 flex items-center justify-center'>
-            <Icon name='brain' size={20} color='#3B82F6' />
+            <Icon name='brain' size={20} color='#1d4b9d' />
           </div>
           <h3 className='text-sm font-semibold text-slate-900'>
             YOLO Learning
@@ -104,7 +104,7 @@ export function YOLOLearningStatusCard() {
     100,
     (correctionsCount.approved / retrainingStatus.nextRetrainThreshold) * 100
   );
-  const statusColor = continuousLearningEnabled ? '#10B981' : '#6B7280';
+  const statusColor = continuousLearningEnabled ? '#086449' : '#495365';
   const statusText = continuousLearningEnabled ? 'Active' : 'Inactive';
 
   return (
@@ -112,7 +112,7 @@ export function YOLOLearningStatusCard() {
       <div className='flex items-center justify-between mb-4'>
         <div className='flex items-center gap-3'>
           <div className='w-10 h-10 rounded-full bg-blue-50 flex items-center justify-center'>
-            <Icon name='brain' size={20} color='#3B82F6' />
+            <Icon name='brain' size={20} color='#1d4b9d' />
           </div>
           <div>
             <h3 className='text-sm font-semibold text-slate-900'>
@@ -209,12 +209,12 @@ export function YOLOLearningStatusCard() {
                           : '#6B728020',
                   color:
                     retrainingStatus.lastJob.status === 'completed'
-                      ? '#10B981'
+                      ? '#086449'
                       : retrainingStatus.lastJob.status === 'running'
-                        ? '#3B82F6'
+                        ? '#1d4b9d'
                         : retrainingStatus.lastJob.status === 'failed'
-                          ? '#EF4444'
-                          : '#6B7280',
+                          ? '#a62e2e'
+                          : '#495365',
                 }}
               >
                 {retrainingStatus.lastJob.status}

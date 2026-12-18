@@ -12,7 +12,11 @@ import {
 } from './types';
 import { ProgressDots } from './ProgressDots';
 import { styles } from './JobCardStyles';
-import { contractorJobReference, contractorVisitWindow, pastContractorVisitMessage } from '@mintenance/shared';
+import {
+  contractorJobReference,
+  contractorVisitWindow,
+  pastContractorVisitMessage,
+} from '@mintenance/shared';
 import { firstPhotoUrls } from '../../utils/photoUrls';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
@@ -60,13 +64,24 @@ export const JobCard: React.FC<JobCardProps> = ({
   const catKey = item.category?.toLowerCase() || 'general';
   const catColor = CATEGORY_COLORS[catKey] ?? CATEGORY_COLORS.general;
   const categoryIcon = CATEGORY_ICONS[catKey] ?? 'construct-outline';
-  const timeLabel =
-    daysAgo === 0 ? 'Today' : daysAgo === 1 ? '1d ago' : `${daysAgo}d ago`;
+  const timeLabel = !Number.isFinite(daysAgo)
+    ? 'Date unavailable'
+    : daysAgo === 0
+      ? 'Today'
+      : daysAgo === 1
+        ? '1d ago'
+        : `${daysAgo}d ago`;
   const statusStyle = STATUS_STYLES[item.status] ?? STATUS_STYLES.posted;
   const action = contractorJob?.contractor_action;
-  const showContractorContext = isContractor && !item.archived_at &&
+  const showContractorContext =
+    isContractor &&
+    !item.archived_at &&
     ['assigned', 'in_progress', 'disputed'].includes(item.status);
-  const visit = contractorVisitWindow(contractorJob?.scheduled_start_date, contractorJob?.scheduled_end_date, now);
+  const visit = contractorVisitWindow(
+    contractorJob?.scheduled_start_date,
+    contractorJob?.scheduled_end_date,
+    now
+  );
 
   const contractorName = (item as unknown as Record<string, unknown>)
     .contractor_name as string | undefined;
@@ -77,7 +92,14 @@ export const JobCard: React.FC<JobCardProps> = ({
       onPress={onPress}
       activeOpacity={0.9}
       accessibilityRole='button'
-      accessibilityLabel={[item.title, locationStr, showContractorContext && contractorJobReference(item.id), action?.label].filter(Boolean).join(', ')}
+      accessibilityLabel={[
+        item.title,
+        locationStr,
+        showContractorContext && contractorJobReference(item.id),
+        action?.label,
+      ]
+        .filter(Boolean)
+        .join(', ')}
       accessibilityHint='Double tap to view job details'
     >
       {/* Photo hero or category placeholder */}
@@ -105,15 +127,62 @@ export const JobCard: React.FC<JobCardProps> = ({
         <View
           style={[
             styles.placeholderHero,
-            { backgroundColor: catColor?.bg ?? '#F5F5F5' },
+            {
+              backgroundColor:
+                catKey === 'plumbing'
+                  ? '#164960'
+                  : catKey === 'painting'
+                    ? '#664456'
+                    : '#135a4a',
+              overflow: 'hidden',
+            },
           ]}
         >
-          <Ionicons
-            name={categoryIcon}
-            size={36}
-            color={catColor?.icon ?? '#616161'}
-            style={{ opacity: 0.5 }}
+          <View
+            accessible={false}
+            style={{
+              position: 'absolute',
+              right: 27,
+              top: 18,
+              width: 150,
+              height: 150,
+              borderRadius: 75,
+              borderWidth: 1,
+              borderColor: 'rgba(210,250,227,.22)',
+            }}
           />
+          <View
+            style={{
+              position: 'absolute',
+              right: 70,
+              top: 21,
+              width: 58,
+              height: 58,
+              borderRadius: 29,
+              backgroundColor: me.brandSoft,
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
+          >
+            <Ionicons name={categoryIcon} size={29} color={me.brand} />
+          </View>
+          {!isUrgent && (
+            <Text
+              numberOfLines={1}
+              style={{
+                color: me.onBrand,
+                position: 'absolute',
+                bottom: 14,
+                left: 16,
+                right: 144,
+                fontWeight: '700',
+                fontSize: 16,
+                textTransform: 'capitalize',
+              }}
+            >
+              {catKey.replace(/_/g, ' ')}
+            </Text>
+          )}
           {isUrgent && (
             <View style={styles.placeholderUrgent}>
               <Ionicons name='flame' size={11} color={me.onBrand} />
@@ -132,12 +201,13 @@ export const JobCard: React.FC<JobCardProps> = ({
         }}
         hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
         accessibilityRole='button'
+        accessibilityState={{ selected: saved }}
         accessibilityLabel={saved ? 'Remove from saved' : 'Save job'}
       >
         <Ionicons
           name={saved ? 'heart' : 'heart-outline'}
           size={20}
-          color={saved ? me.errFg : me.onBrand}
+          color={saved ? me.errFg : me.brand}
         />
       </TouchableOpacity>
 
@@ -150,7 +220,11 @@ export const JobCard: React.FC<JobCardProps> = ({
             color={statusStyle.text}
           />
           <Text style={[styles.statusBadgeText, { color: statusStyle.text }]}>
-            {item.archived_at ? 'Archived' : action?.kind === 'dispute' ? 'Disputed' : statusStyle.label}
+            {item.archived_at
+              ? 'Archived'
+              : action?.kind === 'dispute'
+                ? 'Disputed'
+                : statusStyle.label}
           </Text>
         </View>
       )}
@@ -158,17 +232,51 @@ export const JobCard: React.FC<JobCardProps> = ({
       {/* Card content -- TITLE FIRST (budget removed 2026-05-22) */}
       <View style={styles.cardContent}>
         {/* Title */}
-        <Text style={styles.jobTitle} numberOfLines={1}>
+        <Text style={styles.jobTitle} numberOfLines={2}>
           {item.title}
         </Text>
         {showContractorContext && (
-          <View style={{ gap: 4 }}>
+          <View
+            style={{
+              gap: 6,
+              backgroundColor: visit?.passed ? me.warnBg : me.bg2,
+              padding: 12,
+              borderRadius: 14,
+              marginBottom: 12,
+            }}
+          >
             <Text style={styles.metaText}>
-              {contractorJobReference(item.id)}{visit ? ` · ${visit.label}` : contractorJob ? ' · Visit date not set' : ''}
+              {contractorJobReference(item.id)}
+              {visit
+                ? ` · ${visit.label}`
+                : contractorJob
+                  ? ' · Visit date not set'
+                  : ''}
             </Text>
-            {action && <Text style={{ color: me.ink, fontWeight: '600' }}>{action.label}</Text>}
+            {action && (
+              <View
+                style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}
+              >
+                <Ionicons
+                  name={
+                    action.kind === 'photos'
+                      ? 'camera-outline'
+                      : action.kind === 'dispute'
+                        ? 'alert-circle-outline'
+                        : 'arrow-forward-circle-outline'
+                  }
+                  size={18}
+                  color={me.brand}
+                />
+                <Text style={{ color: me.ink, fontWeight: '700', flex: 1 }}>
+                  {action.label}
+                </Text>
+              </View>
+            )}
             {item.status === 'assigned' && visit?.passed && (
-              <Text style={{ color: me.warnFg }}>Visit window passed. {pastContractorVisitMessage(action)}</Text>
+              <Text style={{ color: me.warnFg, fontSize: 14, lineHeight: 20 }}>
+                Visit window passed. {pastContractorVisitMessage(action)}
+              </Text>
             )}
           </View>
         )}

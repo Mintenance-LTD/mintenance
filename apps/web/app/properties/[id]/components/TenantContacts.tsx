@@ -311,7 +311,7 @@ export default function TenantContacts({ propertyId }: { propertyId: string }) {
           onChange={(e) => setSearch(e.target.value)}
         />
       </label>
-      <div className='pw-table-wrap'>
+      <div className='pw-table-wrap' role='region' aria-label='Tenant contacts' tabIndex={0}>
         <table className='pw-table'>
           <thead>
             <tr>

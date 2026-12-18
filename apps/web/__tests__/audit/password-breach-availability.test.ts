@@ -9,6 +9,10 @@ vi.mock('@mintenance/shared', () => ({
 const fetchMock = vi.fn();
 const password = 'SyntheticOnly-9!';
 const hash = createHash('sha1').update(password).digest('hex').toUpperCase();
+const padding = Array.from(
+  { length: 800 },
+  (_, i) => i.toString(16).padStart(35, '0') + ':0'
+).join('\r\n');
 beforeEach(() => {
   vi.stubGlobal('fetch', fetchMock);
   fetchMock.mockReset();
@@ -19,7 +23,9 @@ afterEach(() => {
 });
 
 it('sends only the hash prefix and rejects a known breached password', async () => {
-  fetchMock.mockResolvedValue(new Response(`${hash.slice(5)}:42\r\n`));
+  fetchMock.mockResolvedValue(
+    new Response(`${hash.slice(5)}:42\r\n${padding}`)
+  );
   await expect(checkPasswordBreach(password)).resolves.toEqual({
     checked: true,
     isBreached: true,
@@ -39,7 +45,7 @@ it('sends only the hash prefix and rejects a known breached password', async () 
 
 it('ignores zero-count padding entries', async () => {
   fetchMock.mockResolvedValue(
-    new Response(`${hash.slice(5)}:0\r\n${'A'.repeat(35)}:2\r\n`)
+    new Response(`${hash.slice(5)}:0\r\n${'A'.repeat(35)}:2\r\n${padding}`)
   );
   await expect(checkPasswordBreach(password)).resolves.toEqual({
     checked: true,
@@ -52,6 +58,7 @@ it.each([
   '<html>upstream unavailable</html>',
   `${hash.slice(5)}:invalid`,
   'A:1',
+  'A'.repeat(35) + ':1',
 ])('does not accept malformed response %j', async (body) => {
   fetchMock.mockResolvedValue(new Response(body));
   await expect(checkPasswordBreach(password)).resolves.toEqual({
@@ -82,4 +89,18 @@ it('aborts a stalled request after five seconds', async () => {
   await vi.advanceTimersByTimeAsync(5000);
   expect((await result).checked).toBe(false);
   expect(vi.getTimerCount()).toBe(0);
+});
+
+it.each([
+  padding,
+  padding + '\n' + 'B'.repeat(35) + ':2\n' + 'B'.repeat(35) + ':2',
+])('fails closed for duplicate or all-padding ranges', async (body) => {
+  fetchMock.mockResolvedValue(new Response(body));
+  expect((await checkPasswordBreach(password)).checked).toBe(false);
+});
+it('rejects a partial-content response even with complete looking rows', async () => {
+  fetchMock.mockResolvedValue(
+    new Response(padding + '\n' + 'B'.repeat(35) + ':2', { status: 206 })
+  );
+  expect((await checkPasswordBreach(password)).checked).toBe(false);
 });

@@ -50,6 +50,16 @@ const MIN_DESC = 50;
 const MAX_DESC = 5000;
 const VAT_RATE = 20;
 
+// Keep the calendar day selected on the phone, including during British Summer Time.
+const calendarDay = (day: Date) =>
+  [
+    day.getFullYear(),
+    String(day.getMonth() + 1).padStart(2, '0'),
+    String(day.getDate()).padStart(2, '0'),
+  ].join('-');
+const linePence = (item: LineItem) =>
+  Math.round(Math.round(item.unit_price * 100) * item.quantity);
+
 const BidSubmissionScreen: React.FC<Props> = ({ route, navigation }) => {
   // 2026-05-27 audit-73 P3: defensive guard against malformed
   // navigation params (deep link missing jobId, notification routing
@@ -257,7 +267,7 @@ const BidSubmissionScreen: React.FC<Props> = ({ route, navigation }) => {
         }
         const startStr = target.proposed_start_date;
         if (typeof startStr === 'string') {
-          const parsed = new Date(startStr);
+          const parsed = new Date(startStr.slice(0, 10) + 'T12:00:00');
           if (!Number.isNaN(parsed.getTime())) setProposedStartDate(parsed);
         }
       } catch (err) {
@@ -271,33 +281,45 @@ const BidSubmissionScreen: React.FC<Props> = ({ route, navigation }) => {
     };
   }, [existingBidId, jobId]);
 
-  // Calculations
-  const subtotal =
+  // Quick bids already contain the full customer price. Only detailed
+  // quotes add VAT to their pre-tax line items.
+  const quickPrice = /^(?:\d+(?:\.\d{0,2})?|\.\d{1,2})$/.test(amount.trim())
+    ? Number(amount)
+    : 0;
+  const pennies =
     mode === 'detailed'
-      ? lineItems.reduce((s, i) => s + i.quantity * i.unit_price, 0)
-      : parseFloat(amount) || 0;
-  const taxRate = includeVAT ? VAT_RATE : 0;
-  const taxAmount = subtotal * (taxRate / 100);
-  const totalAmount = subtotal + taxAmount;
+      ? lineItems.reduce((sum, item) => sum + linePence(item), 0)
+      : Math.round(quickPrice * 100);
+  const subtotal = pennies / 100;
+  const taxRate = mode === 'detailed' && includeVAT ? VAT_RATE : 0;
+  const vatPence = Math.round((pennies * taxRate) / 100);
+  const taxAmount = vatPence / 100;
+  const totalAmount = (pennies + vatPence) / 100;
   const feePercentLabel = formatPlatformFeePercent(platformFeeRate);
   const { platformFee, netToContractor: yourEarnings } = platformFeeBreakdown(
     totalAmount,
     platformFeeRate
   );
-  const bidAmount = mode === 'detailed' ? totalAmount : parseFloat(amount) || 0;
-  // 2026-05-22: homeowner-set budget no longer anchors contractor bids.
-  void bidAmount;
-  const isOverBudget = false;
-  const descShort =
-    description.trim().length > 0 && description.trim().length < MIN_DESC;
-
-  const isValid =
-    bidAmount > 0 &&
-    description.trim().length >= MIN_DESC &&
-    estimatedDuration.trim().length > 0 &&
-    parseInt(estimatedDuration, 10) > 0 &&
-    proposedStartDate !== null &&
-    (mode === 'quick' || lineItems.length > 0);
+  const bidAmount = totalAmount;
+  const validPrice = Number.isSafeInteger(pennies + vatPence) && pennies > 0;
+  const validDays =
+    /^\d+$/.test(estimatedDuration) &&
+    Number.isSafeInteger(Number(estimatedDuration)) &&
+    Number(estimatedDuration) > 0;
+  const characters = description.trim().length;
+  const descShort = characters > 0 && characters < MIN_DESC;
+  const nextField = !validPrice
+    ? mode === 'quick'
+      ? 'Enter the full price for this job.'
+      : 'Add a priced item to your quote.'
+    : characters < MIN_DESC
+      ? `Add ${MIN_DESC - characters} more ${characters === MIN_DESC - 1 ? 'character' : 'characters'} to your proposal.`
+      : !validDays
+        ? 'Enter the duration in whole days.'
+        : !proposedStartDate
+          ? 'Choose a start date.'
+          : null;
+  const isValid = nextField === null;
 
   // U5 bid-limit derived state (new-bid flow only).
   const atBidLimit = !existingBidId && bidLimitRemaining === 0;
@@ -362,7 +384,7 @@ const BidSubmissionScreen: React.FC<Props> = ({ route, navigation }) => {
       setFormError(bidLimitMessage);
       return;
     }
-    if (bidAmount <= 0) {
+    if (!validPrice) {
       setFormError('Please enter a valid bid amount');
       return;
     }
@@ -370,7 +392,7 @@ const BidSubmissionScreen: React.FC<Props> = ({ route, navigation }) => {
       setFormError(`Proposal must be at least ${MIN_DESC} characters`);
       return;
     }
-    if (!estimatedDuration || parseInt(estimatedDuration, 10) <= 0) {
+    if (!validDays) {
       setFormError('Please enter an estimated duration');
       return;
     }
@@ -405,7 +427,7 @@ const BidSubmissionScreen: React.FC<Props> = ({ route, navigation }) => {
             amount: bidAmount,
             message: description.trim(),
             estimated_duration_days: parseInt(estimatedDuration, 10),
-            proposed_start_date: proposedStartDate.toISOString().split('T')[0],
+            proposed_start_date: calendarDay(proposedStartDate),
           }
         );
         Alert.alert('Bid Updated', 'Your bid has been updated.', [
@@ -425,7 +447,7 @@ const BidSubmissionScreen: React.FC<Props> = ({ route, navigation }) => {
         amount: bidAmount,
         description: description.trim(),
         estimatedDurationDays: parseInt(estimatedDuration, 10),
-        proposedStartDate: proposedStartDate.toISOString().split('T')[0],
+        proposedStartDate: calendarDay(proposedStartDate),
       };
       if (mode === 'detailed') {
         payload.lineItems = lineItems.map((i) => {
@@ -445,7 +467,7 @@ const BidSubmissionScreen: React.FC<Props> = ({ route, navigation }) => {
             type: i.category === 'materials' ? 'material' : 'labor',
             quantity: i.quantity,
             unitPrice: i.unit_price,
-            total: i.quantity * i.unit_price,
+            total: linePence(i) / 100,
           };
           if (i.unit === 'sqm') line.unit = 'sqm';
           if (i.room_id) line.room_id = i.room_id;
@@ -571,7 +593,11 @@ const BidSubmissionScreen: React.FC<Props> = ({ route, navigation }) => {
           <Ionicons name='arrow-back' size={22} color={me.ink} />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>
-          {mode === 'quick' ? 'Submit Bid' : 'Submit Quote'}
+          {existingBidId
+            ? 'Edit bid'
+            : mode === 'quick'
+              ? 'Submit Bid'
+              : 'Submit Quote'}
         </Text>
         <View style={{ width: 40 }} />
       </View>
@@ -587,12 +613,12 @@ const BidSubmissionScreen: React.FC<Props> = ({ route, navigation }) => {
           {/* Job info */}
           <View style={styles.jobCard}>
             <View style={styles.jobIconWrap}>
-              <Ionicons name='briefcase-outline' size={22} color='#3B82F6' />
+              <Ionicons name='briefcase-outline' size={22} color={me.brand} />
             </View>
             <View style={styles.jobInfo}>
               <Text style={styles.jobTitle}>{job.title}</Text>
               <Text style={styles.jobDescription} numberOfLines={2}>
-                {job.description}
+                {job.description || 'Review the scope before quoting.'}
               </Text>
               {/* 2026-05-22: homeowner-set budget badge removed \u2014 price
                   this bid yourself based on the work involved. */}
@@ -633,13 +659,16 @@ const BidSubmissionScreen: React.FC<Props> = ({ route, navigation }) => {
               mode on edit and don't render the toggle at all.
               New-bid flow is unchanged. */}
           {!existingBidId && (
-            <View style={styles.modeToggle}>
+            <View style={styles.modeToggle} accessibilityRole='tablist'>
               <TouchableOpacity
                 style={[
                   styles.modeBtn,
                   mode === 'quick' && styles.modeBtnActive,
                 ]}
-                onPress={() => setMode('quick')}
+                onPress={() => {
+                  setMode('quick');
+                  setFormError(null);
+                }}
                 accessibilityRole='tab'
                 accessibilityLabel='Quick Bid'
                 accessibilityState={{ selected: mode === 'quick' }}
@@ -658,7 +687,10 @@ const BidSubmissionScreen: React.FC<Props> = ({ route, navigation }) => {
                   styles.modeBtn,
                   mode === 'detailed' && styles.modeBtnActive,
                 ]}
-                onPress={() => setMode('detailed')}
+                onPress={() => {
+                  setMode('detailed');
+                  setFormError(null);
+                }}
                 accessibilityRole='tab'
                 accessibilityLabel='Detailed Quote'
                 accessibilityState={{ selected: mode === 'detailed' }}
@@ -678,7 +710,7 @@ const BidSubmissionScreen: React.FC<Props> = ({ route, navigation }) => {
           {/* QUICK MODE: amount field */}
           {mode === 'quick' && (
             <View style={styles.formCard}>
-              <Text style={styles.sectionLabel}>Pricing</Text>
+              <Text style={styles.sectionLabel}>Your price</Text>
               <View style={styles.fieldGroup}>
                 <Text style={styles.label}>Your Bid Amount *</Text>
                 <View style={styles.currencyRow}>
@@ -688,51 +720,26 @@ const BidSubmissionScreen: React.FC<Props> = ({ route, navigation }) => {
                   <TextInput
                     style={styles.currencyInput}
                     value={amount}
-                    onChangeText={setAmount}
+                    onChangeText={(value) =>
+                      setAmount(value.replace(/^(?:£\s*)/, ''))
+                    }
                     placeholder='e.g. 250'
                     placeholderTextColor={me.ink3}
                     keyboardType='decimal-pad'
                     accessibilityLabel='Bid amount in pounds'
                   />
                 </View>
+                <Text
+                  style={[
+                    styles.hint,
+                    !!amount && !validPrice && styles.charCountError,
+                  ]}
+                >
+                  {amount && !validPrice
+                    ? 'Use a positive amount with up to two decimal places.'
+                    : 'Enter the total including any VAT. Use Detailed Quote to show VAT separately.'}
+                </Text>
               </View>
-              {isOverBudget && (
-                <View style={styles.warningBanner}>
-                  <Ionicons name='alert-circle' size={16} color='#DC2626' />
-                  <Text style={styles.warningText}>
-                    Bid exceeds budget by {'\u00A3'}
-                    {(bidAmount - (job.budget || 0)).toLocaleString()}
-                  </Text>
-                </View>
-              )}
-              {bidAmount > 0 && (
-                <View style={styles.earningsCard}>
-                  <View style={styles.earningsRow}>
-                    <Text style={styles.earningsLabel}>Your bid</Text>
-                    <Text style={styles.earningsValue}>
-                      {'\u00A3'}
-                      {bidAmount.toFixed(2)}
-                    </Text>
-                  </View>
-                  <View style={styles.earningsRow}>
-                    <Text style={styles.earningsLabel}>
-                      Platform fee ({feePercentLabel})
-                    </Text>
-                    <Text style={[styles.earningsValue, { color: me.errFg }]}>
-                      -{'\u00A3'}
-                      {platformFee.toFixed(2)}
-                    </Text>
-                  </View>
-                  <View style={styles.earningsDivider} />
-                  <View style={styles.earningsRow}>
-                    <Text style={styles.earningsTotalLabel}>You earn</Text>
-                    <Text style={styles.earningsTotalValue}>
-                      {'\u00A3'}
-                      {yourEarnings.toFixed(2)}
-                    </Text>
-                  </View>
-                </View>
-              )}
             </View>
           )}
 
@@ -785,6 +792,7 @@ const BidSubmissionScreen: React.FC<Props> = ({ route, navigation }) => {
               </View>
               <PricingSummary
                 subtotal={subtotal}
+                hideMarkup
                 markupPercentage='0'
                 discountAmount={0}
                 discountPercentage='0'
@@ -792,56 +800,54 @@ const BidSubmissionScreen: React.FC<Props> = ({ route, navigation }) => {
                 taxRate={String(taxRate)}
                 totalAmount={totalAmount}
               />
-              {isOverBudget && (
-                <View style={styles.warningBanner}>
-                  <Ionicons name='alert-circle' size={16} color='#DC2626' />
-                  <Text style={styles.warningText}>
-                    Quote exceeds budget by {'\u00A3'}
-                    {(totalAmount - (job.budget || 0)).toLocaleString()}
+            </>
+          )}
+
+          {validPrice && (
+            <View style={styles.earningsCard}>
+              {mode === 'quick' && (
+                <View style={styles.earningsRow}>
+                  <Text style={styles.earningsLabel}>Your bid</Text>
+                  <Text style={styles.earningsValue}>
+                    £{bidAmount.toFixed(2)}
                   </Text>
                 </View>
               )}
-              {totalAmount > 0 && (
-                <View style={styles.earningsCard}>
-                  <View style={styles.earningsRow}>
-                    <Text style={styles.earningsLabel}>Quote total</Text>
-                    <Text style={styles.earningsValue}>
-                      {'\u00A3'}
-                      {totalAmount.toFixed(2)}
-                    </Text>
-                  </View>
-                  <View style={styles.earningsRow}>
-                    <Text style={styles.earningsLabel}>
-                      Platform fee ({feePercentLabel})
-                    </Text>
-                    <Text style={[styles.earningsValue, { color: me.errFg }]}>
-                      -{'\u00A3'}
-                      {platformFee.toFixed(2)}
-                    </Text>
-                  </View>
-                  <View style={styles.earningsDivider} />
-                  <View style={styles.earningsRow}>
-                    <Text style={styles.earningsTotalLabel}>You earn</Text>
-                    <Text style={styles.earningsTotalValue}>
-                      {'\u00A3'}
-                      {yourEarnings.toFixed(2)}
-                    </Text>
-                  </View>
-                </View>
+              <View style={styles.earningsRow}>
+                <Text style={styles.earningsLabel}>
+                  Platform fee ({feePercentLabel})
+                </Text>
+                <Text style={styles.earningsValue}>
+                  -£{platformFee.toFixed(2)}
+                </Text>
+              </View>
+              <View style={styles.earningsDivider} />
+              <View style={styles.earningsRow}>
+                <Text style={styles.earningsTotalLabel}>
+                  After platform fee
+                </Text>
+                <Text style={styles.earningsTotalValue}>
+                  £{yourEarnings.toFixed(2)}
+                </Text>
+              </View>
+              {bidAmount * platformFeeRate < 0.5 && (
+                <Text style={styles.hint}>
+                  The minimum fee is 50p, capped at your bid.
+                </Text>
               )}
-            </>
+            </View>
           )}
 
           {/* Common fields: proposal, duration, start date */}
           <View style={styles.formCard}>
-            <Text style={styles.sectionLabel}>Proposal</Text>
+            <Text style={styles.sectionLabel}>Scope and timing</Text>
             <View style={styles.fieldGroup}>
               <Text style={styles.label}>Proposal Description *</Text>
               <TextInput
                 style={[styles.input, styles.textArea]}
                 value={description}
                 onChangeText={setDescription}
-                placeholder="Describe your approach, timeline, and why you're the right contractor..."
+                placeholder='Describe your approach, materials and any exclusions.'
                 placeholderTextColor={me.ink3}
                 multiline
                 numberOfLines={6}
@@ -853,51 +859,44 @@ const BidSubmissionScreen: React.FC<Props> = ({ route, navigation }) => {
                 <Text
                   style={[styles.charCount, descShort && styles.charCountError]}
                 >
-                  {description.length}/{MAX_DESC}
-                  {descShort ? ` (min ${MIN_DESC})` : ''}
+                  {characters}/{MAX_DESC}
+                  {characters < MIN_DESC
+                    ? ` (min ${MIN_DESC})`
+                    : ' · Minimum met'}
                 </Text>
               </View>
             </View>
-            <View style={styles.row}>
-              <View style={[styles.fieldGroup, styles.flex]}>
-                <Text style={styles.label}>Duration (days) *</Text>
-                <TextInput
-                  style={styles.input}
-                  value={estimatedDuration}
-                  onChangeText={setEstimatedDuration}
-                  placeholder='e.g. 3'
-                  placeholderTextColor={me.ink3}
-                  keyboardType='number-pad'
-                  accessibilityLabel='Estimated duration in days'
-                />
-              </View>
-              <View style={styles.rowSpacer} />
-              <View style={[styles.fieldGroup, styles.flex]}>
-                <Text style={styles.label}>Start Date *</Text>
-                <DatePicker
-                  label='Start date'
-                  hideLabel
-                  value={proposedStartDate}
-                  onChange={setProposedStartDate}
-                  minimumDate={new Date()}
-                />
-              </View>
+            <View style={styles.fieldGroup}>
+              <Text style={styles.label}>Duration (days) *</Text>
+              <TextInput
+                style={styles.input}
+                value={estimatedDuration}
+                onChangeText={setEstimatedDuration}
+                placeholder='e.g. 3'
+                placeholderTextColor={me.ink3}
+                keyboardType='number-pad'
+                accessibilityLabel='Estimated duration in days'
+              />
+              <Text style={styles.hint}>Enter 1 for a same-day job.</Text>
             </View>
-          </View>
-
-          <View style={styles.formCard}>
-            <Text style={styles.label}>
-              For work completed the same day, enter 1 day.
-            </Text>
+            <Text style={styles.label}>Start Date *</Text>
+            <DatePicker
+              label='Start date'
+              hideLabel
+              value={proposedStartDate}
+              onChange={setProposedStartDate}
+              minimumDate={new Date()}
+            />
           </View>
           {/* Terms (detailed mode) */}
           {mode === 'detailed' && (
             <View style={styles.formCard}>
-              <Text style={styles.sectionLabel}>Terms & Conditions</Text>
+              <Text style={styles.sectionLabel}>Terms (optional)</Text>
               <TextInput
                 style={[styles.input, { minHeight: 80 }]}
                 value={terms}
                 onChangeText={setTerms}
+                maxLength={2000}
                 placeholder='Any terms, warranty info, or conditions...'
                 placeholderTextColor={me.ink3}
                 multiline
@@ -907,39 +906,22 @@ const BidSubmissionScreen: React.FC<Props> = ({ route, navigation }) => {
               />
             </View>
           )}
-
-          {/* Tips */}
-          <View style={styles.tipsCard}>
-            <View style={styles.tipsHeader}>
-              <Ionicons name='bulb' size={16} color='#FBBF24' />
-              <Text style={styles.tipsTitle}>Pro Tips</Text>
-            </View>
-            <Text style={styles.tipItem}>
-              {'\u2022'} Be competitive but fair with your pricing
-            </Text>
-            <Text style={styles.tipItem}>
-              {'\u2022'}{' '}
-              {mode === 'detailed'
-                ? 'Break down costs so homeowners see the value'
-                : 'Switch to Detailed Quote for an itemised breakdown'}
-            </Text>
-            <Text style={styles.tipItem}>
-              {'\u2022'} Mention relevant experience or certifications
-            </Text>
-          </View>
-
-          {formError && (
-            <View style={styles.errorBanner}>
-              <Ionicons name='alert-circle' size={16} color='#DC2626' />
-              <Text style={styles.errorText}>{formError}</Text>
-            </View>
-          )}
         </ScrollView>
       </KeyboardAvoidingView>
 
       <View
         style={[styles.footer, { paddingBottom: Math.max(insets.bottom, 16) }]}
       >
+        {formError && (
+          <Text accessibilityRole='alert' style={styles.errorText}>
+            {formError}
+          </Text>
+        )}
+        {!atBidLimit && !formError && (
+          <Text style={styles.footerHint}>
+            {nextField ?? `Homeowner total · £${bidAmount.toFixed(2)}`}
+          </Text>
+        )}
         <TouchableOpacity
           style={[
             styles.submitButton,
@@ -958,9 +940,11 @@ const BidSubmissionScreen: React.FC<Props> = ({ route, navigation }) => {
           <Text style={styles.submitButtonText}>
             {submitting
               ? 'Submitting...'
-              : mode === 'quick'
-                ? 'Submit Bid'
-                : 'Submit Quote'}
+              : existingBidId
+                ? 'Update bid'
+                : mode === 'quick'
+                  ? 'Submit Bid'
+                  : 'Submit Quote'}
           </Text>
         </TouchableOpacity>
       </View>

@@ -1,251 +1,219 @@
 /**
- * Offline Mode E2E Tests
- *
- * Covers the offline behavior of the Mintenance mobile app:
- *  - OfflineSyncStatus banner visibility when disconnected
- *  - Queued actions display and pending count
- *  - Job browsing with cached data
- *  - Recovery behavior when connection is restored
- *  - Sync Now and Clear Queue interactions
- *
- * Detox's URL blacklist only excludes requests from synchronization.
- * It does not disconnect the device. These checks require a separate
- * network transition and cannot establish offline acceptance by themselves.
+ * Real disconnection requires the disposable Android emulator. The iOS
+ * simulator shares the runner network, so run the same rendering checks
+ * there without claiming an offline transition. Never cut off the host.
  */
+import { execFileSync } from 'node:child_process';
 import { expect } from 'detox';
-import { freshInstall } from './fresh-install';
-import { loginAsHomeowner, loginAsContractor, navigateToTab, waitForText } from './helpers';
+import { freshInstall, isHostedQASimulator } from './fresh-install';
+import {
+  dashboardHeading,
+  expectAssignedJob,
+  loginAsHomeowner,
+  loginAsContractor,
+  navigateToTab,
+} from './helpers';
 
-describe('Offline Mode - Network Disconnection', () => {
+function hostedAndroid() {
+  return (
+    device.getPlatform() === 'android' &&
+    process.env.GITHUB_ACTIONS === 'true' &&
+    process.env.RUNNER_ENVIRONMENT === 'github-hosted' &&
+    process.env.EXPO_PUBLIC_ENVIRONMENT === 'staging' &&
+    process.env.MINTENANCE_AGENCY_DEVICE_QA === '1' &&
+    /^emulator-[0-9]+$/.test(device.id)
+  );
+}
+
+function airplaneMode(mode?: 'enable' | 'disable') {
+  if (!hostedAndroid())
+    throw new Error('Expected an isolated staging emulator');
+  return execFileSync(
+    'adb',
+    [
+      '-s',
+      device.id,
+      'shell',
+      'cmd',
+      'connectivity',
+      'airplane-mode',
+      ...(mode ? [mode] : []),
+    ],
+    { encoding: 'utf8', timeout: 10000, stdio: 'pipe' }
+  ).trim();
+}
+
+let restoreRequired = false;
+const offline = () => element(by.text('Offline'));
+
+async function disconnect() {
+  if (!hostedAndroid()) {
+    if (
+      device.getPlatform() === 'android' &&
+      process.env.GITHUB_ACTIONS === 'true'
+    ) {
+      throw new Error(
+        'Android offline CI requires a disposable staging emulator'
+      );
+    }
+    console.info(
+      'Rendering checks only. Device disconnection needs separate verification.'
+    );
+    return;
+  }
+  if (airplaneMode() !== 'disabled')
+    throw new Error('Expected the emulator to start online');
+  restoreRequired = true;
+  await device.disableSynchronization();
+  airplaneMode('enable');
+  await waitFor(offline()).toBeVisible().withTimeout(20000);
+}
+
+async function reconnect() {
+  if (!restoreRequired) return;
+  airplaneMode('disable');
+  await waitFor(offline()).not.toBeVisible().withTimeout(30000);
+  await device.enableSynchronization();
+  restoreRequired = false;
+}
+
+// A failed assertion must never leave the next suite without a connection.
+afterAll(reconnect);
+
+describe('Homeowner network changes and cached work', () => {
   beforeAll(async () => {
-    // Launch with network enabled first to login
     await freshInstall();
     await loginAsHomeowner();
   });
+  afterAll(reconnect);
 
-  it('should show home screen while online', async () => {
-    await expect(element(by.id('home-screen'))).toBeVisible();
-  });
-
-  it('should show offline indicator when network is blocked', async () => {
-    // Do not wait on in-flight requests while the device is offline.
-    await device.setURLBlacklist(['.*']);
-
-    // Brief wait for the app to detect connectivity change
-    await new Promise((r) => setTimeout(r, 2000));
-
-    // The OfflineSyncStatus component should show "Offline" text
-    // or the compact offline indicator
-    const hasOffline = await waitForText('Offline', 5000);
-    const hasWorkingOffline = await waitForText('Working offline', 3000);
-
-    // At minimum the app should not crash when offline
-    await expect(element(by.type('RCTView'))).toBeVisible();
-
-    if (hasOffline) {
-      await expect(element(by.text('Offline'))).toBeVisible();
-    }
-    if (hasWorkingOffline) {
-      await expect(element(by.text('Working offline'))).toBeVisible();
-    }
-  });
-
-  it('should allow navigation between tabs while offline', async () => {
-    // Verify all bottom tabs are still tappable and render content
-    const tabs = ['Jobs', 'Messages', 'Profile'] as const;
-
-    for (const tab of tabs) {
-      await navigateToTab(tab);
-
-    }
-
-    // Navigate back to Home
+  it('opens the dashboard online and loads the job before disconnection', async () => {
+    await expect(element(dashboardHeading())).toBeVisible();
+    await navigateToTab('Jobs');
+    await expectAssignedJob();
     await navigateToTab('Home');
   });
 
-  it('should show cached jobs list while offline', async () => {
+  it('shows the offline indicator on a disconnected staging emulator', async () => {
+    await disconnect();
+    await expect(element(dashboardHeading())).toBeVisible();
+  });
+
+  it('keeps navigation available', async () => {
+    for (const tab of ['Jobs', 'Messages', 'Profile', 'Home'] as const)
+      await navigateToTab(tab);
+  });
+
+  it('keeps the assigned job available', async () => {
     await navigateToTab('Jobs');
-
-    await waitFor(element(by.text(/^(?:My Jobs|Jobs)$/)))
-      .toBeVisible()
-      .withTimeout(10000);
-
-    // The job list should show cached data or an appropriate offline message
-    const hasCachedJobs = await waitForText('Showing Cached Jobs', 3000);
-    const hasOfflineMsg = await waitForText(
-      'You are currently offline',
-      3000,
-    );
-    const hasNoJobs = await waitForText('No Jobs', 3000);
-
-    // One of these states should be true
-    const hasContent = hasCachedJobs || hasOfflineMsg || hasNoJobs;
-
-    // The screen should render regardless of data availability
-    await expect(element(by.type('RCTView'))).toBeVisible();
+    await expectAssignedJob();
   });
 
-  it('should show offline notice when trying to refresh', async () => {
-    // Pull to refresh should show offline feedback
-    // Detox: swipe down on the list to trigger refresh
-    try {
-      await element(by.type('RCTScrollView')).swipe('down', 'slow', 0.5);
-      await new Promise((r) => setTimeout(r, 1000));
-    } catch {
-      // swipe may fail if list is empty; that is acceptable
+  it('keeps the job and offline notice after refresh', async () => {
+    if (device.getPlatform() === 'ios') {
+      await waitFor(element(by.id('jobs-heading')))
+        .toBeVisible()
+        .whileElement(by.id('jobs-list'))
+        .scroll(120, 'up');
+    } else {
+      await element(by.id('jobs-list')).scrollTo('top');
     }
-
-    // App should still be responsive
-    await expect(element(by.type('RCTView'))).toBeVisible();
+    await element(by.id('jobs-list')).swipe('down', 'slow', 0.5);
+    if (restoreRequired) await expect(offline()).toBeVisible();
+    await expectAssignedJob();
   });
 
-  it('should recover when network is restored', async () => {
-    // Re-enable network
-    await device.setURLBlacklist([]);
-
-    // Wait for the app to detect connectivity restoration
-    await new Promise((r) => setTimeout(r, 3000));
-
-    // The offline banner should disappear (or show "Syncing"/"Synced")
-    const hasSyncing = await waitForText('Syncing', 3000);
-    const hasSynced = await waitForText('Synced', 3000);
-    const hasAllSynced = await waitForText('All changes synced', 3000);
-
-    // After recovery, the app should be functional
-    await expect(element(by.type('RCTView'))).toBeVisible();
+  it('recovers the home dashboard after reconnecting', async () => {
+    await reconnect();
+    await navigateToTab('Home');
+    await expect(offline()).not.toBeVisible();
   });
 });
 
-describe('Offline Mode - Queued Actions', () => {
+describe('Job draft entry without submitting any work', () => {
   beforeAll(async () => {
     await freshInstall();
     await loginAsHomeowner();
   });
+  afterAll(reconnect);
 
-  it('should attempt to create a job while offline', async () => {
-    // Block network
-    await device.setURLBlacklist(['.*']);
-    await new Promise((r) => setTimeout(r, 2000));
-
-    // Navigate to create job
+  it('opens quick job entry during a network change', async () => {
+    await disconnect();
     await navigateToTab('Add');
-
-    await expect(element(by.label('Search and create job'))).toBeVisible();
+    await expect(element(by.label('Continue to job details'))).toBeVisible();
   });
 
-  it('should show queued/offline message after submitting offline', async () => {
-    // The create job flow should either:
-    // 1. Show "Saved offline" / "Queued" message
-    // 2. Show an offline warning before submission
-    // 3. Allow form entry and queue the action
-
-    // Check if any offline messaging is present
-    const hasOfflineMode = await waitForText('Offline Mode', 3000);
-    const hasQueued = await waitForText('queued', 3000);
-    const hasSavedOffline = await waitForText('Saved offline', 3000);
-
-    // The screen should be functional even if it shows offline state
-    await expect(element(by.type('RCTView'))).toBeVisible();
-
-    // Re-enable network for next tests
-    await device.setURLBlacklist([]);
-    await new Promise((r) => setTimeout(r, 2000));
+  it('keeps draft controls available through reconnection', async () => {
+    await reconnect();
+    await expect(element(by.label('Continue to job details'))).toBeVisible();
   });
 });
 
-describe('Offline Mode - Sync Status Component', () => {
+describe('Contractor connection indicator', () => {
   beforeAll(async () => {
     await freshInstall();
     await loginAsContractor();
   });
+  afterAll(reconnect);
 
-  it('should not show sync status banner when online with no pending actions', async () => {
-    // When online and fully synced, the OfflineSyncStatus banner should be hidden
-    await expect(element(by.id('home-screen'))).toBeVisible();
-
-    // The "Offline" text should NOT be visible when online
-    try {
-      await expect(element(by.text('Offline'))).not.toBeVisible();
-    } catch {
-      // Element may not exist at all, which is the expected state
-    }
+  it('starts online', async () => {
+    await expect(element(dashboardHeading())).toBeVisible();
+    await expect(offline()).not.toBeVisible();
   });
 
-  it('should show sync banner when going offline', async () => {
-    await device.setURLBlacklist(['.*']);
-    await new Promise((r) => setTimeout(r, 2000));
-
-    // Check for the offline status indicator
-    const hasOffline = await waitForText('Offline', 5000);
-    const hasPendingChanges = await waitForText('changes pending', 3000);
-
-    // The app should remain responsive
-    await expect(element(by.type('RCTView'))).toBeVisible();
+  it('displays the connection change over a usable dashboard', async () => {
+    await disconnect();
+    await expect(element(by.label('Jobs tab'))).toBeVisible();
   });
 
-  it('should show Sync Now button when online with pending actions', async () => {
-    // Re-enable network
-    await device.setURLBlacklist([]);
-    await new Promise((r) => setTimeout(r, 2000));
-
-    // If there are pending actions, a "Sync Now" button should appear
-    const hasSyncNow = await waitForText('Sync Now', 3000);
-
-    if (hasSyncNow) {
-      await expect(element(by.text('Sync Now'))).toBeVisible();
-
-      // Tap Sync Now to trigger manual sync
-      await element(by.text('Sync Now')).tap();
-      await new Promise((r) => setTimeout(r, 2000));
-
-      // After syncing, should show success or empty pending state
-      const hasSynced = await waitForText('All changes synced', 5000);
-    }
+  it('clears the offline state on reconnection', async () => {
+    await reconnect();
+    await expect(offline()).not.toBeVisible();
   });
 
-  it('should recover to normal state after sync completes', async () => {
-    // After sync, the banner should hide and the app should work normally
-    await navigateToTab('Home');
-    await expect(element(by.id('home-screen'))).toBeVisible();
-
-    // Navigate through tabs to verify everything still works
+  it('can reopen the assigned job list and return home', async () => {
     await navigateToTab('Jobs');
-    await waitFor(element(by.type('RCTView')))
-      .toBeVisible()
-      .withTimeout(5000);
-
+    await expectAssignedJob();
     await navigateToTab('Home');
-    await expect(element(by.id('home-screen'))).toBeVisible();
   });
 });
 
-describe('Offline Mode - Data Persistence', () => {
-  it('should persist job data across app restart in offline mode', async () => {
-    // Login and browse jobs online first
-    await freshInstall();
-    await loginAsHomeowner();
+async function backgroundAndResume() {
+  if (device.getPlatform() !== 'ios' || !isHostedQASimulator(device.id, process.env)) {
+    await device.sendToHome();
+    await device.launchApp({ newInstance: false });
+    return;
+  }
 
-    await navigateToTab('Jobs');
-    await waitFor(element(by.text(/^(?:My Jobs|Jobs)$/)))
-      .toBeVisible()
-      .withTimeout(10000);
-
-    // Block network and restart app
-    await device.setURLBlacklist(['.*']);
-
-    await device.launchApp({
-      newInstance: false,
-      // App resumes in same state
+  // The suspended app cannot always reply to Detox's waitForBackground.
+  // Switch apps on this disposable simulator, then verify that Mintenance
+  // resumed its original process. A crash or a cold launch must fail.
+  const launch = (bundle: 'com.mintenance.app' | 'com.apple.Preferences') => {
+    const output = execFileSync('xcrun', ['simctl', 'launch', device.id, bundle], {
+      encoding: 'utf8', timeout: 20000, stdio: 'pipe',
     });
+    const pid = output.trim().match(/: (\d+)$/)?.[1];
+    if (!pid) throw new Error('Simulator did not report a process ID');
+    return pid;
+  };
+  const original = launch('com.mintenance.app');
+  launch('com.apple.Preferences');
+  // Allow the system app switch to finish without querying a suspended app.
+  await new Promise((resolve) => setTimeout(resolve, 2500));
+  if (launch('com.mintenance.app') !== original)
+    throw new Error('Mintenance restarted during the background check');
+  await waitFor(element(by.id('jobs-list'))).toExist().withTimeout(10000);
+}
 
-    // Wait for app to be ready
-    await new Promise((r) => setTimeout(r, 2000));
-
-    // The app should show cached content or a meaningful offline state
-    // (not a crash or blank screen)
-    await expect(element(by.type('RCTView'))).toBeVisible();
-
-    // Clean up: re-enable network
-    await device.setURLBlacklist([]);
-  });
+it('retains assigned job data when the app resumes', async () => {
+  await freshInstall();
+  await loginAsHomeowner();
+  await navigateToTab('Jobs');
+  await expectAssignedJob();
+  await disconnect();
+  await backgroundAndResume();
+  if (restoreRequired)
+    await waitFor(offline()).toBeVisible().withTimeout(15000);
+  await expectAssignedJob();
+  await reconnect();
 });

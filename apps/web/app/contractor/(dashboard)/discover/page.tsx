@@ -53,7 +53,11 @@ export const metadata = {
 // (extracted 2026-07-17 so there is exactly one contractor-side
 // scoring implementation, unit-tested).
 
-export default async function ContractorDiscoverPage2025() {
+export default async function ContractorDiscoverPage2025({
+  searchParams,
+}: {
+  searchParams: Promise<{ sort?: string | string[] }>;
+}) {
   const user = await getCurrentUserFromCookies();
 
   if (!user || user.role !== 'contractor') {
@@ -327,6 +331,7 @@ export default async function ContractorDiscoverPage2025() {
 
   return (
     <ContractorDiscoverClient
+      nearestFirst={(await searchParams)?.sort === 'distance'}
       jobs={availableJobs}
       contractorId={user.id}
       contractorLocation={contractorLocation}

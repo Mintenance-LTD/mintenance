@@ -34,7 +34,7 @@ export function ContractSignatures({
     <div className='border-t border-gray-100 pt-6'>
       <div className='flex items-center gap-2 mb-4'>
         <PenTool className='w-4 h-4 text-teal-600' />
-        <h4 className='text-xs font-semibold uppercase tracking-wider text-gray-400'>
+        <h4 className='text-xs font-semibold uppercase tracking-wider text-gray-600'>
           Signatures
         </h4>
       </div>
@@ -44,8 +44,8 @@ export function ContractSignatures({
             key={label}
             className={`rounded-xl p-4 border ${signedAt ? 'bg-emerald-50/50 border-emerald-100' : 'bg-gray-50/50 border-gray-100'}`}
           >
-            <div className='flex items-center justify-between mb-2'>
-              <span className='text-[10px] font-semibold uppercase tracking-wider text-gray-400'>
+            <div className='flex flex-wrap items-center justify-between gap-y-2 mb-2'>
+              <span className='text-xs font-semibold uppercase tracking-wider text-gray-600'>
                 {label}
               </span>
               {signedAt ? (
@@ -60,7 +60,7 @@ export function ContractSignatures({
                 Signed {formatDateTime(signedAt)}
               </p>
             ) : (
-              <p className='text-xs text-gray-400 mt-1'>Awaiting signature</p>
+              <p className='text-xs text-gray-600 mt-1'>Awaiting signature</p>
             )}
           </div>
         ))}

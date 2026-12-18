@@ -69,41 +69,63 @@ export const DashboardAppointmentsSection: React.FC<
           </TouchableOpacity>
         )}
       </View>
-      {appointments.slice(0, 3).map((apt) => (
-        <TouchableOpacity
-          key={apt.id}
-          style={styles.appointmentCard}
-          onPress={() =>
-            navigation.navigate('ProfileTab', { screen: 'Calendar' })
-          }
-          accessibilityRole='button'
-          accessibilityLabel={`${apt.title}, ${apt.time || ''}`}
-          activeOpacity={0.7}
-        >
-          <View style={styles.appointmentDateBlock}>
-            <Text style={styles.appointmentDay}>
-              {new Date(apt.date + 'T00:00:00').toLocaleDateString('en-GB', {
-                day: 'numeric',
-              })}
-            </Text>
-            <Text style={styles.appointmentMonth}>
-              {new Date(apt.date + 'T00:00:00').toLocaleDateString('en-GB', {
-                month: 'short',
-              })}
-            </Text>
-          </View>
-          <View style={styles.appointmentInfo}>
-            <Text style={styles.appointmentTitle} numberOfLines={1}>
-              {apt.title}
-            </Text>
-            <Text style={styles.appointmentMeta}>
-              {apt.time ? apt.time.slice(0, 5) : ''}
-              {apt.contractor ? ` · ${apt.contractor.name}` : ''}
-            </Text>
-          </View>
-          <Ionicons name='chevron-forward' size={16} color={me.ink3} />
-        </TouchableOpacity>
-      ))}
+      {appointments.slice(0, 3).map((apt) => {
+        const date = new Date(apt.date + 'T00:00:00');
+        const validDate = Number.isFinite(date.getTime());
+        const title = apt.title.trim() || 'Scheduled visit';
+        const details = [apt.time?.slice(0, 5), apt.contractor?.name]
+          .filter(Boolean)
+          .join(' · ');
+        return (
+          <TouchableOpacity
+            key={apt.id}
+            style={styles.appointmentCard}
+            onPress={() =>
+              navigation.navigate('JobsTab', {
+                screen: 'VisitDetails',
+                initial: false,
+                params: { appointmentId: apt.id },
+              })
+            }
+            accessibilityRole='button'
+            accessibilityLabel={[
+              title,
+              validDate
+                ? date.toLocaleDateString('en-GB', {
+                    day: 'numeric',
+                    month: 'long',
+                  })
+                : 'Date pending',
+              details,
+            ]
+              .filter(Boolean)
+              .join(', ')}
+            activeOpacity={0.7}
+          >
+            <View style={styles.appointmentDateBlock}>
+              {validDate ? (
+                <>
+                  <Text style={styles.appointmentDay}>{date.getDate()}</Text>
+                  <Text style={styles.appointmentMonth}>
+                    {date.toLocaleDateString('en-GB', { month: 'short' })}
+                  </Text>
+                </>
+              ) : (
+                <Ionicons name='calendar-outline' size={20} color={me.brand2} />
+              )}
+            </View>
+            <View style={styles.appointmentInfo}>
+              <Text style={styles.appointmentTitle} numberOfLines={2}>
+                {title}
+              </Text>
+              {!!details && (
+                <Text style={styles.appointmentMeta}>{details}</Text>
+              )}
+            </View>
+            <Ionicons name='chevron-forward' size={16} color={me.ink3} />
+          </TouchableOpacity>
+        );
+      })}
     </View>
   );
 };

@@ -1,6 +1,7 @@
 import { useState, useCallback } from 'react';
 import { CUSTOMER_TERMS_VERSION } from '@mintenance/shared';
 import { useAuth } from '../../../contexts/AuthContext';
+import { getPasswordStrengthBreakdown } from '../../../services/auth/validators';
 
 interface RegistrationFormState {
   firstName: string;
@@ -66,14 +67,16 @@ function validateField(
       if (!value.trim()) return 'Email is required';
       if (!EMAIL_REGEX.test(value)) return 'Please enter a valid email';
       return undefined;
-    case 'password':
+    case 'password': {
       if (!value) return 'Password is required';
-      if (value.length < 8) return 'Must be at least 8 characters';
-      if (!/[A-Z]/.test(value)) return 'Must include an uppercase letter';
-      if (!/[a-z]/.test(value)) return 'Must include a lowercase letter';
-      if (!/\d/.test(value)) return 'Must include a number';
-      if (!/[@$!%*?&]/.test(value)) return 'Must include a special character';
+      const rules = getPasswordStrengthBreakdown(value);
+      if (!rules.hasMinLength) return 'Must be at least 8 characters';
+      if (!rules.hasUppercase) return 'Must include an uppercase letter';
+      if (!rules.hasLowercase) return 'Must include a lowercase letter';
+      if (!rules.hasNumber) return 'Must include a number';
+      if (!rules.hasSpecial) return 'Must include one of @$!%*?&';
       return undefined;
+    }
     case 'confirmPassword':
       if (value !== form.password) return 'Passwords do not match';
       return undefined;
@@ -148,8 +151,12 @@ export function useRegistrationForm(options: UseRegistrationFormOptions = {}) {
   );
 
   const validateOnBlur = useCallback(
-    (field: keyof RegistrationFormState) => {
-      const error = validateField(field, String(form[field] ?? ''), form);
+    (field: keyof RegistrationFormState, committedText?: string) => {
+      const error = validateField(
+        field,
+        committedText ?? String(form[field] ?? ''),
+        form
+      );
       setFieldErrors((prev) => ({ ...prev, [field]: error }));
     },
     [form]

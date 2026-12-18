@@ -10,12 +10,22 @@ interface SessionResponse {
 export async function fetchCurrentUser(
   signal?: AbortSignal
 ): Promise<User | null> {
-  const response = await fetch('/api/auth/session', {
-    method: 'GET',
-    credentials: 'same-origin',
-    cache: 'no-store',
-    signal,
-  });
+  const read = () =>
+    fetch('/api/auth/session', {
+      method: 'GET',
+      credentials: 'same-origin',
+      cache: 'no-store',
+      signal,
+    });
+
+  let response = await read();
+  // Honour the session endpoint's short recovery window once. This also
+  // lets the property view and sidebar recover together after an outage.
+  if (response.status === 503 && response.headers?.get('Retry-After') === '2') {
+    await new Promise((resolve) => setTimeout(resolve, 2000));
+    signal?.throwIfAborted();
+    response = await read();
+  }
 
   if (response.status === 401) {
     return null;

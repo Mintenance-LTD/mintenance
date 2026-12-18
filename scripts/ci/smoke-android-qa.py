@@ -3,13 +3,28 @@ import os
 import re
 import subprocess
 import time
+import sys
 import xml.etree.ElementTree as ET
 
-PACKAGE = "com.mintenance.app.staging"
+DETOX = sys.argv[1:] == ["--detox"]
+if sys.argv[1:] and not DETOX:
+    raise SystemExit("Unknown smoke target")
+if DETOX and not (
+    os.environ.get("RUNNER_ENVIRONMENT") == "github-hosted"
+    and os.environ.get("MINTENANCE_AGENCY_DEVICE_QA") == "1"
+    and os.environ.get("EXPO_PUBLIC_ENVIRONMENT") == "staging"
+    and os.environ.get("EXPO_PUBLIC_SUPABASE_URL", "").rstrip("/")
+    == "https://pzothyoipifjwnypzcuv.supabase.co"
+):
+    raise SystemExit("Detox preflight requires isolated hosted staging")
+
+PACKAGE = "com.mintenance.app" if DETOX else "com.mintenance.app.staging"
+APK = ("apps/mobile/android/app/build/outputs/apk/release/app-release.apk"
+       if DETOX else os.path.join(os.environ["RUNNER_TEMP"], "qa.apk"))
 
 
 def adb(*args):
-    return subprocess.check_output(["adb", *args], timeout=90, text=True).strip()
+    return subprocess.check_output(["adb", "-e", *args], timeout=90, text=True).strip()
 
 
 def tree():
@@ -72,12 +87,15 @@ def check_focus(nodes, control):
 
 
 adb("shell", "input", "keyevent", "KEYCODE_HOME")
-adb("install", os.path.join(os.environ["RUNNER_TEMP"], "qa.apk"))
+if "package:" + PACKAGE in adb("shell", "pm", "list", "packages", PACKAGE).splitlines():
+    raise SystemExit("Expected a clean emulator")
+if "Success" not in adb("install", APK):
+    raise SystemExit("Could not install staging APK")
 for _ in range(4):
     time.sleep(4)
     if not handle_system_dialog(tree()):
         break
-print("Launching signed staging APK", flush=True)
+print("Launching staging APK", PACKAGE, flush=True)
 launch = adb("shell", "am", "start", "-W", "-n", PACKAGE + "/.MainActivity")
 if "Status: ok" not in launch:
     raise SystemExit("Android could not launch the staging activity")
@@ -100,7 +118,9 @@ while time.monotonic() < deadline:
     if len(inputs) >= 2 and "login-submit" in ids:
         check_focus(nodes, "email-input")
         check_focus(tree(), "password-input")
-        print("Staging app opened, both sign-in fields accepted focus")
+        print("Staging app opened, both sign-in fields accepted focus", flush=True)
+        if DETOX:
+            adb("shell", "am", "force-stop", PACKAGE)
         break
     for node in nodes:
         if node.get("package") == PACKAGE and not inputs and (

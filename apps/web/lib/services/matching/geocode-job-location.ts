@@ -1,9 +1,14 @@
+import { lookupUkPostcode } from '@/lib/services/geocoding/forward-geocode';
 /** Resolve legacy job coordinates without trusting the incoming request origin. */
 export async function geocodeJobLocation(
   address: string
 ): Promise<{ latitude: number; longitude: number } | null> {
   const apiKey = process.env.GOOGLE_MAPS_API_KEY;
-  if (!apiKey || !address.trim() || address.length > 500) return null;
+  if (!address.trim() || address.length > 500) return null;
+  if (!apiKey) {
+    const hit = await lookupUkPostcode(address);
+    return hit && {latitude:hit.latitude, longitude:hit.longitude};
+  }
   const query = new URLSearchParams({
     address: address.trim(),
     region: 'uk',

@@ -1,3 +1,4 @@
+import { lookupUkPostcode } from '@/lib/services/geocoding/forward-geocode';
 import { matchesRecurringTrade } from './recurring/recurring-category';
 import { serverSupabase } from '@/lib/api/supabaseServer';
 import {
@@ -112,7 +113,11 @@ export class JobNotificationService {
     if (!job.location) return null;
 
     const apiKey = process.env.GOOGLE_MAPS_API_KEY;
-    if (!apiKey) throw new Error('Job geocoding is unavailable');
+    if (!apiKey) {
+      const hit = await lookupUkPostcode(job.location);
+      if (!hit) throw new Error('Job geocoding is unavailable');
+      return { lat: hit.latitude, lng: hit.longitude };
+    }
     const { geocodeWithTimeout } = await import('@/lib/utils/api-timeout');
     const result = await geocodeWithTimeout(job.location, apiKey, 5000);
     return { lat: result.latitude, lng: result.longitude };

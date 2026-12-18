@@ -1,7 +1,10 @@
 /** @type {import('@jest/types').Config.InitialOptions} */
 module.exports = {
   rootDir: '..',
-  testMatch: ['<rootDir>/e2e/**/*.test.{ts,js}'],
+  // Keep the absolute checkout path out of glob syntax. On Windows a
+  // hidden parent directory can otherwise make the entire suite disappear.
+  roots: ['<rootDir>/e2e'],
+  testMatch: ['**/*.test.{ts,js}'],
   // Detox drives the app from Node. The Expo Babel preset rewrites public
   // env reads to expo/virtual/env, which can only be resolved in the app.
   transform: {
@@ -10,7 +13,8 @@ module.exports = {
       { tsconfig: '<rootDir>/e2e/tsconfig.json', babelConfig: false },
     ],
   },
-  testTimeout: 120000,
+  // Includes cold simulator installation, welcome and first-run prompts.
+  testTimeout: 240000,
   maxWorkers: 1,
   globalSetup: 'detox/runners/jest/globalSetup',
   globalTeardown: 'detox/runners/jest/globalTeardown',

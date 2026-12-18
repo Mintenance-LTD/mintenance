@@ -2,7 +2,13 @@
 
 import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { ArrowLeft, Save, Upload, X, Home, Building2, Warehouse } from 'lucide-react';
+import {
+  PropertyLocationPin,
+  type PropertyPin,
+} from '../../../components/PropertyLocationPin';
+import { PropertyPhotoPicker } from '../../../components/PropertyPhotoPicker';
+import { uploadPropertyPhotos } from '../../../components/uploadPropertyPhotos';
+import { ArrowLeft, Save, X, Home, Building2, Warehouse } from 'lucide-react';
 import toast from 'react-hot-toast';
 import Image from 'next/image';
 import { logger } from '@mintenance/shared';
@@ -15,6 +21,8 @@ interface PropertyData {
   address: string;
   city: string;
   postcode: string;
+  latitude?: number | null;
+  longitude?: number | null;
   type: string;
   bedrooms: number;
   bathrooms: number;
@@ -32,6 +40,17 @@ export default function PropertyEditClient({
 }: PropertyEditClientProps) {
   const router = useRouter();
   const [formData, setFormData] = useState<PropertyData>(property);
+  const [pin, setPin] = useState<PropertyPin | null>(null);
+  const sameAddress =
+    formData.address === property.address &&
+    formData.city === property.city &&
+    formData.postcode === property.postcode;
+  const saved =
+    sameAddress &&
+    typeof property.latitude === 'number' &&
+    typeof property.longitude === 'number'
+      ? { latitude: property.latitude, longitude: property.longitude }
+      : null;
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [existingPhotos, setExistingPhotos] = useState<string[]>(
     property.photos
@@ -51,6 +70,7 @@ export default function PropertyEditClient({
     >
   ) => {
     const { name, value } = e.target;
+    if (['address', 'city', 'postcode'].includes(name)) setPin(null);
     setFormData((prev) => ({
       ...prev,
       [name]:
@@ -63,14 +83,10 @@ export default function PropertyEditClient({
     }));
   };
 
-  const handlePhotoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const files = e.target.files;
-    if (files) {
-      const filesArr = Array.from(files);
-      const previews = filesArr.map((file) => URL.createObjectURL(file));
-      setNewFiles((prev) => [...prev, ...filesArr]);
-      setNewFilePreviews((prev) => [...prev, ...previews]);
-    }
+  const handlePhotoUpload = (filesArr: File[]) => {
+    const previews = filesArr.map((file) => URL.createObjectURL(file));
+    setNewFiles((prev) => [...prev, ...filesArr]);
+    setNewFilePreviews((prev) => [...prev, ...previews]);
   };
 
   const removeExistingPhoto = (index: number) => {
@@ -88,32 +104,15 @@ export default function PropertyEditClient({
     setIsSubmitting(true);
 
     try {
-      let uploadedUrls: string[] = [];
-
-      // Upload new files first
-      if (newFiles.length > 0) {
-        const uploadFormData = new FormData();
-        newFiles.forEach((file) => {
-          uploadFormData.append('photos', file);
-        });
-
-        const uploadCsrf = await getCsrfToken();
-        const uploadRes = await fetch('/api/properties/upload-photos', {
-          method: 'POST',
-          headers: { 'X-CSRF-Token': uploadCsrf },
-          body: uploadFormData,
-        });
-
-        if (!uploadRes.ok) {
-          const uploadErr = await uploadRes
-            .json()
-            .catch(() => ({ error: 'Upload failed' }));
-          throw new Error(uploadErr.error || 'Failed to upload photos');
-        }
-
-        const uploadData = await uploadRes.json();
-        uploadedUrls = uploadData.urls || [];
-      }
+      if (existingPhotos.length + newFiles.length > 20)
+        throw new Error(
+          'A property can have up to 20 photos. Remove a photo and try again.'
+        );
+      const uploadedUrls = newFiles.length
+        ? await uploadPropertyPhotos(newFiles, {
+            'X-CSRF-Token': await getCsrfToken(),
+          })
+        : [];
 
       // Combine existing photos with newly uploaded ones
       const allPhotos = [...existingPhotos, ...uploadedUrls];
@@ -121,7 +120,13 @@ export default function PropertyEditClient({
       const csrfToken = await getCsrfToken();
       // updatePropertySchema is `.strict()` — the property id travels in the
       // URL, so it must not leak into the body via the formData spread.
-      const { id: _id, photos: _photos, ...updatePayload } = formData;
+      const {
+        id: _id,
+        photos: _photos,
+        latitude: _latitude,
+        longitude: _longitude,
+        ...updatePayload
+      } = formData;
       const response = await fetch(`/api/properties/${property.id}`, {
         method: 'PUT',
         headers: {
@@ -130,6 +135,8 @@ export default function PropertyEditClient({
         },
         body: JSON.stringify({
           ...updatePayload,
+          ...pin,
+          yearBuilt: formData.yearBuilt || null,
           photos: allPhotos,
         }),
       });
@@ -152,8 +159,8 @@ export default function PropertyEditClient({
   };
 
   return (
-    <div className='min-h-screen bg-gray-50'>
-      <div className='max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-8'>
+    <div className='min-w-0'>
+      <div className='max-w-5xl mx-auto py-3'>
         {/* Header */}
         <div className='mb-8'>
           <button
@@ -174,7 +181,7 @@ export default function PropertyEditClient({
           onSubmit={handleSubmit}
           className='bg-white rounded-xl shadow-sm border border-gray-200'
         >
-          <div className='p-8 space-y-8'>
+          <div className='p-4 sm:p-8 space-y-8'>
             {/* Basic Information */}
             <div>
               <h2 className='text-xl font-semibold text-gray-900 mb-6'>
@@ -182,10 +189,14 @@ export default function PropertyEditClient({
               </h2>
               <div className='grid grid-cols-1 md:grid-cols-2 gap-6'>
                 <div className='md:col-span-2'>
-                  <label className='block text-sm font-medium text-gray-700 mb-2'>
+                  <label
+                    htmlFor='edit-name'
+                    className='block text-sm font-medium text-gray-700 mb-2'
+                  >
                     Property Name
                   </label>
                   <input
+                    id='edit-name'
                     type='text'
                     name='name'
                     value={formData.name}
@@ -200,12 +211,13 @@ export default function PropertyEditClient({
                   <label className='block text-sm font-medium text-gray-700 mb-2'>
                     Property Type
                   </label>
-                  <div className='grid grid-cols-3 gap-4'>
+                  <div className='grid grid-cols-1 sm:grid-cols-3 gap-2'>
                     {propertyTypes.map((type) => {
                       const Icon = type.icon;
                       return (
                         <button
                           key={type.value}
+                          aria-pressed={formData.type === type.value}
                           type='button'
                           onClick={() =>
                             setFormData((prev) => ({
@@ -213,14 +225,14 @@ export default function PropertyEditClient({
                               type: type.value,
                             }))
                           }
-                          className={`p-4 rounded-lg border-2 transition-all ${
+                          className={`flex items-center justify-center gap-2 sm:block p-3 rounded-lg border-2 transition-all ${
                             formData.type === type.value
                               ? 'border-teal-500 bg-teal-50'
                               : 'border-gray-200 hover:border-gray-300'
                           }`}
                         >
                           <Icon
-                            className={`w-6 h-6 mx-auto mb-2 ${
+                            className={`w-6 h-6 sm:mx-auto sm:mb-2 ${
                               formData.type === type.value
                                 ? 'text-teal-600'
                                 : 'text-gray-400'
@@ -250,10 +262,14 @@ export default function PropertyEditClient({
               </h2>
               <div className='grid grid-cols-1 md:grid-cols-2 gap-6'>
                 <div className='md:col-span-2'>
-                  <label className='block text-sm font-medium text-gray-700 mb-2'>
+                  <label
+                    htmlFor='edit-address'
+                    className='block text-sm font-medium text-gray-700 mb-2'
+                  >
                     Street Address
                   </label>
                   <input
+                    id='edit-address'
                     type='text'
                     name='address'
                     value={formData.address}
@@ -265,10 +281,14 @@ export default function PropertyEditClient({
                 </div>
 
                 <div>
-                  <label className='block text-sm font-medium text-gray-700 mb-2'>
+                  <label
+                    htmlFor='edit-city'
+                    className='block text-sm font-medium text-gray-700 mb-2'
+                  >
                     City
                   </label>
                   <input
+                    id='edit-city'
                     type='text'
                     name='city'
                     value={formData.city}
@@ -280,10 +300,14 @@ export default function PropertyEditClient({
                 </div>
 
                 <div>
-                  <label className='block text-sm font-medium text-gray-700 mb-2'>
+                  <label
+                    htmlFor='edit-postcode'
+                    className='block text-sm font-medium text-gray-700 mb-2'
+                  >
                     Postcode
                   </label>
                   <input
+                    id='edit-postcode'
                     type='text'
                     name='postcode'
                     value={formData.postcode}
@@ -294,6 +318,17 @@ export default function PropertyEditClient({
                   />
                 </div>
               </div>
+              <PropertyLocationPin
+                key={JSON.stringify([
+                  formData.address,
+                  formData.city,
+                  formData.postcode,
+                ])}
+                postcode={formData.postcode}
+                saved={saved}
+                value={pin}
+                onChange={setPin}
+              />
             </div>
 
             {/* Property Details */}
@@ -303,10 +338,14 @@ export default function PropertyEditClient({
               </h2>
               <div className='grid grid-cols-2 md:grid-cols-4 gap-6'>
                 <div>
-                  <label className='block text-sm font-medium text-gray-700 mb-2'>
+                  <label
+                    htmlFor='edit-bedrooms'
+                    className='block text-sm font-medium text-gray-700 mb-2'
+                  >
                     Bedrooms
                   </label>
                   <input
+                    id='edit-bedrooms'
                     type='number'
                     name='bedrooms'
                     value={formData.bedrooms}
@@ -317,10 +356,14 @@ export default function PropertyEditClient({
                 </div>
 
                 <div>
-                  <label className='block text-sm font-medium text-gray-700 mb-2'>
+                  <label
+                    htmlFor='edit-bathrooms'
+                    className='block text-sm font-medium text-gray-700 mb-2'
+                  >
                     Bathrooms
                   </label>
                   <input
+                    id='edit-bathrooms'
                     type='number'
                     name='bathrooms'
                     value={formData.bathrooms}
@@ -331,27 +374,36 @@ export default function PropertyEditClient({
                 </div>
 
                 <div>
-                  <label className='block text-sm font-medium text-gray-700 mb-2'>
-                    Square Metres
+                  <label
+                    htmlFor='edit-squareFeet'
+                    className='block text-sm font-medium text-gray-700 mb-2'
+                  >
+                    Floor area (sq ft)
                   </label>
                   <input
+                    id='edit-squareFeet'
                     type='number'
                     name='squareFeet'
-                    value={formData.squareFeet}
+                    value={formData.squareFeet || ''}
+                    max='100000'
                     onChange={handleInputChange}
-                    min='0'
+                    min='1'
                     className='w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-teal-500 focus:border-transparent'
                   />
                 </div>
 
                 <div>
-                  <label className='block text-sm font-medium text-gray-700 mb-2'>
+                  <label
+                    htmlFor='edit-yearBuilt'
+                    className='block text-sm font-medium text-gray-700 mb-2'
+                  >
                     Year Built
                   </label>
                   <input
+                    id='edit-yearBuilt'
                     type='number'
                     name='yearBuilt'
-                    value={formData.yearBuilt}
+                    value={formData.yearBuilt || ''}
                     onChange={handleInputChange}
                     min='1800'
                     max={new Date().getFullYear()}
@@ -378,8 +430,9 @@ export default function PropertyEditClient({
                       />
                       <button
                         type='button'
+                        aria-label={`Remove existing photo ${index + 1}`}
                         onClick={() => removeExistingPhoto(index)}
-                        className='absolute top-2 right-2 p-1 bg-red-500 text-white rounded-full opacity-0 group-hover:opacity-100 transition-opacity'
+                        className='absolute top-2 right-2 p-1 bg-red-500 text-white rounded-full '
                       >
                         <X className='w-4 h-4' />
                       </button>
@@ -397,36 +450,32 @@ export default function PropertyEditClient({
                       />
                       <button
                         type='button'
+                        aria-label={`Remove new photo ${index + 1}`}
                         onClick={() => removeNewPhoto(index)}
-                        className='absolute top-2 right-2 p-1 bg-red-500 text-white rounded-full opacity-0 group-hover:opacity-100 transition-opacity'
+                        className='absolute top-2 right-2 p-1 bg-red-500 text-white rounded-full '
                       >
                         <X className='w-4 h-4' />
                       </button>
-                      <span className='absolute bottom-2 left-2 text-xs bg-teal-600 text-white px-2 py-0.5 rounded'>
+                      <span className='absolute bottom-2 left-2 text-xs bg-teal-800 text-white px-2 py-0.5 rounded'>
                         New
                       </span>
                     </div>
                   </div>
                 ))}
 
-                {/* Add Photo Button */}
-                <label className='aspect-square border-2 border-dashed border-gray-300 rounded-lg flex flex-col items-center justify-center cursor-pointer hover:border-gray-400 transition-colors'>
-                  <Upload className='w-8 h-8 text-gray-400 mb-2' />
-                  <span className='text-sm text-gray-500'>Add Photo</span>
-                  <input
-                    type='file'
-                    className='hidden'
-                    accept='image/*'
-                    multiple
-                    onChange={handlePhotoUpload}
+                <div className='col-span-full'>
+                  <PropertyPhotoPicker
+                    onFiles={handlePhotoUpload}
+                    count={newFiles.length}
+                    disabled={isSubmitting}
                   />
-                </label>
+                </div>
               </div>
             </div>
           </div>
 
           {/* Form Actions */}
-          <div className='px-8 py-6 bg-gray-50 border-t border-gray-200 flex justify-between rounded-b-xl'>
+          <div className='px-4 sm:px-8 py-6 bg-gray-50 border-t border-gray-200 flex flex-wrap gap-3 justify-between rounded-b-xl'>
             <button
               type='button'
               onClick={() => router.push(`/properties/${property.id}`)}
@@ -437,7 +486,7 @@ export default function PropertyEditClient({
             <button
               type='submit'
               disabled={isSubmitting}
-              className='px-8 py-3 bg-teal-600 text-white rounded-lg hover:bg-teal-700 font-medium transition-colors flex items-center disabled:opacity-50 disabled:cursor-not-allowed'
+              className='px-8 py-3 bg-teal-800 text-white rounded-lg hover:bg-teal-900 font-medium transition-colors flex items-center disabled:opacity-50 disabled:cursor-not-allowed'
             >
               {isSubmitting ? (
                 <>

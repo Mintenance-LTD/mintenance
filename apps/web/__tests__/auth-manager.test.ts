@@ -14,6 +14,7 @@
  */
 
 // ---- Hoisted mocks (survive mockReset: true) ----
+vi.mock('@/lib/checked-password', () => ({preparePasswordWrite: vi.fn(async () => 'one-use-ticket')}));
 const mocks = vi.hoisted(() => ({
   createAnonClient: vi.fn(),
   authClient: { auth: { signInWithPassword: vi.fn(), signUp: vi.fn() } },
@@ -336,6 +337,7 @@ describe('Auth Manager', () => {
       expect(result.user).toBeDefined();
       expect(result.user!.email).toBe('newuser@example.com');
       expect(result.requiresEmailVerification).toBe(true);
+      expect(mocks.authClient.auth.signUp).toHaveBeenCalledWith(expect.objectContaining({password:'one-use-ticket'}));
       expect(result.cookieHeaders).toBeUndefined();
       expect(mocks.createTokenPair).not.toHaveBeenCalled();
       expect(mocks.createAuthCookieHeaders).not.toHaveBeenCalled();

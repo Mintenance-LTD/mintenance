@@ -1,5 +1,11 @@
 import React from 'react';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+} from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { milesToKm } from '@mintenance/shared';
 import { ContractorDiscoverClient } from '@/app/contractor/(dashboard)/discover/components/ContractorDiscoverClient';
@@ -176,4 +182,64 @@ it('leaves the radius unclaimed when the geographic query is unavailable', () =>
     screen.getByText(/Distance results are temporarily unavailable/)
   ).toBeInTheDocument();
   expect(screen.queryByText(/within \d+ mi/)).toBeNull();
+});
+
+it('filters every trade, searches descriptions and clears search without resetting radius', () => {
+  const jobs = Array.from({ length: 6 }, (_, i) => ({
+    ...fixture('j' + i, 'Listing ' + i, 2, 51.52),
+    category: 'Trade ' + i,
+    description: i === 5 ? 'Boiler check' : 'Other',
+  }));
+  render(
+    <ContractorDiscoverClient
+      contractorId='user'
+      contractorLocation={center}
+      radiusSearchAvailable
+      jobs={jobs}
+    />
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'Cards' }));
+  fireEvent.change(screen.getByRole('combobox', { name: 'Trade' }), {
+    target: { value: 'Trade 5' },
+  });
+  expect(screen.getAllByTestId('job-card')).toHaveLength(1);
+  fireEvent.change(screen.getByRole('searchbox'), {
+    target: { value: ' bOILER ' },
+  });
+  expect(screen.getByText('Listing 5')).toBeInTheDocument();
+  fireEvent.change(screen.getByRole('searchbox'), {
+    target: { value: 'pipes' },
+  });
+  expect(screen.queryByText('Listing 5')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
+  expect(screen.getAllByTestId('job-card')).toHaveLength(6);
+});
+it('offers usable cards and a retry when the map never loads', () => {
+  vi.useFakeTimers();
+  try {
+    render(
+      <ContractorDiscoverClient
+        contractorId='user'
+        contractorLocation={center}
+        radiusSearchAvailable
+        jobs={[fixture('j', 'Kitchen tap', 2, 51.52)]}
+      />
+    );
+    act(() => {
+      vi.advanceTimersByTime(18500);
+    });
+    fireEvent.click(screen.getByText('Retry map'));
+    expect(screen.getByText('Load test map')).toBeInTheDocument();
+    act(() => {
+      vi.advanceTimersByTime(18500);
+    });
+    fireEvent.click(screen.getByText('Browse cards'));
+    expect(screen.getByText('Kitchen tap')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Cards' })).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    );
+  } finally {
+    vi.useRealTimers();
+  }
 });

@@ -52,6 +52,7 @@ export const AISearchScreen: React.FC = () => {
 
   const searchTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const searchRequestRef = useRef(0);
+  const selectedSuggestion = useRef<string | null>(null);
 
   useEffect(
     () => () => {
@@ -68,17 +69,18 @@ export const AISearchScreen: React.FC = () => {
   }, []);
 
   useEffect(() => {
-    if (query.length < 2) {
+    if (query.length < 2 || selectedSuggestion.current === query) {
       setSuggestions([]);
       setShowSuggestions(false);
       return;
     }
     let cancelled = false;
+    const generation = searchRequestRef.current;
     AISearchService.getSearchSuggestions(query, 8)
       .then((next) => {
-        if (cancelled) return;
+        if (cancelled || generation !== searchRequestRef.current) return;
         setSuggestions(next);
-        setShowSuggestions(true);
+        setShowSuggestions(next.length > 0);
       })
       .catch((err) => logger.error('Failed to load suggestions', err));
     return () => {
@@ -116,7 +118,10 @@ export const AISearchScreen: React.FC = () => {
 
   const handleQueryChange = useCallback(
     (next: string) => {
+      selectedSuggestion.current = null;
       setQuery(next);
+      setShowSuggestions(false);
+      searchRequestRef.current++;
       if (searchTimeoutRef.current) {
         clearTimeout(searchTimeoutRef.current);
       }
@@ -138,6 +143,8 @@ export const AISearchScreen: React.FC = () => {
 
   const handleSuggestionPress = useCallback(
     (suggestion: SearchSuggestion) => {
+      if (searchTimeoutRef.current) clearTimeout(searchTimeoutRef.current);
+      selectedSuggestion.current = suggestion.text;
       setQuery(suggestion.text);
       performSearch(suggestion.text);
     },
@@ -213,7 +220,17 @@ export const AISearchScreen: React.FC = () => {
         <FlatList
           data={results}
           keyExtractor={(item) => `${item.type}-${item.id}`}
-          renderItem={({ item }) => <SearchResultItem result={item} />}
+          renderItem={({ item }) => (
+            <SearchResultItem
+              result={item}
+              onPress={() =>
+                navigation.navigate('Modal', {
+                  screen: 'ContractorProfile',
+                  params: { contractorId: item.id },
+                })
+              }
+            />
+          )}
           showsVerticalScrollIndicator={false}
           contentContainerStyle={styles.resultsContainer}
         />

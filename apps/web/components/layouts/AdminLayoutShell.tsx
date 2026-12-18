@@ -1,7 +1,8 @@
 'use client';
 
+import { Menu, X } from 'lucide-react';
 import { AdminVerificationProvider } from '@/components/admin/AdminVerificationProvider';
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import Image from 'next/image';
@@ -35,7 +36,34 @@ export function AdminLayoutShell(props: AdminLayoutShellProps) {
     props || {};
   const pathname = usePathname();
   const router = useRouter();
-  const [isCollapsed, setIsCollapsed] = useState(false);
+  const [desktopCollapsed, setIsCollapsed] = useState(false);
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const mobileMenu = useRef<HTMLButtonElement>(null);
+  const closeMenu = useRef<HTMLButtonElement>(null);
+  const isCollapsed = desktopCollapsed && !mobileOpen;
+  useEffect(() => {
+    setMobileOpen(false);
+  }, [pathname]);
+  useEffect(() => {
+    if (!mobileOpen) return;
+    const desktop = window.matchMedia('(min-width: 1024px)');
+    const close = () => setMobileOpen(false);
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') close();
+    };
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    closeMenu.current?.focus();
+    document.addEventListener('keydown', escape);
+    desktop.addEventListener('change', close);
+    const trigger = mobileMenu.current;
+    return () => {
+      document.body.style.overflow = previous;
+      document.removeEventListener('keydown', escape);
+      desktop.removeEventListener('change', close);
+      trigger?.focus({ preventScroll: true });
+    };
+  }, [mobileOpen]);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
 
   // SECURITY: Never render sidebar on auth routes — prevents leaking admin nav to unauthenticated users
@@ -68,11 +96,16 @@ export function AdminLayoutShell(props: AdminLayoutShellProps) {
     }
   };
 
-  const isActive = (href: string) => {
-    if (!pathname) return false;
-    if (href === '/admin') return pathname === '/admin';
-    return pathname.startsWith(href);
-  };
+  const activeHref = adminNavSections
+    .flatMap((section) => section.items)
+    .map((item) => item.href)
+    .filter(
+      (href) =>
+        href === pathname ||
+        (href !== '/admin' && pathname?.startsWith(href + '/'))
+    )
+    .sort((a, b) => b.length - a.length)[0];
+  const isActive = (href: string) => activeHref === href;
 
   const userInitials =
     user.first_name && user.last_name
@@ -89,18 +122,34 @@ export function AdminLayoutShell(props: AdminLayoutShellProps) {
         Skip to content
       </a>
 
+      {mobileOpen && (
+        <div
+          aria-hidden='true'
+          className='fixed inset-0 z-40 bg-black/40 lg:hidden'
+          onClick={() => setMobileOpen(false)}
+        />
+      )}
       {/* Sidebar */}
       <aside
+        id='admin-navigation'
         aria-label='Admin navigation sidebar'
-        className={`fixed left-0 top-0 h-screen z-50 flex flex-col bg-[#e9f1eb] border-r border-[#d8e2da] transition-all duration-300 ${
-          isCollapsed ? 'w-20' : 'w-64'
+        onClick={(event) => {
+          if ((event.target as Element).closest('a')) setMobileOpen(false);
+        }}
+        className={`fixed left-0 top-0 h-dvh z-50 ${mobileOpen ? 'flex' : 'hidden lg:flex'} flex-col bg-[#e9f1eb] border-r border-[#d8e2da] transition-all duration-300 ${
+          isCollapsed ? 'w-20' : 'w-72 max-w-full'
         }`}
       >
         {/* Logo */}
-        <div className='px-6 py-5 flex items-center justify-between'>
+        <div className='px-3 py-4 flex items-center justify-between'>
           <div className='flex items-center gap-3'>
             <div className='w-8 h-8 rounded-lg bg-white border border-[#d8e2da] flex items-center justify-center flex-shrink-0'>
-              <Image src='/assets/logo-mark.png' alt='Mintenance' width={24} height={24} />
+              <Image
+                src='/assets/logo-mark.png'
+                alt='Mintenance'
+                width={24}
+                height={24}
+              />
             </div>
             {!isCollapsed && (
               <div>
@@ -116,9 +165,18 @@ export function AdminLayoutShell(props: AdminLayoutShellProps) {
           <div className='flex items-center gap-2'>
             {!isCollapsed && <AdminNotificationBell userId={user.id} />}
             <button
+              ref={closeMenu}
+              type='button'
+              className='lg:hidden grid size-11 place-items-center'
+              aria-label='Close admin menu'
+              onClick={() => setMobileOpen(false)}
+            >
+              <X size={20} />
+            </button>
+            <button
               onClick={() => setIsCollapsed(!isCollapsed)}
               aria-label={isCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-              className='w-7 h-7 rounded-full bg-[#dceae5] text-[#4a5751] flex items-center justify-center hover:bg-[#dee9e0] hover:text-[#245748] transition-all flex-shrink-0'
+              className='w-7 h-7 rounded-full bg-[#dceae5] text-[#4a5751] hidden lg:flex items-center justify-center hover:bg-[#dee9e0] hover:text-[#245748] transition-all flex-shrink-0'
             >
               <Icon
                 name={isCollapsed ? 'chevronRight' : 'chevronLeft'}
@@ -179,10 +237,26 @@ export function AdminLayoutShell(props: AdminLayoutShellProps) {
       <main
         id='main-content'
         role='main'
-        className={`flex-1 min-h-screen transition-all duration-300 ${
-          isCollapsed ? 'ml-20' : 'ml-64'
+        inert={mobileOpen}
+        className={`flex-1 min-w-0 min-h-screen transition-all duration-300 ${
+          isCollapsed ? 'lg:ml-20' : 'lg:ml-72'
         }`}
       >
+        <div className='flex lg:hidden items-center justify-between border-b border-emerald-950/10 px-4 py-2'>
+          <button
+            type='button'
+            ref={mobileMenu}
+            onClick={() => setMobileOpen(true)}
+            aria-expanded={mobileOpen}
+            aria-controls='admin-navigation'
+            className='inline-flex gap-2 items-center min-h-11 font-semibold text-emerald-900'
+          >
+            <Menu size={20} /> Admin menu
+          </button>
+          <Link href='/admin' className='font-semibold'>
+            Mintenance
+          </Link>
+        </div>
         <AdminVerificationProvider>{children}</AdminVerificationProvider>
       </main>
     </div>
@@ -237,7 +311,8 @@ function SidebarLink({
   return (
     <Link
       href={item.href}
-      prefetch={true}
+      prefetch={false}
+      aria-label={isCollapsed ? item.label : undefined}
       aria-current={active ? 'page' : undefined}
       className={`flex items-center gap-3 px-4 py-2.5 my-0.5 rounded-lg text-sm transition-all ${
         active

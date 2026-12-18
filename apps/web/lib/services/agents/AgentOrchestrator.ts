@@ -1,3 +1,5 @@
+import { PredictiveAgent } from './PredictiveAgent';
+import { SchedulingAgent } from './SchedulingAgent';
 import { logger } from '@mintenance/shared';
 import { serverSupabase } from '@/lib/api/supabaseServer';
 import { AgentLogger } from './AgentLogger';
@@ -12,39 +14,24 @@ export class AgentOrchestrator {
    */
   static async processJobLifecycle(
     jobId: string,
-    context?: AgentContext
+    context?: AgentContext,
+    requested?: 'PredictiveAgent' | 'SchedulingAgent'
   ): Promise<AgentResult[]> {
+    // Advisory operations only. The scheduled worker owns status changes.
     const results: AgentResult[] = [];
-
-    try {
-      // Process through agents in order
-      // Note: Individual agents will be implemented in subsequent phases
-      // This is the orchestration layer that coordinates them
-
-      logger.info('Processing job through agents', {
-        service: 'AgentOrchestrator',
-        jobId,
-      });
-
-      // Agents will be added here as they are implemented
-      // Example structure:
-      // const predictiveResult = await PredictiveAgent.analyzeJob(jobId, context);
-      // results.push(predictiveResult);
-
-      return results;
-    } catch (error) {
-      logger.error('Error processing job lifecycle', error, {
-        service: 'AgentOrchestrator',
-        jobId,
-      });
-
-      return [
-        {
-          success: false,
-          error: error instanceof Error ? error.message : 'Unknown error',
-        },
-      ];
+    if (requested !== 'SchedulingAgent') {
+      const risk = await PredictiveAgent.analyzeJob(jobId, context);
+      results.push(...risk);
     }
+    if (requested !== 'PredictiveAgent') {
+      const schedule = await SchedulingAgent.suggestOptimalSchedule(
+        jobId,
+        context
+      );
+      if (schedule) results.push(schedule);
+    }
+    // Both agents log their own decisions. No synthetic success or second log.
+    return results;
   }
 
   /**
@@ -97,7 +84,9 @@ export class AgentOrchestrator {
         return false;
       }
 
-      return (data as unknown as Record<string, boolean>)[automationType] === true;
+      return (
+        (data as unknown as Record<string, boolean>)[automationType] === true
+      );
     } catch (error) {
       logger.error('Error checking automation preference', error, {
         service: 'AgentOrchestrator',
@@ -108,4 +97,3 @@ export class AgentOrchestrator {
     }
   }
 }
-

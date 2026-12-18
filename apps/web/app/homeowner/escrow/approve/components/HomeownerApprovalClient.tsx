@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import React from 'react';
 import { useCompletionReview } from './useCompletionReview';
 import Image from 'next/image';
@@ -47,9 +48,17 @@ export function HomeownerApprovalClient() {
     return (
       <div style={{ padding: theme.spacing.xl }}>
         <Card style={{ padding: theme.spacing.lg }}>
-          <p style={{ color: theme.colors.textSecondary }}>
-            No payment reference provided.
+          <h1 className='text-2xl font-semibold'>Select a payment to review</h1>
+          <p className='my-3 text-slate-600'>
+            Open the job from your payment history to review the completed work
+            before approving it.
           </p>
+          <Link
+            href='/payments'
+            className='inline-flex rounded-xl bg-teal-800 px-4 py-3 font-semibold text-white'
+          >
+            View payments
+          </Link>
         </Card>
       </div>
     );

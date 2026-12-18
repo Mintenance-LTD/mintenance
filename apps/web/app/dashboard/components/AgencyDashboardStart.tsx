@@ -2,7 +2,13 @@
 
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
-import { Building2, ClipboardList, FileText, Users } from 'lucide-react';
+import {
+  Building2,
+  ClipboardList,
+  ListChecks,
+  FileText,
+  Users,
+} from 'lucide-react';
 import { usePropertyView } from '@/hooks/usePropertyView';
 import styles from './AgencyDashboardStart.module.css';
 
@@ -65,8 +71,9 @@ function AgencyDashboardLinks() {
         Agency workspace
       </h2>
       <p className={styles.description}>
-        Open your property tools. A shared property does not automatically give
-        you access to an agency workspace.
+        {crmWorkspace
+          ? 'Manage your portfolio and day-to-day maintenance.'
+          : 'Property sharing and agency membership are separate.'}
       </p>
       <div className={styles.actions}>
         {access && access.workspaces.length > 0 ? (
@@ -94,7 +101,7 @@ function AgencyDashboardLinks() {
           </Link>
         )}
         <Link href='/properties/work-queue' className={styles.secondary}>
-          Action queue
+          <ListChecks size={15} aria-hidden /> Action queue
         </Link>
         <Link href='/landlord/reports' className={styles.secondary}>
           <FileText size={15} strokeWidth={1.75} aria-hidden='true' />
@@ -112,7 +119,7 @@ function AgencyDashboardLinks() {
             ? 'Workspace access could not be checked. Your property tools are still available.'
             : crmWorkspace
               ? 'Workspace teammates and landlord records are managed separately from property sharing.'
-              : 'If you are joining an agency, ask its workspace owner to add you. You can still use your shared property tools.'}
+              : 'To join an agency, ask its workspace owner to add you.'}
       </p>
     </section>
   );

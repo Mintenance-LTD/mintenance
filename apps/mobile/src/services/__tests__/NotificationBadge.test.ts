@@ -91,7 +91,7 @@ jest.mock('../notifications/NotificationPreferencesManager', () => ({
 
 jest.mock('../notifications/NotificationDeepLink', () => ({
   handleNotificationResponse: jest.fn(),
-  processLastNotificationResponse: jest.fn(),
+  processLastNotificationResponse: jest.fn(() => Promise.resolve()),
 }));
 
 jest.mock('../notifications/NotificationQueue', () => ({
@@ -112,6 +112,24 @@ jest.mock('../notifications/NotificationPushSender', () => ({
 describe('NotificationService — badge count', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+  });
+
+  it('updates the badge without replaying a foreground delivery as a tap', async () => {
+    const { queueNotification } = require('../notifications/NotificationQueue');
+    const nav = { isReady: () => true, navigate: jest.fn(), reset: jest.fn() };
+    (supabase.auth.getUser as jest.Mock).mockResolvedValue({ data: { user: null } });
+    NotificationService.registerListeners(nav);
+    try {
+      const onReceive = jest.mocked(Notifications.addNotificationReceivedListener).mock.calls[0][0];
+      await onReceive({
+        request: { identifier: 'received', content: { data: { type: 'job_assigned' } } },
+      } as Notifications.Notification);
+      expect(Notifications.setBadgeCountAsync).toHaveBeenCalled();
+      expect(nav.navigate).not.toHaveBeenCalled();
+      expect(queueNotification).not.toHaveBeenCalled();
+    } finally {
+      NotificationService.cleanup();
+    }
   });
 
   describe('refreshBadgeFromServer', () => {

@@ -9,6 +9,9 @@ import {
 import { DraftInvoiceForm } from '@/app/contractor/(dashboard)/invoices/components/InvoiceManagement/DraftInvoiceForm';
 import HomeownerDocumentsPage from '@/app/documents/page';
 
+vi.mock('@/hooks/useCurrentUser', () => ({
+  useCurrentUser: () => ({ user: { role: 'homeowner' }, loading: false }),
+}));
 vi.mock('next/navigation', () => ({
   useSearchParams: () => new URLSearchParams(),
 }));

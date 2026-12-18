@@ -25,10 +25,36 @@ describe('toAnalysisResult', () => {
     expect(result.estimatedCostMax).toBe(900);
     expect(result.recommendedActions).toEqual([
       'Stop the source of water ingress.',
-      'Recommended trades: damp_specialist',
+      'Recommended trades: damp specialist',
       'Arrange an inspection before redecorating.',
       'Water is entering the wall assembly.',
     ]);
+  });
+
+  it('keeps warnings and the report link but hides speculative repairs for general damage', () => {
+    const result = toAnalysisResult({
+      assessmentId: 'concrete',
+      damageAssessment: {
+        damageType: 'general_damage',
+        severity: 'early',
+        confidence: 80,
+      },
+      probableCause: 'Foot traffic',
+      safetyHazards: { criticalFlags: ['Check attachment'] },
+      contractorAdvice: {
+        estimatedCost: { min: 50, max: 100 },
+        repairNeeded: ['Repair slab'],
+      },
+    });
+    expect(result).toMatchObject({
+      assessmentId: 'concrete',
+      needsOnsiteInspection: true,
+      recommendedActions: [],
+      warnings: ['Check attachment'],
+    });
+    expect(result.probableCause).toBeUndefined();
+    expect(result.severity).toBeUndefined();
+    expect(result.estimatedCostMax).toBeUndefined();
   });
 
   it('does not invent confidence when the backend omits it', () => {
@@ -40,9 +66,9 @@ describe('toAnalysisResult', () => {
       },
     });
 
-    expect(result.confidence).toBe(0);
-    expect(result.estimatedCostMin).toBe(50);
-    expect(result.estimatedCostMax).toBe(200);
+    expect(result.confidence).toBeUndefined();
+    expect(result.estimatedCostMin).toBeUndefined();
+    expect(result.estimatedCostMax).toBeUndefined();
   });
 });
 
@@ -74,4 +100,20 @@ describe('observation-only mobile response', () => {
     ])
       expect(result).not.toHaveProperty(field);
   });
+});
+
+it('does not invent findings for incomplete or uncertain evidence', () => {
+  expect(() => toMobileResult({})).toThrow(/evidence/);
+  expect(() =>
+    toMobileResult({
+      evidenceSufficient: false,
+      damageAssessment: { damageType: 'crack' },
+    })
+  ).toThrow(/evidence/);
+  const value = toAnalysisResult({
+    needsOnsiteInspection: true,
+    contractorAdvice: { estimatedCost: { min: 30, max: 80 } },
+  });
+  expect(value.severity).toBeUndefined();
+  expect(value.estimatedCostMax).toBeUndefined();
 });

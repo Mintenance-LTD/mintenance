@@ -57,7 +57,7 @@ export async function fetchContractorStats(
     client
       .from('jobs')
       .select(
-        'id, title, location, scheduled_start_date, homeowner:profiles!homeowner_id(first_name, last_name)'
+        'id, title, location, status, scheduled_start_date, homeowner_id, homeowner:profiles!homeowner_id(first_name, last_name)'
       )
       .eq('contractor_id', contractorId)
       .in('status', ['assigned', 'in_progress'])
@@ -65,6 +65,11 @@ export async function fetchContractorStats(
       .gte('scheduled_start_date', todayStart)
       .lte('scheduled_start_date', todayEnd),
   ]);
+
+  // Let clients retry failed reads instead of reporting a zero workload.
+  for (const result of [jobsResult, reviewsResult, todayJobsResult]) {
+    if (result.error) throw result.error;
+  }
 
   const jobs = jobsResult.data ?? [];
   const reviews = reviewsResult.data ?? [];

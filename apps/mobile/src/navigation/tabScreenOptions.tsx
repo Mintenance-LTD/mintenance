@@ -15,20 +15,30 @@ function createTabBarButton(
   accessibilityHint: string,
   extraStyle?: ViewStyle
 ) {
-  return ({ onPress, style, children }: BottomTabBarButtonProps) => (
-    <TouchableOpacity
-      onPress={(e) => {
-        handleTabPress();
-        onPress?.(e);
-      }}
-      accessibilityRole='tab'
-      accessibilityLabel={accessibilityLabel}
-      accessibilityHint={accessibilityHint}
-      style={[style as ViewStyle, { minHeight: 44, minWidth: 44 }, extraStyle]}
-    >
-      {children}
-    </TouchableOpacity>
-  );
+  return function TabButton({
+    onPress,
+    style,
+    children,
+  }: BottomTabBarButtonProps) {
+    return (
+      <TouchableOpacity
+        onPress={(e) => {
+          handleTabPress();
+          onPress?.(e);
+        }}
+        accessibilityRole='tab'
+        accessibilityLabel={accessibilityLabel}
+        accessibilityHint={accessibilityHint}
+        style={[
+          style as ViewStyle,
+          { minHeight: 44, minWidth: 44 },
+          extraStyle,
+        ]}
+      >
+        {children}
+      </TouchableOpacity>
+    );
+  };
 }
 
 export function getHomeTabOptions(
@@ -54,7 +64,7 @@ export function getJobsTabOptions(
   return {
     tabBarLabel: 'Jobs',
     tabBarIcon: ({ color, size }) => (
-      <Ionicons name='briefcase' size={size} color={color} />
+      <Ionicons name='clipboard' size={size} color={color} />
     ),
     tabBarAccessibilityLabel: 'Jobs tab',
     tabBarButton: createTabBarButton(
@@ -111,7 +121,7 @@ export function getBusinessTabOptions(
   return {
     tabBarLabel: 'Business',
     tabBarIcon: ({ color, size }) => (
-      <Ionicons name='grid' size={size} color={color} />
+      <Ionicons name='briefcase' size={size} color={color} />
     ),
     tabBarAccessibilityLabel: 'Business tools tab',
     tabBarButton: createTabBarButton(

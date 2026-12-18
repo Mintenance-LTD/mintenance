@@ -2,28 +2,29 @@
 
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { ContractorPageWrapper } from '@/app/contractor/components/ContractorPageWrapper';
-import { DynamicGoogleMap } from '@/components/maps';
+import { DiscoverMap } from './DiscoverMap';
 import { LocationPromptModal } from './LocationPromptModal';
 import toast from 'react-hot-toast';
-import { MapPin, LayoutGrid, Map } from 'lucide-react';
+import {
+  MapPin,
+  LayoutGrid,
+  Map,
+  Search,
+  Bookmark,
+  Undo2,
+  SlidersHorizontal,
+} from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { milesToKm } from '@mintenance/shared';
 import { DISCOVER_RADII_MILES } from '../discover-radius';
 
 import { resolveJobCoordsAndDistance } from './discoverUtils';
 import { useDiscoverJobActions } from './useDiscoverJobActions';
-import { DiscoverQuickStats } from './DiscoverQuickStats';
 import { DiscoverJobCard, type DiscoverJob } from './DiscoverJobCard';
 import { DiscoverFilters } from './DiscoverFilters';
 import { DiscoverSkeletonCard } from './DiscoverSkeletonCard';
 import { DiscoverJobsEmptyState } from './DiscoverJobsEmptyState';
-import { updateMapMarkers } from './DiscoverMapMarkers';
-import type {
-  CoverageAreaForMap,
-  MapJob,
-  ContractorLocationForMap,
-} from './DiscoverMapMarkers';
-import { drawCoverageCircles } from './DiscoverMapMarkers';
+import type { CoverageAreaForMap } from './DiscoverMapMarkers';
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 interface ContractorLocation {
@@ -36,6 +37,7 @@ interface ContractorLocation {
 
 interface ContractorDiscoverClientProps {
   jobs: DiscoverJob[];
+  nearestFirst?: boolean;
   contractorId: string;
   contractorLocation?: ContractorLocation | null;
   radiusSearchAvailable: boolean;
@@ -49,6 +51,7 @@ type JobWithCoords = DiscoverJob & { lat?: number; lng?: number };
 // ── Component ─────────────────────────────────────────────────────────────────
 export function ContractorDiscoverClient({
   jobs,
+  nearestFirst = false,
   contractorId,
   contractorLocation: initialLocation,
   radiusSearchAvailable,
@@ -66,8 +69,6 @@ export function ContractorDiscoverClient({
     handleSkip,
     resetReviewed,
   } = useDiscoverJobActions();
-  const [jobsWithCoords, setJobsWithCoords] = useState<JobWithCoords[]>([]);
-  const [isGeocoding, setIsGeocoding] = useState(true);
   const [showLocationPrompt, setShowLocationPrompt] = useState(false);
   const [contractorLocation, setContractorLocation] = useState(initialLocation);
 
@@ -87,6 +88,19 @@ export function ContractorDiscoverClient({
   const [minBudget, setMinBudget] = useState(0);
   const [aiAssessedOnly, setAiAssessedOnly] = useState(false);
 
+  const [query, setQuery] = useState('');
+  const [savedOnly, setSavedOnly] = useState(false);
+  const search = query.trim().toLowerCase();
+  const filtered = Boolean(
+    selectedCategory || minBudget || aiAssessedOnly || search || savedOnly
+  );
+  const clear = () => {
+    setQuery('');
+    setSelectedCategory(null);
+    setMinBudget(0);
+    setAiAssessedOnly(false);
+    setSavedOnly(false);
+  };
   // UI state
   const renderEmptyState = () => (
     <DiscoverJobsEmptyState
@@ -95,37 +109,24 @@ export function ContractorDiscoverClient({
       onExpandRadius={expandRadius}
       onLocation={() => setShowLocationPrompt(true)}
       onRetry={() => router.refresh()}
-      onClear={
-        selectedCategory || minBudget > 0 || aiAssessedOnly
-          ? () => {
-              setSelectedCategory(null);
-              setMinBudget(0);
-              setAiAssessedOnly(false);
-            }
-          : undefined
-      }
+      onClear={filtered ? clear : undefined}
     />
   );
   const [viewMode, setViewMode] = useState<'split' | 'cards'>('split');
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const filterCount = [
+    selectedCategory,
+    minBudget > 0,
+    aiAssessedOnly,
+    selectedRadius !== 10,
+  ].filter(Boolean).length;
+  useEffect(() => {
+    if (window.matchMedia?.('(max-width: 767px)').matches) setViewMode('cards');
+  }, []);
   const [hoveredJobId, setHoveredJobId] = useState<string | null>(null);
   const [focusedJobId, setFocusedJobId] = useState<string | null>(null);
 
-  const mapRef = useRef<google.maps.Map | null>(null);
   const mapPanelRef = useRef<HTMLDivElement>(null);
-  const markersRef = useRef<google.maps.Marker[]>([]);
-  const coverageCirclesRef = useRef<google.maps.Circle[]>([]);
-
-  // Hydration-safe theme detection — same pattern used across the
-  // contractor Phase-4 ports. Lives near the other state hooks so
-  // it's well above any early return.
-  const [isMintEditorial, setIsMintEditorial] = useState(false);
-  useEffect(() => {
-    if (typeof document === 'undefined') return;
-    setIsMintEditorial(
-      document.documentElement.dataset.theme === 'mint-editorial'
-    );
-  }, []);
-
   // Location prompt
   const hasLocation =
     contractorLocation?.latitude != null &&
@@ -148,43 +149,57 @@ export function ContractorDiscoverClient({
 
   // Resolve coords + distance (PostGIS serverDistanceKm preferred —
   // see resolveJobCoordsAndDistance in discoverUtils).
-  useEffect(() => {
-    const withCoords = availableJobs.map((job) => {
-      const j = job as DiscoverJob & {
-        latitude?: number;
-        longitude?: number;
-        serverDistanceKm?: number | null;
-      };
-      return {
-        ...job,
-        ...resolveJobCoordsAndDistance(j, contractorLocation),
-      } as JobWithCoords & { distance?: number };
-    });
-    setJobsWithCoords(withCoords);
-    setIsGeocoding(false);
-  }, [availableJobs, contractorLocation]);
+  const jobsWithCoords = useMemo(
+    () =>
+      availableJobs.map((job) => {
+        const j = job as DiscoverJob & {
+          latitude?: number;
+          longitude?: number;
+          serverDistanceKm?: number | null;
+        };
+        return {
+          ...job,
+          ...resolveJobCoordsAndDistance(j, contractorLocation),
+        } as JobWithCoords & { distance?: number };
+      }),
+    [availableJobs, contractorLocation]
+  );
 
   // Apply all filters
   const filteredJobs = useMemo(() => {
-    return (
-      jobsWithCoords
-        // Include jobs without coordinates (they just won't appear on map)
-        // Only apply distance filter to jobs that have coordinates
-        // `selectedRadius` is in MILES (the chips are authored in miles);
-        // `j.distance` is in km, as stored and queried. Convert at the
-        // comparison rather than converting every job's distance.
-        .filter(
-          (j) =>
-            !radiusSearchAvailable ||
-            (j.distance != null && j.distance <= milesToKm(selectedRadius))
-        )
-        .filter((j) => !selectedCategory || j.category === selectedCategory)
-        .filter((j) => j.budget >= minBudget)
-        .filter(
-          (j) => !aiAssessedOnly || (j.building_assessments?.length ?? 0) > 0
-        )
-    );
+    const matches = jobsWithCoords
+      // `selectedRadius` is in MILES (the chips are authored in miles);
+      // `j.distance` is in km, as stored and queried. Convert at the
+      // comparison rather than converting every job's distance.
+      .filter(
+        (j) =>
+          !radiusSearchAvailable ||
+          (j.distance != null && j.distance <= milesToKm(selectedRadius))
+      )
+      .filter((j) => !selectedCategory || j.category === selectedCategory)
+      .filter((j) => !minBudget || j.budget >= minBudget)
+      .filter((j) => !savedOnly || savedJobIds.has(j.id))
+      .filter(
+        (j) =>
+          !search ||
+          [j.title, j.category, j.description].some((x) =>
+            x?.toLowerCase().includes(search)
+          )
+      )
+      .filter(
+        (j) => !aiAssessedOnly || (j.building_assessments?.length ?? 0) > 0
+      );
+    if (nearestFirst && radiusSearchAvailable) {
+      matches.sort(
+        (a, b) => (a.distance ?? Infinity) - (b.distance ?? Infinity)
+      );
+    }
+    return matches;
   }, [
+    nearestFirst,
+    search,
+    savedOnly,
+    savedJobIds,
     jobsWithCoords,
     selectedRadius,
     selectedCategory,
@@ -194,52 +209,6 @@ export function ContractorDiscoverClient({
   ]);
 
   const pinJobId = hoveredJobId ?? focusedJobId;
-  useEffect(() => {
-    if (viewMode !== 'split' || !pinJobId || !mapRef.current) return;
-    const job = filteredJobs.find((j) => j.id === pinJobId) as
-      | (JobWithCoords & { lat?: number; lng?: number })
-      | undefined;
-    if (job?.lat != null && job?.lng != null)
-      mapRef.current.panTo({ lat: job.lat, lng: job.lng });
-  }, [pinJobId, filteredJobs, viewMode]);
-
-  // Update map markers when filtered jobs change
-  const runUpdateMarkers = () => {
-    if (!mapRef.current) return;
-    const mapJobs: MapJob[] = (
-      filteredJobs as (JobWithCoords & {
-        lat?: number;
-        lng?: number;
-        distance?: number;
-      })[]
-    ).map((j) => ({
-      id: j.id,
-      title: j.title,
-      description: j.description,
-      category: j.category,
-      budget: j.budget,
-      priority: j.priority,
-      property: j.property ?? null,
-      building_assessments:
-        j.building_assessments as MapJob['building_assessments'],
-      lat: j.lat,
-      lng: j.lng,
-      distance: j.distance,
-    }));
-    markersRef.current = updateMapMarkers(
-      mapRef.current,
-      markersRef.current,
-      mapJobs,
-      contractorLocation as ContractorLocationForMap,
-      (id) => router.push(`/contractor/bid/${encodeURIComponent(id)}/details`)
-    );
-  };
-
-  useEffect(() => {
-    if (mapRef.current && !isGeocoding) runUpdateMarkers();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [filteredJobs, isGeocoding]);
-
   // Derived values
   const searchCentre = [contractorLocation?.city, contractorLocation?.postcode]
     .filter(Boolean)
@@ -248,7 +217,9 @@ export function ContractorDiscoverClient({
     () => [...new Set(jobs.map((j) => j.category).filter(Boolean))] as string[],
     [jobs]
   );
-  const isInitialLoading = isGeocoding || loadingSavedJobs;
+  const hasPins = filteredJobs.some((j) => j.lat != null && j.lng != null);
+  const split = viewMode === 'split' && hasPins;
+  const savedCount = jobs.filter((j) => savedJobIds.has(j.id)).length;
 
   const cardProps = (job: JobWithCoords) => {
     const { lat, lng } = job;
@@ -261,235 +232,239 @@ export function ContractorDiscoverClient({
       onNavigate: (id: string) => router.push(`/contractor/bid/${id}/details`),
       onHover: setHoveredJobId,
       onFocusPin:
-        viewMode === 'split' && lat != null && lng != null
+        split && lat != null && lng != null
           ? () => {
               setFocusedJobId(job.id);
-              mapRef.current?.panTo({ lat, lng });
+
               if (window.innerWidth < 1024)
                 mapPanelRef.current?.scrollIntoView({ block: 'nearest' });
             }
           : undefined,
-      pinFocused: job.id === focusedJobId,
+      pinFocused: job.id === pinJobId,
     };
   };
 
   return (
     <ContractorPageWrapper>
-      {isMintEditorial ? (
-        <div className='col' style={{ gap: 4, marginBottom: 16 }}>
-          <h1 className='t-h1'>Discover</h1>
-          <p className='t-body'>
-            Find your next local project. Explore the map, compare jobs and save
-            the ones that fit your trade.
+      <div className='relative mb-4 flex flex-wrap items-start justify-between gap-3'>
+        <div>
+          <h1 className='text-2xl sm:text-3xl font-bold tracking-tight'>
+            Discover jobs
+          </h1>
+          <p className='mt-3 sm:mt-1 flex items-center gap-1.5 text-sm text-[var(--me-ink-2)]'>
+            <MapPin aria-hidden size={16} className='text-[var(--me-brand)]' />
+            {hasLocation
+              ? 'Search centre · ' + (searchCentre || 'Saved location')
+              : 'Choose a search centre to see distances.'}
+            <button
+              type='button'
+              className='px-1 py-1 font-semibold text-[var(--me-brand)] underline underline-offset-4'
+              onClick={() => setShowLocationPrompt(true)}
+            >
+              {hasLocation ? 'Edit' : 'Set location'}
+            </button>
           </p>
         </div>
-      ) : null}
-
-      <DiscoverQuickStats
-        filteredJobCount={filteredJobs.length}
-        savedJobCount={savedJobIds.size}
-        selectedRadius={selectedRadius}
-        hasContractorLocation={radiusSearchAvailable}
-        totalJobCount={jobs.length}
-        onReviewAgain={resetReviewed}
-      />
-
-      <p className='mb-3 text-sm' style={{ color: 'var(--me-ink-2)' }}>
-        {hasLocation
-          ? `Search centre · Saved location${searchCentre ? ` (${searchCentre})` : ''}`
-          : 'No saved search centre. Set a location to search by distance.'}
-      </p>
-      {/* Header: count + view toggle + filter chips */}
-      <div className='mb-4'>
-        <div className='flex items-center justify-between mb-2'>
-          <h3
-            className={isMintEditorial ? 't-h3' : 'text-base font-semibold'}
-            style={isMintEditorial ? undefined : { color: 'var(--me-ink)' }}
-          >
-            Available jobs ({filteredJobs.length})
-            {radiusSearchAvailable && (
-              <>
-                {' '}
-                <span
-                  className={isMintEditorial ? 't-meta' : 'text-sm font-normal'}
-                  style={
-                    isMintEditorial ? undefined : { color: 'var(--me-ink-3)' }
-                  }
-                >
-                  within {selectedRadius} mi
-                </span>
-              </>
-            )}
-          </h3>
-
-          {/* View mode toggle */}
-          <div
-            className='flex items-center gap-1 rounded-lg p-1'
-            style={{ background: 'var(--me-bg-2)' }}
-          >
-            <button
-              onClick={() => setViewMode('split')}
-              className='flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md transition-colors'
-              style={
-                viewMode === 'split'
-                  ? {
-                      background: 'var(--me-surface)',
-                      color: 'var(--me-ink)',
-                      boxShadow: 'var(--me-shadow-btn)',
-                    }
-                  : { color: 'var(--me-ink-3)' }
-              }
-            >
-              <Map className='w-3.5 h-3.5' /> Map
-            </button>
-            <button
-              onClick={() => setViewMode('cards')}
-              className='flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md transition-colors'
-              style={
-                viewMode === 'cards'
-                  ? {
-                      background: 'var(--me-surface)',
-                      color: 'var(--me-ink)',
-                      boxShadow: 'var(--me-shadow-btn)',
-                    }
-                  : { color: 'var(--me-ink-3)' }
-              }
-            >
-              <LayoutGrid className='w-3.5 h-3.5' /> Cards
-            </button>
-          </div>
-        </div>
-
-        <DiscoverFilters
-          categories={categories}
-          selectedCategory={selectedCategory}
-          onCategoryChange={setSelectedCategory}
-          selectedRadius={selectedRadius}
-          onRadiusChange={setSelectedRadius}
-          minBudget={minBudget}
-          onMinBudgetChange={setMinBudget}
-          aiAssessedOnly={aiAssessedOnly}
-          onAiAssessedToggle={() => setAiAssessedOnly((v) => !v)}
-          hasLocation={radiusSearchAvailable}
-        />
+        <button
+          aria-pressed={savedOnly}
+          type='button'
+          onClick={() => setSavedOnly((v) => !v)}
+          className='absolute right-0 -top-1 sm:static inline-flex min-h-10 items-center gap-1.5 rounded-xl border bg-white px-3 text-sm font-semibold aria-pressed:bg-[var(--me-brand)] aria-pressed:text-white'
+        >
+          <Bookmark size={17} fill={savedOnly ? 'currentColor' : 'none'} />
+          <span className='sr-only sm:not-sr-only'>Saved jobs</span> (
+          {savedCount})
+        </button>
       </div>
-
-      {/* Content */}
-      {isInitialLoading ? (
-        /* Skeleton loading */
+      <section
+        aria-label='Filter jobs'
+        className='mb-5 flex flex-wrap items-center gap-3 rounded-2xl border border-[var(--me-line)] bg-white p-3 shadow-sm'
+      >
+        <label className='flex min-h-12 min-w-0 md:min-w-[min(100%,210px)] flex-1 items-center gap-2 rounded-xl border px-3'>
+          <Search size={18} className='shrink-0 text-[var(--me-brand)]' />
+          <input
+            aria-label='Search jobs'
+            type='search'
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder='Search jobs or trades'
+            className='min-w-0 flex-1 bg-transparent py-2 text-sm'
+          />
+        </label>
+        <button
+          type='button'
+          aria-label='Job filters'
+          aria-expanded={filtersOpen}
+          aria-controls='discover-controls'
+          onClick={() => setFiltersOpen((v) => !v)}
+          className='inline-flex h-12 items-center justify-center gap-1 rounded-xl bg-[var(--me-bg-2)] px-3 font-semibold md:hidden'
+        >
+          <SlidersHorizontal size={19} />
+          {filterCount || null}
+        </button>
         <div
+          id='discover-controls'
           className={
-            viewMode === 'cards' ? 'grid grid-cols-2 gap-4' : 'flex gap-6'
+            (filtersOpen ? 'block' : 'hidden') +
+            ' w-full md:block md:w-auto md:max-w-full'
           }
         >
-          <div
-            className={`space-y-4 ${viewMode === 'split' ? 'w-1/3' : 'contents'}`}
-          >
-            {[1, 2, 3].map((i) => (
-              <DiscoverSkeletonCard key={i} />
-            ))}
-          </div>
-          {viewMode === 'split' && (
-            <div
-              className='flex-1 h-64 rounded-xl animate-pulse'
-              style={{ background: 'var(--me-bg-2)' }}
-            />
+          <DiscoverFilters
+            categories={categories}
+            selectedCategory={selectedCategory}
+            onCategoryChange={setSelectedCategory}
+            selectedRadius={selectedRadius}
+            onRadiusChange={setSelectedRadius}
+            minBudget={minBudget}
+            onMinBudgetChange={setMinBudget}
+            aiAssessedOnly={aiAssessedOnly}
+            onAiAssessedToggle={() => setAiAssessedOnly((v) => !v)}
+            hasLocation={radiusSearchAvailable}
+          />
+        </div>
+      </section>
+      <div className='mb-4 flex flex-wrap items-center gap-3 text-sm'>
+        <h2
+          className='mr-auto w-full sm:w-auto text-xl font-bold tracking-tight'
+          data-discovery-mode={
+            loadingSavedJobs ? 'loading' : split ? 'map' : 'cards'
+          }
+          aria-live='polite'
+        >
+          {loadingSavedJobs
+            ? 'Finding jobs…'
+            : filteredJobs.length +
+              (savedOnly ? ' saved' : '') +
+              (filteredJobs.length === 1 ? ' job' : ' jobs')}{' '}
+          {radiusSearchAvailable && !loadingSavedJobs && (
+            <span className='text-sm font-normal tracking-normal text-[var(--me-ink-2)]'>
+              within {selectedRadius} mi
+            </span>
           )}
-        </div>
-      ) : filteredJobs.length === 0 && viewMode !== 'split' ? (
-        /* Empty state */
-        renderEmptyState()
-      ) : viewMode === 'split' ? (
-        /* Split: cards left, map right */
-        <div className='flex flex-col-reverse gap-5 lg:flex-row'>
-          <div
-            className='w-full lg:w-1/3 space-y-4 overflow-y-auto pr-1'
-            style={{ maxHeight: '680px' }}
+        </h2>
+        {skippedJobIds.size > 0 && (
+          <button
+            type='button'
+            className='flex items-center gap-2 py-2 font-medium underline'
+            onClick={resetReviewed}
           >
-            {filteredJobs.length === 0 && renderEmptyState()}
-            {filteredJobs.map((job) => (
-              <DiscoverJobCard key={job.id} {...cardProps(job)} />
-            ))}
-          </div>
+            <Undo2 size={15} />
+            Restore skipped ({skippedJobIds.size})
+          </button>
+        )}
+        {filtered && filteredJobs.length > 0 && (
+          <button
+            className='py-2 font-semibold underline'
+            type='button'
+            onClick={clear}
+          >
+            Clear filters
+          </button>
+        )}
+        {radiusSearchAvailable ? (
+          <label className='flex items-center gap-2 font-medium'>
+            <span className='sr-only sm:not-sr-only'>Sort by</span>
+            <select
+              className='min-h-11 rounded-lg border border-slate-300 bg-white px-1 sm:px-3 text-slate-900'
+              value={nearestFirst ? 'distance' : 'match'}
+              onChange={(event) => {
+                const url = new URL(window.location.href);
+                if (event.target.value === 'distance')
+                  url.searchParams.set('sort', 'distance');
+                else url.searchParams.delete('sort');
+                router.replace(url.pathname + url.search, { scroll: false });
+              }}
+            >
+              <option value='match'>Best match</option>
+              <option value='distance'>Nearest first</option>
+            </select>
+          </label>
+        ) : (
+          hasLocation && (
+            <p role='status'>
+              Distance search is unavailable. Showing jobs by match instead.
+            </p>
+          )
+        )}
 
-          <div ref={mapPanelRef} className='flex-1'>
-            <div
-              className='rounded-xl px-5 py-3 mb-4 flex items-center gap-3'
-              style={{
-                background: 'var(--me-surface)',
-                border: '1px solid var(--me-line)',
-              }}
+        <div
+          role='group'
+          aria-label='Job view'
+          className='ml-auto sm:ml-0 flex rounded-xl bg-[var(--me-bg-2)] p-1'
+        >
+          {(['split', 'cards'] as const).map((mode) => (
+            <button
+              type='button'
+              key={mode}
+              aria-pressed={viewMode === mode}
+              onClick={() => setViewMode(mode)}
+              className='inline-flex min-h-10 items-center gap-1 rounded-lg px-2 sm:px-3 font-semibold aria-pressed:bg-white aria-pressed:shadow-sm'
             >
-              <MapPin
-                className='w-4 h-4 flex-shrink-0'
-                style={{ color: 'var(--me-brand)' }}
-              />
-              <span className='text-sm' style={{ color: 'var(--me-ink-2)' }}>
-                {filteredJobs.length
-                  ? `${filteredJobs.length} ${filteredJobs.length === 1 ? 'job' : 'jobs'} found`
-                  : 'No available jobs match these filters'}
-                {radiusSearchAvailable && (
-                  <span style={{ color: 'var(--me-ink-3)' }}>
-                    {' '}
-                    · within {selectedRadius} mi
-                  </span>
-                )}
-              </span>
-              {filteredJobs.some(
-                (job) => job.lat != null && job.lng != null
-              ) && (
-                <span
-                  className='text-xs ml-auto'
-                  style={{ color: 'var(--me-ink-3)' }}
-                >
-                  Select a card to focus its map pin
-                </span>
+              {mode === 'split' ? (
+                <>
+                  <Map size={16} />
+                  Map
+                </>
+              ) : (
+                <>
+                  <LayoutGrid size={16} />
+                  Cards
+                </>
               )}
-            </div>
-            <div
-              className='rounded-xl overflow-hidden'
-              style={{
-                background: 'var(--me-surface)',
-                border: '1px solid var(--me-line)',
-                height: 'clamp(360px, 65vh, 640px)',
-              }}
-            >
-              <DynamicGoogleMap
-                center={{
-                  // Stored location → primary service area → London.
-                  lat:
-                    contractorLocation?.latitude ??
-                    coverageAreas[0]?.lat ??
-                    51.5074,
-                  lng:
-                    contractorLocation?.longitude ??
-                    coverageAreas[0]?.lng ??
-                    -0.1278,
-                }}
-                zoom={12}
-                onMapLoad={(map) => {
-                  mapRef.current = map;
-                  coverageCirclesRef.current = drawCoverageCircles(
-                    map,
-                    coverageCirclesRef.current,
-                    coverageAreas
-                  );
-                  runUpdateMarkers();
-                }}
-                style={{ width: '100%', height: '100%' }}
-              />
-            </div>
-          </div>
-        </div>
-      ) : (
-        /* Cards grid view */
-        <div className='grid grid-cols-1 sm:grid-cols-2 gap-4'>
-          {filteredJobs.map((job) => (
-            <DiscoverJobCard key={job.id} {...cardProps(job)} />
+            </button>
           ))}
         </div>
+      </div>
+      {loadingSavedJobs ? (
+        <div className='grid gap-4 sm:grid-cols-2'>
+          {[1, 2].map((i) => (
+            <DiscoverSkeletonCard key={i} />
+          ))}
+        </div>
+      ) : filteredJobs.length === 0 ? (
+        renderEmptyState()
+      ) : (
+        <>
+          {viewMode === 'split' && !hasPins && (
+            <p role='status' className='mb-4 text-sm'>
+              No map locations for these jobs. You can still browse the cards.
+            </p>
+          )}
+          <div
+            className={
+              split
+                ? 'flex flex-col-reverse items-start gap-5 lg:grid lg:grid-cols-[minmax(340px,2fr)_3fr]'
+                : 'grid gap-5 grid-cols-[repeat(auto-fill,minmax(min(100%,340px),1fr))]'
+            }
+          >
+            {split ? (
+              <>
+                <div className='grid w-full min-w-0 gap-4'>
+                  {filteredJobs.map((job) => (
+                    <DiscoverJobCard key={job.id} {...cardProps(job)} />
+                  ))}
+                </div>
+                <div
+                  ref={mapPanelRef}
+                  className='w-full min-w-0 lg:sticky lg:top-6'
+                >
+                  <DiscoverMap
+                    jobs={filteredJobs}
+                    location={contractorLocation}
+                    areas={coverageAreas}
+                    highlight={pinJobId}
+                    onCards={() => setViewMode('cards')}
+                  />
+                </div>
+              </>
+            ) : (
+              filteredJobs.map((job) => (
+                <DiscoverJobCard key={job.id} {...cardProps(job)} />
+              ))
+            )}
+          </div>
+        </>
       )}
-
       <LocationPromptModal
         isOpen={showLocationPrompt}
         onClose={() => setShowLocationPrompt(false)}

@@ -200,8 +200,7 @@ export const PUT = withApiHandler(
         yearBuilt === null || yearBuilt === 0 ? null : yearBuilt;
     }
     if (photos !== undefined) updateData.photos = photos || [];
-    if (latitude !== undefined) updateData.latitude = latitude;
-    if (longitude !== undefined) updateData.longitude = longitude;
+
 
     // 2026-05-28 audit-91 P1: server-authoritative geocode on update.
     // Only re-resolve when an address-affecting field actually changed
@@ -217,11 +216,12 @@ export const PUT = withApiHandler(
     if (addressFieldChanged) {
       // Read current values so the geocoder sees the merged address,
       // not just the deltas in this PUT.
-      const { data: existing } = await serverSupabase
+      const { data: existing, error: lookupError } = await serverSupabase
         .from('properties')
         .select('address, city, postcode, country, latitude, longitude')
         .eq('id', params.id)
         .maybeSingle();
+      if (lookupError || !existing) throw new BadRequestError('Unable to verify the current property location.');
       const merged = {
         address: (address ?? existing?.address) as string | null | undefined,
         city: (city ?? existing?.city) as string | null | undefined,
@@ -230,10 +230,18 @@ export const PUT = withApiHandler(
         clientLatitude: typeof latitude === 'number' ? latitude : null,
         clientLongitude: typeof longitude === 'number' ? longitude : null,
       };
-      const resolved = await resolveAddressCoordinates(merged);
-      if (resolved) {
-        updateData.latitude = resolved.latitude;
-        updateData.longitude = resolved.longitude;
+      // An edit form sends the full address even for a name-only change.
+      // Keep a saved pin unless the address changes or a new pin is supplied.
+      const sameAddress = (['address','city','postcode','country'] as const).every(
+        key => (merged[key] ?? '').trim().toLowerCase() === (existing[key] ?? '').trim().toLowerCase()
+      );
+      if (!sameAddress || latitude !== undefined || longitude !== undefined ||
+          existing.latitude == null || existing.longitude == null) {
+        const resolved = await resolveAddressCoordinates(merged);
+        if (resolved || !sameAddress) {
+          updateData.latitude = resolved?.latitude ?? null;
+          updateData.longitude = resolved?.longitude ?? null;
+        }
       }
     }
 

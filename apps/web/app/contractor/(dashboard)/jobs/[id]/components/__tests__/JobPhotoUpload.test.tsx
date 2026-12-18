@@ -22,7 +22,7 @@ function selectPhotos(count: number) {
     (_, index) =>
       new File(['synthetic'], `photo-${index}.png`, { type: 'image/png' })
   );
-  fireEvent.change(screen.getByLabelText(/Tap to take a photo/), {
+  fireEvent.change(screen.getByLabelText(/Choose photos from your device/), {
     target: { files },
   });
 }
@@ -40,7 +40,9 @@ describe('JobPhotoUpload', () => {
         ?.hasAttribute('disabled')
     ).toBe(true);
     render(<JobPhotoUpload {...props} />);
-    expect(screen.getByLabelText(/Tap to take a photo/)).toBeEnabled();
+    expect(
+      screen.getByLabelText(/Choose photos from your device/)
+    ).toBeEnabled();
     selectPhotos(3);
     expect(screen.getByLabelText('Photo 2 angle')).toBeVisible();
   });

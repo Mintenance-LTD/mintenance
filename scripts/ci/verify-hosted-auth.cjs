@@ -1,25 +1,34 @@
-async function checkHostedAuth({ token, request = fetch } = {}) {
-  if (!token)
-    throw new Error('Missing Supabase Auth configuration read credential');
-  const url =
-    'https://api.supabase.com/v1/projects/ukrjudtlvapiajkjbcrd/config/auth';
-  const response = await request(url, {
-    headers: { Authorization: 'Bearer ' + token },
-    redirect: 'error',
-    signal: AbortSignal.timeout(15000),
-  });
-  if (!response.ok)
+// This build always submits a one-use value to Auth. Even a project with
+// native HIBP enabled needs the matching database guard before it may ship.
+const production = 'https://ukrjudtlvapiajkjbcrd.supabase.co';
+async function checkHostedAuth({ key, url, request = fetch } = {}) {
+  if (!key) throw new Error('Missing password protection read credential');
+  if (url !== production && url !== production + '/')
+    throw new Error('Password protection database target mismatch');
+  const response = await request(
+    production + '/rest/v1/rpc/password_guard_ready',
+    {
+      method: 'POST',
+      headers: {
+        apikey: key,
+        ...(key.startsWith('sb_secret_')
+          ? {}
+          : { Authorization: 'Bearer ' + key }),
+        'Content-Type': 'application/json',
+      },
+      body: '{}',
+      redirect: 'error',
+      cache: 'no-store',
+      signal: AbortSignal.timeout(15000),
+    }
+  );
+  if (
+    response.status !== 200 ||
+    response.redirected ||
+    (await response.json().catch(() => null)) !== true
+  ) {
     throw new Error(
-      'Supabase Auth configuration could not be checked (HTTP ' +
-        response.status +
-        ')'
-    );
-  const config = await response.json().catch(() => {
-    throw new Error('Supabase Auth returned an invalid configuration response');
-  });
-  if (config?.password_hibp_enabled !== true) {
-    throw new Error(
-      'Enable leaked-password protection in production Supabase Auth before release'
+      'Production password write guard is missing, disabled or unverified'
     );
   }
 }
@@ -27,17 +36,14 @@ async function checkHostedAuth({ token, request = fetch } = {}) {
 module.exports = { checkHostedAuth };
 if (require.main === module) {
   checkHostedAuth({
-    token:
-      process.env.SUPABASE_AUTH_CONFIG_TOKEN ||
-      process.env.SUPABASE_ACCESS_TOKEN,
+    key: process.env.SUPABASE_SERVICE_ROLE_KEY,
+    url: process.env.NEXT_PUBLIC_SUPABASE_URL,
   })
-    .then(() =>
-      console.log(
-        'Production Supabase Auth leaked-password protection verified'
-      )
-    )
-    .catch((error) => {
-      console.error(error.message);
+    .then(() => console.log('Production password write guard verified'))
+    .catch(() => {
+      console.error(
+        'Production blocked. Could not verify password write protection.'
+      );
       process.exitCode = 1;
     });
 }

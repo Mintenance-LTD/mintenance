@@ -28,3 +28,42 @@ it('does not turn missing history into a physical risk claim', () => {
   expect(screen.getByText('No open jobs recorded.')).toBeTruthy();
   expect(screen.queryByText(/immediate attention/i)).toBeNull();
 });
+
+it('expands the work history and labels the original budget separately from payments', () => {
+  const jobs = Array.from({ length: 7 }, (_, i) => ({
+    id: String(i),
+    title: 'Repair ' + i,
+    status: 'assigned',
+    amount: 50,
+  }));
+  render(<PropertyWorkSummary propertyId='sample' jobs={jobs} />);
+  expect(screen.queryByText('Repair 6')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Show all 7 jobs' }));
+  expect(screen.getByText('Repair 6')).toBeVisible();
+  expect(screen.getAllByText('Budget £50.00')).toHaveLength(7);
+  expect(screen.getByRole('link', { name: 'View jobs' })).toHaveAttribute(
+    'href',
+    '/jobs?property_id=sample'
+  );
+});
+
+it('keeps archived assignments in history without treating them as open work', () => {
+  render(
+    <PropertyWorkSummary
+      jobs={[
+        {
+          id: 'old',
+          title: 'Old assignment',
+          status: 'assigned',
+          archived: true,
+        },
+      ]}
+    />
+  );
+  expect(
+    screen.getByRole('button', { name: 'All jobs (1)', pressed: true })
+  ).toBeVisible();
+  expect(screen.getByText('Archived')).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: 'Open jobs (0)' }));
+  expect(screen.queryByText('Old assignment')).toBeNull();
+});

@@ -61,9 +61,12 @@ async function waitForAccessiblePage(page: Page, path: string) {
   }
   if (path === '/contractor/discover') {
     // The code-split map can still be a skeleton when the page is visible.
-    // Scan the loaded map OR its fallback, so a quick scan cannot miss errors.
+    // Wait for a loaded map or its fallback. Phones and results without
+    // coordinates may render only cards and never mount the provider.
     await expect(
-      main.locator('[data-map-state="ready"], [data-map-state="error"]')
+      main.locator(
+        '[data-map-state="ready"], [data-map-state="error"], [data-discovery-mode="cards"]'
+      )
     ).toBeVisible({ timeout: 20_000 });
   }
 }

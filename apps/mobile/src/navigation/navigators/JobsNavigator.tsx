@@ -190,6 +190,7 @@ const JobsNavigator: React.FC = () => {
 
       <JobsStack.Screen
         name='JobPosting'
+        getId={({ params }) => params?.photoDraftKey}
         component={SafeJobPostingScreen}
         options={{
           title: 'Post a Job',

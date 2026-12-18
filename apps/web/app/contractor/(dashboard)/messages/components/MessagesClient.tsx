@@ -13,8 +13,6 @@ import {
   Paperclip,
   Briefcase,
   X,
-  Video,
-  Phone,
   Calendar,
   MessageSquare,
   MoreHorizontal,
@@ -463,8 +461,7 @@ export function MessagesClient() {
   // the homeowner side, with a contractor-flavoured "Open job" CTA
   // pointing at /contractor/jobs/[id] and a "More" overflow menu that
   // exposes the contractor-only actions (Schedule, Send quote, Share
-  // document, Prepare contract). Voice/Video are routed through the
-  // shared `Phone` button which fires the same coming-soon toast. The
+  // document, Prepare contract). The
   // three dialogs (Video / ShareDoc / Contract) live at the bottom of
   // the return and work for both themes.
   if (isMintEditorial) {
@@ -480,6 +477,8 @@ export function MessagesClient() {
           </div>
         </div>
         <div
+          className='me-inbox'
+          data-open={!!selectedConversation}
           style={{
             display: 'flex',
             height: 'calc(100vh - 220px)',
@@ -499,6 +498,12 @@ export function MessagesClient() {
           />
           {selectedConversation ? (
             <MintEditorialMessagesChat
+              onBack={() => {
+                setShowMoreOptions(false);
+                setSelectedConversation(null);
+                if (targetJobId)
+                  router.replace('/contractor/messages', { scroll: false });
+              }}
               conversation={selectedConversation}
               messages={messages ?? []}
               currentUserId={user.id}

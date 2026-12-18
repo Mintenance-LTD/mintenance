@@ -52,7 +52,7 @@ const FEATURES: MarketingFeature[] = [
       'Current web job form with a fictional kitchen tap repair description',
     mobileScreenshot: '/media/landing/mobile-homeowner-post.webp',
     mobileAlt:
-      'Current mobile job form with repair categories, description and urgency',
+      'Demo job form with a dripping tap, a description and a choice of urgency',
   },
   {
     icon: Sparkles,
@@ -83,6 +83,9 @@ const FEATURES: MarketingFeature[] = [
     screenshot: '/media/landing/homeowner-jobs.webp',
     screenshotAlt:
       'Current homeowner job list with status badges and fictional property details',
+    mobileScreenshot: '/media/landing/mobile-homeowner-home.webp',
+    mobileAlt:
+      'Mobile home screen with two example bids and an upcoming garden visit',
   },
   {
     icon: Shield,

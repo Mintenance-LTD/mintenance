@@ -1,71 +1,73 @@
 import Link from 'next/link';
-import { SIDEBAR_SECTIONS } from './types';
-import type { SectionKey } from './types';
-
-interface SettingsSidebarProps {
-  activeSection: SectionKey;
-  onSectionChange: (section: SectionKey) => void;
-}
-
-/**
- * Settings section nav — Direction A · Mint Editorial. A secondary,
- * in-page nav rail (the global nav lives in the Mint Editorial shell
- * sidebar). Styled on the `--me-*` tokens.
- */
+import {
+  Bell,
+  CreditCard,
+  Palette,
+  ShieldCheck,
+  Sparkles,
+  UserRound,
+  LockKeyhole,
+} from 'lucide-react';
+import { SIDEBAR_SECTIONS, type SectionKey } from './types';
+const icons = {
+  profile: UserRound,
+  account: ShieldCheck,
+  notifications: Bell,
+  payments: CreditCard,
+  automation: Sparkles,
+  appearance: Palette,
+  privacy: LockKeyhole,
+};
 export function SettingsSidebar({
   activeSection,
   onSectionChange,
-}: SettingsSidebarProps) {
+}: {
+  activeSection: SectionKey;
+  onSectionChange: (section: SectionKey) => void;
+}) {
   return (
-    <aside className='settings-nav' style={{ width: '22%', minWidth: 200 }}>
+    <aside className='settings-nav min-w-0'>
       <nav
-        className='card'
-        style={{ overflow: 'hidden', position: 'sticky', top: 24 }}
+        aria-label='Settings sections'
+        className='rounded-2xl border border-[var(--me-line)] bg-white p-2 lg:sticky lg:top-6'
       >
-        {SIDEBAR_SECTIONS.map((section) => {
-          const active = activeSection === section.key;
-          const itemStyle: React.CSSProperties = {
-            display: 'block',
-            width: '100%',
-            textAlign: 'left',
-            padding: '13px 18px',
-            fontSize: 14,
-            borderLeft: `3px solid ${
-              active ? 'var(--me-brand)' : 'transparent'
-            }`,
-            background: active ? 'var(--me-brand-soft)' : 'transparent',
-            color: active ? 'var(--me-brand)' : 'var(--me-ink-2)',
-            fontWeight: active ? 600 : 500,
-            cursor: 'pointer',
-            fontFamily: 'inherit',
-            textDecoration: 'none',
-          };
-
-          // Audit follow-up (2026-04-29): if a section declares an
-          // `href`, route the user to that dedicated page instead of
-          // toggling the in-page `activeSection`.
-          if (section.href) {
-            return (
-              <Link key={section.key} href={section.href} style={itemStyle}>
-                {section.label}
-              </Link>
+        <p className='px-3 pb-2 pt-3 text-xs font-semibold uppercase tracking-widest text-[var(--me-ink-3)]'>
+          Settings
+        </p>
+        <div className='grid grid-cols-2 gap-1 sm:grid-cols-3 lg:grid-cols-1'>
+          {SIDEBAR_SECTIONS.map(({ key, label, href }) => {
+            const Icon = icons[key];
+            const active = key === activeSection;
+            const props = {
+              className:
+                'flex min-h-11 items-center gap-2.5 text-left px-3 py-2.5 rounded-xl text-sm ' +
+                (active
+                  ? 'bg-[var(--me-brand-soft)] text-[var(--me-brand)] font-semibold'
+                  : 'text-[var(--me-ink-2)] hover:bg-[var(--me-bg)]'),
+              'aria-current': active ? ('page' as const) : undefined,
+            };
+            const content = (
+              <>
+                <Icon size={17} aria-hidden className='shrink-0' />
+                {label}
+              </>
             );
-          }
-
-          return (
-            <button
-              key={section.key}
-              onClick={() => onSectionChange(section.key)}
-              style={{
-                ...itemStyle,
-                border: 0,
-                borderLeft: itemStyle.borderLeft,
-              }}
-            >
-              {section.label}
-            </button>
-          );
-        })}
+            return href ? (
+              <Link key={key} href={href} {...props}>
+                {content}
+              </Link>
+            ) : (
+              <button
+                key={key}
+                type='button'
+                {...props}
+                onClick={() => onSectionChange(key)}
+              >
+                {content}
+              </button>
+            );
+          })}
+        </div>
       </nav>
     </aside>
   );

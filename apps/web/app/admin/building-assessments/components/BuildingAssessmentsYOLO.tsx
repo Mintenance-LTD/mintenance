@@ -51,7 +51,7 @@ export function BuildingAssessmentsYOLO({
           >
             YOLO Continuous Learning
           </h2>
-          <p style={{ fontSize: '13px', color: '#64748B', margin: 0 }}>
+          <p style={{ fontSize: '13px', color: '#475569', margin: 0 }}>
             Help improve the AI model by correcting detections.{' '}
             {correctionStats.approved} approved corrections collected.
           </p>
@@ -95,7 +95,7 @@ export function BuildingAssessmentsYOLO({
             marginBottom: theme.spacing[2],
           }}
         >
-          <span style={{ fontSize: '13px', fontWeight: 500, color: '#64748B' }}>
+          <span style={{ fontSize: '13px', fontWeight: 500, color: '#475569' }}>
             Progress to Next Retrain
           </span>
           <span style={{ fontSize: '13px', fontWeight: 600, color: '#0F172A' }}>
@@ -150,7 +150,7 @@ export function BuildingAssessmentsYOLO({
               >
                 Start Improving the AI Model
               </p>
-              <p style={{ fontSize: '13px', color: '#64748B', margin: 0 }}>
+              <p style={{ fontSize: '13px', color: '#475569', margin: 0 }}>
                 Click &quot;Correct Detections&quot; on any assessment to fix AI
                 errors and help train better models.
               </p>

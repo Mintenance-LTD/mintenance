@@ -1,6 +1,9 @@
 'use client';
 
-import { usePathname } from 'next/navigation';
+import {
+  useContractorMenuPath,
+  contractorMenuHref,
+} from '../layout/useContractorMenuPath';
 import Link from 'next/link';
 import Image from 'next/image';
 import { useNavSections } from '@/components/layouts/sidebar/sidebarNavConfig';
@@ -11,27 +14,18 @@ import type {
 import { useBadgeCounts } from '@/components/layouts/sidebar/SidebarNotifications';
 import { MintEditorialSidebarUserMenu } from '@/app/dashboard/components/mint-editorial/MintEditorialSidebarUserMenu';
 
-function isActive(pathname: string | null, href: string): boolean {
-  if (!pathname) return false;
-  const clean = href.split('?')[0];
-  const cleanPath = pathname.split('?')[0];
-  if (clean === '/contractor/dashboard-enhanced') {
-    return cleanPath === clean || cleanPath.startsWith(clean + '/');
-  }
-  return cleanPath === clean || cleanPath.startsWith(clean + '/');
-}
+import { useSidebarPosition } from '@/components/layouts/sidebar/useSidebarPosition';
 
 function NavLink({
   item,
-  pathname,
+  active,
   badgeCount,
 }: {
   item: NavItem;
-  pathname: string | null;
+  active: boolean;
   badgeCount: number | null;
 }) {
   const Icon = item.icon;
-  const active = isActive(pathname, item.href);
   return (
     <Link
       data-tutorial={item.href
@@ -39,7 +33,7 @@ function NavLink({
         .split('/')
         .pop()
         ?.replace('dashboard-enhanced', 'dashboard')}
-      href={item.href}
+      href={contractorMenuHref(item.href)}
       className={'me-nav-item ' + (active ? 'active' : '')}
       aria-current={active ? 'page' : undefined}
     >
@@ -75,8 +69,9 @@ export function MintEditorialContractorSidebar({
   city?: string | null;
   profileImageUrl?: string | null;
 }) {
-  const pathname = usePathname();
+  const pathname = useContractorMenuPath();
   const sections = useNavSections('contractor') as NavSection[];
+  const { ref, current } = useSidebarPosition(sections, pathname, 'contractor');
   const { getBadgeCount } = useBadgeCounts();
 
   // Subtitle priority: "Contractor · {city}" → "Contractor" → email.
@@ -96,7 +91,7 @@ export function MintEditorialContractorSidebar({
         Mintenance
       </Link>
 
-      <div className='me-sidebar-scroll'>
+      <nav ref={ref} aria-label='Main navigation' className='me-sidebar-scroll'>
         {sections.map((section: NavSection) => (
           <div key={section.name}>
             <div className='me-sidebar-section'>{section.name}</div>
@@ -104,13 +99,13 @@ export function MintEditorialContractorSidebar({
               <NavLink
                 key={item.label}
                 item={item}
-                pathname={pathname}
+                active={item.href.split('?')[0] === current}
                 badgeCount={getBadgeCount(item.badge)}
               />
             ))}
           </div>
         ))}
-      </div>
+      </nav>
 
       <MintEditorialSidebarUserMenu
         homeownerName={contractorName}

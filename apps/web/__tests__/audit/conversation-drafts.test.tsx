@@ -145,6 +145,14 @@ it.each(['homeowner', 'contractor'])(
     );
     expect(bob()).toHaveValue('Second draft');
     await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Back to conversations' }));
+    });
+    expect(screen.queryByPlaceholderText('Reply to Bob…')).toBeNull();
+    await act(async () => {
+      fireEvent.click(selectBob);
+    });
+    expect(bob()).toHaveValue('Second draft');
+    await act(async () => {
       fireEvent.click(selectAlice);
     });
     expect(alice()).toHaveValue('');

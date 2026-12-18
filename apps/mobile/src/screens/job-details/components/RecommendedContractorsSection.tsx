@@ -62,8 +62,9 @@ export function RecommendedContractorsSection({ jobId }: { jobId: string }) {
     <View style={styles.sectionPadded}>
       <Text style={styles.sectionLabel}>Recommended contractors</Text>
       <Text style={styles.bidMessage}>
-        Ranked by skills, coverage, rating and availability. You always choose
-        the winner from the bids you receive.
+        Ranked by skills, coverage, rating and availability. Paid plans can
+        improve placement. You always choose the winner from the bids you
+        receive.
       </Text>
       {matches.map((match) => {
         const name =

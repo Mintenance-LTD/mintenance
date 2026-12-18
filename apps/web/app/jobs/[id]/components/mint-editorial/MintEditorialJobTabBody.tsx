@@ -9,6 +9,7 @@
  */
 
 import React from 'react';
+import { ImageLightbox } from '../ImageLightbox';
 import Link from 'next/link';
 import type { Bid } from '../BidCard';
 import {
@@ -74,7 +75,6 @@ interface Props {
 export function MintEditorialJobTabBody({
   tab,
   job,
-  property,
   pendingBids,
   allBids,
   photos,
@@ -86,6 +86,7 @@ export function MintEditorialJobTabBody({
   recommendedId,
   onSelect,
 }: Props) {
+  const [openPhoto, setOpenPhoto] = React.useState<number | null>(null);
   const aiAssessmentData =
     (buildingAssessment?.assessment_data as
       | Phase1BuildingAssessment
@@ -98,7 +99,8 @@ export function MintEditorialJobTabBody({
     (allBids ?? []).find((b) => b.status === 'accepted') ?? null;
   return (
     <div className='col' style={{ gap: 18, minWidth: 0 }}>
-      {tab === 'bids' || tab === 'overview' ? (
+      {tab === 'bids' ||
+      (tab === 'overview' && !acceptedBid && pendingBids.length > 0) ? (
         pendingBids.length > 0 ? (
           <CompareBidsTable
             bids={pendingBids}
@@ -135,7 +137,7 @@ export function MintEditorialJobTabBody({
               Waiting for bids
             </h2>
             <p className='t-body'>
-              Most jobs get their first bid within an hour of posting.
+              New bids will appear here for you to compare.
             </p>
           </div>
         )
@@ -165,13 +167,17 @@ export function MintEditorialJobTabBody({
         <div
           style={{
             display: 'grid',
-            gridTemplateColumns: 'repeat(3, 1fr)',
+            gridTemplateColumns:
+              'repeat(auto-fill,minmax(min(100%,126px),1fr))',
             gap: 10,
           }}
         >
-          {photos.slice(0, 6).map((src, i) => (
-            <div
+          {(tab === 'photos' ? photos : photos.slice(0, 6)).map((src, i) => (
+            <button
+              type='button'
               key={i}
+              aria-label={`Open job photo ${i + 1} of ${photos.length}`}
+              onClick={() => setOpenPhoto(i)}
               style={{
                 aspectRatio: '4 / 3',
                 borderRadius: 12,
@@ -190,8 +196,16 @@ export function MintEditorialJobTabBody({
                   display: 'block',
                 }}
               />
-            </div>
+            </button>
           ))}
+          {openPhoto !== null && photos[openPhoto] && (
+            <ImageLightbox
+              images={photos}
+              currentIndex={openPhoto}
+              onNavigate={setOpenPhoto}
+              onClose={() => setOpenPhoto(null)}
+            />
+          )}
         </div>
       ) : null}
 
@@ -229,17 +243,11 @@ export function MintEditorialJobTabBody({
           >
             {job.description || 'No description provided.'}
           </p>
-          <div className='row' style={{ gap: 8, flexWrap: 'wrap' }}>
+          {photos.length > 0 && (
             <span className='badge badge-mute'>
               {photos.length} {photos.length === 1 ? 'photo' : 'photos'}
             </span>
-            {job.category ? (
-              <span className='badge badge-mute'>{job.category}</span>
-            ) : null}
-            {property?.address ? (
-              <span className='badge badge-mute'>{property.address}</span>
-            ) : null}
-          </div>
+          )}
         </div>
       ) : null}
 

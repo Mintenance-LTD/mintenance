@@ -16,10 +16,12 @@
  * `quick-job-post/components/`. Public behaviour preserved.
  */
 
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useRef } from 'react';
 import { View, Text, ScrollView, TouchableOpacity, Alert } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
+import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import type { ModalStackParamList } from '../../navigation/types';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '../../contexts/AuthContext';
@@ -29,7 +31,7 @@ import { queryKeys } from '../../lib/queryClient';
 
 import { styles } from './quick-job-post/theme/styles';
 import {
-  REPAIR_TEMPLATES,
+  urgencyToCanonical,
   type RepairTemplate,
   type QuickJobRouteParams,
 } from './quick-job-post/theme/templates';
@@ -47,7 +49,10 @@ import { RoomScopePicker } from './components/RoomScopePicker';
 
 export const QuickJobPostScreen: React.FC = () => {
   const insets = useSafeAreaInsets();
-  const navigation = useNavigation();
+  const navigation =
+    useNavigation<
+      NativeStackNavigationProp<ModalStackParamList, 'QuickJobPost'>
+    >();
   const route = useRoute();
   const { user } = useAuth();
   const queryClient = useQueryClient();
@@ -59,37 +64,56 @@ export const QuickJobPostScreen: React.FC = () => {
   const categoryLabel = initialCategory
     ? initialCategory.charAt(0).toUpperCase() + initialCategory.slice(1)
     : '';
-  const [title, setTitle] = useState(
-    categoryLabel ? `${categoryLabel} issue` : ''
-  );
+  const initialTitle = categoryLabel ? `${categoryLabel} issue` : '';
+  const [title, setTitle] = useState(initialTitle);
   const [description, setDescription] = useState('');
   const [urgency, setUrgency] = useState(params?.urgency || 'this_week');
   const [category, setCategory] = useState(initialCategory);
-  const matchingTemplate = initialCategory
-    ? REPAIR_TEMPLATES.find((t) => t.category === initialCategory)
-    : null;
-  const [selectedTemplate, setSelectedTemplate] = useState<string | null>(
-    matchingTemplate?.id || null
-  );
+  const [selectedTemplate, setSelectedTemplate] = useState<string | null>(null);
+  const posting = useRef(false);
   const [submitting, setSubmitting] = useState(false);
   // Property Rooms Slice 1 — optional room scope.
   const [roomIds, setRoomIds] = useState<string[]>([]);
   const phoneVerification = usePhoneVerificationGate();
 
-  const allowExit = useUnsavedChanges(!!(title || description));
+  const allowExit = useUnsavedChanges(
+    title !== initialTitle ||
+      !!description ||
+      roomIds.length > 0 ||
+      urgency !== (params?.urgency || 'this_week') ||
+      category !== initialCategory
+  );
 
-  const handleTemplateSelect = useCallback((template: RepairTemplate) => {
-    setSelectedTemplate(template.id);
-    setTitle(template.title);
-    setDescription(template.description);
-    setCategory(template.category);
-  }, []);
+  const handleTemplateSelect = useCallback(
+    (template: RepairTemplate) => {
+      const apply = () => {
+        setSelectedTemplate(template.id);
+        setTitle(template.title);
+        setDescription(template.description);
+        setCategory(template.category);
+        if (template.category === 'emergency') setUrgency('today');
+      };
+      if (description.trim() || title !== initialTitle) {
+        Alert.alert(
+          'Replace job details?',
+          'This template will replace the title and description you entered.',
+          [
+            { text: 'Keep editing', style: 'cancel' },
+            { text: 'Use template', onPress: apply },
+          ]
+        );
+      } else apply();
+    },
+    [description, title, initialTitle]
+  );
 
   const handleSubmit = async () => {
+    if (posting.current) return;
     if (!user) {
       Alert.alert('Error', 'You must be logged in');
       return;
     }
+    posting.current = true;
     setSubmitting(true);
     const result = await submitQuickJob({
       title,
@@ -100,10 +124,15 @@ export const QuickJobPostScreen: React.FC = () => {
       propertyAddress: params?.propertyAddress,
       homeownerId: user.id,
       roomIds: roomIds.length > 0 ? roomIds : undefined,
-    });
-    setSubmitting(false);
-
+    }).catch(() => ({
+      ok: false as const,
+      code: 'API_ERROR' as const,
+      message:
+        'Couldn’t post your job. Your details are still here. Please try again.',
+    }));
     if (!result.ok) {
+      posting.current = false;
+      setSubmitting(false);
       // Homeowner phone-verification 403 → open the verify modal and
       // retry this submission once verified (draft state is intact).
       if (phoneVerification.intercept(result.message, () => handleSubmit())) {
@@ -119,16 +148,16 @@ export const QuickJobPostScreen: React.FC = () => {
     // 2026-06-06 audit: refresh the job lists so the just-posted job shows
     // on return without a manual pull-to-refresh.
     queryClient.invalidateQueries({ queryKey: queryKeys.jobs.all });
+    queryClient.invalidateQueries({ queryKey: ['homeownerJobs', user.id] });
+    allowExit();
 
     Alert.alert(
       'Job Posted!',
-      'Your job has been posted. Contractors in your area will be notified.',
+      'You can follow progress and review bids in Jobs.',
       [
         {
           text: 'OK',
           onPress: () => {
-            // Bypass the Discard alert — submission already persisted.
-            allowExit();
             navigation.goBack();
           },
         },
@@ -141,12 +170,13 @@ export const QuickJobPostScreen: React.FC = () => {
       <QuickJobHeader onBack={() => navigation.goBack()} />
 
       <ScrollView
+        automaticallyAdjustKeyboardInsets
         style={styles.scrollContent}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps='handled'
       >
         <Text style={styles.subtitle}>
-          Get your repair fixed fast - select a template or describe your issue
+          Check the details or choose a template to get started.
         </Text>
 
         <PhoneVerificationBanner />
@@ -169,21 +199,30 @@ export const QuickJobPostScreen: React.FC = () => {
 
         <IssueDescription
           title={title}
-          setTitle={setTitle}
+          setTitle={(value) => {
+            setSelectedTemplate(null);
+            setTitle(value);
+          }}
           description={description}
-          setDescription={setDescription}
-          showTitleInput={!selectedTemplate && !params?.category}
+          setDescription={(value) => {
+            setSelectedTemplate(null);
+            setDescription(value);
+          }}
         />
 
         <UrgencyGrid urgency={urgency} onChange={setUrgency} />
+        <Text style={{ color: me.ink2, fontSize: 13, lineHeight: 19 }}>
+          The contractor will need to take photos before starting work.
+        </Text>
 
         <TouchableOpacity
+          accessibilityRole='button'
           style={styles.moreOptionsLink}
           onPress={() => {
-            navigation.goBack();
-            setTimeout(() => {
-              navigation.navigate('Modal', { screen: 'ServiceRequest' });
-            }, 300);
+            navigation.replace('ServiceRequest', {
+              propertyId: params?.propertyId,
+              priority: urgencyToCanonical(urgency),
+            });
           }}
         >
           <Text style={styles.moreOptionsText}>
@@ -191,8 +230,6 @@ export const QuickJobPostScreen: React.FC = () => {
           </Text>
           <Ionicons name='arrow-forward' size={16} color={me.ink3} />
         </TouchableOpacity>
-
-        <View style={{ height: 100 }} />
       </ScrollView>
 
       <SubmitFooter

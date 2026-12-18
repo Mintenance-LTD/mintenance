@@ -4,11 +4,22 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation, type NavigationProp } from '@react-navigation/native';
 import { useAuth } from '../../contexts/AuthContext';
+import { OnboardingGateStack } from './OnboardingGateStack';
 import { me } from '../../design-system/mint-editorial';
 
 // Match the dashboard's mint surface rather than mixing in system dark mode.
 // Guidance is optional; dismissal is separate from onboarding completion.
 export function GettingStartedCard() {
+  const { user } = useAuth();
+  return (
+    <>
+      <OnboardingGateStack key={user?.id} />
+      <AppGuidesLink />
+    </>
+  );
+}
+
+function AppGuidesLink() {
   const { user } = useAuth();
   const accountId = user?.id;
   const [visibleFor, setVisibleFor] = useState<string | null>(null);

@@ -104,7 +104,7 @@ export default function ReconciliationDashboard() {
   return (
     <div className='min-h-screen bg-[#f7f9fb] px-6 md:px-10 py-8 max-w-[1440px] mx-auto space-y-8'>
       {/* Page Header */}
-      <div className='flex justify-between items-end'>
+      <div className='flex flex-wrap justify-between items-end gap-4'>
         <div>
           <nav className='flex items-center gap-2 text-[10px] uppercase tracking-widest font-bold text-[#566166] mb-3'>
             <span>Revenue</span>
@@ -143,7 +143,7 @@ export default function ReconciliationDashboard() {
         <div
           style={{
             display: 'grid',
-            gridTemplateColumns: 'repeat(4, 1fr)',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 195px), 1fr))',
             gap: theme.spacing[4],
             marginBottom: theme.spacing[6],
           }}
@@ -360,7 +360,7 @@ export default function ReconciliationDashboard() {
       </div>
 
       {!error && (
-        <nav aria-label='Reconciliation pages' style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 24 }}>
+        <nav aria-label='Reconciliation pages' style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 12, marginBottom: 24 }}>
           <Button
             variant='outline'
             disabled={loading || running || cursors.length === 1}

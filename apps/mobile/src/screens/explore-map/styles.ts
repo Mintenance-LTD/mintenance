@@ -213,7 +213,7 @@ export const styles = StyleSheet.create({
     borderRadius: 14,
     paddingLeft: 14,
     paddingRight: 6,
-    height: 48,
+    minHeight: 54,
   },
   searchTextWrap: {
     flex: 1,
@@ -230,9 +230,9 @@ export const styles = StyleSheet.create({
     marginTop: 1,
   },
   filterBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
+    width: 44,
+    height: 44,
+    borderRadius: 14,
     backgroundColor: me.surface,
     alignItems: 'center',
     justifyContent: 'center',

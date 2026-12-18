@@ -52,6 +52,7 @@ export function DocumentsHero({
           onPress={onBack}
           style={styles.iconBtn}
           accessibilityRole='button'
+          testID='documents-back'
           accessibilityLabel='Go back'
           hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
         >

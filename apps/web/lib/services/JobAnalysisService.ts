@@ -1,3 +1,4 @@
+import {specificTrade} from '../ai/trade-context';
 import { logger } from '@mintenance/shared';
 
 export interface DetectedMaterial {
@@ -64,7 +65,7 @@ export class JobAnalysisService {
   static async analyzeJobDescription(
     title: string,
     description: string,
-    location?: string
+    _location?: string
   ): Promise<JobAnalysisResult> {
     try {
       const text = `${title} ${description}`.toLowerCase();
@@ -348,6 +349,8 @@ export class JobAnalysisService {
       handyman: 0,
     };
 
+    const specific=specificTrade(text);
+    if(specific)return specific;
     // Score based on keyword matches
     keywords.forEach(keyword => {
       if (categoryScores.hasOwnProperty(keyword)) {
@@ -359,7 +362,7 @@ export class JobAnalysisService {
     const categoryPatterns: Record<string, RegExp[]> = {
       plumbing: [/leak/i, /water/i, /pipe/i, /drain/i, /toilet/i, /sink/i, /faucet/i],
       electrical: [/power/i, /wiring/i, /light/i, /outlet/i, /switch/i, /fuse/i, /circuit/i],
-      hvac: [/heating/i, /cooling/i, /air/i, /temperature/i, /boiler/i, /furnace/i],
+      hvac: [/heating/i, /cooling/i, /\bair (?:conditioning|con)\b/i, /temperature/i, /boiler/i, /furnace/i],
       roofing: [/roof/i, /gutter/i, /shingle/i, /chimney/i],
       painting: [/paint/i, /wall/i, /ceiling/i, /decorat/i],
       carpentry: [/wood/i, /cabinet/i, /door/i, /shelf/i, /furniture/i],
@@ -584,4 +587,3 @@ export class JobAnalysisService {
     return reasons;
   }
 }
-

@@ -1,3 +1,4 @@
+import { publicJobInstructions } from '@/lib/contractor/bid-details';
 import { NextRequest, NextResponse } from 'next/server';
 import { serverSupabase } from '@/lib/api/supabaseServer';
 import { logger } from '@mintenance/shared';
@@ -121,6 +122,7 @@ export async function handleGet(
         budget: showBudget ? Number(row.budget ?? 0) : 0,
         budget_min: showBudget ? row.budget_min : null,
         budget_max: showBudget ? row.budget_max : null,
+        public_instructions: publicJobInstructions(row.requirements),
         location: area,
         postcode: area,
         latitude: marketplaceCoordinate(row.latitude),
@@ -415,6 +417,7 @@ export async function handleGet(
     lifecyclePhotos,
     completed_at: row.completed_at ?? null,
     completion_confirmed_at: row.completion_confirmed_at ?? null,
+    public_instructions: publicJobInstructions(row.requirements),
     requirements: row.requirements ?? null,
     latitude: toNum(row.latitude),
     longitude: toNum(row.longitude),

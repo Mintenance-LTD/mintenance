@@ -33,7 +33,7 @@ export function buildIdempotencyKey(...parts: (string | number)[]): string {
 export class AgentLogger {
   /**
    * Log an agent decision. If `decision.idempotencyKey` is provided,
-   * uses upsert with onConflict:idempotency_key so a retried cron tick
+   * uses the unique index so a retried cron tick
    * will not create a duplicate row; the existing row's id is returned.
    */
   static async logDecision(decision: AgentDecision): Promise<string | null> {
@@ -53,23 +53,21 @@ export class AgentLogger {
         idempotency_key: decision.idempotencyKey ?? null,
       };
 
-      const query = decision.idempotencyKey
-        ? serverSupabase
-            .from('agent_decisions')
-            .upsert(payload, {
-              onConflict: 'idempotency_key',
-              ignoreDuplicates: false,
-            })
-            .select('id')
-            .single()
-        : serverSupabase
-            .from('agent_decisions')
-            .insert(payload)
-            .select('id')
-            .single();
-
-      const { data, error } = await query;
-
+      // A partial unique index protects non-null keys. Insert first so retries
+      // cannot clear a recorded outcome or replace the original evidence.
+      const { data, error } = await serverSupabase
+        .from('agent_decisions')
+        .insert(payload)
+        .select('id')
+        .single();
+      if (error?.code === '23505' && decision.idempotencyKey) {
+        const existing = await serverSupabase
+          .from('agent_decisions')
+          .select('id')
+          .eq('idempotency_key', decision.idempotencyKey)
+          .single();
+        if (existing.data?.id) return existing.data.id;
+      }
       if (error) {
         logger.error('Failed to log agent decision', {
           service: 'AgentLogger',
@@ -91,7 +89,7 @@ export class AgentLogger {
 
   /**
    * Log a risk prediction. Honors `prediction.idempotencyKey` in the
-   * same way as logDecision — idempotent upsert when provided.
+   * same way as logDecision — idempotent insert when provided.
    */
   static async logRiskPrediction(
     prediction: RiskPrediction
@@ -110,23 +108,21 @@ export class AgentLogger {
         idempotency_key: prediction.idempotencyKey ?? null,
       };
 
-      const query = prediction.idempotencyKey
-        ? serverSupabase
-            .from('risk_predictions')
-            .upsert(payload, {
-              onConflict: 'idempotency_key',
-              ignoreDuplicates: false,
-            })
-            .select('id')
-            .single()
-        : serverSupabase
-            .from('risk_predictions')
-            .insert(payload)
-            .select('id')
-            .single();
-
-      const { data, error } = await query;
-
+      // A partial unique index protects non-null keys. Insert first so retries
+      // cannot clear a recorded outcome or replace the original evidence.
+      const { data, error } = await serverSupabase
+        .from('risk_predictions')
+        .insert(payload)
+        .select('id')
+        .single();
+      if (error?.code === '23505' && prediction.idempotencyKey) {
+        const existing = await serverSupabase
+          .from('risk_predictions')
+          .select('id')
+          .eq('idempotency_key', prediction.idempotencyKey)
+          .single();
+        if (existing.data?.id) return existing.data.id;
+      }
       if (error) {
         logger.error('Failed to log risk prediction', {
           service: 'AgentLogger',

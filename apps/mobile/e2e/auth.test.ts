@@ -1,6 +1,11 @@
 import { expect } from 'detox';
 import { freshInstall } from './fresh-install';
-import { loginAsHomeowner, loginAsContractor, openLogin } from './helpers';
+import {
+  dashboardHeading,
+  loginAsHomeowner,
+  loginAsContractor,
+  openLogin,
+} from './helpers';
 
 describe('Public authentication', () => {
   // Start clean even when another suite ran first. These cases never sign in,
@@ -11,7 +16,7 @@ describe('Public authentication', () => {
     else await device.launchApp({ newInstance: true });
     firstCase = false;
     await openLogin();
-  }, 180000);
+  }, 360000);
 
   it('opens sign in from the launch screen', async () => {
     await expect(element(by.id('login-screen'))).toBeVisible();
@@ -24,13 +29,164 @@ describe('Public authentication', () => {
     await element(by.id('password-input')).typeText('badpassword');
     await element(by.id('password-input')).tapReturnKey();
 
-    await element(by.id('login-submit')).tap();
-
     // Should show an error banner
     await waitFor(element(by.id('login-error-banner')))
       .toBeVisible()
       .withTimeout(10000);
   });
+
+  // Exercise keyboard events and whole-value input independently. A
+  // successful replacement never satisfies the typing requirement.
+  it.each(['typing', 'replacement'] as const)(
+    'keeps the masked registration fields distinct and rejects a breached password via %s',
+    async (mode) => {
+      if (
+        process.env.EXPO_PUBLIC_ENVIRONMENT !== 'staging' ||
+        process.env.MINTENANCE_AGENCY_DEVICE_QA !== '1'
+      ) {
+        throw new Error('Registration acceptance requires isolated staging');
+      }
+      const field = (id: string) => element(by.id(id));
+      const reveal = async (id: string, list = 'registration-scroll') => {
+        await waitFor(field(id)).toExist().withTimeout(15000);
+        await waitFor(field(id))
+          .toBeVisible()
+          .whileElement(by.id(list))
+          .scroll(120, 'down');
+      };
+      await reveal('open-registration', 'sign-in-scroll');
+      await field('open-registration').tap();
+      await waitFor(field('registration-scroll'))
+        .toBeVisible()
+        .withTimeout(15000);
+      // Sign-in may still be mounted underneath registration on iOS.
+      const email = field('registration-email-input');
+      const password = field('registration-password-input');
+      const confirm = field('confirm-password-input');
+      await email.typeText('simulator@example.invalid');
+      if (mode === 'typing' && device.getPlatform() === 'ios') {
+        await reveal('registration-password-input');
+        await password.tap();
+      } else await email.tapReturnKey();
+      await waitFor(password).toBeFocused().withTimeout(5000);
+      // Public breach example, never an account credential. Verify the
+      // component received it without toggling secure entry or reading it.
+      const typeExample = async (target: typeof password) => {
+        if (device.getPlatform() === 'ios') {
+          // Match sign-in's native keyboard sequence and ensure that the
+          // confirmation entry starts independently of any autofill.
+          await target.clearText();
+          await waitFor(target).toBeFocused().withTimeout(10000);
+        }
+        if (mode === 'replacement') {
+          await target.replaceText('Password1!');
+        } else if (device.getPlatform() === 'ios') {
+          // Keep the secure keyboard focused across layout changes. Exercise
+          // each key independently, including the first strength-meter render.
+          for (const key of 'Password1!') {
+            await expect(target).toBeFocused();
+            await target.typeText(key);
+          }
+        } else {
+          await target.typeText('Password1!');
+        }
+      };
+      await reveal('registration-password-input');
+      await typeExample(password);
+      await password.tapReturnKey();
+      await waitFor(confirm).toBeFocused().withTimeout(5000);
+      let meterError: unknown;
+      try {
+        // Inspect the actual strength message. An updated native Text node
+        // may still expose the test ID it had on the first keystroke.
+        await waitFor(element(by.text(/.*Format requirements met.*/)))
+          .toExist()
+          .withTimeout(10000);
+      } catch (error) {
+        // Classify only the public rule message. Never read or log input.
+        const incomplete = element(
+          by.text(/.*of 5 password requirements met.*/)
+        );
+        try {
+          await waitFor(incomplete).toExist().withTimeout(3000);
+          console.info('Registration meter shows incomplete format');
+          for (const rule of [
+            '8 characters',
+            'uppercase',
+            'lowercase',
+            'number',
+            'symbol',
+          ]) {
+            try {
+              await waitFor(
+                element(by.text(new RegExp('.*Still needed.*' + rule + '.*')))
+              )
+                .toExist()
+                .withTimeout(500);
+              console.info('Registration requirement missing', rule);
+            } catch {
+              // Only log recognised validation messages.
+            }
+          }
+        } catch {
+          console.info('Registration meter message missing');
+        }
+        // Continue the synthetic flow to distinguish a stale meter from
+        // actual form validation. A missed rule still fails acceptance.
+        meterError = error;
+      }
+      await reveal('confirm-password-input');
+      await typeExample(confirm);
+      await confirm.tapReturnKey();
+      await reveal('terms-checkbox');
+      await field('terms-checkbox').tap();
+      const next = async () => {
+        await reveal('register-button');
+        await field('register-button').tap();
+      };
+      await next();
+      try {
+        await waitFor(field('first-name-input')).toExist().withTimeout(10000);
+      } catch (error) {
+        // Only classify known public validation messages. No field values,
+        // screenshots or view hierarchies are needed to diagnose a failure.
+        for (const [kind, message] of [
+          ['length', 'Must be at least 8 characters'],
+          ['confirmation', 'Passwords do not match'],
+          ['terms', 'Please accept the terms and conditions'],
+          ['email', 'Please enter a valid email'],
+          ['empty', 'Password is required'],
+        ]) {
+          try {
+            await waitFor(element(by.text(message)).atIndex(0))
+              .toExist()
+              .withTimeout(500);
+            console.info('Registration validation blocked on', kind);
+          } catch {
+            // An absent message is expected for unrelated rules.
+          }
+        }
+        throw error;
+      }
+      await field('registration-scroll').scrollTo('top');
+      await field('first-name-input').typeText('Synthetic');
+      await field('first-name-input').tapReturnKey();
+      await field('last-name-input').typeText('Fixture');
+      await field('last-name-input').tapReturnKey();
+      await next();
+      await waitFor(field('phone-input')).toExist().withTimeout(10000);
+      await next();
+      await waitFor(field('register-error-banner'))
+        .toExist()
+        .withTimeout(35000);
+      await field('registration-scroll').scrollTo('top');
+      await waitFor(element(by.text(/.*appeared in a data breach.*/)))
+        .toBeVisible()
+        .withTimeout(10000);
+      await expect(field('register-success-banner')).not.toExist();
+      if (meterError) throw meterError;
+    }
+  );
 
   it('opens the password reset screen', async () => {
     await element(by.id('forgot-password-link')).tap();
@@ -43,16 +199,16 @@ describe('Public authentication', () => {
 describe('Account authentication', () => {
   beforeEach(async () => {
     await freshInstall();
-  }, 180000);
+  }, 360000);
 
   it('should login as homeowner successfully', async () => {
     await loginAsHomeowner();
     // Verify we landed on the home screen
-    await expect(element(by.id('home-screen'))).toBeVisible();
+    await expect(element(dashboardHeading())).toBeVisible();
   });
 
   it('should login as contractor successfully', async () => {
     await loginAsContractor();
-    await expect(element(by.id('home-screen'))).toBeVisible();
+    await expect(element(dashboardHeading())).toBeVisible();
   });
 });

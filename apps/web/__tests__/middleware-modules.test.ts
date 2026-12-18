@@ -51,6 +51,9 @@ describe('isPublicRoute', () => {
     expect(isPublicRoute('/login')).toBe(true);
     expect(isPublicRoute('/register')).toBe(true);
     expect(isPublicRoute('/about')).toBe(true);
+    expect(isPublicRoute('/trust')).toBe(true);
+    expect(isPublicRoute('/trust/private')).toBe(false);
+    expect(isPublicRoute('/api/stats/trust')).toBe(false);
     expect(isPublicRoute('/pricing')).toBe(true);
   });
 

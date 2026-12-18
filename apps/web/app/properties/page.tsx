@@ -62,8 +62,20 @@ export default async function PropertiesPage2025() {
     await readPropertyPages((after) => {
       const query = serverSupabase
         .from('properties')
-        .select('*')
+        // Filter the embedded count without dropping properties with zero current jobs.
+        // The summary RPC below includes archived jobs in historical totals.
+        .select('*,current_work:jobs!jobs_property_id_fkey(count)')
         .eq('owner_id', user.id)
+        .eq('current_work.homeowner_id', user.id)
+        .is('current_work.deleted_at', null)
+        .is('current_work.archived_at', null)
+        .in('current_work.status', [
+          'open',
+          'posted',
+          'assigned',
+          'in_progress',
+          'disputed',
+        ])
         .order('id')
         .limit(propertyPageSize);
       return after === null ? query : query.gt('id', after);
@@ -104,7 +116,7 @@ export default async function PropertiesPage2025() {
 
   const propertiesWithStats = properties.map((property) => {
     const summary = summaries.get(property.id);
-    const activeJobs = Number(summary?.active_jobs ?? 0);
+    const activeJobs = Number(property.current_work?.[0]?.count ?? 0);
     const completedJobs = Number(summary?.completed_jobs ?? 0);
     const totalSpent = Number(summary?.completed_budgets ?? 0);
     const lastServiceDate = summary?.latest_activity ?? null;

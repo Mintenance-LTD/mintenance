@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { withApiHandler } from '@/lib/api/with-api-handler';
 import { createAnonClient, serverSupabase } from '@/lib/api/supabaseServer';
-import { PasswordValidator, checkPasswordBreach } from '@mintenance/auth';
+import { preparePasswordWrite } from '@/lib/checked-password';
 import { MFAService } from '@/lib/mfa/mfa-service';
 import {
   BadRequestError,
@@ -37,16 +37,6 @@ export const POST = withApiHandler(
     if (!parsed.success)
       throw new BadRequestError('Invalid password change request');
     const { currentPassword, newPassword, mfaCode, mfaMethod } = parsed.data;
-    const validation = PasswordValidator.validate(newPassword, {
-      minLength: 8,
-      maxLength: 128,
-      requireUppercase: true,
-      requireLowercase: true,
-      requireNumbers: true,
-      requireSpecialChars: true,
-    });
-    if (!validation.isValid)
-      throw new BadRequestError(validation.errors.join(', '));
     if (currentPassword === newPassword)
       throw new BadRequestError('Choose a different password');
     const { data: snapshot, error: snapshotError } = await serverSupabase
@@ -87,14 +77,7 @@ export const POST = withApiHandler(
       if (!verification.success)
         throw new UnauthorizedError('Invalid MFA code');
     }
-    const breach = await checkPasswordBreach(newPassword);
-    if (breach.checked !== true) {
-      throw new ServiceUnavailableError('Password security check');
-    }
-    if (breach.isBreached)
-      throw new BadRequestError(
-        'Choose a password that has not appeared in a data breach'
-      );
+    const ticket = await preparePasswordWrite(newPassword, { userId: user.id });
     const { data: operation, error: beginError } = await serverSupabase.rpc(
       'begin_password_change',
       { p_user_id: user.id, p_expected_revoked_at: snapshot.tokens_revoked_at }
@@ -108,7 +91,7 @@ export const POST = withApiHandler(
     let confirmed = false;
     try {
       const result = await serverSupabase.auth.admin.updateUserById(user.id, {
-        password: newPassword,
+        password: ticket,
       });
       confirmed = !result.error && result.data?.user?.id === user.id;
     } catch {

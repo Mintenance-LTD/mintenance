@@ -11,28 +11,21 @@ import type {
 import { useBadgeCounts } from '@/components/layouts/sidebar/SidebarNotifications';
 import { MintEditorialSidebarUserMenu } from './MintEditorialSidebarUserMenu';
 
-function isActive(pathname: string | null, href: string): boolean {
-  if (!pathname) return false;
-  const clean = href.split('?')[0];
-  const cleanPath = pathname.split('?')[0];
-  if (clean === '/dashboard') return cleanPath === clean;
-  return cleanPath === clean || cleanPath.startsWith(clean + '/');
-}
+import { useSidebarPosition } from '@/components/layouts/sidebar/useSidebarPosition';
 
 function NavLink({
   item,
-  pathname,
+  active,
   badgeCount,
 }: {
   item: NavItem;
-  pathname: string | null;
+  active: boolean;
   /** Resolved unread/pending count to render next to the label. Null
    *  hides the pill entirely; 0 is intentional ("no unread") and shows
    *  a muted pill so the icon column stays aligned across rows. */
   badgeCount: number | null;
 }) {
   const Icon = item.icon;
-  const active = isActive(pathname, item.href);
   return (
     <Link
       data-tutorial={item.href
@@ -88,6 +81,7 @@ export function MintEditorialSidebar({
 }) {
   const pathname = usePathname();
   const sections = useNavSections('homeowner') as NavSection[];
+  const { ref, current } = useSidebarPosition(sections, pathname, 'homeowner');
   // Same source the legacy ProfessionalHomeownerLayout uses, so the
   // mint editorial sidebar shows identical message/notification badge
   // counts. Polls every 30s; render gracefully degrades when the hook
@@ -118,7 +112,7 @@ export function MintEditorialSidebar({
         Mintenance
       </Link>
 
-      <div className='me-sidebar-scroll'>
+      <nav ref={ref} aria-label='Main navigation' className='me-sidebar-scroll'>
         {sections.map((section: NavSection) => (
           <div key={section.name}>
             <div className='me-sidebar-section'>{section.name}</div>
@@ -126,13 +120,13 @@ export function MintEditorialSidebar({
               <NavLink
                 key={item.label}
                 item={item}
-                pathname={pathname}
+                active={item.href.split('?')[0] === current}
                 badgeCount={getBadgeCount(item.badge)}
               />
             ))}
           </div>
         ))}
-      </div>
+      </nav>
 
       <MintEditorialSidebarUserMenu
         homeownerName={homeownerName}

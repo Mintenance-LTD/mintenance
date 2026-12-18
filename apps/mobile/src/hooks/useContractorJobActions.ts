@@ -25,6 +25,8 @@ export function useContractorJobActions(contractorId?: string) {
   });
   return {
     data: Array.isArray(query.data) ? query.data : undefined,
+    isError: query.isError,
+    isFetching: query.isFetching,
     refetch: query.refetch,
   };
 }

@@ -17,7 +17,14 @@ dist
 /Screenshots
 archive
 beta-testing-data
+# Exclude local credential bundles, while retaining trade-verification app routes.
 credentials
+!apps/web/app/**/credentials
+apps/web/app/**/credentials/**
+!apps/web/app/**/credentials/components
+!apps/web/app/**/credentials/page.tsx
+!apps/web/app/**/credentials/route.ts
+!apps/web/app/**/credentials/components/*.tsx
 /tools
 e2e
 # Web unit tests are required by scripts/vercel-build.js before publication.

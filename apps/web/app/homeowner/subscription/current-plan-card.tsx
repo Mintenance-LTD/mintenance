@@ -38,7 +38,7 @@ export function CurrentPlanCard({
 }: Props) {
   return (
     <section className='rounded-xl border border-gray-200 bg-white p-6'>
-      <h2 className='text-sm font-semibold uppercase tracking-wider text-gray-400 mb-4'>
+      <h2 className='text-sm font-semibold uppercase tracking-wider text-gray-600 mb-4'>
         Current Plan
       </h2>
       {earlyAccessEligible && (

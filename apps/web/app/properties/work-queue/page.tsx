@@ -315,10 +315,20 @@ export default function PropertyWorkQueuePage() {
         <>
           <div className={styles.queueStats}>
             <div className={styles.queueStat}>
+              <ClipboardList
+                size={19}
+                aria-hidden
+                className='shrink-0 text-emerald-800'
+              />
               <p className='text-sm text-slate-600'>Actions in this queue</p>
               <strong>{data.total}</strong>
             </div>
             <div className={styles.queueStat}>
+              <Clock3
+                size={19}
+                aria-hidden
+                className='shrink-0 text-amber-800'
+              />
               <p className='text-sm text-teal-900'>
                 Priority actions in this queue
               </p>

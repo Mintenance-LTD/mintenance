@@ -7,14 +7,12 @@ import type {
   SectionKey,
   ProfileData,
   PasswordData,
-  NotificationPrefs,
   UserWithLocation,
 } from './types';
 import {
   saveProfile,
   uploadAvatar,
   changePassword,
-  saveNotificationPreferences,
   exportUserData,
   deleteAccount,
   sendVerificationCode,
@@ -46,20 +44,27 @@ function parseSection(raw: string | null): SectionKey {
 export function useSettingsState() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { user, loading: loadingUser, refresh } = useCurrentUser();
+  const {
+    user,
+    loading: loadingUser,
+    error: sessionError,
+    refresh,
+  } = useCurrentUser();
   const { csrfToken } = useCSRF();
 
-  // Deep-link via `?section=appearance` (used by /api/theme's redirect
-  // target so the Appearance page is the natural landing spot after
-  // switching). Falls back to 'profile' for any unknown value.
-  const [activeSection, setActiveSection] = useState<SectionKey>(() =>
-    parseSection(searchParams?.get('section') ?? null)
+  const tab = searchParams?.get('tab');
+  const activeSection = parseSection(
+    searchParams?.get('section') ??
+      (tab === 'verification' ? 'account' : (tab ?? null))
   );
-
-  useEffect(() => {
-    const next = parseSection(searchParams?.get('section') ?? null);
-    setActiveSection(next);
-  }, [searchParams]);
+  const setActiveSection = (section: SectionKey) => {
+    if (activeSection === section) return;
+    const params = new URLSearchParams(window.location.search);
+    params.delete('tab');
+    params.set('section', section);
+    window.history.pushState(null, '', '/settings?' + params.toString());
+    window.scrollTo({ top: 0, behavior: 'instant' });
+  };
   const [isExporting, setIsExporting] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
@@ -94,34 +99,6 @@ export function useSettingsState() {
     confirmPassword: '',
   });
 
-  const [notificationPrefs, setNotificationPrefs] = useState<NotificationPrefs>(
-    {
-      emailJobs: true,
-      emailMessages: true,
-      emailPayments: true,
-      emailMarketing: false,
-      smsJobs: false,
-      smsMessages: true,
-      smsPayments: true,
-      smsMarketing: false,
-      pushJobs: true,
-      pushMessages: true,
-      pushPayments: true,
-      pushMarketing: false,
-    }
-  );
-
-  // Check URL params to open a specific tab
-  useEffect(() => {
-    const urlParams = new URLSearchParams(window.location.search);
-    const tab = urlParams.get('tab');
-    if (tab === 'verification' || tab === 'account') {
-      setActiveSection('account');
-    } else if (tab === 'automation') {
-      setActiveSection('automation');
-    }
-  }, []);
-
   // Load user data into form
   useEffect(() => {
     if (user) {
@@ -151,10 +128,10 @@ export function useSettingsState() {
 
   // Redirect to login if not authenticated
   useEffect(() => {
-    if (!loadingUser && !user) {
+    if (!loadingUser && !sessionError && !user) {
       router.push('/login?redirect=/settings');
     }
-  }, [loadingUser, user, router]);
+  }, [loadingUser, user, sessionError, router]);
 
   // Load privacy settings from profiles.settings JSONB
   useEffect(() => {
@@ -223,15 +200,6 @@ export function useSettingsState() {
           confirmPassword: '',
         });
       }
-    } finally {
-      setIsSaving(false);
-    }
-  };
-
-  const handleSaveNotifications = async (): Promise<void> => {
-    setIsSaving(true);
-    try {
-      await saveNotificationPreferences(notificationPrefs, csrfToken);
     } finally {
       setIsSaving(false);
     }
@@ -314,6 +282,8 @@ export function useSettingsState() {
     router,
     user,
     loadingUser,
+    retrySession: refresh,
+    sessionError,
     activeSection,
     setActiveSection,
     isExporting,
@@ -328,8 +298,6 @@ export function useSettingsState() {
     setProfileData,
     passwordData,
     setPasswordData,
-    notificationPrefs,
-    setNotificationPrefs,
     twoFactorEnabled,
     setTwoFactorEnabled,
     paymentMethods,
@@ -339,7 +307,6 @@ export function useSettingsState() {
     handleResetProfile,
     handleAvatarUpload,
     handleChangePassword,
-    handleSaveNotifications,
     handleExportData,
     handleDeleteAccount,
     handleSendVerificationCode,

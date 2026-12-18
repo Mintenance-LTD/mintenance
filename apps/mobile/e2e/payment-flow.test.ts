@@ -9,6 +9,7 @@ import {
   navigateToTab,
   openMenuItem,
   openPaymentHistory,
+  returnFromPaymentHistory,
 } from './helpers';
 
 describe('Payment Flow - Homeowner', () => {
@@ -38,11 +39,7 @@ describe('Payment Flow - Homeowner', () => {
       }
     });
     it('returns to the profile via Settings', async () => {
-      await element(by.id('payment-history-back')).tap();
-      await waitFor(element(by.id('settings-scroll')))
-        .toBeVisible()
-        .withTimeout(10000);
-      await backToProfile();
+      await returnFromPaymentHistory();
     });
   });
 
@@ -70,12 +67,13 @@ describe('Payment Flow - Homeowner', () => {
       ).toBeVisible();
     });
     it('waits for Stripe to initialize the native sheet', async () => {
-      await waitFor(element(by.label('Continue')))
+      await waitFor(element(by.id('payment-method-continue')))
         .toBeVisible()
         .withTimeout(30000);
     });
     it('can return without saving a payment method', async () => {
       await element(by.label('Go back')).tap();
+      await waitFor(element(by.text('Your Cards'))).toBeVisible().withTimeout(10000);
       await waitFor(element(by.text('No cards saved yet')))
         .toBeVisible()
         .withTimeout(10000);
@@ -100,7 +98,7 @@ describe('Payment Flow - Homeowner', () => {
       ).toBeVisible();
     });
     it('returns to the profile', async () => {
-      await backToProfile();
+      await backToProfile('escrow');
     });
   });
 });
@@ -120,7 +118,7 @@ describe('Payment Flow - Contractor Escrow View', () => {
       .withTimeout(15000);
   });
   it('shows the undisputed balance summary', async () => {
-    await expect(element(by.text('Held · not disputed'))).toBeVisible();
+    await waitFor(element(by.text(/^(Held · not disputed|HELD · NOT DISPUTED)$/))).toBeVisible().withTimeout(10000);
     await expect(
       element(by.text('No confirmed funds currently held.'))
     ).toBeVisible();

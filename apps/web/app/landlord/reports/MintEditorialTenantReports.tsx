@@ -186,8 +186,7 @@ export function MintEditorialTenantReports({
       <div className='col' style={{ gap: 4, marginBottom: 22 }}>
         <h1 className='t-h1'>Tenant Reports</h1>
         <p className='t-body'>
-          Maintenance issues reported by tenants via reporting links that need
-          no account.
+          Review maintenance issues submitted through your reporting links.
         </p>
       </div>
 
@@ -199,6 +198,7 @@ export function MintEditorialTenantReports({
           <button
             key={t.key}
             type='button'
+            aria-pressed={filter === t.key}
             className={'chip ' + (filter === t.key ? 'on' : '')}
             onClick={() => setFilter(t.key)}
           >
@@ -260,8 +260,9 @@ export function MintEditorialTenantReports({
                 <h3
                   className='t-h4'
                   style={{
-                    fontSize: 14,
+                    fontSize: 16,
                     fontWeight: 600,
+                    textTransform: 'capitalize',
                     overflow: 'hidden',
                     textOverflow: 'ellipsis',
                     whiteSpace: 'nowrap',
@@ -273,7 +274,7 @@ export function MintEditorialTenantReports({
                 <p
                   className='t-body'
                   style={{
-                    fontSize: 12,
+                    fontSize: 14,
                     margin: 0,
                     overflow: 'hidden',
                     textOverflow: 'ellipsis',

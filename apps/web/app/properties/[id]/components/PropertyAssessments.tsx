@@ -35,6 +35,7 @@ interface PropertyAssessment {
 }
 
 interface PropertyAssessmentsProps {
+  portfolioLinked?: boolean;
   propertyId: string;
 }
 
@@ -232,6 +233,7 @@ function reference(assessment: PropertyAssessment): string {
 
 export default function PropertyAssessments({
   propertyId,
+  portfolioLinked = true,
 }: PropertyAssessmentsProps) {
   const [assessments, setAssessments] = useState<PropertyAssessment[]>([]);
   const [loading, setLoading] = useState(true);
@@ -444,7 +446,7 @@ export default function PropertyAssessments({
               <option value='newest'>Newest first</option>
             </select>
           </div>
-          <div className='pw-table-wrap'>
+          <div className='pw-table-wrap' role='region' aria-label='Property assessments' tabIndex={0}>
             <table className='pw-table'>
               <thead>
                 <tr>
@@ -563,11 +565,13 @@ export default function PropertyAssessments({
               >
                 View full assessment <ArrowRight size={17} />
               </Link>
-              <PortfolioFollowUp
-                key={selected.id}
-                propertyId={propertyId}
-                assessmentId={selected.id}
-              />
+              {portfolioLinked && (
+                <PortfolioFollowUp
+                  key={selected.id}
+                  propertyId={propertyId}
+                  assessmentId={selected.id}
+                />
+              )}
               {selected.needsOnsiteInspection && (
                 <>
                   <Link

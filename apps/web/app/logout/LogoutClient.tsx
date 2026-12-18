@@ -75,7 +75,7 @@ export default function LogoutClient() {
             type='button'
             onClick={handleLogout}
             disabled={isLoggingOut}
-            className='inline-flex items-center justify-center gap-2 rounded-lg bg-teal-600 px-4 py-3 text-sm font-semibold text-white hover:bg-teal-700 disabled:opacity-60 disabled:cursor-not-allowed transition-colors'
+            className='inline-flex items-center justify-center gap-2 rounded-lg bg-teal-700 px-4 py-3 text-sm font-semibold text-white hover:bg-teal-800 disabled:opacity-60 disabled:cursor-not-allowed transition-colors'
           >
             {isLoggingOut ? (
               <>

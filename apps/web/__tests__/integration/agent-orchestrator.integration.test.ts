@@ -40,24 +40,44 @@ vi.mock('@/lib/services/agents/AgentLogger', async () => {
   return await vi.importActual('@/lib/services/agents/AgentLogger');
 });
 vi.mock('@/lib/services/agents/AutomationPreferencesService', async () => {
-  return await vi.importActual('@/lib/services/agents/AutomationPreferencesService');
+  return await vi.importActual(
+    '@/lib/services/agents/AutomationPreferencesService'
+  );
 });
 
+vi.mock('@/lib/services/agents/PredictiveAgent', () => ({
+  PredictiveAgent: { analyzeJob: vi.fn() },
+}));
+vi.mock('@/lib/services/agents/SchedulingAgent', () => ({
+  SchedulingAgent: { suggestOptimalSchedule: vi.fn() },
+}));
+import { PredictiveAgent } from '@/lib/services/agents/PredictiveAgent';
+import { SchedulingAgent } from '@/lib/services/agents/SchedulingAgent';
 import { AgentOrchestrator } from '@/lib/services/agents/AgentOrchestrator';
 import { JobStatusAgent } from '@/lib/services/agents/JobStatusAgent';
 import { NotificationAgent } from '@/lib/services/agents/NotificationAgent';
 
 // Helper to create a chainable Supabase mock
-function createChainMock(finalData: unknown = null, finalError: unknown = null) {
-  const terminal = vi.fn().mockResolvedValue({ data: finalData, error: finalError });
+function createChainMock(
+  finalData: unknown = null,
+  finalError: unknown = null
+) {
+  const terminal = vi
+    .fn()
+    .mockResolvedValue({ data: finalData, error: finalError });
   const chain: Record<string, ReturnType<typeof vi.fn>> = {};
-  const handler = () => new Proxy({}, {
-    get: (_target, prop) => {
-      if (prop === 'then') return undefined; // not a promise
-      if (['single', 'maybeSingle'].includes(prop as string)) return terminal;
-      return vi.fn(handler);
-    },
-  });
+  const handler = () =>
+    new Proxy(
+      {},
+      {
+        get: (_target, prop) => {
+          if (prop === 'then') return undefined; // not a promise
+          if (['single', 'maybeSingle'].includes(prop as string))
+            return terminal;
+          return vi.fn(handler);
+        },
+      }
+    );
   return handler;
 }
 
@@ -87,33 +107,33 @@ describe('Agent System Integration', () => {
       expect(isEnabled).toBe(false);
     });
 
-    it('processes job lifecycle without throwing', async () => {
-      mockSupabaseFrom.mockImplementation(() => ({
-        select: vi.fn().mockReturnValue({
-          eq: vi.fn().mockReturnValue({
-            single: vi.fn().mockResolvedValue({
-              data: {
-                id: 'job-123',
-                status: 'in_progress',
-                homeowner_id: 'user-123',
-                contractor_id: 'contractor-456',
-                enable_automation: true,
-                auto_complete_jobs: true,
-              },
-              error: null,
-            }),
-          }),
-        }),
-        insert: vi.fn().mockReturnValue({
-          select: vi.fn().mockReturnValue({
-            single: vi.fn().mockResolvedValue({ data: { id: 'log-1' }, error: null }),
-          }),
-        }),
-      }));
-
+    it('only runs the requested advisory agent and preserves an empty result', async () => {
+      const context = { userId: 'user-123', jobId: 'job-123' };
+      vi.mocked(PredictiveAgent.analyzeJob).mockResolvedValue([]);
       await expect(
-        AgentOrchestrator.processJobLifecycle('job-123', 'user-123')
-      ).resolves.not.toThrow();
+        AgentOrchestrator.processJobLifecycle(
+          'job-123',
+          context,
+          'PredictiveAgent'
+        )
+      ).resolves.toEqual([]);
+      expect(PredictiveAgent.analyzeJob).toHaveBeenCalledWith(
+        'job-123',
+        context
+      );
+      expect(SchedulingAgent.suggestOptimalSchedule).not.toHaveBeenCalled();
+      vi.mocked(SchedulingAgent.suggestOptimalSchedule).mockResolvedValue({
+        success: true,
+        message: 'slot',
+      });
+      await expect(
+        AgentOrchestrator.processJobLifecycle(
+          'job-123',
+          context,
+          'SchedulingAgent'
+        )
+      ).resolves.toEqual([{ success: true, message: 'slot' }]);
+      expect(PredictiveAgent.analyzeJob).toHaveBeenCalledTimes(1);
     });
   });
 

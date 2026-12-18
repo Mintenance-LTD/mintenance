@@ -1,0 +1,37 @@
+.thumb {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: clamp(60px, 6vw, 86px);
+  aspect-ratio: 1;
+  overflow: hidden;
+  border-radius: 14px;
+  color: #196657;
+  background: #e1f2ea;
+}
+.thumb[data-small='true'] {
+  width: 38px;
+  border-radius: 10px;
+}
+.thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  min-height: 0;
+}
+.thumb[data-tone='blue'] {
+  background: #e0eef9;
+  color: #226193;
+}
+.thumb[data-tone='gold'] {
+  background: #fcf0d6;
+  color: #915708;
+}
+.thumb[data-tone='purple'] {
+  background: #ece8fa;
+  color: #65519c;
+}
+.thumb[data-tone='red'] {
+  background: #ffebe4;
+  color: #aa4128;
+}

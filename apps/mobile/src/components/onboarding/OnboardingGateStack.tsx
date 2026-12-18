@@ -1,37 +1,6 @@
-/**
- * OnboardingGateStack — single entry point for every post-sign-in
- * onboarding nudge (intro swiper, permission soft-asks, first-
- * property / service-area prompts, identity + background-check
- * nudges).
- *
- * Extracted from AppNavigator on 2026-04-21 when the chain grew
- * to five gates and AppNavigator.tsx brushed against the 500-line
- * pre-commit ceiling. New Tier 1 gates belong here, not in the
- * navigator file.
- *
- * Suppression chain (only one modal ever visible at a time):
- *
- *   1. OnboardingModal        — any role, full-screen
- *   2. FirstPropertyPromptModal (homeowner only)
- *      OR
- *      LocationSoftAskModal   (contractor only)
- *   3. ServiceAreaPromptModal (contractor, after location)
- *   4. IdentitySetupPromptModal (contractor, PDF §5.3 step 5)
- *   5. BackgroundCheckPromptModal (contractor, PDF §5.3 step 6)
- *   6. SelfieCapturePromptModal   (contractor, PDF §5.3 step 7)
- *   7. PushSoftAskModal       — any role, last Tier 1 gate
- *   8. StripeConnectPromptModal (contractor, Tier 2 — post-first-
- *      winning-bid money moment, PDF §5.3 Tier 2)
- *   9. AlwaysLocationSoftAskModal (contractor, Tier 2 — post-
- *      first-assigned-job, PDF §5.4 "Always" permission)
- *
- * Homeowner and contractor variants at the same level are
- * mutually exclusive by role; each lower tier suppresses itself
- * while any higher tier is visible. The result is a single-
- * prompt experience regardless of role.
- */
-
-import React, { useState } from 'react';
+/** The dashboard keys this suggestion by account so a new sign-in starts fresh. */
+import React, { useEffect, useState } from 'react';
+import { SetupSuggestion } from './SetupSuggestion';
 import { useAuth } from '../../contexts/AuthContext';
 import { useOnboardingGate } from '../../hooks/useOnboardingGate';
 import { usePushSoftAskGate } from '../../hooks/usePushSoftAskGate';
@@ -65,6 +34,7 @@ import { WelcomeFirstJobModal } from './WelcomeFirstJobModal';
 
 export const OnboardingGateStack: React.FC = () => {
   const { user } = useAuth();
+  const [opened, setOpened] = useState(false);
   const [setupAccount, setSetupAccount] = useState<string | null>(null);
   const pauseForSetup = () => setSetupAccount(user?.id ?? null);
   const audience = useOnboardingAudience();
@@ -82,194 +52,135 @@ export const OnboardingGateStack: React.FC = () => {
   const homeownerSetup = useHomeownerSetupGate();
   const welcomeFirstJob = useWelcomeFirstJobGate();
 
-  // Pre-compute the stacking conditions so the JSX below stays
-  // readable. Each lower tier checks its own condition AND that
-  // no higher-priority gate is currently visible.
-  //
-  // Push soft-ask was promoted from #7 (last Tier 1) to #2 here on
-  // 2026-04-28 after a live audit found `user_push_tokens = 0` in
-  // prod despite the modal being mounted. The root cause was that
-  // role-specific gates above it (FirstProperty / LocationSoftAsk /
-  // ServiceArea / IdentitySetup / BackgroundCheck / SelfieCapture)
-  // suppressed push indefinitely for users who never finished those
-  // flows — e.g. a homeowner who hasn't added a property would never
-  // see the push prompt because FirstProperty took precedence
-  // forever. Push is role-agnostic and unlocks the highest-value
-  // re-engagement signal, so it earns the slot immediately after
-  // the swiper.
-  const showOnboarding = onboarding.shouldShow;
-  const showPushSoftAsk = !showOnboarding && pushSoftAsk.shouldShow;
-  const showFirstProperty =
-    !showOnboarding && !showPushSoftAsk && firstProperty.shouldShow;
-  const showLocationSoftAsk =
-    !showOnboarding && !showPushSoftAsk && locationSoftAsk.shouldShow;
-  const showServiceArea =
-    ownerPromptsAllowed &&
-    !showOnboarding &&
-    !showPushSoftAsk &&
-    !showLocationSoftAsk &&
-    serviceArea.shouldShow;
-  const showIdentitySetup =
-    !showOnboarding &&
-    !showPushSoftAsk &&
-    !showLocationSoftAsk &&
-    !showServiceArea &&
-    identitySetup.shouldShow;
-  const showBackgroundCheck =
-    !showOnboarding &&
-    !showPushSoftAsk &&
-    !showLocationSoftAsk &&
-    !showServiceArea &&
-    !showIdentitySetup &&
-    backgroundCheck.shouldShow;
-  const showSelfieCapture =
-    !showOnboarding &&
-    !showPushSoftAsk &&
-    !showLocationSoftAsk &&
-    !showServiceArea &&
-    !showIdentitySetup &&
-    !showBackgroundCheck &&
-    selfieCapture.shouldShow;
-  // Tier 2 — contractor post-first-winning-bid money moment.
-  // Deliberately positioned after all Tier 1 gates so a fresh
-  // contractor who somehow wins a bid mid-intro doesn't get
-  // Stripe thrown at them while the swiper is still open.
-  const showStripeConnect =
-    ownerPromptsAllowed &&
-    !showOnboarding &&
-    !showFirstProperty &&
-    !showLocationSoftAsk &&
-    !showServiceArea &&
-    !showIdentitySetup &&
-    !showBackgroundCheck &&
-    !showSelfieCapture &&
-    !showPushSoftAsk &&
-    stripeConnect.shouldShow;
-  // Tier 2 — contractor post-first-assigned-job "Always" location
-  // ask. Sits below StripeConnect because a contractor whose first
-  // bid just won (Stripe trigger) may not yet have the job set to
-  // 'assigned' by the bid-acceptance pipeline; this gate waits
-  // for the actual live job before asking for background tracking.
-  const showAlwaysLocation =
-    !showOnboarding &&
-    !showFirstProperty &&
-    !showLocationSoftAsk &&
-    !showServiceArea &&
-    !showIdentitySetup &&
-    !showBackgroundCheck &&
-    !showSelfieCapture &&
-    !showPushSoftAsk &&
-    !showStripeConnect &&
-    alwaysLocation.shouldShow;
-  // Phase 3 (2026-05-22) — homeowner preference setup. Slots in just
-  // above the last-tier welcome screen so it fires after FirstProperty
-  // (which captures the address) but before WelcomeFirstJob (which
-  // celebrates). Role-gated to homeowners only inside the hook.
-  const showHomeownerSetup =
-    !showOnboarding &&
-    !showFirstProperty &&
-    !showLocationSoftAsk &&
-    !showServiceArea &&
-    !showIdentitySetup &&
-    !showBackgroundCheck &&
-    !showSelfieCapture &&
-    !showPushSoftAsk &&
-    !showStripeConnect &&
-    !showAlwaysLocation &&
-    homeownerSetup.shouldShow;
-  // Phase 3 (2026-05-22) — the celebratory finale. Bottom of the
-  // priority chain: only renders after every other onboarding gate
-  // has been cleared, and only once per device.
-  const showWelcomeFirstJob =
-    !showOnboarding &&
-    !showFirstProperty &&
-    !showLocationSoftAsk &&
-    !showServiceArea &&
-    !showIdentitySetup &&
-    !showBackgroundCheck &&
-    !showSelfieCapture &&
-    !showPushSoftAsk &&
-    !showStripeConnect &&
-    !showAlwaysLocation &&
-    !showHomeownerSetup &&
-    welcomeFirstJob.shouldShow;
+  // Offer one setup step. A late permission check must never interrupt
+  // the dashboard or replace a form the user has chosen to open.
+  const eligible = {
+    Onboarding: onboarding.shouldShow,
+    PushSoftAsk: pushSoftAsk.shouldShow,
+    FirstProperty: firstProperty.shouldShow,
+    LocationSoftAsk: locationSoftAsk.shouldShow,
+    ServiceArea: ownerPromptsAllowed && serviceArea.shouldShow,
+    IdentitySetup: identitySetup.shouldShow,
+    BackgroundCheck: backgroundCheck.shouldShow,
+    SelfieCapture: selfieCapture.shouldShow,
+    StripeConnect: ownerPromptsAllowed && stripeConnect.shouldShow,
+    AlwaysLocation: alwaysLocation.shouldShow,
+    HomeownerSetup: homeownerSetup.shouldShow,
+    WelcomeFirstJob: welcomeFirstJob.shouldShow,
+  };
+  const [selected, setSelected] = useState<keyof typeof eligible | null>(null);
+  const ready =
+    onboarding.ready && audience.ready && !!audience.audience && !!user;
+  const next = (Object.keys(eligible) as (keyof typeof eligible)[]).find(
+    (key) => eligible[key]
+  );
+  useEffect(() => {
+    if (ready && !selected && next) setSelected(next);
+  }, [ready, selected, next]);
 
-  // Keep subsequent prompts from covering the setup form for this session.
   if (
-    !onboarding.ready ||
-    !audience.ready ||
+    !ready ||
     !audience.audience ||
-    (user && setupAccount === user.id)
+    !selected ||
+    !eligible[selected] ||
+    setupAccount === user?.id
   )
     return null;
+
+  if (!opened) {
+    const dismiss = {
+      Onboarding: onboarding.dismiss,
+      PushSoftAsk: pushSoftAsk.dismiss,
+      FirstProperty: firstProperty.dismiss,
+      LocationSoftAsk: locationSoftAsk.dismiss,
+      ServiceArea: serviceArea.dismiss,
+      IdentitySetup: identitySetup.dismiss,
+      BackgroundCheck: backgroundCheck.dismiss,
+      SelfieCapture: selfieCapture.dismiss,
+      StripeConnect: stripeConnect.dismiss,
+      AlwaysLocation: alwaysLocation.dismiss,
+      HomeownerSetup: homeownerSetup.dismiss,
+      WelcomeFirstJob: welcomeFirstJob.dismiss,
+    }[selected];
+    return (
+      <SetupSuggestion
+        step={selected}
+        onOpen={() => setOpened(true)}
+        onDismiss={() => {
+          pauseForSetup();
+          void dismiss();
+        }}
+      />
+    );
+  }
 
   return (
     <>
       <OnboardingModal
         audience={audience.audience}
-        visible={showOnboarding}
+        visible={selected === 'Onboarding'}
         userRole={user?.role || 'homeowner'}
         onDismiss={onboarding.dismiss}
         onComplete={onboarding.complete}
       />
       <FirstPropertyPromptModal
-        visible={showFirstProperty}
+        visible={selected === 'FirstProperty'}
         onDismiss={firstProperty.dismiss}
         onAfterNavigate={pauseForSetup}
       />
       <LocationSoftAskModal
-        visible={showLocationSoftAsk}
+        visible={selected === 'LocationSoftAsk'}
         permissionStatus={locationSoftAsk.permissionStatus}
         onAllow={locationSoftAsk.allowLocation}
         onDismiss={locationSoftAsk.dismiss}
         onOpenSettings={locationSoftAsk.openSystemSettings}
       />
       <ServiceAreaPromptModal
-        visible={showServiceArea}
+        visible={selected === 'ServiceArea'}
         onDismiss={serviceArea.dismiss}
         onAfterNavigate={pauseForSetup}
       />
       <IdentitySetupPromptModal
-        visible={showIdentitySetup}
+        visible={selected === 'IdentitySetup'}
         onDismiss={identitySetup.dismiss}
         onAfterNavigate={pauseForSetup}
       />
       <BackgroundCheckPromptModal
-        visible={showBackgroundCheck}
+        visible={selected === 'BackgroundCheck'}
         onDismiss={backgroundCheck.dismiss}
         onAfterNavigate={backgroundCheck.refresh}
       />
       <SelfieCapturePromptModal
-        visible={showSelfieCapture}
+        visible={selected === 'SelfieCapture'}
         onDismiss={selfieCapture.dismiss}
-        onAfterNavigate={selfieCapture.refresh}
+        onAfterNavigate={pauseForSetup}
       />
       <PushSoftAskModal
         userRole={user?.role}
-        visible={showPushSoftAsk}
+        visible={selected === 'PushSoftAsk'}
         permissionStatus={pushSoftAsk.permissionStatus}
         onAllow={pushSoftAsk.allowNotifications}
         onDismiss={pushSoftAsk.dismiss}
         onOpenSettings={pushSoftAsk.openSystemSettings}
       />
       <StripeConnectPromptModal
-        visible={showStripeConnect}
+        visible={selected === 'StripeConnect'}
         onDismiss={stripeConnect.dismiss}
-        onAfterNavigate={stripeConnect.refresh}
+        onAfterNavigate={pauseForSetup}
       />
       <AlwaysLocationSoftAskModal
-        visible={showAlwaysLocation}
+        visible={selected === 'AlwaysLocation'}
         permissionStatus={alwaysLocation.permissionStatus}
         onAllow={alwaysLocation.allowAlways}
         onDismiss={alwaysLocation.dismiss}
         onOpenSettings={alwaysLocation.openSystemSettings}
       />
       <HomeownerSetupModal
-        visible={showHomeownerSetup}
+        visible={selected === 'HomeownerSetup'}
         onDismiss={homeownerSetup.dismiss}
       />
       <WelcomeFirstJobModal
-        visible={showWelcomeFirstJob}
+        visible={selected === 'WelcomeFirstJob'}
         onDismiss={welcomeFirstJob.dismiss}
       />
     </>

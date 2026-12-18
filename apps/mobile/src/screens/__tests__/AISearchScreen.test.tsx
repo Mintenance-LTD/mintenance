@@ -1,4 +1,5 @@
 import React from 'react';
+import { FlatList } from 'react-native';
 import { render, waitFor, fireEvent } from '../..//test-utils';
 import { AISearchScreen } from '../AISearchScreen';
 import { AISearchService } from '../../services/AISearchService';
@@ -23,7 +24,6 @@ jest.mock('../../services/AISearchService', () => ({
     search: jest.fn().mockResolvedValue([]),
     getSearchSuggestions: jest.fn().mockResolvedValue([]),
     getTrendingSearches: jest.fn().mockResolvedValue([]),
-    findSimilarJobs: jest.fn().mockResolvedValue([]),
   },
 }));
 
@@ -39,6 +39,10 @@ const mockNavigation = {
   isFocused: jest.fn(() => true),
 };
 
+jest.mock('@react-navigation/native', () => ({
+  NavigationContainer: ({ children }: React.PropsWithChildren) => children,
+  useNavigation: () => mockNavigation,
+}));
 const mockRoute = {
   key: 'test-key',
   name: 'AISearchScreen',
@@ -113,6 +117,33 @@ describe('AISearchScreen', () => {
     expect(queryByText('Find anything')).toBeNull();
   });
 
+  it('opens the returned contractor profile without a made-up match score', async () => {
+    jest.mocked(AISearchService.search).mockResolvedValueOnce([
+      {
+        id: 'contractor-1',
+        type: 'contractor',
+        title: 'Example Roofing',
+        description: 'Roof repairs',
+        metadata: { rating: 4.5 },
+      },
+    ]);
+    const screen = renderScreen();
+    fireEvent.changeText(screen.getByLabelText('Search contractors'), 'roof');
+    // Our native Jest shim renders FlatList as a host node. Exercise its real row callback.
+    await waitFor(() =>
+      expect(screen.UNSAFE_getByType(FlatList).props.data[0]?.id).toBe(
+        'contractor-1'
+      )
+    );
+    const { renderItem, data } = screen.UNSAFE_getByType(FlatList).props;
+    const row = render(renderItem({ item: data[0], index: 0 }));
+    fireEvent.press(row.getByText('Example Roofing'));
+    expect(mockNavigation.navigate).toHaveBeenCalledWith('Modal', {
+      screen: 'ContractorProfile',
+      params: { contractorId: 'contractor-1' },
+    });
+    expect(row.queryByText(/100%/)).toBeNull();
+  });
   it('clearing a pending search cancels it and restores the empty state', async () => {
     jest.useFakeTimers();
     try {

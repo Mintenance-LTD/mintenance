@@ -56,6 +56,13 @@ body {
   overflow-x: hidden;
 }
 
+/* Clipping without a second scroll container lets the sidebar stay
+   sticky as the page moves. Only apply this to signed-in shells. */
+body:has(.me-shell),
+:is(#__next, [data-nextjs-scroll-focus-boundary]):has(.me-shell) {
+  overflow-x: clip;
+}
+
 /* Ensure padding doesn't cause overflow */
 *,
 *::before,

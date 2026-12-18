@@ -115,7 +115,7 @@ interface Props {
 
 export function MintEditorialPropertySystemsTable({ propertyId, jobs }: Props) {
   return (
-    <div className='card'>
+    <div className='card pw-systems'>
       <div
         className='between'
         style={{

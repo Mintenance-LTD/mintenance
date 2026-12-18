@@ -184,7 +184,7 @@ export function BuildingAssessmentsClient(
         <div className='col-span-12 lg:col-span-4 bg-white rounded-[1.5rem] p-6 flex flex-col justify-between border border-[#a9b4b9]/5'>
           <div className='flex justify-between items-start'>
             <div>
-              <span className='text-[#717c82] text-[10px] font-bold tracking-[0.05em] uppercase'>
+              <span className='text-[#55636a] text-[10px] font-bold tracking-[0.05em] uppercase'>
                 Total Assessments
               </span>
               <h3 className='text-3xl font-bold text-[#2a3439] mt-1'>
@@ -200,7 +200,7 @@ export function BuildingAssessmentsClient(
               <p className='text-2xl font-bold text-[#2a3439]'>
                 {statistics.pending}
               </p>
-              <p className='text-[10px] text-[#717c82] font-bold uppercase'>
+              <p className='text-[10px] text-[#55636a] font-bold uppercase'>
                 Pending
               </p>
             </div>
@@ -208,7 +208,7 @@ export function BuildingAssessmentsClient(
               <p className='text-2xl font-bold text-[#2a3439]'>
                 {statistics.validated}
               </p>
-              <p className='text-[10px] text-[#717c82] font-bold uppercase'>
+              <p className='text-[10px] text-[#55636a] font-bold uppercase'>
                 Validated
               </p>
             </div>
@@ -216,7 +216,7 @@ export function BuildingAssessmentsClient(
               <p className='text-2xl font-bold text-[#9f403d]'>
                 {statistics.rejected}
               </p>
-              <p className='text-[10px] text-[#717c82] font-bold uppercase'>
+              <p className='text-[10px] text-[#55636a] font-bold uppercase'>
                 Rejected
               </p>
             </div>
@@ -349,6 +349,7 @@ export function BuildingAssessmentsClient(
             return (
               <button
                 key={status}
+                aria-pressed={isActive}
                 onClick={() => setFilterStatus(status)}
                 style={{
                   padding: `${theme.spacing[2]} ${theme.spacing[4]}`,
@@ -360,12 +361,12 @@ export function BuildingAssessmentsClient(
                   transition: 'all 0.2s',
                   backgroundColor: isActive
                     ? status === 'pending'
-                      ? '#F59E0B'
+                      ? '#92400e'
                       : status === 'validated'
-                        ? theme.colors.success
+                        ? '#086449'
                         : status === 'rejected'
-                          ? theme.colors.error
-                          : theme.colors.primary
+                          ? '#a62e2e'
+                          : '#146452'
                     : theme.colors.backgroundSecondary,
                   color: isActive
                     ? theme.colors.white

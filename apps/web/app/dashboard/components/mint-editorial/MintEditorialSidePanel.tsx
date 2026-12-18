@@ -1,3 +1,4 @@
+import styles from '../HomeownerDashboard.module.css';
 import { PAYMENT_RELEASE_COPY } from '@mintenance/shared';
 import Link from 'next/link';
 import { ArrowRight, AlertCircle, ShieldCheck, Home } from 'lucide-react';
@@ -5,6 +6,7 @@ import { AgencyDashboardStart } from '../AgencyDashboardStart';
 import {
   formatGBP,
   initials,
+  type ActiveJob,
   type Appointment,
   type NeedsYouItem,
   type PendingBid,
@@ -148,10 +150,12 @@ function NeedsYouRow({ item }: { item: NeedsYouItem }) {
 }
 
 function NeedsYouCard({
+  dispute,
   items,
   topBidFallback,
 }: {
   items: NeedsYouItem[];
+  dispute?: ActiveJob;
   topBidFallback?: PendingBid;
 }) {
   // If the server didn't supply a `needsYou` feed, derive a single
@@ -178,14 +182,25 @@ function NeedsYouCard({
       <h2 className='t-h4' style={{ marginBottom: 10 }}>
         Needs you
       </h2>
+      {dispute && (
+        <Link className={styles.dispute} href={`/jobs/${dispute.id}`}>
+          <AlertCircle size={18} />
+          <span>
+            <strong>Dispute under review</strong>
+            {dispute.title}
+          </span>
+          <ArrowRight size={16} />
+        </Link>
+      )}
       {resolved.length === 0 ? (
-        <p className='t-body'>
-          No new bids or quotes.{' '}
-          <Link className='underline' href='/jobs?view=attention'>
-            Check jobs that need attention
-          </Link>
-          .
-        </p>
+        dispute ? null : (
+          <div className={styles.review}>
+            <p>No recent bids or quotes to review.</p>
+            <Link href='/jobs?view=attention'>
+              Check job actions <ArrowRight size={15} />
+            </Link>
+          </div>
+        )
       ) : (
         <div className='col' style={{ gap: 12 }}>
           {resolved.slice(0, 4).map((item) => (
@@ -255,36 +270,30 @@ function UpNextCard({ appointments }: { appointments: Appointment[] }) {
 
 function PaymentProtectedCard({ escrow }: { escrow: number }) {
   return (
-    <div
-      className='card card-pad'
-      style={{
-        background: 'var(--me-brand-soft)',
-        borderColor: 'transparent',
-      }}
-    >
-      <div className='row' style={{ gap: 10, marginBottom: 8 }}>
-        <ShieldCheck
-          size={18}
-          strokeWidth={1.75}
-          style={{ color: 'var(--me-brand)' }}
-        />
-        <h2 className='t-h4' style={{ color: 'var(--me-brand)' }}>
-          Payment protected
-        </h2>
+    <section className={styles.protected}>
+      <div>
+        <ShieldCheck size={21} />
+        <h2>Payment protected</h2>
       </div>
-      <p className='t-body' style={{ fontSize: 13, color: 'var(--me-ink-2)' }}>
-        {formatGBP(escrow)} is held in escrow. {PAYMENT_RELEASE_COPY.details}
+      <p>
+        <strong>{formatGBP(escrow)}</strong> held in escrow
       </p>
-    </div>
+      <details>
+        <summary>How payment release works</summary>
+        <p>{PAYMENT_RELEASE_COPY.details}</p>
+      </details>
+    </section>
   );
 }
 
 export function MintEditorialSidePanel({
+  dispute,
   topBid,
   needsYou,
   appointments,
   escrowHeld,
 }: {
+  dispute?: ActiveJob;
   topBid?: PendingBid;
   needsYou?: NeedsYouItem[];
   appointments: Appointment[];
@@ -292,7 +301,11 @@ export function MintEditorialSidePanel({
 }) {
   return (
     <div className='col' style={{ gap: 18 }}>
-      <NeedsYouCard items={needsYou ?? []} topBidFallback={topBid} />
+      <NeedsYouCard
+        dispute={dispute}
+        items={needsYou ?? []}
+        topBidFallback={topBid}
+      />
       {appointments.length > 0 && <UpNextCard appointments={appointments} />}
       {escrowHeld > 0 && <PaymentProtectedCard escrow={escrowHeld} />}
       <AgencyDashboardStart />

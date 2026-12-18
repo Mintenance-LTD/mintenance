@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
-import { createAnonClient } from '@/lib/api/supabaseServer';
+import { hasRecentRecovery } from '@/lib/recovery-session';
+import { createAnonClient, serverSupabase } from '@/lib/api/supabaseServer';
 import { checkPasswordResetRateLimit } from '@/lib/rate-limiter';
 import { logger } from '@mintenance/shared';
 import { isSupabaseConfigured } from '@/lib/supabase';
@@ -8,9 +9,8 @@ import {
   BadRequestError,
   RateLimitError,
   InternalServerError,
-  ServiceUnavailableError,
 } from '@/lib/errors/api-error';
-import { PasswordValidator, checkPasswordBreach } from '@mintenance/auth';
+import { preparePasswordWrite } from '@/lib/checked-password';
 import { withApiHandler } from '@/lib/api/with-api-handler';
 import { getClientIp } from '@/lib/request-ip';
 
@@ -18,14 +18,7 @@ import { getClientIp } from '@/lib/request-ip';
 // replaces the manual `typeof accessToken === 'string'` + JWT-pattern
 // regex + dual `password` / `newPassword` accepted-key compatibility.
 //
-// Audit P2 (2026-05-10): the legacy `newPassword` alias was removed
-// after a code-wide grep confirmed the only API consumer is
-// `apps/web/app/reset-password/page.tsx` which has always posted
-// `password`. Mobile reset goes via the deep-linked web URL (not a
-// direct API call) so installed mobile clients are not a concern.
-// The schema is now `.strict()` against a single canonical field;
-// any rogue client sending `newPassword` will fail validation
-// loudly, which is preferable to a silent dual-key-accepting alias.
+// Both web and mobile submit the complete recovery session.
 const resetPasswordSchema = z
   .object({
     accessToken: z
@@ -91,59 +84,26 @@ export const POST = withApiHandler(
     }
     const { accessToken, refreshToken, password: newPassword } = parsed.data;
 
-    // SECURITY: Use centralized PasswordValidator (same validation as registration)
-    const validationResult = PasswordValidator.validate(newPassword, {
-      minLength: 8,
-      requireUppercase: true,
-      requireLowercase: true,
-      requireNumbers: true,
-      requireSpecialChars: true,
-      maxLength: 128,
-    });
-
-    if (!validationResult.isValid) {
-      logger.warn('[SECURITY] Password reset blocked - validation failed', {
-        service: 'auth',
-        errors: validationResult.errors,
-        ip: getClientIp(request),
-      });
-      throw new BadRequestError(validationResult.errors.join(', '));
-    }
-
-    // SECURITY: Check if password has been exposed in data breaches
-    const breachResult = await checkPasswordBreach(newPassword);
-    if (breachResult.checked !== true) {
-      throw new ServiceUnavailableError('Password security check');
-    }
-    if (breachResult.isBreached) {
-      logger.warn(
-        '[SECURITY] Password reset blocked - breached password detected',
-        {
-          service: 'auth',
-          occurrences: breachResult.occurrences,
-          ip: getClientIp(request),
-        }
-      );
-      throw new BadRequestError(
-        `This password has been exposed in ${breachResult.occurrences?.toLocaleString()} data breaches. ` +
-          `Please choose a different, more secure password.`
-      );
-    }
-
     // Initialize anon-key Supabase client for token-based session
     // NOTE: Uses anon client (not serverSupabase) because we need auth.setSession()
     const supabase = createAnonClient();
 
     // Supabase requires both tokens from the recovery link to restore a session.
-    const { error: sessionError } = await supabase.auth.setSession({
-      access_token: accessToken,
-      refresh_token: refreshToken,
-    });
+    const { data: recovery, error: sessionError } =
+      await supabase.auth.setSession({
+        access_token: accessToken,
+        refresh_token: refreshToken,
+      });
 
-    if (sessionError) {
+    if (
+      sessionError ||
+      !recovery?.user?.id ||
+      recovery.session?.access_token !== accessToken ||
+      !hasRecentRecovery(recovery.session, recovery.user)
+    ) {
       logger.warn('Invalid or expired password reset token', {
         service: 'auth',
-        error: sessionError.message,
+        error: sessionError?.message,
       });
       throw new BadRequestError(
         'Invalid or expired reset link. Please request a new one.'
@@ -153,18 +113,39 @@ export const POST = withApiHandler(
     // Update the password
     const { data: userData, error: updateError } =
       await supabase.auth.updateUser({
-        password: newPassword,
+        password: await preparePasswordWrite(newPassword, {
+          userId: recovery.user.id,
+        }),
       });
 
-    if (updateError) {
-      logger.error('Password update error', updateError, { service: 'auth' });
+    if (updateError || userData?.user?.id !== recovery.user.id) {
+      logger.error('Password update could not be confirmed', undefined, {
+        service: 'auth',
+      });
       throw new BadRequestError(
-        updateError.message || 'Failed to reset password'
+        'Failed to reset password. Please request a new reset link.'
       );
     }
 
     // Sign out the user
     await supabase.auth.signOut();
+
+    // The provider only allows the exact recovery URL. Resolve the next
+    // screen after recovery, without trusting client role or redirect hints.
+    // A profile outage must not report a completed password change as failed.
+    let loginPath = '/login';
+    try {
+      const { data, error } = await serverSupabase
+        .from('profiles')
+        .select('role')
+        .eq('id', recovery.user.id)
+        .single();
+      if (!error && data?.role === 'admin') loginPath = '/admin/login';
+    } catch {
+      logger.warn('Sign-in destination unavailable after recovery', {
+        service: 'auth',
+      });
+    }
 
     logger.info('Password reset successful', {
       service: 'auth',
@@ -174,10 +155,11 @@ export const POST = withApiHandler(
     return NextResponse.json(
       {
         success: true,
+        loginPath,
         message:
           'Password reset successful. Please log in with your new password.',
       },
-      { status: 200 }
+      { status: 200, headers: { 'Cache-Control': 'no-store' } }
     );
   }
 );

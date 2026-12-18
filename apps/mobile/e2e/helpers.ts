@@ -8,34 +8,54 @@
 import { reportAndroidFocus } from './fresh-install';
 
 export async function openLogin() {
+  // The welcome screen also runs recurring animations. Poll its actual
+  // controls instead of waiting for an idle animation queue on a cold boot.
+  if (device.getPlatform() === 'ios') await device.disableSynchronization();
   const signIn = element(by.label('Sign in to an existing account'));
   try {
-    await waitFor(signIn).toBeVisible().withTimeout(20000);
+    await waitFor(signIn).toBeVisible().withTimeout(90000);
   } catch (error) {
     reportAndroidFocus();
     throw error;
   }
   await signIn.tap();
-  await waitFor(element(by.id('login-screen')))
-    .toBeVisible()
-    .withTimeout(10000);
+  for (const id of ['login-screen', 'email-input', 'password-input']) {
+    await waitFor(element(by.id(id)))
+      .toBeVisible()
+      .withTimeout(20000);
+  }
 }
 
 // These fixtures belong to the Detox test process, never the Expo bundle.
 // Fail before entering credentials if a staging role has not been provisioned.
-async function loginAs(role: 'HOMEOWNER' | 'CONTRACTOR') {
-  const email = (
-    role === 'HOMEOWNER'
-      ? process.env.MOBILE_E2E_HOMEOWNER_EMAIL
-      : process.env.MOBILE_E2E_CONTRACTOR_EMAIL
-  )?.trim();
-  const password =
-    role === 'HOMEOWNER'
-      ? process.env.MOBILE_E2E_HOMEOWNER_PASSWORD
-      : process.env.MOBILE_E2E_CONTRACTOR_PASSWORD;
-  if (!email || !password) {
-    throw new Error(`Missing staging fixture for ${role}. See e2e/README.md.`);
+type Role = 'HOMEOWNER' | 'CONTRACTOR';
+type Fixture = 'standard' | 'photos';
+
+export function fixtureLogin(
+  role: Role,
+  fixture: Fixture,
+  env: NodeJS.ProcessEnv
+) {
+  const name = fixture === 'photos' ? 'PHOTO_' + role : role;
+  const email = env['MOBILE_E2E_' + name + '_EMAIL']?.trim();
+  const password = env['MOBILE_E2E_' + name + '_PASSWORD'];
+  if (!email || !password?.trim()) {
+    throw new Error(`Missing staging fixture for ${name}. See e2e/README.md.`);
   }
+  if (
+    fixture === 'photos' &&
+    ['HOMEOWNER', 'CONTRACTOR'].some(
+      (other) =>
+        env['MOBILE_E2E_' + other + '_EMAIL']?.trim().toLowerCase() ===
+        email.toLowerCase()
+    )
+  )
+    throw new Error('Photo fixtures must be separate from payment accounts');
+  return { email, password };
+}
+
+async function loginAs(role: Role, fixture: Fixture) {
+  const { email, password } = fixtureLogin(role, fixture, process.env);
 
   await openLogin();
 
@@ -45,19 +65,19 @@ async function loginAs(role: 'HOMEOWNER' | 'CONTRACTOR') {
   await element(by.id('password-input')).clearText();
   await element(by.id('password-input')).typeText(password);
 
-  // Dismiss keyboard before tapping login
-  await element(by.id('password-input')).tapReturnKey();
-
-  // Signed-in dashboards start recurring timers and animations. On iOS,
-  // waiting for global idleness can block the first visible prompt forever.
-  // Use bounded element waits for this process. Each suite starts a new one.
-  if (device.getPlatform() === 'ios') {
+  // On Android, the dashboard starts recurring work as soon as Auth
+  // resolves. Poll the rendered controls, independent of network idleness.
+  if (device.getPlatform() === 'android') {
+    const submit = element(by.id('login-submit'));
+    await waitFor(submit)
+      .toBeVisible()
+      .whileElement(by.id('sign-in-scroll'))
+      .scroll(100, 'down');
     await device.disableSynchronization();
+    await submit.tap();
+  } else {
+    await element(by.id('password-input')).tapReturnKey();
   }
-  await waitFor(element(by.id('login-submit')))
-    .toBeVisible()
-    .withTimeout(10000);
-  await element(by.id('login-submit')).tap();
 
   await finishFirstLaunch(role);
 }
@@ -66,25 +86,30 @@ async function loginAs(role: 'HOMEOWNER' | 'CONTRACTOR') {
 // Use only the UI's explicit deferral actions. Never grant a permission,
 // enroll biometrics, start a job or change the fixture's verification state.
 async function finishFirstLaunch(role: 'HOMEOWNER' | 'CONTRACTOR') {
+  const skipIntro = element(by.id('onboarding-skip'));
   const defer = element(
     by.label(
       /^(Skip onboarding|Skip for now|Skip setup for now|Not now|Remind me later|Explore the app first)$/
     )
   );
   const declineBiometrics = element(by.text('Not Now'));
-  const roleAction = element(
-    by.label(role === 'HOMEOWNER' ? 'Post a job' : 'Find jobs')
-  );
+  const roleAction = element(by.id('tab-primary-action'));
+  const actionLabel = role === 'HOMEOWNER' ? 'Post a job' : 'Find jobs';
   const deadline = Date.now() + 45000;
   let transitionRetries = 0;
   let settled = false;
   let dismissed = 0;
   while (Date.now() < deadline && dismissed < 15) {
-    const prompt = (await visibleWithin(defer, 900))
-      ? defer
-      : (await visibleWithin(declineBiometrics, 400))
-        ? declineBiometrics
-        : null;
+    if (await visibleWithin(element(by.id('login-error-banner')), 300)) {
+      throw new Error(`Sign-in failed for ${role} on the login screen`);
+    }
+    const prompt = (await visibleWithin(skipIntro, 500))
+      ? skipIntro
+      : (await visibleWithin(defer, 600))
+        ? defer
+        : (await visibleWithin(declineBiometrics, 400))
+          ? declineBiometrics
+          : null;
     if (!prompt) {
       const ready = await visibleWithin(roleAction, 750);
       if (settled && ready) break;
@@ -117,10 +142,145 @@ async function finishFirstLaunch(role: 'HOMEOWNER' | 'CONTRACTOR') {
     `First launch for ${role} deferred ${dismissed} optional prompts`
   );
   // A timeout, unexpected modal or wrong role must still fail acceptance.
-  await waitFor(element(by.id('home-screen')))
-    .toBeVisible()
-    .withTimeout(10000);
-  await waitFor(roleAction).toBeVisible().withTimeout(10000);
+  try {
+    // Fabric can flatten intermediate views. Assert each real control
+    // separately without assuming a particular native ancestor chain.
+    await waitFor(element(by.id('home-screen')))
+      .toExist()
+      .withTimeout(10000);
+    await waitFor(element(dashboardHeading())).toBeVisible().withTimeout(10000);
+    await waitFor(roleAction).toBeVisible().withTimeout(10000);
+    await waitFor(roleAction).toHaveLabel(actionLabel).withTimeout(10000);
+  } catch (error) {
+    reportAndroidFocus();
+    await reportFirstLaunchMarkers();
+    throw error;
+  }
+  if (device.getPlatform() === 'android') await device.enableSynchronization();
+}
+
+// Diagnose a missing screen separately from one that is mounted but
+// obscured. Never log matcher errors, form values or view hierarchies.
+async function reportFirstLaunchMarkers() {
+  // Only classify a fixed set of app controls in memory. Do not inject
+  // identifiers, save native XML or print error objects or arbitrary text.
+  try {
+    const view = await device.generateViewHierarchyXml();
+    console.info(
+      'Dashboard controls',
+      visibleControls(view).join(',') || 'none'
+    );
+  } catch {
+    console.info('Dashboard controls unavailable');
+  }
+  const markers = {
+    'login-screen': by.id('login-screen'),
+    'login-error-banner': by.id('login-error-banner'),
+    'onboarding-skip': by.id('onboarding-skip'),
+    'home-screen': by.id('home-screen'),
+    'primary-action': by.id('tab-primary-action'),
+    heading: by.id('dashboard-heading'),
+    'home-scroll': by.id('home-scroll-view'),
+    alert: by.id('active-alert'),
+    'home-tab': by.label('Home tab'),
+    'jobs-tab': by.label('Jobs tab'),
+    dismiss: by.text('OK'),
+    welcome: by.label('Sign in to an existing account'),
+    'screen-error': by.text('Screen Error'),
+    'app-error': by.text('Oops! Something went wrong'),
+  };
+  for (const [name, matcher] of Object.entries(markers)) {
+    const target = element(matcher);
+    // Only report static marker names and booleans. Native attributes
+    // can contain credentials and user data, even in a staging build.
+    try {
+      const attrs = await target.getAttributes();
+      console.info(
+        'Native marker',
+        name,
+        'elements' in attrs ? 'multiple' : attrs.visible ? 'visible' : 'covered'
+      );
+    } catch (error) {
+      if (name === 'home-screen') {
+        const message = String(error);
+        console.info(
+          'Dashboard lookup',
+          /multiple|ambiguous/i.test(message)
+            ? 'multiple'
+            : /not found|cannot find|no views|no elements|no matching/i.test(
+                  message
+                )
+              ? 'absent'
+              : 'unavailable'
+        );
+      }
+    }
+    try {
+      await waitFor(target).toExist().withTimeout(300);
+    } catch {
+      continue;
+    }
+    const status = (await visibleWithin(target, 350))
+      ? 'visible'
+      : 'mounted only';
+    console.info(`First launch marker: ${name} (${status})`);
+  }
+}
+
+// Check the actual accessible title below the status bar, not the
+// full-bleed container extending underneath the device safe area.
+export function dashboardHeading() {
+  return by.id('dashboard-heading');
+}
+
+export function visibleControls(xml: string) {
+  return [
+    'login-screen',
+    'login-submit',
+    'login-error-banner',
+    'home-screen',
+    'home-scroll-view',
+    'Home tab',
+    'Jobs tab',
+    'Post a job',
+    'Find jobs',
+    'active-alert',
+    'Skip onboarding',
+    'Skip for now',
+    'Not now',
+    'Not Now',
+    'Take a quick tour',
+    'Verify your email',
+    'Verification code',
+    'Try again',
+    'Retry',
+    'Screen Error',
+    'Something went wrong',
+    'Cancel',
+    'Close notifications',
+    'Close registration',
+    'Close job setup',
+    'dashboard-heading',
+    'Loading dashboard',
+    'Failed to load dashboard',
+    'tab-primary-action',
+    'Continue',
+    'Save Password',
+    'Enable',
+    'Allow',
+    'QuickJob',
+    'What maintenance do you need?',
+    'Forgot your password',
+    'Dismiss suggestion',
+    'ActivityIndicator',
+    'ProgressBar',
+    'SplashScreen',
+    'RCTModalHostView',
+    'Dialog',
+    'Alert',
+    'Keyboard',
+    'Toast',
+  ].filter((known) => xml.includes(known));
 }
 
 async function visibleWithin(
@@ -138,20 +298,21 @@ async function visibleWithin(
 /**
  * Log in as the test homeowner.
  */
-export async function loginAsHomeowner() {
-  await loginAs('HOMEOWNER');
+export async function loginAsHomeowner(fixture: Fixture = 'standard') {
+  await loginAs('HOMEOWNER', fixture);
 }
 
 /**
  * Log in as the test contractor.
  */
-export async function loginAsContractor() {
-  await loginAs('CONTRACTOR');
+export async function loginAsContractor(fixture: Fixture = 'standard') {
+  await loginAs('CONTRACTOR', fixture);
 }
 
 const tabs = {
-  Home: ['Home tab', () => by.id('home-screen')],
-  Jobs: ['Jobs tab', () => by.id('jobs-screen')],
+  Home: ['Home tab', dashboardHeading],
+  // A full-bleed list extends behind the safe area and tab bar on iOS.
+  Jobs: ['Jobs tab', () => by.id('jobs-heading')],
   Messages: ['Messages tab', () => by.label('Search conversations')],
   Profile: ['Profile tab', () => by.id('profile-scroll')],
   Business: ['Business tools tab', () => by.id('business-scroll')],
@@ -159,17 +320,52 @@ const tabs = {
   Add: ['Post a job', () => by.text('What maintenance do you need?')],
 } as const;
 
+// React Native Android appends accessibilityValue to the label when a
+// badge has unread items. Retain the exact tab name in either state.
+export function tabButton(tab: keyof typeof tabs) {
+  if (tab === 'Add' || tab === 'Find')
+    return element(by.id('tab-primary-action'));
+  if (tab === 'Profile')
+    return element(by.label(/^Profile tab(, [0-9]+ unread)?$/));
+  if (tab === 'Messages')
+    return element(by.label(/^Messages tab(, [0-9]+ unread)?$/));
+  return element(by.label(tabs[tab][0]));
+}
+
 export async function navigateToTab(tab: keyof typeof tabs) {
   const [label, destination] = tabs[tab];
-  await waitFor(element(by.label(label)))
-    .toBeVisible()
-    .withTimeout(10000);
-  await element(by.label(label)).tap();
+  const primary = tab === 'Add' || tab === 'Find';
+  const button = tabButton(tab);
+  if (primary) await waitFor(button).toHaveLabel(label).withTimeout(10000);
+  await waitFor(button).toBeVisible().withTimeout(10000);
+  await button.tap();
+  // Returning to a scrolled list is valid. Check the heading or
+  // the visible portion of the scroll view, without moving the user's scroll position.
+  if (tab === 'Jobs') {
+    await waitFor(element(by.id('jobs-list')))
+      .toExist()
+      .withTimeout(15000);
+    try {
+      await waitFor(element(destination())).toBeVisible().withTimeout(4000);
+    } catch {
+      await waitFor(element(by.id('jobs-list')))
+        .toBeVisible(50)
+        .withTimeout(10000);
+    }
+    return;
+  }
   await waitFor(element(destination())).toBeVisible().withTimeout(15000);
 }
 
-export async function expectAssignedJob() {
-  const job = element(by.label(/^\[QA\] Staging kitchen tap repair(,.*)?$/));
+export async function expectAssignedJob(fixture: Fixture = 'standard') {
+  // Match the accessible card with its location, never its title child.
+  const job = element(
+    by.label(
+      fixture === 'photos'
+        ? /^\[QA\] Photo workflow, .+$/
+        : /^\[QA\] Staging kitchen tap repair, .+$/
+    )
+  );
   await waitFor(job).toExist().withTimeout(15000);
   await waitFor(job)
     .toBeVisible()
@@ -184,8 +380,33 @@ export async function openMenuItem(
 ) {
   const scroll = by.id(list);
   await waitFor(element(scroll)).toBeVisible().withTimeout(10000);
-  await element(scroll).scrollTo('top');
-  const item = element(by.label(label));
+  // A native scrollTo('top') on an already stationary iOS scroll view can
+  // leave Detox waiting for a scroll-end event that never occurs. Only
+  // gesture when we need to find a row, including after returning to Profile.
+  if (device.getPlatform() === 'android') await element(scroll).scrollTo('top');
+  // Android label matching also includes nested Text nodes. Use the
+  // visible row title there. Business tiles combine title and subtitle
+  // into a single accessibility label, which cannot match either child.
+  const item = element(
+    device.getPlatform() === 'android' && list !== 'business-scroll'
+      ? by.text(label)
+      : by.label(label)
+  );
+  if (device.getPlatform() === 'ios') {
+    let visible = true;
+    try {
+      await waitFor(item).toBeVisible().withTimeout(1000);
+    } catch {
+      visible = false;
+    }
+    if (!visible) {
+      // Payment Methods and Escrow are above Settings when returning
+      // to a previously scrolled profile.
+      if (list === 'profile-scroll' && label !== 'Settings') {
+        await element(scroll).swipe('down', 'fast', 0.65);
+      }
+    }
+  }
   await waitFor(item).toBeVisible().whileElement(scroll).scroll(150, 'down');
   await item.tap();
 }
@@ -194,13 +415,37 @@ export async function openPaymentHistory() {
   await navigateToTab('Profile');
   await openMenuItem('profile-scroll', 'Settings');
   await openMenuItem('settings-scroll', 'Payment History');
+  await waitFor(element(by.id('payment-history-back')))
+    .toBeVisible()
+    .withTimeout(10000);
   await waitFor(element(by.text('Payment history')))
     .toBeVisible()
     .withTimeout(10000);
 }
 
-export async function backToProfile() {
-  await element(by.label('Go back')).tap();
+// Wait for the outgoing control to disappear before targeting the next
+// screen. Native stacks can briefly expose both screens during a transition.
+export async function goBackFrom(
+  screen: 'payment-history' | 'settings' | 'escrow' | 'documents'
+) {
+  const back = element(by.id(screen + '-back'));
+  await waitFor(back).toBeVisible().withTimeout(10000);
+  await waitFor(back).toHaveLabel('Go back').withTimeout(5000);
+  await back.tap();
+  await waitFor(back).not.toBeVisible().withTimeout(10000);
+}
+
+export async function returnFromPaymentHistory() {
+  await goBackFrom('payment-history');
+  await waitFor(element(by.id('settings-scroll')))
+    .toBeVisible()
+    .withTimeout(10000);
+  await backToProfile('settings');
+}
+
+export async function backToProfile(from?: 'settings' | 'escrow') {
+  if (from) await goBackFrom(from);
+  else await element(by.label('Go back')).tap();
   await waitFor(element(by.id('profile-scroll')))
     .toBeVisible()
     .withTimeout(10000);

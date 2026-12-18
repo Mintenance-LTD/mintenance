@@ -2,8 +2,6 @@
 
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { MapPin, AlertCircle, Loader2, X } from 'lucide-react';
-import { theme } from '@/lib/theme';
-import { Button } from '@/components/ui/Button';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { fetchWithCsrf } from '@/lib/csrf-client';
 
@@ -21,7 +19,7 @@ export function LocationSharing({ jobId, contractorId }: LocationSharingProps) {
   const checkSharingStatus = useCallback(async () => {
     try {
       const response = await fetch(
-        `/api/contractors/${contractorId}/location?job_id=${jobId}`
+        `/api/contractors/${contractorId}/location?job_id=${jobId}&optional=1`
       );
       if (response.ok) {
         const data = await response.json();
@@ -183,83 +181,21 @@ export function LocationSharing({ jobId, contractorId }: LocationSharingProps) {
   };
 
   return (
-    <div
-      style={{
-        backgroundColor: theme.colors.surface,
-        border: `1px solid ${theme.colors.border}`,
-        borderRadius: theme.borderRadius.lg,
-        padding: theme.spacing[6],
-      }}
-    >
-      <div
-        style={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'flex-start',
-          marginBottom: theme.spacing[4],
-        }}
-      >
-        <div>
-          <h3
-            style={{
-              margin: 0,
-              marginBottom: theme.spacing[1],
-              fontSize: theme.typography.fontSize.xl,
-              fontWeight: theme.typography.fontWeight.semibold,
-              color: theme.colors.textPrimary,
-              display: 'flex',
-              alignItems: 'center',
-              gap: theme.spacing[2],
-            }}
-          >
-            <MapPin
-              className='h-6 w-6'
-              style={{ color: theme.colors.primary }}
-            />
-            Location Sharing
-          </h3>
-          <p
-            style={{
-              margin: 0,
-              fontSize: theme.typography.fontSize.sm,
-              color: theme.colors.textSecondary,
-            }}
-          >
-            Allow homeowner to track your location in real-time (like Uber)
-          </p>
-        </div>
-        <div
-          style={{
-            padding: `${theme.spacing[1]} ${theme.spacing[3]}`,
-            borderRadius: theme.borderRadius.full,
-            backgroundColor: isSharing
-              ? theme.colors.success + '20'
-              : theme.colors.textTertiary + '20',
-            color: isSharing
-              ? theme.colors.success
-              : theme.colors.textSecondary,
-            fontSize: theme.typography.fontSize.sm,
-            fontWeight: theme.typography.fontWeight.medium,
-            display: 'flex',
-            alignItems: 'center',
-            gap: theme.spacing[1],
-          }}
+    <section className='card card-pad'>
+      <div className='flex flex-wrap items-center justify-between gap-2'>
+        <h3 className='t-h4'>Live location</h3>
+        <span
+          role='status'
+          className={isSharing ? 'badge badge-ok' : 'badge badge-mute'}
         >
-          {isSharing && (
-            <div
-              style={{
-                width: 8,
-                height: 8,
-                borderRadius: '50%',
-                backgroundColor: theme.colors.success,
-                animation: 'pulse 2s infinite',
-              }}
-            />
-          )}
-          {isSharing ? 'Sharing' : 'Not Sharing'}
-        </div>
+          {isSharing ? 'Sharing' : 'Off'}
+        </span>
       </div>
-
+      <p className='t-body my-3'>
+        {isSharing
+          ? 'Your homeowner can see your position on the map. Stop sharing at any time.'
+          : 'Optional. Share your position with the homeowner as you travel. You can stop sharing here.'}
+      </p>
       {error && (
         <Alert variant='destructive' className='mb-4'>
           <AlertCircle className='h-5 w-5' />
@@ -267,68 +203,32 @@ export function LocationSharing({ jobId, contractorId }: LocationSharingProps) {
         </Alert>
       )}
 
-      <div
-        style={{
-          padding: theme.spacing[4],
-          backgroundColor: theme.colors.backgroundSecondary,
-          borderRadius: theme.borderRadius.md,
-          marginBottom: theme.spacing[4],
-        }}
-      >
-        <div
-          style={{
-            fontSize: theme.typography.fontSize.sm,
-            color: theme.colors.textSecondary,
-            lineHeight: 1.6,
-          }}
-        >
-          <p style={{ margin: 0, marginBottom: theme.spacing[2] }}>
-            <strong>When enabled:</strong>
-          </p>
-          <ul style={{ margin: 0, paddingLeft: theme.spacing[5] }}>
-            <li>Your location will be shared with the homeowner</li>
-            <li>Location updates automatically every few seconds</li>
-            <li>Homeowner can see your location on a map</li>
-            <li>You can disable sharing at any time</li>
-          </ul>
-        </div>
-      </div>
-
-      <Button
+      <button
+        type='button'
         onClick={toggleLocationSharing}
         disabled={isLoading}
-        variant={isSharing ? 'destructive' : 'primary'}
-        fullWidth
-        leftIcon={
-          isLoading ? (
-            <Loader2 className='h-5 w-5 animate-spin' />
-          ) : isSharing ? (
-            <X className='h-5 w-5' />
-          ) : (
-            <MapPin className='h-5 w-5' />
-          )
+        className={
+          'flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border px-3 py-2 font-semibold disabled:opacity-60 ' +
+          (isSharing
+            ? 'border-red-200 bg-red-50 text-red-800'
+            : 'border-[#abcbbf] text-[#185543]')
         }
       >
+        {isLoading ? (
+          <Loader2 className='h-5 w-5 animate-spin' />
+        ) : isSharing ? (
+          <X size={18} />
+        ) : (
+          <MapPin size={18} />
+        )}
         {isLoading
           ? isSharing
-            ? 'Stopping...'
-            : 'Starting...'
+            ? 'Stopping…'
+            : 'Starting…'
           : isSharing
-            ? 'Stop Sharing Location'
-            : 'Going to site'}
-      </Button>
-
-      <style jsx>{`
-        @keyframes pulse {
-          0%,
-          100% {
-            opacity: 1;
-          }
-          50% {
-            opacity: 0.5;
-          }
-        }
-      `}</style>
-    </div>
+            ? 'Stop sharing location'
+            : 'Share live location'}
+      </button>
+    </section>
   );
 }

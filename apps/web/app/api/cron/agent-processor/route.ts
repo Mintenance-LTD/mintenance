@@ -4,7 +4,7 @@ import { AgentProcessorService } from '@/lib/services/agents/AgentProcessorServi
 /**
  * Cron endpoint for AI agent processing cycle.
  * Runs job status monitoring, predictive risk assessment, and weather rescheduling.
- * Should be called every hour.
+ * Runs daily at 01:00 UTC as configured in vercel.json.
  */
 export const GET = withCronHandler('agent-processor', async () => {
   return await AgentProcessorService.runProcessingCycle();

@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { Check } from 'lucide-react';
+import { Check, Monitor } from 'lucide-react';
 
 /**
  * Appearance settings section — Direction A · Mint Editorial. Renders
@@ -28,16 +28,14 @@ const OPTIONS: Array<{
 }> = [
   {
     value: 'mint-editorial',
-    title: 'Mint Editorial (default)',
-    description:
-      'The current Mintenance look: teal-mint, warm near-black, Inter Black headlines, calm paper shadows.',
+    title: 'Mint',
+    description: 'A soft green sidebar and a light workspace.',
     swatches: ['#3F8C7A', '#1A2520', '#F3F7F4', '#C49A4D'],
   },
   {
     value: 'default',
-    title: 'Classic — Navy & Emerald',
-    description:
-      'The previous Mintenance look: deep navy, emerald accents, Inter, cool slate neutrals.',
+    title: 'Classic',
+    description: 'A white sidebar with navy text and emerald highlights.',
     swatches: ['#0F172A', '#10B981', '#F8FAFC', '#F59E0B'],
   },
 ];
@@ -66,120 +64,115 @@ export function AppearanceSection({
 
   return (
     <div>
-      <h1 className='t-h1' style={{ marginBottom: 4 }}>
-        Appearance
-      </h1>
-      <p className='t-body' style={{ margin: '0 0 20px' }}>
-        Choose how Mintenance looks in your browser. Mint Editorial is the
-        current platform design. You can switch back to the classic Navy &amp;
-        Emerald look if you prefer it.
-      </p>
-
-      <div
-        style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))',
-          gap: 16,
-        }}
-      >
-        {OPTIONS.map((opt) => {
-          const isActive = active === opt.value;
-          return (
-            <a
-              key={opt.value}
-              href={`/api/theme?value=${opt.value}&redirect=${encodedRedirect}`}
-              aria-current={isActive ? 'true' : undefined}
-              style={{
-                position: 'relative',
-                display: 'block',
-                borderRadius: 'var(--me-radius-card)',
-                border: `2px solid ${
-                  isActive ? 'var(--me-brand)' : 'var(--me-line)'
-                }`,
-                background: isActive
-                  ? 'var(--me-brand-soft)'
-                  : 'var(--me-surface)',
-                padding: 20,
-                textDecoration: 'none',
-                color: 'var(--me-ink)',
-              }}
-            >
-              {isActive && (
-                <span
-                  style={{
-                    position: 'absolute',
-                    top: 14,
-                    right: 14,
-                    width: 24,
-                    height: 24,
-                    borderRadius: 9999,
-                    background: 'var(--me-brand)',
-                    color: 'var(--me-on-brand)',
-                    display: 'grid',
-                    placeItems: 'center',
-                  }}
+      <h1 className='t-h1'>Appearance</h1>
+      <p className='t-body mt-1'>Choose a theme for this browser.</p>
+      <div className='mt-6 grid gap-4 sm:grid-cols-2'>
+        {OPTIONS.map(({ value, title, description, swatches }) => {
+          const selected = active === value;
+          const mint = value === 'mint-editorial';
+          const [accent, ink, bg] = swatches;
+          const content = (
+            <>
+              <div
+                aria-hidden
+                className='flex h-40 gap-3 overflow-hidden rounded-xl border border-black/5 p-3'
+                style={{ background: bg }}
+              >
+                <div
+                  className='w-1/4 rounded-lg p-2'
+                  style={{ background: mint ? '#daeae2' : '#ffffff' }}
                 >
-                  <Check size={14} strokeWidth={3} />
+                  <div
+                    className='mb-4 size-4 rounded-md'
+                    style={{ background: mint ? accent : ink }}
+                  />
+                  {[1, 2, 3, 4].map((n) => (
+                    <div
+                      key={n}
+                      className='mb-2 h-1.5 rounded'
+                      style={{
+                        background: mint ? accent : ink,
+                        opacity: n === 2 ? 1 : 0.32,
+                      }}
+                    />
+                  ))}
+                </div>
+                <div className='flex flex-1 flex-col gap-2 pt-2'>
+                  <div
+                    className='h-2 w-1/2 rounded'
+                    style={{ background: mint ? ink : accent }}
+                  />
+                  <div className='flex gap-2'>
+                    {[0, 1].map((n) => (
+                      <div
+                        key={n}
+                        className='h-10 flex-1 rounded-md bg-white p-2 shadow-sm'
+                      >
+                        <div
+                          className='size-3 rounded-full'
+                          style={{
+                            background: n ? swatches[3] : mint ? accent : ink,
+                          }}
+                        />
+                      </div>
+                    ))}
+                  </div>
+                  <div className='flex flex-1 items-end gap-1 rounded-md bg-white p-2'>
+                    {[45, 83, 40, 68, 55, 95, 77, 100].map((h) => (
+                      <div
+                        key={h}
+                        className='flex-1 rounded-t-sm'
+                        style={{
+                          height: h + '%',
+                          background: mint ? accent : ink,
+                        }}
+                      />
+                    ))}
+                  </div>
+                </div>
+              </div>
+              <div className='mt-4 flex items-center justify-between gap-2 font-semibold'>
+                {title}
+                {selected && (
+                  <span className='inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-1 text-xs text-emerald-900'>
+                    <Check size={14} />
+                    Active
+                  </span>
+                )}
+              </div>
+              <p className='mt-2 text-sm text-[var(--me-ink-2)]'>
+                {description}
+              </p>
+              {!selected && (
+                <span className='mt-3 block text-sm font-semibold text-[var(--me-brand)]'>
+                  Use {title}
                 </span>
               )}
-              <div style={{ display: 'flex', gap: 8, marginBottom: 14 }}>
-                {opt.swatches.map((c) => (
-                  <span
-                    key={c}
-                    aria-hidden='true'
-                    style={{
-                      width: 24,
-                      height: 24,
-                      borderRadius: 9999,
-                      background: c,
-                      border: '1px solid var(--me-line)',
-                    }}
-                  />
-                ))}
-              </div>
-              <h2 className='t-h4' style={{ marginBottom: 4 }}>
-                {opt.title}
-              </h2>
-              <p
-                style={{
-                  margin: 0,
-                  fontSize: 13,
-                  lineHeight: 1.55,
-                  color: 'var(--me-ink-2)',
-                }}
-              >
-                {opt.description}
-              </p>
-              <span
-                style={{
-                  display: 'inline-block',
-                  marginTop: 14,
-                  fontSize: 13,
-                  fontWeight: 600,
-                  color: 'var(--me-brand)',
-                }}
-              >
-                {isActive ? 'Active' : 'Use this theme'}
-              </span>
+            </>
+          );
+          const base = 'block rounded-2xl border-2 bg-white p-4';
+          return selected ? (
+            <div key={value} className={base + ' border-[var(--me-brand)]'}>
+              {content}
+            </div>
+          ) : (
+            <a
+              key={value}
+              className={
+                base + ' border-[var(--me-line)] hover:border-[var(--me-brand)]'
+              }
+              href={`/api/theme?value=${value}&redirect=${encodedRedirect}`}
+            >
+              {content}
             </a>
           );
         })}
       </div>
-
-      <div
-        style={{
-          marginTop: 20,
-          borderRadius: 'var(--me-radius-card)',
-          background: 'var(--me-bg-2)',
-          padding: 16,
-          fontSize: 13,
-          color: 'var(--me-ink-2)',
-        }}
-      >
-        Your choice is stored as a 1-year cookie on this device. Switching
-        themes reloads the page; signed-in state and unsaved form input are
-        preserved.
-      </div>
+      <p className='mt-5 flex gap-2 text-sm text-[var(--me-ink-2)]'>
+        <Monitor size={18} className='shrink-0' />
+        Switching themes reloads the page. Save any edits first. This browser
+        remembers your choice for a year.
+      </p>
     </div>
   );
 }

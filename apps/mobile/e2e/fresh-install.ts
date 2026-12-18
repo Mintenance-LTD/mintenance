@@ -18,16 +18,21 @@ export function reportAndroidFocus() {
   )
     return;
   try {
-    const windows = execFileSync(
-      'adb',
-      ['-s', device.id, 'shell', 'dumpsys', 'window', 'windows'],
-      {
-        encoding: 'utf8',
-        timeout: 5000,
-        stdio: 'pipe',
+    // Recent images put mCurrentFocus in the display section. Older
+    // images include it in the per-window dump.
+    for (const section of ['displays', 'windows']) {
+      const windows = execFileSync(
+        'adb',
+        ['-s', device.id, 'shell', 'dumpsys', 'window', section],
+        { encoding: 'utf8', timeout: 3000, stdio: 'pipe' }
+      );
+      const name = focusedPackage(windows);
+      if (name !== 'unknown') {
+        console.info('Android foreground package:', name);
+        return;
       }
-    );
-    console.info('Android foreground package:', focusedPackage(windows));
+    }
+    console.info('Android foreground package: unknown');
   } catch {
     console.info('Android foreground package unavailable');
   }
@@ -54,19 +59,33 @@ export async function freshInstall(permissions?: {
   camera: 'YES' | 'NO';
   photos: 'YES' | 'NO';
 }) {
-  if (
+  const simulator =
     device.getPlatform() === 'ios' &&
-    isHostedQASimulator(device.id, process.env)
-  ) {
+    isHostedQASimulator(device.id, process.env);
+  if (simulator) {
     await device.terminateApp();
-    execFileSync('applesimutils', ['--byId', device.id, '--clearKeychain'], {
-      timeout: 20000,
+    // Use the already selected and booted simulator directly. A timeout
+    // or failed reset must stop this case before any credentials are used.
+    execFileSync('xcrun', ['simctl', 'keychain', device.id, 'reset'], {
+      timeout: 60000,
       stdio: 'pipe',
     });
   }
   await device.launchApp({
     newInstance: true,
     delete: true,
-    ...(permissions ? { permissions } : {}),
+    // Make unrelated permission prompts deterministic on the disposable
+    // simulator. Camera and library permissions remain scenario-specific.
+    ...(simulator
+      ? {
+          permissions: {
+            location: 'never' as const,
+            notifications: 'NO' as const,
+            ...permissions,
+          },
+        }
+      : permissions
+        ? { permissions }
+        : {}),
   });
 }

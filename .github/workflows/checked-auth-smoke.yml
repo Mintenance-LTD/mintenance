@@ -1,0 +1,158 @@
+name: Installed staging password screens
+on:
+  push:
+    branches: [qa/checked-auth-simulators]
+    paths:
+      - .github/workflows/checked-auth-smoke.yml
+      - scripts/ci/checked-auth-smoke.yaml
+      - scripts/ci/finish-field.yaml
+      - scripts/ci/public-password.yaml
+      - scripts/ci/checked-account.yaml
+      - scripts/ci/checked-account.cjs
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    if: github.repository == 'Mintenance-LTD/mintenance'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-latest
+            platform: android
+            build: 41d2a5fa-12af-4d86-9850-0068a23ed001
+            profile: agency-qa-android
+            app: com.mintenance.app.staging
+            sha: 2b4730550bc9d9a099227f13bbf227e6d3f5ab9176c0d7b273422003f02106fd
+          # The pinned simulator bundle contains both x86_64 and arm64.
+          # Use the standard Intel pool while macOS ARM capacity is limited.
+          - runner: macos-15-intel
+            platform: ios
+            build: ebcc5631-ccae-402c-b64d-8527777c2022
+            profile: agency-qa-ios-simulator
+            app: com.mintenance.app
+            sha: 868b27c8392b0db3f4f70009a710913582200a98285bac3e49daf6c791cc178b
+    name: Password entry (${{ matrix.platform }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 50
+    env:
+      APP_ID: ${{ matrix.app }}
+      MAESTRO_CLI_NO_ANALYTICS: '1'
+      MAESTRO_CLI_NO_UPDATE_CHECK: '1'
+      MAESTRO_DRIVER_STARTUP_TIMEOUT: '600000'
+      MAESTRO_CLI_NO_CLOUD: 'true'
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@53b83947a5a98c8d113130e565377fae1a50d02f
+        with:
+          node-version: '22.23.5'
+      - name: Install pinned EAS client
+        run: npm ci --prefix tools/eas-cli --ignore-scripts --engine-strict --no-audit --no-fund
+      - name: Locate internal staging artifact
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          umask 077
+          # Reading an existing build only needs the staging project identifier.
+          mkdir .qa-build-reader
+          cd .qa-build-reader
+          echo '{}' > package.json
+          echo '{"expo":{"name":"Mintenance Staging","slug":"mintenance-android-staging","owner":"mintenance-ltd","extra":{"eas":{"projectId":"65a2e789-0cf7-4dad-b435-fc128a8e4cdc"}}}}' > app.json
+          ../tools/eas-cli/node_modules/.bin/eas build:view "${{ matrix.build }}" --json > "$RUNNER_TEMP/build.json"
+      - name: Verify build identity, source and digest
+        run: |
+          cd "$RUNNER_TEMP"
+          jq -e '.app.id == "65a2e789-0cf7-4dad-b435-fc128a8e4cdc" and .status == "FINISHED" and
+            .id == "${{ matrix.build }}" and .buildProfile == "${{ matrix.profile }}" and
+            .appIdentifier == env.APP_ID and .gitCommitHash == "cd6a40996c3df751d238273e02e9355c5f9a5165" and
+            (.platform != "IOS" or .isForIosSimulator == true)' build.json >/dev/null
+          url=$(jq -er '.artifacts.buildUrl | select(startswith("https://expo.dev/"))' build.json)
+          curl --proto '=https' --proto-redir '=https' -fsL "$url" -o qa.apk
+          echo "${{ matrix.sha }}  qa.apk" | shasum -a 256 -c -
+          rm build.json
+      - name: Install verified Maestro CLI
+        run: |
+          cd "$RUNNER_TEMP"
+          curl --proto '=https' --proto-redir '=https' -fsL https://github.com/mobile-dev-inc/Maestro/releases/download/cli-2.14.0/maestro.zip -o maestro.zip
+          echo "8ec4d45b57d8fe1cabac5063fba93fe8badd1b0768a01918be2c192b28b96500  maestro.zip" | shasum -a 256 -c -
+          unzip -q maestro.zip
+          chmod +x maestro/bin/maestro
+          echo "$RUNNER_TEMP/maestro/bin" >> "$GITHUB_PATH"
+          if [ "$(uname -s)" = Darwin ]; then
+            echo "JAVA_HOME=$(/usr/libexec/java_home -v 17)" >> "$GITHUB_ENV"
+          else
+            echo "JAVA_HOME=$JAVA_HOME_17_X64" >> "$GITHUB_ENV"
+            sudo setfacl -m "u:$USER:rw" /dev/kvm
+          fi
+      - name: Install verified iOS simulator package
+        id: install_ios
+        if: matrix.platform == 'ios'
+        run: |
+          device=$(xcrun simctl list devices available -j | jq -er '[.devices[] | .[] | select(.name | startswith("iPhone"))][0].udid')
+          xcrun simctl boot "$device"
+          xcrun simctl bootstatus "$device" -b
+          mkdir "$RUNNER_TEMP/app"
+          tar -xzf "$RUNNER_TEMP/qa.apk" -C "$RUNNER_TEMP/app"
+          bundle=$(find "$RUNNER_TEMP/app" -type d -name '*.app' -prune | head -1)
+          test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$bundle/Info.plist")" = "$APP_ID"
+          xcrun simctl install "$device" "$bundle"
+          echo "QA_DEVICE=$device" >> "$GITHUB_ENV"
+      - name: Test iOS simulator
+        if: matrix.platform == 'ios'
+        run: |
+          if ! maestro --device "$QA_DEVICE" test -e APP_ID="$APP_ID" scripts/ci/checked-auth-smoke.yaml; then
+            # Only record fixed public validation labels, never raw hierarchies or inputs.
+            maestro --device "$QA_DEVICE" hierarchy 2>/dev/null | node -e '
+              const tree = require("node:fs").readFileSync(0, "utf8");
+              for (const marker of ["Email is required", "valid email", "Password is required",
+                "Must be at least", "Must include an uppercase", "Must include a lowercase",
+                "Must include a number", "Must include a special", "Passwords do not match",
+                "Please accept the terms", "register-error-banner", "terms-checkbox",
+                "Create your account", "Your Name", "first-name-input", "phone-input",
+                "appeared in a data breach", "Strong Password", "Save Password",
+                "Use Other Options", "AutoFill", "Not Now", "Weak", "Strong", "Fair", "Good",
+                "eye-off-outline", "confirm-password-input", "Email is invalid"]) {
+                if (tree.includes(marker)) console.log("Visible marker", marker);
+              }'
+            exit 1
+          fi
+      - name: Check iOS staging roles
+        if: "!cancelled() && matrix.platform == 'ios' && steps.install_ios.outcome == 'success'"
+        env:
+          MOBILE_E2E_HOMEOWNER_EMAIL: ${{ secrets.MOBILE_E2E_HOMEOWNER_EMAIL }}
+          MOBILE_E2E_HOMEOWNER_PASSWORD: ${{ secrets.MOBILE_E2E_HOMEOWNER_PASSWORD }}
+          MOBILE_E2E_CONTRACTOR_EMAIL: ${{ secrets.MOBILE_E2E_CONTRACTOR_EMAIL }}
+          MOBILE_E2E_CONTRACTOR_PASSWORD: ${{ secrets.MOBILE_E2E_CONTRACTOR_PASSWORD }}
+          MOBILE_E2E_PHOTO_HOMEOWNER_EMAIL: ${{ secrets.MOBILE_E2E_PHOTO_HOMEOWNER_EMAIL }}
+          MOBILE_E2E_PHOTO_HOMEOWNER_PASSWORD: ${{ secrets.MOBILE_E2E_PHOTO_HOMEOWNER_PASSWORD }}
+          MOBILE_E2E_PHOTO_CONTRACTOR_EMAIL: ${{ secrets.MOBILE_E2E_PHOTO_CONTRACTOR_EMAIL }}
+          MOBILE_E2E_PHOTO_CONTRACTOR_PASSWORD: ${{ secrets.MOBILE_E2E_PHOTO_CONTRACTOR_PASSWORD }}
+        run: node scripts/ci/checked-account.cjs
+      - name: Test Android 14 emulator
+        if: matrix.platform == 'android'
+        env:
+          MOBILE_E2E_HOMEOWNER_EMAIL: ${{ secrets.MOBILE_E2E_HOMEOWNER_EMAIL }}
+          MOBILE_E2E_HOMEOWNER_PASSWORD: ${{ secrets.MOBILE_E2E_HOMEOWNER_PASSWORD }}
+          MOBILE_E2E_CONTRACTOR_EMAIL: ${{ secrets.MOBILE_E2E_CONTRACTOR_EMAIL }}
+          MOBILE_E2E_CONTRACTOR_PASSWORD: ${{ secrets.MOBILE_E2E_CONTRACTOR_PASSWORD }}
+          MOBILE_E2E_PHOTO_HOMEOWNER_EMAIL: ${{ secrets.MOBILE_E2E_PHOTO_HOMEOWNER_EMAIL }}
+          MOBILE_E2E_PHOTO_HOMEOWNER_PASSWORD: ${{ secrets.MOBILE_E2E_PHOTO_HOMEOWNER_PASSWORD }}
+          MOBILE_E2E_PHOTO_CONTRACTOR_EMAIL: ${{ secrets.MOBILE_E2E_PHOTO_CONTRACTOR_EMAIL }}
+          MOBILE_E2E_PHOTO_CONTRACTOR_PASSWORD: ${{ secrets.MOBILE_E2E_PHOTO_CONTRACTOR_PASSWORD }}
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: 34
+          target: default
+          ram-size: 3072M
+          cores: 2
+          arch: x86_64
+          profile: pixel_7
+          disable-animations: true
+          script: |
+            python3 scripts/ci/smoke-android-qa.py
+            maestro test -e APP_ID="$APP_ID" scripts/ci/checked-auth-smoke.yaml
+            node scripts/ci/checked-account.cjs

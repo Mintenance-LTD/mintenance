@@ -2,25 +2,11 @@
 
 /* eslint-disable @next/next/no-img-element */
 
-/**
- * Mint Editorial port of /contractor/jobs (the contractor's job
- * pipeline). Same state + fetch wiring as the legacy view; only
- * presentation changes:
- *   - Header → .t-h1 + .t-body
- *   - Stats → 4 .kpi tiles (Active / Pending / Completed / Total value)
- *   - Filter row → .chip / .chip.on for filter + category
- *   - Empty state → <MintEditorialEmptyState> with CTA to Discover
- *   - Job cards → .card grid with photo thumbnail, status badge,
- *     homeowner + budget meta, primary action button
- *
- * Same JOB_CATEGORIES + filter logic the legacy view uses — this
- * component only receives the resolved list + handlers.
- */
-
+import { TradeCover } from '../discover/components/DiscoverJobCard';
 import { cleanAddress } from '@/lib/utils/location';
 import React from 'react';
 import Link from 'next/link';
-import { Briefcase, MapPin, Search } from 'lucide-react';
+import { MapPin, Search, Plus, X } from 'lucide-react';
 import { formatMoney } from '@/lib/utils/currency';
 import { MintEditorialEmptyState } from '@/components/mint-editorial/MintEditorialEmptyState';
 import type { Job, JobsFilter, JobStats } from './types';
@@ -36,6 +22,9 @@ interface Props {
   loadingStats: boolean;
   jobs: Job[];
   loadingJobs: boolean;
+  jobsUnavailable?: boolean;
+  statsUnavailable?: boolean;
+  retry?: () => void;
 }
 
 const FILTERS: { key: JobsFilter; label: string }[] = [
@@ -84,11 +73,19 @@ function priorityChip(priority: string) {
 }
 
 function JobCard({ job }: { job: Job }) {
-  const isAssigned = ['assigned', 'in_progress', 'completed', 'disputed'].includes(
-    job.status
+  const isAssigned =
+    (!job.bid_status || job.bid_status === 'accepted') &&
+    ['assigned', 'in_progress', 'completed', 'disputed'].includes(job.status);
+  const [failedPhotos, setFailedPhotos] = React.useState<string[]>([]);
+  const photos = (job.photos ?? []).filter(
+    (url) =>
+      url &&
+      !failedPhotos.includes(url) &&
+      !/(?:^|\/)(?:placeholder|default-property)[^/]*\.(?:png|svg|jpg|webp)(?:\?|$)/i.test(
+        url
+      )
   );
-  const hasPhoto = job.photos && job.photos.length > 0;
-
+  const amount = job.total_amount ?? job.budget;
   return (
     <article
       className='card'
@@ -99,92 +96,54 @@ function JobCard({ job }: { job: Job }) {
         flexDirection: 'column',
       }}
     >
-      {/* Photo or category placeholder */}
-      <div
-        style={{
-          position: 'relative',
-          height: 180,
-          background: 'var(--me-bg-2)',
-        }}
-      >
-        {hasPhoto ? (
+      {photos.length ? (
+        <div className='relative h-28'>
           <img
-            src={job.photos[0]}
-            alt={job.title}
-            style={{
-              width: '100%',
-              height: '100%',
-              objectFit: 'cover',
-            }}
+            src={photos[0]}
+            alt=''
+            className='h-full w-full object-cover'
+            onError={() => setFailedPhotos((prev) => [...prev, photos[0]])}
           />
-        ) : (
-          <div
-            style={{
-              width: '100%',
-              height: '100%',
-              display: 'grid',
-              placeItems: 'center',
-              color: 'var(--me-ink-3)',
-            }}
-          >
-            <Briefcase size={42} strokeWidth={1.5} />
-          </div>
-        )}
-        {hasPhoto && job.photos.length > 1 ? (
-          <span
-            style={{
-              position: 'absolute',
-              bottom: 10,
-              right: 10,
-              padding: '4px 8px',
-              borderRadius: 8,
-              background: 'rgba(15, 30, 28, 0.62)',
-              color: 'var(--me-on-brand)',
-              fontSize: 11,
-              fontWeight: 600,
-              backdropFilter: 'blur(4px)',
-              WebkitBackdropFilter: 'blur(4px)',
-            }}
-          >
-            +{job.photos.length - 1}{' '}
-            {job.photos.length - 1 === 1 ? 'photo' : 'photos'}
-          </span>
-        ) : null}
-      </div>
-
+          {photos.length > 1 && (
+            <span className='absolute bottom-2 right-2 rounded-lg bg-black/70 px-2 py-1 text-xs text-white'>
+              {photos.length} photos
+            </span>
+          )}
+        </div>
+      ) : (
+        <TradeCover category={job.category} />
+      )}
       <div
         className='card-pad'
         style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 10 }}
       >
         <div className='row' style={{ gap: 6, flexWrap: 'wrap' }}>
-          {statusBadge(job.contractor_action?.kind === 'dispute' ? 'disputed' : job.status)}
+          {statusBadge(
+            job.contractor_action?.kind === 'dispute' ? 'disputed' : job.status
+          )}
           {priorityChip(job.priority)}
-          {job.category ? (
+          {photos.length > 0 && job.category ? (
             <span className='badge badge-mute'>{job.category}</span>
           ) : null}
         </div>
-        <h3
-          className='t-h4'
-          style={{
-            fontSize: 15,
-            fontWeight: 600,
-            margin: 0,
-            overflow: 'hidden',
-            textOverflow: 'ellipsis',
-            display: '-webkit-box',
-            WebkitLineClamp: 2,
-            WebkitBoxOrient: 'vertical',
-            minHeight: 40,
-          }}
-        >
-          {job.title}
+        <h3 className='text-lg font-bold leading-tight [overflow-wrap:anywhere]'>
+          <Link
+            href={
+              isAssigned
+                ? '/contractor/jobs/' + job.id
+                : '/contractor/bid/' + job.id + '/details'
+            }
+            className='hover:underline'
+          >
+            {job.title}
+          </Link>
         </h3>
         {job.location ? (
           <div
             className='row'
-            style={{ gap: 4, color: 'var(--me-ink-3)', fontSize: 12 }}
+            style={{ gap: 4, color: 'var(--me-ink-3)', fontSize: 14 }}
           >
-            <MapPin size={12} strokeWidth={1.75} />
+            <MapPin size={16} strokeWidth={1.75} />
             <span
               style={{
                 overflow: 'hidden',
@@ -199,23 +158,25 @@ function JobCard({ job }: { job: Job }) {
         <ContractorJobCardContext job={job} />
         <div
           className='between'
-          style={{ marginTop: 'auto', paddingTop: 4, gap: 8 }}
+          style={{
+            marginTop: 'auto',
+            paddingTop: 14,
+            borderTop: '1px solid var(--me-line)',
+            flexWrap: 'wrap',
+            gap: 8,
+          }}
         >
-          {/* 2026-05-22: posted-job Budget column hidden — contractors
-              price each bid themselves. For assigned jobs the figure
-              comes from the accepted bid, which lives downstream of
-              this card (BidJobDetailsPanel / earnings sidebar). */}
           <div className='col' style={{ gap: 0 }}>
             {job.bid_status && (
               <span className='t-meta'>Your bid: {job.bid_status}</span>
             )}
-            {isAssigned && job.budget > 0 ? (
+            {isAssigned && amount > 0 ? (
               <>
                 <span className='t-meta' style={{ fontSize: 11 }}>
                   Job value
                 </span>
                 <span className='me-list-amount' style={{ fontSize: 20 }}>
-                  {formatMoney(job.budget)}
+                  {formatMoney(amount)}
                 </span>
               </>
             ) : null}
@@ -223,31 +184,33 @@ function JobCard({ job }: { job: Job }) {
           {job.bid_status && job.bid_status !== 'accepted' ? (
             <Link
               href={`/contractor/bid/${job.id}/details`}
-              className='btn btn-primary btn-sm'
+              className='btn btn-primary min-h-11'
             >
               View {job.bid_status} bid →
             </Link>
           ) : isAssigned ? (
             <Link
-              href={job.contractor_action?.escrowId
-                ? disputeHref(job.contractor_action.escrowId)
-                : `/contractor/jobs/${job.id}${job.contractor_action?.kind === 'photos' ? '#before-photos' : ''}`}
-              className='btn btn-primary btn-sm'
+              href={
+                job.contractor_action?.escrowId
+                  ? disputeHref(job.contractor_action.escrowId)
+                  : `/contractor/jobs/${job.id}${job.contractor_action?.kind === 'photos' ? '#before-photos' : ''}`
+              }
+              className='btn btn-primary min-h-11'
             >
               {job.contractor_action?.escrowId
                 ? 'View dispute →'
                 : job.contractor_action?.kind === 'photos'
                   ? 'Upload before photos →'
                   : job.status === 'completed'
-                ? 'View completed job →'
-                : job.status === 'assigned'
-                  ? 'Open job →'
-                  : 'Manage active job →'}
+                    ? 'View completed job →'
+                    : job.status === 'assigned'
+                      ? 'Open job →'
+                      : 'Manage active job →'}
             </Link>
           ) : (
             <Link
               href={`/contractor/bid/${job.id}`}
-              className='btn btn-primary btn-sm'
+              className='btn btn-primary min-h-11'
             >
               {job.bid_status ? 'View bid →' : 'View & bid →'}
             </Link>
@@ -267,90 +230,128 @@ export function MintEditorialContractorJobs({
   loadingStats,
   jobs,
   loadingJobs,
+  jobsUnavailable,
+  statsUnavailable,
+  retry,
 }: Props) {
+  const [query, setQuery] = React.useState('');
+  const q = query.trim().toLowerCase();
+  const visible = jobs.filter(
+    (job) =>
+      !q ||
+      [
+        job.title,
+        job.location,
+        job.category,
+        '#' + job.id.slice(0, 6),
+        job.homeowner?.name,
+      ].some((value) => value?.toLowerCase().includes(q))
+  );
+  const reset = () => {
+    setQuery('');
+    setCategoryFilter('all');
+  };
   return (
     <>
-      <div className='col' style={{ gap: 4, marginBottom: 22 }}>
+      <div className='mb-5 flex flex-wrap items-center justify-between gap-3'>
         <h1 className='t-h1'>Your jobs</h1>
-        <p className='t-body'>
-          Every job you&apos;ve bid on, won, or finished — filtered however you
-          need it.
-        </p>
+        <Link href='/contractor/discover' className='btn btn-primary'>
+          <Plus size={17} />
+          Find work
+        </Link>
       </div>
-
-      {/* Stats row */}
-      <div
-        style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(4, minmax(0, 1fr))',
-          gap: 14,
-          marginBottom: 22,
-        }}
-      >
-        <div className='kpi'>
-          <div className='label'>Active</div>
-          <p className='t-meta'>
-            Assigned and in progress; excludes archived work.
-          </p>
-          <div className='num'>{loadingStats ? '—' : stats.active}</div>
-          <div className='sub'>
-            <span>currently in flight</span>
+      <div className='mb-5 grid grid-cols-2 gap-3 xl:grid-cols-4'>
+        {[
+          ['Active', stats.active, 'Assigned or in progress'],
+          ['Pending', stats.pending, 'Awaiting homeowner'],
+          ['Completed', stats.completed, 'All time'],
+          [
+            'Total value',
+            formatMoney(stats.totalValue),
+            'Booked and completed',
+          ],
+        ].map(([label, num, hint]) => (
+          <div
+            className='card flex min-w-0 flex-wrap items-baseline justify-between gap-1 p-3 sm:flex-col sm:p-4'
+            key={label}
+          >
+            <span className='text-sm font-semibold'>{label}</span>
+            <strong className='text-xl sm:text-2xl tracking-tight tabular-nums [overflow-wrap:anywhere]'>
+              {loadingStats || statsUnavailable ? '—' : num}
+            </strong>
+            <span className='t-meta hidden sm:block'>{hint}</span>
           </div>
-        </div>
-        <div className='kpi'>
-          <div className='label'>Pending</div>
-          <div className='num'>{loadingStats ? '—' : stats.pending}</div>
-          <div className='sub'>
-            <span>awaiting homeowner</span>
-          </div>
-        </div>
-        <div className='kpi'>
-          <div className='label'>Completed</div>
-          <div className='num'>{loadingStats ? '—' : stats.completed}</div>
-          <div className='sub'>
-            <span>all-time</span>
-          </div>
-        </div>
-        <div className='kpi'>
-          <div className='label'>Total value</div>
-          <div className='num'>
-            {loadingStats ? '—' : formatMoney(stats.totalValue)}
-          </div>
-          <div className='sub'>
-            <span>booked + completed</span>
-          </div>
-        </div>
+        ))}
       </div>
-
-      {/* Filter row */}
-      <div className='col' style={{ gap: 10, marginBottom: 18 }}>
-        <div className='row' style={{ gap: 6, flexWrap: 'wrap' }}>
+      <div className='card mb-4 flex flex-wrap items-center gap-3 p-3'>
+        <div
+          role='group'
+          aria-label='Job status'
+          className='flex min-w-0 max-w-full flex-wrap gap-1'
+        >
           {FILTERS.map((f) => (
             <button
               key={f.key}
               type='button'
-              className={'chip ' + (filter === f.key ? 'on' : '')}
+              aria-pressed={filter === f.key}
+              className={
+                'flex-auto rounded-xl px-3 py-3 text-sm font-semibold ' +
+                (filter === f.key
+                  ? 'bg-[#145946] text-white'
+                  : 'hover:bg-[#edf5ef]')
+              }
               onClick={() => setFilter(f.key)}
             >
               {f.label}
             </button>
           ))}
         </div>
-        <div className='row' style={{ gap: 6, flexWrap: 'wrap' }}>
+        <label className='flex min-h-11 min-w-0 flex-[1_1_8rem] sm:flex-[1_1_13rem] items-center gap-2 rounded-xl border border-[#c7d9cf] px-3'>
+          <Search aria-hidden size={17} />
+          <input
+            type='search'
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            aria-label='Search your jobs'
+            placeholder='Search jobs'
+            className='min-w-0 flex-1 bg-transparent text-base'
+          />
+        </label>
+        <select
+          className='min-h-11 max-w-full rounded-xl border border-[#c7d9cf] bg-white px-3 text-base'
+          aria-label='Filter by trade'
+          value={categoryFilter}
+          onChange={(e) => setCategoryFilter(e.target.value)}
+        >
           {CATEGORIES.map((c) => (
-            <button
-              key={c.value}
-              type='button'
-              className={'chip ' + (categoryFilter === c.value ? 'on' : '')}
-              onClick={() => setCategoryFilter(c.value)}
-              style={{ fontSize: 12 }}
-            >
+            <option key={c.value} value={c.value}>
               {c.label}
-            </button>
+            </option>
           ))}
-        </div>
+        </select>
       </div>
-
+      {statsUnavailable && !jobsUnavailable && (
+        <div
+          role='alert'
+          className='mb-4 flex flex-wrap items-center justify-between gap-2'
+        >
+          Job totals are unavailable.
+          <button type='button' className='btn btn-secondary' onClick={retry}>
+            Retry totals
+          </button>
+        </div>
+      )}
+      {!loadingJobs && !jobsUnavailable && (q || categoryFilter !== 'all') ? (
+        <div className='mb-3 flex flex-wrap items-center justify-between gap-2'>
+          <span role='status'>
+            {visible.length} matching {visible.length === 1 ? 'job' : 'jobs'}
+          </span>
+          <button className='btn btn-ghost' onClick={reset}>
+            <X size={16} />
+            Clear filters
+          </button>
+        </div>
+      ) : null}
       {/* List */}
       {loadingJobs ? (
         <div
@@ -358,6 +359,25 @@ export function MintEditorialContractorJobs({
           style={{ textAlign: 'center', padding: '40px 20px' }}
         >
           <p className='t-body'>Loading jobs…</p>
+        </div>
+      ) : jobsUnavailable ? (
+        <div className='card p-6'>
+          <h2 role='alert' className='t-h3'>
+            We couldn’t load your jobs
+          </h2>
+          <p className='t-body'>Your filters are still in place.</p>
+          <button
+            type='button'
+            className='btn btn-primary mt-4'
+            onClick={retry}
+          >
+            Retry jobs
+          </button>
+        </div>
+      ) : visible.length === 0 && (q || categoryFilter !== 'all') ? (
+        <div className='card p-6'>
+          <h2 className='t-h3'>No matching jobs</h2>
+          <p className='t-body'>Try a different reference, area or trade.</p>
         </div>
       ) : jobs.length === 0 ? (
         <MintEditorialEmptyState
@@ -379,8 +399,12 @@ export function MintEditorialContractorJobs({
                 ? 'Choose All trades or another trade to see your other active jobs.'
                 : 'Browse Discover to find new work nearby.'
               : filter === 'bid'
-                ? 'Submit a bid from Discover to start the pipeline.'
-                : 'Check back here once homeowners accept your work and sign off.'
+                ? 'Jobs you bid on in Discover will appear here.'
+                : filter === 'saved'
+                  ? 'Save jobs in Discover to find them here.'
+                  : filter === 'viewed'
+                    ? 'Open a job in Discover to see it here.'
+                    : 'Finished jobs will appear here after sign-off.'
           }
           cta={{
             label: 'Find work to bid on',
@@ -391,11 +415,13 @@ export function MintEditorialContractorJobs({
         <div
           style={{
             display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))',
+            gridTemplateColumns:
+              'repeat(auto-fit, minmax(min(100%, 310px), 1fr))',
             gap: 16,
+            maxWidth: visible.length === 1 ? 560 : undefined,
           }}
         >
-          {jobs.map((job) => (
+          {visible.map((job) => (
             <JobCard key={job.id} job={job} />
           ))}
         </div>

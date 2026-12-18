@@ -12,7 +12,7 @@
  *   - Primary mint Sign in button + footer "New here? Sign up →".
  */
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -20,6 +20,8 @@ import {
   StyleSheet,
   ScrollView,
   KeyboardAvoidingView,
+  Keyboard,
+  TextInput,
   Platform,
   TouchableOpacity,
 } from 'react-native';
@@ -70,6 +72,9 @@ const LoginScreen: React.FC<Props> = ({ navigation, route }) => {
   useScreenCaptureGuard();
 
   const [email, setEmail] = useState(route?.params?.email ?? '');
+  const passwordRef = useRef<TextInput>(null);
+  const submitting = useRef(false);
+  const emailEdited = useRef(false);
   const [password, setPassword] = useState('');
   const [passwordVisible, setPasswordVisible] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -87,7 +92,12 @@ const LoginScreen: React.FC<Props> = ({ navigation, route }) => {
         if (cancelled) return;
         const optIn = optInRaw === 'true';
         setRememberEmail(optIn);
-        if (optIn && savedEmail && !route?.params?.email) {
+        if (
+          !emailEdited.current &&
+          optIn &&
+          savedEmail &&
+          !route?.params?.email
+        ) {
           setEmail(savedEmail);
         }
       } catch {
@@ -110,10 +120,11 @@ const LoginScreen: React.FC<Props> = ({ navigation, route }) => {
   const { t, auth, getErrorMessage } = useI18n();
 
   const handleLogin = async () => {
-    haptics.buttonPress();
+    if (loading || submitting.current) return;
+    Keyboard.dismiss();
     setErrorMessage(null);
 
-    if (!email || !password) {
+    if (!email.trim() || !password) {
       haptics.error();
       setErrorMessage(
         String(
@@ -123,6 +134,7 @@ const LoginScreen: React.FC<Props> = ({ navigation, route }) => {
       return;
     }
 
+    submitting.current = true;
     try {
       haptics.formSubmit();
       await signIn(email.trim(), password);
@@ -159,6 +171,8 @@ const LoginScreen: React.FC<Props> = ({ navigation, route }) => {
           )
         )
       );
+    } finally {
+      submitting.current = false;
     }
   };
 
@@ -175,6 +189,7 @@ const LoginScreen: React.FC<Props> = ({ navigation, route }) => {
           behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
         >
           <ScrollView
+            testID='sign-in-scroll'
             contentContainerStyle={styles.scrollContainer}
             showsVerticalScrollIndicator={false}
             keyboardShouldPersistTaps='handled'
@@ -214,7 +229,11 @@ const LoginScreen: React.FC<Props> = ({ navigation, route }) => {
             </SlideIn>
 
             {errorMessage ? (
-              <View style={styles.bannerWrap}>
+              <View
+                style={styles.bannerWrap}
+                accessibilityLiveRegion='polite'
+                accessibilityRole='alert'
+              >
                 <Banner
                   mint
                   message={errorMessage}
@@ -225,13 +244,20 @@ const LoginScreen: React.FC<Props> = ({ navigation, route }) => {
             ) : null}
 
             <View style={styles.formContainer}>
+              <Text style={[styles.fieldLabel, { marginBottom: 6 }]}>
+                {String(auth.email())}
+              </Text>
               <Input
                 mint
                 testID='email-input'
-                label={String(auth.email())}
+                accessibilityLabel={String(auth.email())}
+                returnKeyType='next'
+                submitBehavior='submit'
+                onSubmitEditing={() => passwordRef.current?.focus()}
                 placeholder='you@home.uk'
                 value={email}
                 onChangeText={(value) => {
+                  emailEdited.current = true;
                   setEmail(value);
                   if (errorMessage) setErrorMessage(null);
                 }}
@@ -267,7 +293,7 @@ const LoginScreen: React.FC<Props> = ({ navigation, route }) => {
                   hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
                 >
                   <Text style={[styles.forgotPasswordText, linkText.textStyle]}>
-                    Forgot?
+                    {String(auth.forgotPassword())}
                   </Text>
                 </TouchableOpacity>
               </View>
@@ -275,7 +301,16 @@ const LoginScreen: React.FC<Props> = ({ navigation, route }) => {
               <Input
                 mint
                 testID='password-input'
-                placeholder='••••••••'
+                ref={passwordRef}
+                accessibilityLabel={String(auth.password())}
+                autoCapitalize='none'
+                autoCorrect={false}
+                returnKeyType='go'
+                onSubmitEditing={handleLogin}
+                rightIconAccessibilityLabel={
+                  passwordVisible ? 'Hide password' : 'Show password'
+                }
+                placeholder='Enter your password'
                 value={password}
                 onChangeText={(value) => {
                   setPassword(value);
@@ -354,6 +389,8 @@ const LoginScreen: React.FC<Props> = ({ navigation, route }) => {
                   navigation.navigate('Register');
                 }}
                 accessibilityRole='button'
+                style={styles.signUpButton}
+                testID='open-registration'
                 accessibilityLabel={String(t('auth.createAccount'))}
                 hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
               >
@@ -403,6 +440,7 @@ const styles = StyleSheet.create({
     marginBottom: 16,
   },
   backButton: {
+    minHeight: 44,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 2,
@@ -418,7 +456,7 @@ const styles = StyleSheet.create({
     width: 32,
     height: 32,
     borderRadius: 9,
-    backgroundColor: me.brand,
+    backgroundColor: me.brand2,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -450,6 +488,7 @@ const styles = StyleSheet.create({
     backgroundColor: 'transparent',
   },
   passwordLabelRow: {
+    flexWrap: 'wrap',
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
@@ -457,15 +496,16 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
   fieldLabel: {
-    fontSize: 12,
+    fontSize: 14,
     fontWeight: '600',
     color: me.ink2,
   },
   forgotPasswordLink: {
-    paddingVertical: 2,
+    minHeight: 44,
+    justifyContent: 'center',
   },
   forgotPasswordText: {
-    color: me.brand,
+    color: me.brand2,
     fontWeight: '600',
     fontSize: 12,
   },
@@ -480,15 +520,15 @@ const styles = StyleSheet.create({
     height: 20,
     borderRadius: 6,
     borderWidth: 1.5,
-    borderColor: me.line,
+    borderColor: me.ink3,
     backgroundColor: me.surface,
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: 10,
   },
   rememberCheckboxChecked: {
-    backgroundColor: me.brand,
-    borderColor: me.brand,
+    backgroundColor: me.brand2,
+    borderColor: me.brand2,
   },
   rememberLabel: {
     fontSize: 13,
@@ -500,16 +540,17 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     gap: 6,
-    marginTop: 22,
+    marginTop: 10,
   },
   footerLabel: {
     fontSize: 13,
     color: me.ink2,
   },
+  signUpButton: { minHeight: 44, justifyContent: 'center' },
   footerLink: {
     fontSize: 13,
     fontWeight: '600',
-    color: me.brand,
+    color: me.brand2,
   },
   devSection: {
     marginTop: 24,

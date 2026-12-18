@@ -232,24 +232,25 @@ export const performSignIn = async (
       // Best-effort: a transient network failure here MUST NOT
       // block sign-in, so the call is fire-and-forget with a
       // visible warning if it errors.
-      try {
-        const { mobileApiClient } = await import('../utils/mobileApiClient');
-        await mobileApiClient.post('/api/auth/post-signup-reconciliation', {
-          role: signedInUser.role,
+      void import('../utils/mobileApiClient')
+        .then(({ mobileApiClient }) =>
+          mobileApiClient.post('/api/auth/post-signup-reconciliation', {
+            role: signedInUser.role,
+          })
+        )
+        .catch((reconcileErr) => {
+          // 2026-05-10 (AUDIT_PUNCH_LIST P3 #79): swapped from a
+          // direct `console.warn` to the canonical logger so this
+          // surfaces in Sentry breadcrumbs in non-dev builds. Still
+          // non-fatal — sign-in completes either way.
+          logger.warn('post-signup reconciliation failed (non-fatal)', {
+            service: 'auth',
+            error:
+              reconcileErr instanceof Error
+                ? reconcileErr.message
+                : String(reconcileErr),
+          });
         });
-      } catch (reconcileErr) {
-        // 2026-05-10 (AUDIT_PUNCH_LIST P3 #79): swapped from a
-        // direct `console.warn` to the canonical logger so this
-        // surfaces in Sentry breadcrumbs in non-dev builds. Still
-        // non-fatal — sign-in completes either way.
-        logger.warn('post-signup reconciliation failed (non-fatal)', {
-          service: 'auth',
-          error:
-            reconcileErr instanceof Error
-              ? reconcileErr.message
-              : String(reconcileErr),
-        });
-      }
 
       if (
         biometricAuth.biometricAvailable &&

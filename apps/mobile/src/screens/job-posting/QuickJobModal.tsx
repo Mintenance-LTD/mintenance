@@ -1,13 +1,5 @@
-/**
- * QuickJobModal - Where | When | What search bar popup
- *
- * Mirrors the web app AirbnbSearchBar flow:
- * 1. WHERE - Pick a property
- * 2. WHEN  - Pick dates or urgency
- * 3. WHAT  - Pick job type
- */
-
-import React, { useState, useCallback } from 'react';
+/** Select a property, timing and trade before editing a job draft. */
+import React, { useState, useRef } from 'react';
 import {
   View,
   Text,
@@ -16,8 +8,9 @@ import {
   Modal,
   Pressable,
   ScrollView,
-  Platform,
+  ActivityIndicator,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useQuery } from '@tanstack/react-query';
 import { useAuth } from '../../contexts/AuthContext';
@@ -40,11 +33,11 @@ export const QuickJobModal: React.FC<QuickJobModalProps> = ({
   onSearch,
 }) => {
   const { user } = useAuth();
-  const [activeSegment, setActiveSegment] = useState<SearchSegment>(null);
-  const [selectedProperty, setSelectedProperty] = useState<Property | null>(
-    null
-  );
-  const [selectedUrgency, setSelectedUrgency] = useState('flexible');
+  const insets = useSafeAreaInsets();
+  const scroll = useRef<ScrollView>(null);
+  const [activeSegment, setActiveSegment] = useState<SearchSegment>('where');
+  const [propertyId, setPropertyId] = useState<string>();
+  const [selectedUrgency, setSelectedUrgency] = useState('not_urgent');
   const [selectedCategory, setSelectedCategory] = useState('');
 
   // 2026-05-26 audit-57 P2: previously direct-queried supabase with
@@ -56,7 +49,13 @@ export const QuickJobModal: React.FC<QuickJobModalProps> = ({
   // tags each row with `_role` for downstream UI hints — we don't
   // need that here since every returned row is one the user can
   // post against.
-  const { data: properties, isLoading: propertiesLoading } = useQuery({
+  const {
+    data: properties,
+    isLoading,
+    isError,
+    refetch,
+    isFetching,
+  } = useQuery({
     queryKey: ['quick-job-properties', user?.id],
     queryFn: async () => {
       if (!user) return [];
@@ -74,384 +73,283 @@ export const QuickJobModal: React.FC<QuickJobModalProps> = ({
       );
     },
     enabled: !!user && visible,
-    staleTime: 30000,
+    // Recheck on open, including immediately after adding a property.
+    staleTime: 0,
   });
 
-  const handleClose = useCallback(() => {
-    setActiveSegment(null);
-    onClose();
-  }, [onClose]);
-  const handleReset = useCallback(() => {
-    setSelectedProperty(null);
-    setSelectedUrgency('flexible');
+  const selectedProperty = properties?.find((p) => p.id === propertyId) ?? null;
+  const address = selectedProperty?.address?.trim();
+  const ready = !!address && !!selectedCategory && !isError;
+  const step = (segment: SearchSegment) => {
+    setActiveSegment(segment);
+    scroll.current?.scrollTo({ y: 0, animated: false });
+  };
+  const reset = () => {
+    setPropertyId(undefined);
+    setSelectedUrgency('not_urgent');
     setSelectedCategory('');
-    setActiveSegment(null);
-  }, []);
-
-  const handlePropertySelect = useCallback((property: Property) => {
-    setSelectedProperty(property);
-    setActiveSegment('when');
-  }, []);
-  const handleUrgencySelect = useCallback((urgency: string) => {
-    setSelectedUrgency(urgency);
-    setActiveSegment('what');
-  }, []);
-  const handleCategorySelect = useCallback((categoryId: string) => {
-    setSelectedCategory(categoryId);
-    setActiveSegment(null);
-  }, []);
-
-  const handleSearch = useCallback(() => {
-    if (!selectedProperty || !selectedCategory) return;
+    step('where');
+  };
+  const proceed = () => {
+    if (!ready || !selectedProperty || !address) return;
     onSearch({
       propertyId: selectedProperty.id,
-      propertyName: selectedProperty.property_name || 'My Property',
-      propertyAddress: selectedProperty.address || '',
+      propertyName: selectedProperty.property_name || 'My property',
+      propertyAddress: address,
       category: selectedCategory,
       urgency: selectedUrgency,
     });
-    handleClose();
-  }, [
-    selectedProperty,
-    selectedCategory,
-    selectedUrgency,
-    onSearch,
-    handleClose,
-  ]);
-
-  const canSearch = !!selectedProperty && !!selectedCategory;
-  const getCategoryLabel = () =>
-    !selectedCategory
-      ? 'Add job type'
-      : JOB_CATEGORIES.find((c) => c.id === selectedCategory)?.label ||
-        selectedCategory;
-  const getUrgencyLabel = () =>
-    URGENCY_OPTIONS.find((u) => u.value === selectedUrgency)?.label ||
-    'Flexible';
+    reset();
+    onClose();
+  };
+  const tabs = [
+    {
+      key: 'where',
+      label: 'Where',
+      value: selectedProperty?.property_name || address || 'Property',
+    },
+    {
+      key: 'when',
+      label: 'When',
+      value:
+        URGENCY_OPTIONS.find((o) => o.value === selectedUrgency)?.label ||
+        'Flexible',
+    },
+    {
+      key: 'what',
+      label: 'What',
+      value:
+        JOB_CATEGORIES.find((c) => c.id === selectedCategory)?.label ||
+        'Job type',
+    },
+  ] as const;
+  const hint = isError
+    ? 'Retry loading your properties to continue.'
+    : !selectedProperty
+      ? 'Choose a property to get started.'
+      : !address
+        ? 'Choose a property with an address.'
+        : !selectedCategory
+          ? 'Choose a job type under What.'
+          : 'You can review the details before posting.';
 
   return (
     <Modal
       visible={visible}
       transparent
       animationType='slide'
-      onRequestClose={handleClose}
+      onRequestClose={onClose}
     >
-      <Pressable style={styles.overlay} onPress={handleClose}>
-        <Pressable style={styles.sheet}>
-          <View style={styles.handle} />
-          <Text style={styles.title}>What maintenance do you need?</Text>
-          <View style={styles.stepIndicator}>
-            {(['where', 'when', 'what'] as const).map((step, index) => {
-              const isCompleted =
-                step === 'where'
-                  ? !!selectedProperty
-                  : step === 'when'
-                    ? selectedUrgency !== 'flexible'
-                    : !!selectedCategory;
-              const isActive = activeSegment === step;
+      <View style={[styles.overlay, { paddingTop: insets.top + 12 }]}>
+        <Pressable
+          accessible={false}
+          style={StyleSheet.absoluteFill}
+          onPress={onClose}
+        />
+        <View
+          style={[styles.sheet, { paddingBottom: Math.max(insets.bottom, 12) }]}
+          accessibilityViewIsModal
+        >
+          <View style={styles.header}>
+            <Text style={styles.title} accessibilityRole='header'>
+              What maintenance do you need?
+            </Text>
+            <TouchableOpacity
+              onPress={onClose}
+              accessibilityRole='button'
+              accessibilityLabel='Close job setup'
+              style={styles.close}
+            >
+              <Ionicons name='close' size={23} color={me.ink} />
+            </TouchableOpacity>
+          </View>
+          <View style={styles.tabs}>
+            {tabs.map((tab) => {
+              const selected = activeSegment === tab.key;
               return (
-                <React.Fragment key={step}>
-                  <View
-                    style={[
-                      styles.stepDot,
-                      isCompleted && styles.stepDotCompleted,
-                      isActive && styles.stepDotActive,
-                    ]}
-                  >
-                    {isCompleted ? (
-                      <Ionicons name='checkmark' size={10} color={me.onBrand} />
-                    ) : (
-                      <Text
-                        style={[
-                          styles.stepDotText,
-                          isActive && styles.stepDotTextActive,
-                        ]}
-                      >
-                        {index + 1}
-                      </Text>
-                    )}
-                  </View>
-                  {index < 2 && (
-                    <View
-                      style={[
-                        styles.stepLine,
-                        isCompleted && styles.stepLineCompleted,
-                      ]}
-                    />
-                  )}
-                </React.Fragment>
+                <TouchableOpacity
+                  key={tab.key}
+                  style={[styles.tab, selected && styles.activeTab]}
+                  accessibilityRole='tab'
+                  accessibilityState={{ selected }}
+                  accessibilityLabel={`${tab.label}, ${tab.value}`}
+                  onPress={() => step(tab.key)}
+                >
+                  <Text style={styles.tabLabel}>{tab.label}</Text>
+                  <Text style={styles.value} numberOfLines={1}>
+                    {tab.value}
+                  </Text>
+                </TouchableOpacity>
               );
             })}
           </View>
-          <View style={styles.searchBar}>
-            <TouchableOpacity
-              style={[
-                styles.segment,
-                activeSegment === 'where' && styles.segmentActive,
-              ]}
-              onPress={() =>
-                setActiveSegment(activeSegment === 'where' ? null : 'where')
-              }
-              activeOpacity={0.7}
-            >
-              <Text style={styles.segmentLabel}>Where</Text>
-              <Text
-                style={[
-                  styles.segmentValue,
-                  selectedProperty && styles.segmentValueFilled,
-                ]}
-                numberOfLines={1}
-              >
-                {selectedProperty?.property_name || 'Select property'}
-              </Text>
-            </TouchableOpacity>
-            <View style={styles.segmentDivider} />
-            <TouchableOpacity
-              style={[
-                styles.segment,
-                activeSegment === 'when' && styles.segmentActive,
-              ]}
-              onPress={() =>
-                setActiveSegment(activeSegment === 'when' ? null : 'when')
-              }
-              activeOpacity={0.7}
-            >
-              <Text style={styles.segmentLabel}>When</Text>
-              <Text
-                style={[
-                  styles.segmentValue,
-                  selectedUrgency !== 'flexible' && styles.segmentValueFilled,
-                ]}
-                numberOfLines={1}
-              >
-                {getUrgencyLabel()}
-              </Text>
-            </TouchableOpacity>
-            <View style={styles.segmentDivider} />
-            <TouchableOpacity
-              style={[
-                styles.segment,
-                activeSegment === 'what' && styles.segmentActive,
-              ]}
-              onPress={() =>
-                setActiveSegment(activeSegment === 'what' ? null : 'what')
-              }
-              activeOpacity={0.7}
-            >
-              <Text style={styles.segmentLabel}>What</Text>
-              <Text
-                style={[
-                  styles.segmentValue,
-                  selectedCategory && styles.segmentValueFilled,
-                ]}
-                numberOfLines={1}
-              >
-                {getCategoryLabel()}
-              </Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={[
-                styles.searchButton,
-                canSearch && styles.searchButtonActive,
-              ]}
-              onPress={handleSearch}
-              disabled={!canSearch}
-              accessibilityRole='button'
-              accessibilityLabel='Search and create job'
-            >
-              <Ionicons
-                name='search'
-                size={20}
-                color={canSearch ? me.onBrand : me.ink3}
-              />
-            </TouchableOpacity>
-          </View>
           <ScrollView
-            style={styles.panelContainer}
-            showsVerticalScrollIndicator={false}
+            ref={scroll}
+            style={styles.panel}
+            contentContainerStyle={styles.body}
           >
-            {activeSegment === 'where' && (
-              <WherePanel
-                properties={properties}
-                selectedProperty={selectedProperty}
-                onSelect={handlePropertySelect}
-                onClose={onClose}
-              />
-            )}
+            {activeSegment === 'where' &&
+              (isLoading ? (
+                <View style={styles.notice}>
+                  <ActivityIndicator color={me.brand2} />
+                  <Text style={styles.hint}>Loading properties…</Text>
+                </View>
+              ) : isError ? (
+                <View style={styles.notice}>
+                  <Text style={styles.hint} accessibilityRole='alert'>
+                    Couldn’t load your properties.
+                  </Text>
+                  <TouchableOpacity
+                    disabled={isFetching}
+                    style={styles.link}
+                    accessibilityRole='button'
+                    onPress={() => void refetch()}
+                  >
+                    <Text style={styles.tabLabel}>
+                      {isFetching ? 'Retrying…' : 'Retry'}
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+              ) : (
+                <WherePanel
+                  properties={properties}
+                  selectedProperty={selectedProperty}
+                  onSelect={(p) => {
+                    setPropertyId(p.id);
+                    step('when');
+                  }}
+                  onClose={onClose}
+                />
+              ))}
             {activeSegment === 'when' && (
               <WhenPanel
                 selectedUrgency={selectedUrgency}
-                onSelect={handleUrgencySelect}
+                onSelect={(value) => {
+                  setSelectedUrgency(value);
+                  step('what');
+                }}
               />
             )}
             {activeSegment === 'what' && (
               <WhatPanel
                 selectedCategory={selectedCategory}
-                onSelect={handleCategorySelect}
-                onDone={() => setActiveSegment(null)}
+                onSelect={setSelectedCategory}
               />
             )}
           </ScrollView>
+          <Text style={styles.hint} accessibilityLiveRegion='polite'>
+            {hint}
+          </Text>
           <View style={styles.footer}>
-            <TouchableOpacity onPress={handleReset}>
-              <Text style={styles.clearText}>Clear all</Text>
+            <TouchableOpacity
+              onPress={reset}
+              accessibilityRole='button'
+              style={styles.link}
+            >
+              <Text style={styles.tabLabel}>Clear all</Text>
             </TouchableOpacity>
             <TouchableOpacity
-              style={[
-                styles.footerSearchButton,
-                canSearch && styles.footerSearchButtonActive,
-              ]}
-              onPress={handleSearch}
-              disabled={!canSearch}
+              onPress={proceed}
+              disabled={!ready}
+              accessibilityState={{ disabled: !ready }}
+              accessibilityRole='button'
+              accessibilityLabel='Continue to job details'
+              accessibilityHint={hint}
+              style={[styles.next, ready && styles.enabled]}
             >
-              <Ionicons name='search' size={18} color={me.onBrand} />
-              <Text style={styles.footerSearchText}>Search</Text>
+              <Text style={[styles.nextText, ready && styles.enabledText]}>
+                Continue
+              </Text>
+              <Ionicons
+                name='arrow-forward'
+                size={20}
+                color={ready ? me.onBrand : me.ink2}
+              />
             </TouchableOpacity>
           </View>
-        </Pressable>
-      </Pressable>
+        </View>
+      </View>
     </Modal>
   );
 };
-
 const styles = StyleSheet.create({
   overlay: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.5)',
+    backgroundColor: 'rgba(15,32,26,0.46)',
     justifyContent: 'flex-end',
   },
   sheet: {
-    backgroundColor: me.surface,
+    height: '88%',
+    maxHeight: 740,
+    backgroundColor: me.bg,
+    paddingHorizontal: 18,
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
-    maxHeight: '85%',
-    paddingBottom: Platform.OS === 'ios' ? 34 : 20,
   },
-  handle: {
-    width: 36,
-    height: 4,
-    backgroundColor: me.line,
-    borderRadius: 2,
-    alignSelf: 'center',
-    marginTop: 10,
-    marginBottom: 16,
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingVertical: 16,
   },
   title: {
-    fontSize: 20,
-    fontWeight: '700',
+    flex: 1,
     color: me.ink,
-    textAlign: 'center',
-    marginBottom: 20,
-    paddingHorizontal: 20,
+    fontFamily: me.font.display,
+    fontSize: 22,
+    letterSpacing: me.displayTracking,
   },
-  stepIndicator: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 16,
-    paddingHorizontal: 60,
-  },
-  stepDot: {
-    width: 22,
-    height: 22,
-    borderRadius: 11,
-    backgroundColor: me.line,
+  close: {
+    backgroundColor: me.surface,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  stepDotCompleted: { backgroundColor: me.brand },
-  stepDotActive: {
-    borderWidth: 2,
-    borderColor: me.brand,
+  tabs: { flexDirection: 'row', gap: 6 },
+  tab: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 3,
+    paddingVertical: 10,
+    paddingHorizontal: 4,
+    borderWidth: 1,
+    borderColor: me.line,
+    borderRadius: 12,
     backgroundColor: me.surface,
   },
-  stepDotText: {
-    fontSize: 10,
-    fontWeight: '700',
-    color: me.ink3,
+  activeTab: { backgroundColor: me.brandSoft, borderColor: me.brand2 },
+  tabLabel: { color: me.brand2, fontWeight: '700', fontSize: 14 },
+  value: { color: me.ink2, fontSize: 12, maxWidth: '100%' },
+  panel: { flex: 1 },
+  body: { paddingBottom: 16 },
+  notice: { alignItems: 'center', paddingTop: 36, gap: 10 },
+  hint: {
+    color: me.ink2,
+    fontSize: 13,
+    paddingVertical: 8,
+    textAlign: 'center',
   },
-  stepDotTextActive: { color: me.brand },
-  stepLine: {
-    flex: 1,
-    height: 2,
-    backgroundColor: me.line,
-    marginHorizontal: 4,
-  },
-  stepLineCompleted: { backgroundColor: me.brand },
-  searchBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginHorizontal: 20,
-    backgroundColor: me.bg2,
-    borderRadius: 16,
-    paddingVertical: 10,
-    paddingHorizontal: 12,
-  },
-  segment: {
-    flex: 1,
-    alignItems: 'center',
-    paddingVertical: 4,
-    borderRadius: 10,
-  },
-  segmentActive: { backgroundColor: 'rgba(16,185,129,0.08)' },
-  segmentLabel: {
-    fontSize: 10,
-    fontWeight: '700',
-    color: me.ink,
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
-  },
-  segmentValue: {
-    fontSize: 12,
-    color: me.ink3,
-    marginTop: 1,
-  },
-  segmentValueFilled: { color: me.ink, fontWeight: '600' },
-  segmentDivider: {
-    width: 1,
-    height: 28,
-    backgroundColor: me.line,
-  },
-  searchButton: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: me.line,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginLeft: 8,
-  },
-  searchButtonActive: { backgroundColor: me.brand },
-  panelContainer: { maxHeight: 340, paddingHorizontal: 20 },
   footer: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
+    gap: 20,
     alignItems: 'center',
-    paddingHorizontal: 20,
-    paddingTop: 16,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: me.line,
-    marginTop: 12,
+    justifyContent: 'space-between',
   },
-  clearText: {
-    fontSize: 15,
-    fontWeight: '600',
-    color: me.ink2,
-    textDecorationLine: 'underline',
-  },
-  footerSearchButton: {
+  link: { minHeight: 48, justifyContent: 'center', paddingHorizontal: 6 },
+  next: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: me.line,
-    paddingHorizontal: 24,
-    paddingVertical: 14,
-    borderRadius: 28,
+    justifyContent: 'center',
     gap: 8,
+    minHeight: 50,
+    backgroundColor: me.line,
+    borderRadius: 14,
   },
-  footerSearchButtonActive: { backgroundColor: me.brand },
-  footerSearchText: {
-    color: me.onBrand,
-    fontSize: 15,
-    fontWeight: '600',
-  },
+  nextText: { fontSize: 16, fontWeight: '700', color: me.ink2 },
+  enabled: { backgroundColor: me.brand2 },
+  enabledText: { color: me.onBrand },
 });

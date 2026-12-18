@@ -1,3 +1,4 @@
+import { Picker } from '@react-native-picker/picker';
 import React from 'react';
 import { render, fireEvent, waitFor, act } from '../../test-utils';
 import { Alert } from 'react-native';
@@ -119,7 +120,7 @@ describe('Job Creation - Critical Path', () => {
 
   it('should create job with all required fields', async () => {
     const mockNavigation = { navigate: jest.fn() };
-    const { getByTestId, getByText } = render(
+    const { UNSAFE_getByType, getByTestId, getByText } = render(
       <JobPostingScreen navigation={mockNavigation} route={{ params: {} }} />
     );
 
@@ -129,7 +130,7 @@ describe('Job Creation - Critical Path', () => {
       'Fix leaky faucet in the upstairs bathroom'
     );
     fireEvent.changeText(getByTestId('job-location-input'), 'Central London');
-    fireEvent.press(getByTestId('category-option-plumbing'));
+    fireEvent(UNSAFE_getByType(Picker), 'valueChange', 'plumbing');
     fireEvent.press(getByText('High'));
     // Photos required since 2026-05-22 — budget input was removed.
     await addOnePhoto(getByTestId);

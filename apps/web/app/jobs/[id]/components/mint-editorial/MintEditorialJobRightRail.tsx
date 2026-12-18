@@ -7,7 +7,7 @@
  * Three stacked cards:
  *   1. "Currently selected" contractor card with Accept & schedule CTA
  *   2. "How payment works" 4-step trust panel
- *   3. Quick actions list (Edit / Change date / Withdraw)
+ *   3. Quick actions list (Edit or reschedule)
  *
  * Imported by `MintEditorialJobDetail.tsx` and rendered alongside the
  * bid comparison table on the left. Renders sticky inside the main
@@ -21,7 +21,6 @@ import {
   Shield,
   Brush,
   Calendar,
-  X,
   Star,
   KeyRound,
   Lock,
@@ -399,32 +398,35 @@ export function HowPaymentWorksCard({
   // bid acceptance the next CTA is "Sign the contract", and only
   // after `contractStatus === 'accepted'` does the "Pay into
   // escrow" step appear. Card copy now matches that lifecycle.
-  // Dispute is rendered as a footer note below the 4 numbered
-  // steps so the numbered sequence reads as the actual flow.
+  if (['released','completed'].includes(escrowStatus || '')) {
+    return <section className="card card-pad">
+    <h3 className="t-h4 flex items-center gap-2"><Shield size={18} aria-hidden /> Payment released</h3>
+    <p className="t-body mt-2">Payment has been released to {contractorFirstName}. Bank arrival is tracked separately.</p>
+    </section>;
+  }
   const steps = [
-    'You accept the bid · contract drafted to sign',
-    `Both sign · you then fund ${escrowDisplay} into Protected Payment before work starts`,
-    'Work is done · you confirm completion in-app',
-    ['released', 'completed'].includes(escrowStatus || '')
-      ? `Payment has been released to ${contractorFirstName}. Bank arrival is tracked separately.`
-      : `Payment release to ${contractorFirstName} depends on the current agreement and release checks`,
+    'Accept a bid to prepare the agreement.',
+    `Once both parties sign, fund the job through Protected Payment (${escrowDisplay}).`,
+    'Review the completed work and confirm it in the app.',
+    `Payment release to ${contractorFirstName} depends on the current agreement and release checks.`,
   ];
   return (
-    <div
+    <details
       className='card card-pad'
       style={{
         background: 'var(--me-bg-2)',
         borderColor: 'transparent',
       }}
     >
-      <div className='row' style={{ gap: 6, marginBottom: 10 }}>
+      <summary className='flex min-h-11 cursor-pointer items-center gap-2 font-semibold'>
         <Shield
           size={14}
           strokeWidth={1.75}
           style={{ color: 'var(--me-brand)' }}
         />
-        <h3 className='t-h4'>How payment works</h3>
-      </div>
+        How payment works{' '}
+        <span className='ml-auto text-sm underline'>Details</span>
+      </summary>
       <div className='col' style={{ gap: 6 }}>
         {steps.map((text, i) => (
           <div
@@ -458,21 +460,8 @@ export function HowPaymentWorksCard({
             <span>{text}</span>
           </div>
         ))}
-        {/* audit-76 P2: dispute path lives outside the numbered
-            sequence — it's not a step everyone takes, just a
-            safety-net assurance. */}
-        <p
-          className='t-meta'
-          style={{
-            margin: '8px 0 0',
-            fontSize: 11,
-            color: 'var(--me-ink-3)',
-          }}
-        >
-          Dispute? Mintenance mediates free.
-        </p>
       </div>
-    </div>
+    </details>
   );
 }
 
@@ -490,6 +479,7 @@ export function QuickActionsList({
       label: 'Edit job description',
       Icon: Brush,
       href: `/jobs/${jobId}/edit`,
+      hide: status !== 'posted',
     },
     {
       label: 'Change scheduled date',
@@ -497,13 +487,10 @@ export function QuickActionsList({
       href: `/jobs/${jobId}/schedule`,
       hide: status !== 'assigned',
     },
-    {
-      label: 'Withdraw job posting',
-      Icon: X,
-      href: `/jobs/${jobId}/edit#withdraw`,
-      hide: status === 'completed' || status === 'cancelled',
-    },
   ].filter((x) => !x.hide);
+  const canDispute =
+    !hasDispute && ['in_progress', 'completed'].includes(status ?? '');
+  if (!items.length && !canDispute) return null;
 
   return (
     <>
@@ -514,9 +501,7 @@ export function QuickActionsList({
         Quick actions
       </div>
       <div className='col' style={{ gap: 6 }}>
-        {!hasDispute && ['in_progress', 'completed'].includes(status ?? '') && (
-          <OpenJobDispute jobId={jobId} label='Open a dispute' />
-        )}
+        {canDispute && <OpenJobDispute jobId={jobId} label='Open a dispute' />}
         {items.map((a, i) => (
           <Link
             key={i}

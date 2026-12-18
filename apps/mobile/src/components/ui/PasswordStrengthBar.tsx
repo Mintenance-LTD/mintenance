@@ -1,51 +1,71 @@
-import React, { useMemo } from 'react';
+import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
+import { getPasswordStrengthBreakdown } from '../../services/auth/validators';
 import { theme } from '../../theme';
 
 interface PasswordStrengthBarProps {
   password: string;
+  showGuidance?: boolean;
 }
 
-interface StrengthLevel {
-  label: string;
-  segments: number;
-  color: string;
-}
+export const PasswordStrengthBar: React.FC<PasswordStrengthBarProps> = ({
+  password,
+  showGuidance = false,
+}) => {
+  if (!password && !showGuidance) return null;
 
-function getStrength(password: string): StrengthLevel {
-  if (!password) return { label: '', segments: 0, color: theme.colors.border };
+  const breakdown = getPasswordStrengthBreakdown(password);
+  const rules = Object.values(breakdown);
+  const missing = [
+    !breakdown.hasMinLength && '8 characters',
+    !breakdown.hasUppercase && 'an uppercase letter',
+    !breakdown.hasLowercase && 'a lowercase letter',
+    !breakdown.hasNumber && 'a number',
+    !breakdown.hasSpecial && 'a symbol from @$!%*?&',
+  ].filter(Boolean);
+  const met = rules.filter(Boolean).length;
+  const complete = met === rules.length;
+  const color = complete ? theme.colors.primaryDark : theme.colors.primary;
 
-  let score = 0;
-  if (password.length >= 8) score++;
-  if (/[A-Z]/.test(password)) score++;
-  if (/[0-9]/.test(password)) score++;
-  if (/[^A-Za-z0-9]/.test(password)) score++;
-
-  if (score === 1) return { label: 'Weak', segments: 1, color: theme.colors.error };
-  if (score === 2) return { label: 'Fair', segments: 2, color: theme.colors.accent };
-  if (score === 3) return { label: 'Good', segments: 3, color: theme.colors.primary };
-  return { label: 'Strong', segments: 4, color: theme.colors.primaryDark };
-}
-
-export const PasswordStrengthBar: React.FC<PasswordStrengthBarProps> = ({ password }) => {
-  const strength = useMemo(() => getStrength(password), [password]);
-
-  if (!password) return null;
+  const status = complete
+    ? 'Format requirements met. We’ll check for breaches when you submit.'
+    : `${met} of ${rules.length} password requirements met`;
+  const hint = password
+    ? `Still needed — ${missing.join(', ')}`
+    : 'Use 8 or more characters with upper and lower case letters, a number and a symbol from @$!%*?&.';
 
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, showGuidance && styles.stationary]}>
       <View style={styles.segmentsRow}>
-        {[1, 2, 3, 4].map((seg) => (
+        {rules.map((_, index) => (
           <View
-            key={seg}
+            key={index}
             style={[
               styles.segment,
-              { backgroundColor: seg <= strength.segments ? strength.color : theme.colors.border },
+              { backgroundColor: index < met ? color : theme.colors.border },
             ]}
           />
         ))}
       </View>
-      <Text style={[styles.label, { color: strength.color }]}>{strength.label}</Text>
+      <Text
+        accessibilityLabel={status}
+        testID={
+          complete ? 'password-format-ready' : 'password-format-incomplete'
+        }
+        accessibilityLiveRegion='polite'
+        style={[styles.label, { color }]}
+      >
+        {status}
+      </Text>
+      {!complete && (
+        <Text
+          style={styles.hint}
+          accessibilityLabel={hint}
+          testID={password ? 'missing-password-requirements' : undefined}
+        >
+          {hint}
+        </Text>
+      )}
     </View>
   );
 };
@@ -55,6 +75,7 @@ const styles = StyleSheet.create({
     marginTop: 6,
     marginBottom: 4,
   },
+  stationary: { minHeight: 78, justifyContent: 'center' },
   segmentsRow: {
     flexDirection: 'row',
     gap: 4,
@@ -64,6 +85,12 @@ const styles = StyleSheet.create({
     flex: 1,
     height: 4,
     borderRadius: 2,
+  },
+  hint: {
+    fontSize: 13,
+    lineHeight: 18,
+    marginTop: 3,
+    color: theme.colors.textPrimary,
   },
   label: {
     fontSize: 12,

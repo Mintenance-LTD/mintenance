@@ -12,12 +12,16 @@ const m = vi.hoisted(() => ({
   verify: vi.fn(),
   breach: vi.fn(),
 }));
+vi.mock('bcryptjs', () => ({ default: { hash: async () => 'verifier' } }));
 vi.mock('@/lib/api/with-api-handler', () => ({
   withApiHandler: (_: unknown, handler: unknown) => handler,
 }));
 vi.mock('@/lib/api/supabaseServer', () => ({
   serverSupabase: {
-    rpc: m.rpc,
+    rpc: (name: string, args: unknown) =>
+      name === 'prepare_checked_password'
+        ? Promise.resolve({ data: 'Mw1!' + 'a'.repeat(64), error: null })
+        : m.rpc(name, args),
     from: () => ({ select: () => ({ eq: () => ({ single: m.snapshot }) }) }),
     auth: { admin: { getUserById: m.identity, updateUserById: m.update } },
   },
@@ -94,6 +98,9 @@ it('derives identity, records cleanup before provider mutation and confirms comp
   expect(m.rpc.mock.invocationCallOrder[1]).toBeGreaterThan(
     m.update.mock.invocationCallOrder[0]
   );
+  expect(m.update).toHaveBeenCalledWith(user.id, {
+    password: 'Mw1!' + 'a'.repeat(64),
+  });
   expect(m.signOut).toHaveBeenCalledWith({ scope: 'local' });
 });
 it('rejects another Auth identity before creating an operation', async () => {

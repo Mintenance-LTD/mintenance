@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { MotionDiv } from '@/components/ui/MotionDiv';
+import { ChartWithData } from '@/components/ui/ChartWithData';
 import { ChartSkeleton } from '@/components/ui/ChartSkeleton';
 import { RevenueTransactionsTable } from './components/RevenueTransactionsTable';
 // Dynamic imports for Tremor charts - lazy load heavy charting library
@@ -53,6 +54,11 @@ interface Transaction {
   jobTitle: string;
   status: 'completed' | 'pending' | 'failed';
 }
+
+const gbp = new Intl.NumberFormat('en-GB', {
+  style: 'currency',
+  currency: 'GBP',
+});
 
 interface RevenueData {
   revenueMetrics: {
@@ -195,7 +201,7 @@ export default function AdminRevenueDashboard2025() {
           <p className='text-red-600 mb-4'>{error}</p>
           <button
             onClick={() => window.location.reload()}
-            className='px-6 py-2 bg-emerald-600 text-white rounded-lg hover:bg-emerald-700'
+            className='px-6 py-2 bg-emerald-700 text-white rounded-lg hover:bg-emerald-700'
           >
             Retry
           </button>
@@ -284,7 +290,7 @@ export default function AdminRevenueDashboard2025() {
             <h3 className='text-3xl font-extrabold text-[#2a3439]'>
               {revenueMetrics.transactionCount.toLocaleString()}
             </h3>
-            <p className='text-xs text-[#717c82] mt-4'>
+            <p className='text-xs text-[#55636a] mt-4'>
               Avg: £{revenueMetrics.averageTransactionValue.toLocaleString()}
             </p>
           </div>
@@ -304,14 +310,15 @@ export default function AdminRevenueDashboard2025() {
             <h2 className='text-xl font-semibold text-gray-900'>
               Revenue Trends
             </h2>
-            <div className='flex items-center gap-2'>
+            <div className='flex flex-wrap items-center gap-2'>
               {(['7d', '30d', '90d', '1y'] as const).map((range) => (
                 <button
                   key={range}
+                  aria-pressed={timeRange === range}
                   onClick={() => setTimeRange(range)}
                   className={`px-4 py-2 rounded-lg font-medium transition-colors ${
                     timeRange === range
-                      ? 'bg-emerald-600 text-white'
+                      ? 'bg-emerald-800 text-white'
                       : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
                   }`}
                 >
@@ -324,19 +331,30 @@ export default function AdminRevenueDashboard2025() {
             </div>
           </div>
 
-          <AreaChart
-            data={revenueByMonth}
-            index='month'
-            categories={['revenue', 'fees', 'subscriptions']}
-            colors={['emerald', 'blue', 'amber']}
-            valueFormatter={(value) => `£${value.toLocaleString()}`}
-            showAnimation={true}
-            showLegend={true}
-            showGridLines={true}
-            showXAxis={true}
-            showYAxis={true}
-            className='h-80 mt-4'
-          />
+          <ChartWithData
+            title='Monthly revenue'
+            headers={['Month', 'Revenue', 'Fees', 'Subscriptions']}
+            rows={revenueByMonth.map((row) => [
+              row.month,
+              gbp.format(row.revenue),
+              gbp.format(row.fees),
+              gbp.format(row.subscriptions),
+            ])}
+          >
+            <AreaChart
+              data={revenueByMonth}
+              index='month'
+              categories={['revenue', 'fees', 'subscriptions']}
+              colors={['emerald', 'blue', 'amber']}
+              valueFormatter={(value) => `£${value.toLocaleString()}`}
+              showAnimation={true}
+              showLegend={true}
+              showGridLines={true}
+              showXAxis={true}
+              showYAxis={true}
+              className='h-80 mt-4'
+            />
+          </ChartWithData>
         </MotionDiv>
 
         {/* Charts Grid */}
@@ -351,15 +369,24 @@ export default function AdminRevenueDashboard2025() {
             <h2 className='text-xl font-semibold text-gray-900 mb-4'>
               Revenue by Category
             </h2>
-            <DonutChart
-              data={revenueByCategory}
-              category='amount'
-              index='category'
-              colors={['emerald', 'blue', 'amber', 'slate']}
-              valueFormatter={(value) => `£${value.toLocaleString()}`}
-              showAnimation={true}
-              className='h-64'
-            />
+            <ChartWithData
+              title='Revenue by category'
+              headers={['Category', 'Amount']}
+              rows={revenueByCategory.map((row) => [
+                row.category,
+                gbp.format(row.amount),
+              ])}
+            >
+              <DonutChart
+                data={revenueByCategory}
+                category='amount'
+                index='category'
+                colors={['emerald', 'blue', 'amber', 'slate']}
+                valueFormatter={(value) => `£${value.toLocaleString()}`}
+                showAnimation={true}
+                className='h-64'
+              />
+            </ChartWithData>
             <div className='mt-6 space-y-3'>
               {revenueByCategory.map((cat) => (
                 <div
@@ -390,17 +417,26 @@ export default function AdminRevenueDashboard2025() {
             <h2 className='text-xl font-semibold text-gray-900 mb-4'>
               Revenue by Trade
             </h2>
-            <BarChart
-              data={revenueByContractorType}
-              index='type'
-              categories={['revenue']}
-              colors={['emerald']}
-              valueFormatter={(value) => `£${value.toLocaleString()}`}
-              showAnimation={true}
-              showLegend={false}
-              showGridLines={true}
-              className='h-64'
-            />
+            <ChartWithData
+              title='Revenue by trade'
+              headers={['Trade', 'Revenue']}
+              rows={revenueByContractorType.map((row) => [
+                row.type,
+                gbp.format(row.revenue),
+              ])}
+            >
+              <BarChart
+                data={revenueByContractorType}
+                index='type'
+                categories={['revenue']}
+                colors={['emerald']}
+                valueFormatter={(value) => `£${value.toLocaleString()}`}
+                showAnimation={true}
+                showLegend={false}
+                showGridLines={true}
+                className='h-64'
+              />
+            </ChartWithData>
           </MotionDiv>
         </div>
 

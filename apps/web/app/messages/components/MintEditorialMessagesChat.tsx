@@ -7,7 +7,7 @@ import { MessagePhotoInput } from './MessagePhotoInput';
  * design-system/project/redesign-v2/homeowner-screens.jsx lines 354-403.
  *
  * Key differences from the legacy chat area:
- *   - Header right side adds Phone (btn-ghost) + "View bid" (btn-secondary)
+ *   - Header includes a job link and mobile conversation navigation
  *     buttons and a `Re: {job} · Verified · Gas Safe #####` sub-meta.
  *   - Body uses `var(--me-bg-2)` mint-tinted backdrop, not white.
  *   - Date separators ("Today · 11:14") between message clusters.
@@ -21,7 +21,7 @@ import { MessagePhotoInput } from './MessagePhotoInput';
 
 import React from 'react';
 import Image from 'next/image';
-import { Phone, Send, Shield, Loader2 } from 'lucide-react';
+import { ArrowLeft, Send, Shield, Loader2 } from 'lucide-react';
 
 interface Conversation {
   id: string;
@@ -67,6 +67,7 @@ interface Props {
    */
   viewJobHref?: string;
   viewJobLabel?: string;
+  onBack?: () => void;
   /**
    * Optional extra action slot rendered immediately to the right of
    * the View-job CTA. Contractors use this for Schedule / Send quote
@@ -140,7 +141,8 @@ export function MintEditorialMessagesChat({
   sending,
   isTyping = false,
   viewJobHref,
-  viewJobLabel = 'View bid',
+  viewJobLabel = 'Open job',
+  onBack,
   headerExtras,
 }: Props) {
   const groups = groupByDay(messages);
@@ -150,6 +152,7 @@ export function MintEditorialMessagesChat({
 
   return (
     <div
+      className='me-thread'
       style={{
         flex: 1,
         display: 'flex',
@@ -158,8 +161,14 @@ export function MintEditorialMessagesChat({
         minWidth: 0,
       }}
     >
+      {onBack && (
+        <button type='button' className='me-thread-back' onClick={onBack}>
+          <ArrowLeft size={16} aria-hidden /> Back to conversations
+        </button>
+      )}
       {/* Header */}
       <div
+        className='me-thread-heading'
         style={{
           padding: '14px 24px',
           background: 'var(--me-bg)',
@@ -198,13 +207,6 @@ export function MintEditorialMessagesChat({
           ) : null}
         </div>
         <div style={{ flex: 1 }} />
-        <button
-          type='button'
-          className='btn btn-ghost btn-sm'
-          aria-label='Call contractor'
-        >
-          <Phone size={14} strokeWidth={1.75} />
-        </button>
         {jobHref ? (
           <a href={jobHref} className='btn btn-secondary btn-sm'>
             {viewJobLabel}
@@ -215,6 +217,9 @@ export function MintEditorialMessagesChat({
 
       {/* Body */}
       <div
+        role='region'
+        aria-label='Conversation history'
+        tabIndex={0}
         style={{
           flex: 1,
           padding: 24,
@@ -375,6 +380,7 @@ export function MintEditorialMessagesChat({
 
       {/* Input */}
       <div
+        className='me-thread-compose'
         style={{
           padding: '14px 24px',
           background: 'var(--me-bg)',
@@ -401,11 +407,16 @@ export function MintEditorialMessagesChat({
           <input
             type='text'
             className='field'
+            aria-label='Message'
             placeholder={`Reply to ${conversation.otherUser.name.split(' ')[0]}…`}
             value={messageInput}
             onChange={(e) => onMessageInputChange(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === 'Enter' && !e.shiftKey) {
+              if (
+                e.key === 'Enter' &&
+                !e.shiftKey &&
+                !e.nativeEvent.isComposing
+              ) {
                 e.preventDefault();
                 onSendMessage();
               }

@@ -93,7 +93,7 @@ export function JobPhotoUpload({
         : 'Upload After Photos'
       : 'Photos Submitted';
   const subtitle = isBeforeMode
-    ? 'Take photos of the current damage before starting work'
+    ? 'Photograph the work area before you start.'
     : isAfterMode
       ? 'At least 3 accepted after photos are required, including a wide view. Plumbing, electrical and painting jobs also require a close-up. Select the view for each photo. Only photos accepted in the current completion cycle count towards the total.'
       : 'Before and after photos have been uploaded';
@@ -281,15 +281,14 @@ export function JobPhotoUpload({
       <div className='space-y-4'>
         {/* Header */}
         <div className='flex items-center gap-3'>
-          <Camera className='h-5 w-5 text-blue-600' />
+          <Camera className='h-6 w-6 shrink-0 self-start text-teal-800' />
           <div>
             <h3 className='text-lg font-semibold text-gray-900'>{title}</h3>
             <p className='text-sm text-gray-500'>{subtitle}</p>
             {!isCompleted && (
               <p className='text-sm text-gray-500'>
-                Choose up to 10 photos, at most 4 MB each. Files upload
-                individually. Use clear, well-lit photos of at least 800 × 600
-                pixels.
+                Up to 10 well-lit photos, 4 MB each. Use at least 800 × 600
+                pixels. Each file uploads separately.
               </p>
             )}
           </div>
@@ -337,17 +336,17 @@ export function JobPhotoUpload({
           <>
             <label
               htmlFor='photo-upload-input'
-              className='block cursor-pointer border-2 border-dashed border-gray-300 rounded-lg p-6 text-center hover:border-blue-400 transition-colors'
+              className='block cursor-pointer border-2 border-dashed border-teal-300 rounded-xl bg-teal-50/50 p-5 text-center hover:border-teal-700 focus-within:ring-2 focus-within:ring-teal-700 transition-colors'
             >
               <input
                 type='file'
                 multiple
                 accept='image/*'
-                capture='environment'
                 onChange={handleFileSelect}
-                className='hidden'
+                className='sr-only'
                 disabled={
                   !isReady ||
+                  isStarting ||
                   isUploading ||
                   isSubmittingRework ||
                   rework.loading ||
@@ -355,9 +354,9 @@ export function JobPhotoUpload({
                 }
                 id='photo-upload-input'
               />
-              <Upload className='h-8 w-8 mx-auto text-gray-400 mb-2' />
+              <Upload className='h-7 w-7 mx-auto text-teal-700 mb-2' />
               <p className='text-sm text-gray-600'>
-                Tap to take a photo or select from gallery
+                Choose photos from your device
               </p>
             </label>
 
@@ -373,7 +372,7 @@ export function JobPhotoUpload({
                     the work and close-ups of the finished details.
                   </p>
                 )}
-                <div className='grid grid-cols-3 gap-3'>
+                <div className='grid grid-cols-[repeat(auto-fit,minmax(min(100%,135px),1fr))] gap-3'>
                   {previewUrls.map((url, i) => (
                     <div key={url}>
                       <div className='relative group h-24'>
@@ -386,8 +385,10 @@ export function JobPhotoUpload({
                         <button
                           onClick={() => removePending(i)}
                           aria-label={`Remove photo ${i + 1}`}
-                          disabled={isUploading || isSubmittingRework}
-                          className='absolute top-1 right-1 bg-red-500 text-white rounded-full p-1 opacity-0 group-hover:opacity-100 transition-opacity'
+                          disabled={
+                            isStarting || isUploading || isSubmittingRework
+                          }
+                          className='absolute top-1 right-1 flex h-11 w-11 items-center justify-center bg-slate-900/85 text-white rounded-full hover:bg-red-700 focus-visible:ring-2 focus-visible:ring-white'
                         >
                           <X className='h-3 w-3' />
                         </button>
@@ -398,7 +399,9 @@ export function JobPhotoUpload({
                           <select
                             aria-label={`Photo ${i + 1} angle`}
                             value={pendingAngles[i]}
-                            disabled={isUploading || isSubmittingRework}
+                            disabled={
+                              isStarting || isUploading || isSubmittingRework
+                            }
                             onChange={(event) => {
                               const value = event.target.value;
                               if (value === 'wide' || value === 'close-up') {
@@ -421,7 +424,7 @@ export function JobPhotoUpload({
                 </div>
                 <Button
                   onClick={handleUpload}
-                  disabled={isUploading || isSubmittingRework}
+                  disabled={isStarting || isUploading || isSubmittingRework}
                   className='w-full mt-3'
                   size='md'
                 >
@@ -461,7 +464,13 @@ export function JobPhotoUpload({
             {isBeforeMode && (
               <Button
                 onClick={handleStartJob}
-                disabled={!isReady || !canStartJob || isStarting}
+                disabled={
+                  !isReady ||
+                  !canStartJob ||
+                  isStarting ||
+                  isUploading ||
+                  isSubmittingRework
+                }
                 variant='primary'
                 className='w-full'
                 size='lg'

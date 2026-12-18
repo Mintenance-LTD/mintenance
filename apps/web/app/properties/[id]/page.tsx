@@ -71,6 +71,7 @@ export default async function PropertyDetailPage({
       id,
       title,
       status,
+      archived_at,
       budget,
       created_at,
       category,
@@ -86,19 +87,18 @@ export default async function PropertyDetailPage({
     )
     .eq('homeowner_id', property.owner_id)
     .eq('property_id', resolvedParams.id)
+    .is('deleted_at', null)
     .order('created_at', { ascending: false });
 
   if (jobsError) throw new Error('Unable to load property jobs. Please retry.');
 
-  // Calculate stats. The property grid (/properties) counts any job
-  // not yet completed as "active" (posted + assigned + in_progress).
-  // The detail page used to only match 'in_progress', so a homeowner
-  // with 8 open jobs against a property saw "8 Active Jobs" on the
-  // grid and "Active: 0" on the same property's detail page. Aligned.
+  // Archived records remain visible in history, outside the open work count.
   const completedJobs =
     jobs?.filter((job) => job.status === 'completed').length || 0;
   const activeJobs =
-    jobs?.filter((job) => isOpenPropertyJob(job.status || '')).length || 0;
+    jobs?.filter(
+      (job) => !job.archived_at && isOpenPropertyJob(job.status || '')
+    ).length || 0;
   const totalSpent =
     jobs?.reduce((sum, job) => {
       if (job.status === 'completed') {
@@ -114,6 +114,7 @@ export default async function PropertyDetailPage({
 
   // Format property data
   const formattedProperty = {
+    portfolioLinked: Boolean(property.org_id),
     id: property.id,
     name: property.property_name || 'My Property',
     address: property.address || '',
@@ -181,6 +182,7 @@ export default async function PropertyDetailPage({
       id: job.id,
       title: job.title,
       status: job.status,
+      archived: Boolean(job.archived_at),
       contractor,
       contractorId: acceptedBid?.contractor_id ?? null,
       amount: parseFloat(job.budget) || 0,
@@ -217,11 +219,14 @@ export default async function PropertyDetailPage({
           user.role === 'homeowner' &&
           PropertyTeamService.canPerform(access.role, 'create_job')
         }
-        jobs={formattedJobs.filter((job) => job.status !== 'draft').map(({ id, title, status }) => ({
-          id,
-          title,
-          status,
-        }))}
+        jobs={formattedJobs
+          .filter((job) => job.status !== 'draft')
+          .map(({ id, title, status, archived }) => ({
+            archived,
+            id,
+            title,
+            status,
+          }))}
         schedules={schedules}
         certificates={certificates || []}
       />

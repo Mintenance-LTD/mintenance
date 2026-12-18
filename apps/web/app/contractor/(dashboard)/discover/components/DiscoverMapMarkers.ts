@@ -439,8 +439,8 @@ function buildJobCardContent(job: MapJob): HTMLDivElement {
   details.append(
     createMapElement(
       'p',
-      'font-weight: bold; color: #14b8a6; margin: 0; font-size: 18px;',
-      `£${Number(job.budget).toLocaleString()}`
+      'font-weight: bold; color: #125e52; margin: 0; font-size: 18px;',
+      'Quote your own price'
     )
   );
   details.append(
@@ -476,7 +476,7 @@ function buildJobCardContent(job: MapJob): HTMLDivElement {
   }
   const link = createMapElement(
     'a',
-    'display: block; text-align: center; text-decoration: none; background: #14b8a6; color: white; padding: 10px 16px; border-radius: 6px; font-weight: 600; font-size: 14px;',
+    'display: block; text-align: center; text-decoration: none; background: #125e52; color: white; padding: 10px 16px; border-radius: 6px; font-weight: 600; font-size: 14px;',
     'View Details'
   );
   link.href = `/contractor/bid/${encodeURIComponent(job.id)}/details`;

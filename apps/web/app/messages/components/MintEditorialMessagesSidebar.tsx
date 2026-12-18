@@ -90,6 +90,7 @@ export function MintEditorialMessagesSidebar({
 
   return (
     <div
+      className='me-thread-list'
       style={{
         width: 320,
         borderRight: '1px solid var(--me-line)',

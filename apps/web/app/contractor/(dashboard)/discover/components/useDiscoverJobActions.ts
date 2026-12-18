@@ -21,11 +21,15 @@ export function useDiscoverJobActions() {
 
   useEffect(() => {
     fetch('/api/contractor/saved-jobs')
-      .then((r) => r.json())
+      .then((r) => {
+        if (!r.ok) throw new Error('Saved jobs unavailable');
+        return r.json();
+      })
       .then((d) => setSavedJobIds(new Set<string>(d.jobIds || [])))
-      .catch((err) =>
-        logger.error('Error loading saved jobs', err, { service: 'ui' })
-      )
+      .catch((err) => {
+        toast.error('Could not load saved jobs. Refresh to retry.');
+        logger.error('Error loading saved jobs', err, { service: 'ui' });
+      })
       .finally(() => setLoadingSavedJobs(false));
   }, []);
 
@@ -71,9 +75,8 @@ export function useDiscoverJobActions() {
     setSkippedJobIds((prev) => new Set(prev).add(jobId));
   };
 
-  /** "Review again" — clear both local sets so skipped jobs reappear. */
+  /** "Review again" — only restore skips. Saved jobs are persisted separately. */
   const resetReviewed = () => {
-    setSavedJobIds(new Set());
     setSkippedJobIds(new Set());
   };
 

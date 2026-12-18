@@ -78,6 +78,7 @@ const fieldErrorStyle: React.CSSProperties = {
 export default function ResetPasswordPage() {
   const router = useRouter();
   const searchParams = useSearchParams();
+  const [loginPath, setLoginPath] = React.useState('/login');
   const { csrfToken, loading: csrfLoading } = useCSRF();
   const [accessToken, setAccessToken] = React.useState('');
   const [refreshToken, setRefreshToken] = React.useState('');
@@ -130,6 +131,12 @@ export default function ResetPasswordPage() {
     }
   }, [searchParams]);
 
+  useEffect(() => {
+    if (submitStatus !== 'success') return;
+    const timer = setTimeout(() => router.replace(loginPath), 2000);
+    return () => clearTimeout(timer);
+  }, [submitStatus, router, loginPath]);
+
   const onSubmit = async (data: ResetPasswordFormData) => {
     if (!accessToken || !refreshToken) {
       setErrorMessage(
@@ -173,10 +180,10 @@ export default function ResetPasswordPage() {
         );
       }
 
+      setLoginPath(
+        responseData.loginPath === '/admin/login' ? '/admin/login' : '/login'
+      );
       setSubmitStatus('success');
-      setTimeout(() => {
-        router.push('/login');
-      }, 2000);
     } catch (error) {
       setErrorMessage(
         error instanceof Error
@@ -270,6 +277,16 @@ export default function ResetPasswordPage() {
               >
                 Your password has been updated. Redirecting you to sign in…
               </p>
+              <Link
+                href={loginPath}
+                style={{
+                  display: 'inline-block',
+                  marginTop: 16,
+                  textDecoration: 'underline',
+                }}
+              >
+                {loginPath === '/admin/login' ? 'Admin sign in' : 'Sign in now'}
+              </Link>
             </div>
           ) : (
             <>
@@ -280,8 +297,7 @@ export default function ResetPasswordPage() {
                 className='t-body'
                 style={{ marginBottom: 22, color: 'var(--me-ink-2)' }}
               >
-                Your new password must be different from previously used
-                passwords.
+                Use a unique password that you haven’t used elsewhere.
               </p>
 
               {submitStatus === 'error' && errorMessage && (
@@ -414,7 +430,7 @@ export default function ResetPasswordPage() {
                     !refreshToken
                   }
                 >
-                  {isSubmitting ? 'Resetting password…' : 'Reset password'}
+                  {isSubmitting ? 'Saving password…' : 'Reset password'}
                 </button>
               </form>
 

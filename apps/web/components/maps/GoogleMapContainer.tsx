@@ -16,6 +16,7 @@ interface GoogleMapContainerProps {
   center: { lat: number; lng: number };
   zoom?: number;
   onMapLoad?: (map: google.maps.Map) => void;
+  onMapError?: () => void;
   className?: string;
   style?: React.CSSProperties;
   children?: React.ReactNode;
@@ -50,6 +51,7 @@ function GoogleMapContent({
   center,
   zoom = 10,
   onMapLoad,
+  onMapError,
   className,
   style,
   children,
@@ -181,6 +183,10 @@ function GoogleMapContent({
       script?.removeEventListener('error', fail);
     };
   }, [center.lat, center.lng, zoom, onMapLoad, attempt]);
+
+  useEffect(() => {
+    if (error) onMapError?.();
+  }, [error, onMapError]);
 
   if (error) {
     return (

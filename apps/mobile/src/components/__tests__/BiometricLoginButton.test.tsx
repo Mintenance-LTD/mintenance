@@ -1,6 +1,6 @@
 // Mock expo dependencies first
 import React from 'react';
-import { render, fireEvent, waitFor } from '@testing-library/react-native';
+import { act, render, fireEvent, waitFor } from '@testing-library/react-native';
 import { Alert } from 'react-native';
 import BiometricLoginButton from '../BiometricLoginButton';
 import { BiometricService } from '../../services/BiometricService';
@@ -364,21 +364,18 @@ describe('BiometricLoginButton Component', () => {
     });
 
     it('should reset loading state after successful authentication', async () => {
-      mockSignInWithBiometrics.mockResolvedValue(undefined);
-
-      const { getByText, queryByText } = render(<BiometricLoginButton />);
-
-      await waitFor(() => {
-        expect(getByText('Use Fingerprint')).toBeTruthy();
+      let finish!: () => void;
+      const authentication = new Promise<void>((resolve) => { finish = resolve; });
+      mockSignInWithBiometrics.mockReturnValueOnce(authentication);
+      const { findByText, getByText, queryByText } = render(<BiometricLoginButton />);
+      fireEvent.press(await findByText('Use Fingerprint'));
+      expect(getByText('Authenticating...')).toBeTruthy();
+      await act(async () => {
+        finish();
+        await authentication;
       });
-
-      const button = getByText('Use Fingerprint');
-      fireEvent.press(button);
-
-      await waitFor(() => {
-        expect(queryByText('Authenticating...')).toBeNull();
-        expect(getByText('Use Fingerprint')).toBeTruthy();
-      });
+      expect(queryByText('Authenticating...')).toBeNull();
+      expect(getByText('Use Fingerprint')).toBeTruthy();
     });
   });
 

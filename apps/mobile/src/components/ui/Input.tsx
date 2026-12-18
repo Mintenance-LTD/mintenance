@@ -1,4 +1,4 @@
-import React, { forwardRef } from 'react';
+import React, { forwardRef, useState } from 'react';
 import {
   View,
   Text,
@@ -20,6 +20,7 @@ interface InputProps extends TextInputProps {
   label?: string;
   leftIcon?: string;
   rightIcon?: string;
+  rightIconAccessibilityLabel?: string;
   onRightIconPress?: () => void;
   size?: string;
   fullWidth?: boolean;
@@ -38,13 +39,13 @@ const MINT_FIELD = {
   borderColor: me.line,
   backgroundColor: me.surface,
   color: me.ink,
-  placeholderTextColor: me.ink4,
+  placeholderTextColor: me.ink2,
 };
 const MINT_FIELD_ERROR = {
   borderColor: me.errFg,
   backgroundColor: me.errBg,
   color: me.ink,
-  placeholderTextColor: me.ink4,
+  placeholderTextColor: me.ink2,
 };
 
 const VARIANT_STYLES: Record<
@@ -97,6 +98,7 @@ export const Input = forwardRef<TextInput, InputProps>(
       label,
       leftIcon,
       rightIcon,
+      rightIconAccessibilityLabel,
       onRightIconPress,
       size,
       fullWidth,
@@ -108,6 +110,7 @@ export const Input = forwardRef<TextInput, InputProps>(
     },
     ref
   ) => {
+    const [focused, setFocused] = useState(false);
     const hasError = !!errorText;
     const v = mint
       ? hasError
@@ -121,7 +124,9 @@ export const Input = forwardRef<TextInput, InputProps>(
         ? me.errFg
         : theme.colors.error
       : mint
-        ? me.ink3
+        ? focused
+          ? me.brand2
+          : me.ink2
         : theme.colors.textTertiary;
     return (
       <View style={containerStyle}>
@@ -130,6 +135,7 @@ export const Input = forwardRef<TextInput, InputProps>(
             styles.container,
             mint && { borderRadius: me.radius.input },
             { borderColor: v.borderColor, backgroundColor: v.backgroundColor },
+            focused && mint && !hasError && styles.focused,
           ]}
         >
           {leftIcon ? (
@@ -142,17 +148,28 @@ export const Input = forwardRef<TextInput, InputProps>(
           ) : null}
           <TextInput
             ref={ref}
+            accessibilityLabel={label}
             style={[styles.input, { color: v.color }, style]}
             placeholderTextColor={v.placeholderTextColor}
             {...props}
+            onFocus={(event) => {
+              setFocused(true);
+              props.onFocus?.(event);
+            }}
+            onBlur={(event) => {
+              setFocused(false);
+              props.onBlur?.(event);
+            }}
           />
           {rightIcon ? (
             onRightIconPress ? (
               <TouchableOpacity
                 onPress={onRightIconPress}
-                style={styles.rightIcon}
+                style={styles.rightAction}
                 accessibilityRole='button'
-                accessibilityLabel={`${rightIcon} button`}
+                accessibilityLabel={
+                  rightIconAccessibilityLabel ?? `${rightIcon} button`
+                }
                 hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
               >
                 <Ionicons
@@ -181,6 +198,8 @@ export const Input = forwardRef<TextInput, InputProps>(
   }
 );
 
+Input.displayName = 'Input';
+
 const styles = StyleSheet.create({
   container: {
     flexDirection: 'row',
@@ -188,8 +207,9 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderRadius: 12,
     paddingHorizontal: 16,
-    height: 52,
+    minHeight: 52,
   },
+  focused: { borderColor: me.brand2, backgroundColor: me.bg },
   input: {
     flex: 1,
     fontSize: 15,
@@ -197,6 +217,13 @@ const styles = StyleSheet.create({
   },
   leftIcon: {
     marginRight: 10,
+  },
+  rightAction: {
+    minHeight: 44,
+    minWidth: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: -10,
   },
   rightIcon: {
     marginLeft: 10,

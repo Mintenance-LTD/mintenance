@@ -14,17 +14,23 @@ export const metadata: Metadata = {
 
 function ReportInboxNavigation() {
   return (
-    <aside aria-label='Tenant report inbox scope' className='m-6 text-sm'>
+    <aside
+      aria-label='Tenant report inbox scope'
+      className='mx-auto mb-6 max-w-[960px] rounded-2xl border border-emerald-950/10 bg-white px-5 py-4 text-sm text-slate-600'
+    >
       <p>
-        This inbox shows reports from links you own. To pick up work on
-        properties shared with you, use the maintenance action queue.
+        This inbox shows reports from links you own. For shared properties, use
+        the team action queue.
       </p>
       <div className='mt-2 flex flex-wrap gap-4'>
-        <Link className='font-semibold underline' href='/properties/work-queue'>
+        <Link
+          className='inline-flex items-center gap-2 font-semibold text-emerald-800 hover:underline'
+          href='/properties/work-queue'
+        >
           Open team action queue
         </Link>
         <Link
-          className='font-semibold text-red-700 underline'
+          className='font-semibold text-red-800 hover:underline'
           href='/maintenance/emergencies'
         >
           Review emergency acknowledgments

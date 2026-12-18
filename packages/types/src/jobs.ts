@@ -5,6 +5,8 @@ export interface Job {
   id: string;
   title: string;
   description: string;
+  /** Human-readable, marketplace-safe notes selected by the job endpoint. */
+  public_instructions?: string[];
   location: string | Record<string, unknown>; // JSONB in DB, string in some UI contexts
   homeowner_id: string; // Database field (snake_case)
   /** Server-managed landlord/agent payer for tenancy jobs. */

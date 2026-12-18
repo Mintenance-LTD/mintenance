@@ -8,7 +8,7 @@ import type { ReviewLabels } from '@/lib/services/building-surveyor/evaluation/r
 
 interface ReviewSource {
   sourceFingerprint: string;
-  images: Array<{ id: string; imageIndex: number; url: string }>;
+  images: Array<{ id: string; imageIndex: number; url: string | null }>;
   reviews: Array<{
     id: string;
     created_at: string;
@@ -31,6 +31,7 @@ export function ExpertReviewForm({ assessmentId }: { assessmentId: string }) {
   const [source, setSource] = useState<ReviewSource | null>(null);
   const [labels, setLabels] = useState<ReviewLabels>(initialLabels);
   const [evidenceChosen, setEvidenceChosen] = useState(false);
+  const [failedImages, setFailedImages] = useState<string[]>([]);
   const [photos, setPhotos] = useState<string[]>([]);
   const [notes, setNotes] = useState('');
   const [expertise, setExpertise] = useState('');
@@ -45,6 +46,7 @@ export function ExpertReviewForm({ assessmentId }: { assessmentId: string }) {
     setLabels(initialLabels);
     setEvidenceChosen(false);
     setPhotos([]);
+    setFailedImages([]);
     setNotes('');
     setConfirmed(false);
     fetch(`/api/admin/building-assessments/${assessmentId}/expert-review`, {
@@ -152,7 +154,18 @@ export function ExpertReviewForm({ assessmentId }: { assessmentId: string }) {
         </Button>
       ) : (
         <>
-          {source.images.length === 0 ? (
+          {source.images.length > 0 &&
+          source.images.every((image) => !image.url) ? (
+            <div className='space-y-3'>
+              <p role='status'>
+                The source photos could not be loaded. You can only save a
+                review after inspecting a photo.
+              </p>
+              <Button variant='outline' onClick={() => setReload((v) => v + 1)}>
+                Reload review evidence
+              </Button>
+            </div>
+          ) : source.images.length === 0 ? (
             <p>
               No source photos are available. A reference review cannot be
               saved.
@@ -163,38 +176,72 @@ export function ExpertReviewForm({ assessmentId }: { assessmentId: string }) {
                 <legend className='font-medium'>
                   Select the photos you inspected
                 </legend>
-                <div className='grid grid-cols-2 gap-3'>
-                  {source.images.map((image, index) => (
-                    <label key={image.id} className='border rounded p-2'>
-                      <a
-                        href={image.url}
-                        target='_blank'
-                        rel='noreferrer'
-                        className='underline'
+                <div className='grid grid-cols-1 gap-3 sm:grid-cols-2'>
+                  {source.images.map((image, index) =>
+                    !image.url ? (
+                      <div
+                        key={image.id}
+                        role='status'
+                        className='rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950'
                       >
-                        Open photo {index + 1}
-                      </a>
-                      {/* Signed storage URLs are renewed by the admin endpoint. */}
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img
-                        src={image.url}
-                        alt={`Assessment source photo ${index + 1}`}
-                        className='h-40 w-full object-contain'
-                      />
-                      <input
-                        type='checkbox'
-                        checked={photos.includes(image.id)}
-                        onChange={(e) =>
-                          setPhotos((old) =>
-                            e.target.checked
-                              ? [...old, image.id]
-                              : old.filter((id) => id !== image.id)
-                          )
-                        }
-                      />{' '}
-                      Inspected photo {index + 1}
-                    </label>
-                  ))}
+                        Photo {index + 1} is unavailable. It cannot be marked as
+                        inspected.
+                      </div>
+                    ) : (
+                      <div
+                        key={image.id}
+                        className='min-w-0 border rounded p-2'
+                      >
+                        <a
+                          href={image.url}
+                          target='_blank'
+                          rel='noreferrer'
+                          className='underline'
+                        >
+                          Open photo {index + 1}
+                        </a>
+                        {failedImages.includes(image.id) ? (
+                          <p
+                            role='status'
+                            className='my-3 text-sm text-amber-900'
+                          >
+                            Preview unavailable. Open the original photo in a
+                            new tab to check it before marking it inspected.
+                          </p>
+                        ) : (
+                          <>
+                            {/* Signed storage URLs are renewed by the admin endpoint. */}
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img
+                              src={image.url}
+                              onError={() =>
+                                setFailedImages((previous) => [
+                                  ...previous,
+                                  image.id,
+                                ])
+                              }
+                              alt={`Assessment source photo ${index + 1}`}
+                              className='h-40 w-full object-contain'
+                            />
+                          </>
+                        )}
+                        <label>
+                          <input
+                            type='checkbox'
+                            checked={photos.includes(image.id)}
+                            onChange={(e) =>
+                              setPhotos((old) =>
+                                e.target.checked
+                                  ? [...old, image.id]
+                                  : old.filter((id) => id !== image.id)
+                              )
+                            }
+                          />{' '}
+                          Inspected photo {index + 1}
+                        </label>
+                      </div>
+                    )
+                  )}
                 </div>
               </fieldset>
               <label className='block'>

@@ -24,6 +24,8 @@ import {
   PoundSterling,
   FolderOpen,
   Pencil,
+  Bell,
+  CircleHelp,
 } from 'lucide-react';
 
 type ContractorSummary = {
@@ -208,6 +210,8 @@ export function useLayoutState(
           // homeowner page and rendered the wrong account UX for
           // contractors landing here from the sidebar.
           { label: 'Settings', href: '/contractor/settings', icon: Settings },
+          { label: 'Help', href: '/account/help', icon: CircleHelp },
+          { label: 'Notifications', href: '/notifications', icon: Bell },
         ],
       },
     ],
@@ -257,6 +261,10 @@ export function useLayoutState(
       '/contractor/verification': 'Verification',
       '/contractor/documents': 'Documents',
       '/contractor/notifications': 'Notifications',
+      '/notifications': 'Notifications',
+      '/settings/notifications': 'Notification settings',
+      '/account/help': 'Account help',
+      '/agency-work': 'Private work orders',
       '/contractor/bid': 'Submit a Bid',
       '/contractor/expenses': 'Expenses',
       '/contractor/subscription': 'Subscription',

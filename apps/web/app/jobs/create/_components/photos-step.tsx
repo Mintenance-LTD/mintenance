@@ -227,12 +227,10 @@ function AssessmentResults({
         <div style={{ flex: 1 }}>
           <h3 className='t-h4'>Building damage assessment</h3>
           <p style={{ margin: 0, fontSize: 13, color: 'var(--me-ink-2)' }}>
-            AI-powered analysis complete
+            Review these suggestions before posting. A photo cannot confirm
+            the cause or safety of a problem.
           </p>
         </div>
-        <span className='badge badge-brand'>
-          {assessment.damageAssessment.confidence}% confidence
-        </span>
       </div>
 
       <div
@@ -243,11 +241,11 @@ function AssessmentResults({
         }}
       >
         <InfoTile
-          label='Damage type'
-          value={assessment.damageAssessment.damageType}
+          label='Possible damage'
+          value={assessment.damageAssessment.damageType.replace(/_/g, ' ')}
         />
         <InfoTile
-          label='Severity'
+          label='Suggested severity'
           value={assessment.damageAssessment.severity}
         />
 
@@ -280,7 +278,7 @@ function AssessmentResults({
                   color: 'var(--me-err-fg)',
                 }}
               >
-                Safety hazards detected
+                Possible safety concerns
               </span>
             </div>
             <div

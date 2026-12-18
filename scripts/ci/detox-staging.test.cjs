@@ -10,14 +10,17 @@ const { runAcceptance } = require('../../apps/mobile/e2e/with-fixtures.cjs');
 
 test('Node can load every Detox suite with the real Jest transform before building devices', () => {
   // Collect test definitions only. Never run the device actions outside Detox.
-  // Use roots + a relative regex because absolute Jest globs omit hidden worktrees.
   const mobile = path.resolve(__dirname, '../../apps/mobile');
   const e2e = path.join(mobile, 'e2e');
-  const { transform } = require('../../apps/mobile/e2e/jest.config.js');
+  const {
+    roots,
+    testMatch,
+    transform,
+  } = require('../../apps/mobile/e2e/jest.config.js');
   const config = {
     rootDir: mobile,
-    roots: ['<rootDir>/e2e'],
-    testRegex: '[.]test[.](ts|js)$',
+    roots,
+    testMatch,
     transform,
     testEnvironment: 'node',
   };
@@ -98,6 +101,33 @@ test('keychain isolation is restricted to the selected hosted QA simulator', () 
   );
 });
 
+test('photo fixtures fail closed on missing credentials or shared payment logins', () => {
+  const { require: loadTs } = require('tsx/cjs/api');
+  const { fixtureLogin } = loadTs(
+    '../../apps/mobile/e2e/helpers.ts',
+    __filename
+  );
+  for (const role of ['HOMEOWNER', 'CONTRACTOR']) {
+    const env = {
+      ['MOBILE_E2E_' + role + '_EMAIL']: 'pay@example.test',
+      ['MOBILE_E2E_' + role + '_PASSWORD']: 'pay-only',
+    };
+    assert.throws(
+      () => fixtureLogin(role, 'photos', env),
+      /Missing staging fixture/
+    );
+    env['MOBILE_E2E_PHOTO_' + role + '_PASSWORD'] = 'image-only';
+    env['MOBILE_E2E_PHOTO_' + role + '_EMAIL'] = ' PAY@example.test ';
+    assert.throws(() => fixtureLogin(role, 'photos', env), /separate/);
+    env['MOBILE_E2E_PHOTO_' + role + '_EMAIL'] = 'image@example.test';
+    assert.equal(fixtureLogin(role, 'standard', env).email, 'pay@example.test');
+    assert.deepEqual(fixtureLogin(role, 'photos', env), {
+      email: 'image@example.test',
+      password: 'image-only',
+    });
+  }
+});
+
 test('a fresh session defers optional prompts and requires the right dashboard', async (t) => {
   // Model the visible surface for each step without using a device or network.
   const { require: loadTs } = require('tsx/cjs/api');
@@ -109,16 +139,27 @@ test('a fresh session defers optional prompts and requires the right dashboard',
     const next = state.prompts[0];
     if (value instanceof RegExp) return next && value.test(next);
     if (value === 'Not Now') return next === value;
-    if (value === 'home-screen' || value === state.roleAction) return !next;
+    if (
+      value === 'home-screen' ||
+      value === 'dashboard-heading' ||
+      value === state.roleAction
+    )
+      return !next;
     return [
       'Sign in to an existing account',
       'login-screen',
+      'email-input',
+      'password-input',
       'login-submit',
     ].includes(value);
   };
   const globals = {
     device: { getPlatform: () => 'ios', disableSynchronization() {} },
-    by: { id: match, text: match, label: match },
+    by: {
+      id: (id) => (id === 'tab-primary-action' ? state.roleAction : id),
+      text: match,
+      label: match,
+    },
     element: (value) => ({
       value,
       clearText() {},
@@ -137,6 +178,17 @@ test('a fresh session defers optional prompts and requires the right dashboard',
       },
     }),
     waitFor: ({ value }) => ({
+      toHaveLabel: (label) => ({
+        withTimeout() {
+          if (label !== value) throw new Error('Unexpected action label');
+        },
+      }),
+      toExist: () => ({
+        withTimeout() {
+          if (!visible(value) && value !== 'home-screen')
+            throw new Error('Private matcher details');
+        },
+      }),
       toBeVisible: () => ({
         withTimeout() {
           if (!visible(value)) throw new Error('Not visible: ' + value);
@@ -153,9 +205,15 @@ test('a fresh session defers optional prompts and requires the right dashboard',
         : delete global[key]
     );
   }
-  const { loginAsHomeowner } = loadTs(
+  const { loginAsHomeowner, visibleControls } = loadTs(
     '../../apps/mobile/e2e/helpers.ts',
     __filename
+  );
+  assert.deepEqual(
+    visibleControls(
+      '<View id="home-screen" text="private@example.test, sensitive text"/>'
+    ),
+    ['home-screen']
   );
   const originalEnv = process.env;
   process.env = {
@@ -189,10 +247,52 @@ test('a fresh session defers optional prompts and requires the right dashboard',
   let clock = 0;
   t.mock.method(Date, 'now', () => (clock += 10000));
   state.roleAction = 'Find jobs';
-  await assert.rejects(loginAsHomeowner(), /Not visible: Post a job/);
+  await assert.rejects(loginAsHomeowner(), /Unexpected action label/);
+  const reports = () =>
+    console.info.mock.calls.map(({ arguments: args }) => args.join(' '));
+  assert.ok(
+    reports().includes('First launch marker: primary-action (visible)')
+  );
   state.prompts = ['Enable'];
-  await assert.rejects(loginAsHomeowner(), /Not visible: home-screen/);
+  await assert.rejects(loginAsHomeowner(), /Not visible: dashboard-heading/);
+  assert.ok(
+    reports().includes('First launch marker: home-screen (mounted only)')
+  );
+  assert.doesNotMatch(reports().join(' '), /Private matcher|synthetic/);
   assert.deepEqual(selected, prompts);
+});
+
+test('tab badges and card titles select the intended native control', async (t) => {
+  const { require: loadTs } = require('tsx/cjs/api');
+  const { tabButton, expectAssignedJob } = loadTs(
+    '../../apps/mobile/e2e/helpers.ts',
+    __filename
+  );
+  const identity = (value) => value;
+  t.after(() => {
+    for (const key of ['by', 'element', 'waitFor']) delete global[key];
+  });
+  global.by = { label: identity, id: identity };
+  global.element = identity;
+  global.waitFor = () => ({
+    toExist: () => ({ withTimeout() {} }),
+    toBeVisible: () => ({ whileElement: () => ({ scroll() {} }) }),
+  });
+  for (const tab of ['Profile', 'Messages']) {
+    const matcher = tabButton(tab);
+    assert.match(tab + ' tab', matcher);
+    assert.match(tab + ' tab, 14 unread', matcher);
+    assert.doesNotMatch(tab + ' tab, something else', matcher);
+  }
+  for (const [kind, title] of [
+    ['standard', '[QA] Staging kitchen tap repair'],
+    ['photos', '[QA] Photo workflow'],
+  ]) {
+    const card = await expectAssignedJob(kind);
+    assert.match(title + ', Test location', card);
+    assert.doesNotMatch(title, card);
+    assert.doesNotMatch(title + ' copy, Test location', card);
+  }
 });
 
 test('public diagnostics cannot turn a missing signed-in suite green', (t) => {
@@ -216,6 +316,23 @@ test('public diagnostics cannot turn a missing signed-in suite green', (t) => {
   );
   assert.equal(runAcceptance(args, fixtures, run), 0);
   assert.deepEqual(run.mock.calls[1].arguments[1], ['detox', 'test']);
+  const full = { ...fixtures, MOBILE_E2E_AUTH_FIRST: '1' };
+  const failed = t.mock.fn(() => ({ status: 1 }));
+  assert.equal(runAcceptance(args, full, failed), 1);
+  assert.equal(failed.mock.callCount(), 1);
+  assert.equal(runAcceptance(args, full, run), 0);
+  assert.deepEqual(
+    run.mock.calls.slice(2).map((c) => c.arguments[1].at(-1)),
+    [
+      '--testPathPattern=/auth[.]test[.]ts$',
+      '--testPathIgnorePatterns=/auth[.]test[.]ts$',
+    ]
+  );
+  const partial = t.mock.fn(() => ({
+    status: partial.mock.callCount() === 0 ? 0 : 1,
+  }));
+  assert.equal(runAcceptance(args, full, partial), 1);
+  assert.equal(partial.mock.callCount(), 2);
   assert.equal(
     runAcceptance(args, fixtures, () => ({ status: 2 })),
     2
@@ -241,7 +358,20 @@ test('both device jobs select embedded staging builds with the same relay', () =
     ['ios', workflow.jobs['e2e-ios']],
   ]) {
     const { env, steps } = job;
-    for (const role of ['HOMEOWNER', 'CONTRACTOR']) {
+    assert.ok(
+      !steps.some((step) => step.with?.path?.includes('mobile/artifacts'))
+    );
+    if (platform === 'ios') {
+      const boot = steps.findIndex((step) =>
+        step.run?.includes('simctl bootstatus')
+      );
+      const test = steps.findIndex((step) => step.run?.includes('detox test '));
+      assert.ok(boot >= 0 && boot < test && !steps[boot].env);
+    }
+    const roles = ['HOMEOWNER', 'CONTRACTOR'];
+    if (job !== ci.jobs['mobile-pr-smoke'])
+      roles.push('PHOTO_HOMEOWNER', 'PHOTO_CONTRACTOR');
+    for (const role of roles) {
       for (const field of ['EMAIL', 'PASSWORD']) {
         const key = 'MOBILE_E2E_' + role + '_' + field;
         assert.equal(env[key], undefined);
@@ -257,6 +387,16 @@ test('both device jobs select embedded staging builds with the same relay', () =
         step.uses?.startsWith('reactivecircus/android-emulator-runner@')
       );
       assert.equal(emulator.with['force-avd-creation'], true);
+      assert.equal(emulator.with.target, 'default');
+      const commands = emulator.with.script.trim().split('\n');
+      const check = commands.indexOf(
+        'python3 scripts/ci/smoke-android-qa.py --detox'
+      );
+      assert.ok(check >= 0 && commands[check + 1].includes('detox test '));
+      assert.ok(steps.some((step) => step.run?.includes('./gradlew --stop')));
+      assert.equal(emulator.with['ram-size'], '3072M');
+      assert.equal(emulator.with.cores, 2);
+      assert.match(emulator.with.script, /adb -e wait-for-device/);
       assert.match(emulator.with.script, /adb -e shell svc power stayon true/);
       assert.ok(
         !steps.some((step) => step.with?.path?.includes('.android\/avd'))

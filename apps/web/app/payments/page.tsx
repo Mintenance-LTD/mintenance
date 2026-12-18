@@ -1,4 +1,5 @@
 'use client';
+import { SessionRetry } from '@/components/auth/SessionRetry';
 import { explainCoolingOff } from './explain-cooling-off';
 
 import React, { useState, useEffect, useRef } from 'react';
@@ -36,7 +37,12 @@ export default function PaymentsPage2025() {
   const searchParams = useSearchParams();
   const scopedJobId = searchParams.get('jobId');
   const scopedPaymentId = searchParams.get('paymentId');
-  const { user, loading: loadingUser } = useCurrentUser();
+  const {
+    user,
+    loading: loadingUser,
+    error: sessionError,
+    refresh: retrySession,
+  } = useCurrentUser();
   const userId = user?.id;
   const { csrfToken } = useCSRF();
   const [transactions, setTransactions] = useState<Transaction[]>([]);
@@ -210,11 +216,13 @@ export default function PaymentsPage2025() {
   };
 
   useEffect(() => {
-    if (!loadingUser && !user) {
+    if (!loadingUser && !sessionError && !user) {
       router.push('/login?redirect=/payments');
     }
-  }, [user, loadingUser, router]);
+  }, [user, loadingUser, sessionError, router]);
 
+  if (!loadingUser && !user && sessionError)
+    return <SessionRetry retry={retrySession} />;
   if (loadingUser) {
     return <LoadingSpinner fullScreen />;
   }

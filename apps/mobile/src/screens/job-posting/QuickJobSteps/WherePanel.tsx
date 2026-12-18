@@ -2,12 +2,12 @@ import React from 'react';
 import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
-import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
-import type { RootTabParamList } from '../../../navigation/types';
+import type { NavigationProp } from '@react-navigation/native';
+import type { RootStackParamList } from '../../../navigation/types';
 import { Property } from './types';
 import { me } from '../../../design-system/mint-editorial';
 
-type WhereNavProp = BottomTabNavigationProp<RootTabParamList>;
+type WhereNavProp = NavigationProp<RootStackParamList>;
 
 interface Props {
   properties: Property[] | undefined;
@@ -34,6 +34,18 @@ export const WherePanel: React.FC<Props> = ({
               styles.propertyCard,
               selectedProperty?.id === property.id && styles.propertyCardActive,
             ]}
+            disabled={!property.address?.trim()}
+            accessibilityRole='button'
+            accessibilityLabel={[
+              property.property_name,
+              property.address?.trim() || 'Address required',
+            ]
+              .filter(Boolean)
+              .join(', ')}
+            accessibilityState={{
+              selected: selectedProperty?.id === property.id,
+              disabled: !property.address?.trim(),
+            }}
             onPress={() => onSelect(property)}
           >
             <View style={styles.propertyIcon}>
@@ -47,10 +59,11 @@ export const WherePanel: React.FC<Props> = ({
             </View>
             <View style={styles.propertyInfo}>
               <Text style={styles.propertyName}>
-                {property.property_name || 'Unnamed'}
+                {property.property_name || 'My property'}
               </Text>
               <Text style={styles.propertyAddress} numberOfLines={1}>
-                {property.address || 'No address'}
+                {property.address?.trim() ||
+                  'Add an address in Properties first'}
               </Text>
               {property.property_type && (
                 <Text style={styles.propertyType}>
@@ -74,11 +87,10 @@ export const WherePanel: React.FC<Props> = ({
             style={styles.addPropertyButton}
             onPress={() => {
               onClose();
-              setTimeout(() => {
-                navigation.navigate('ProfileTab', {
-                  screen: 'AddProperty',
-                });
-              }, 300);
+              navigation.navigate('Main', {
+                screen: 'ProfileTab',
+                params: { screen: 'AddProperty', initial: false },
+              });
             }}
             accessibilityRole='button'
             accessibilityLabel='Add a property'
@@ -123,14 +135,15 @@ const styles = StyleSheet.create({
   propertyAddress: { fontSize: 13, color: me.ink2, marginTop: 1 },
   propertyType: {
     fontSize: 11,
-    color: me.ink3,
+    color: me.ink2,
     marginTop: 2,
     textTransform: 'capitalize',
   },
   emptyState: { alignItems: 'center', paddingVertical: 32, gap: 8 },
   emptyText: { fontSize: 15, fontWeight: '600', color: me.ink2 },
-  emptySubtext: { fontSize: 13, color: me.ink3, marginTop: 4 },
+  emptySubtext: { fontSize: 13, color: me.ink2, marginTop: 4 },
   addPropertyButton: {
+    minHeight: 48,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
@@ -140,5 +153,5 @@ const styles = StyleSheet.create({
     borderRadius: 28,
     backgroundColor: me.bg2,
   },
-  addPropertyText: { fontSize: 14, fontWeight: '600', color: me.brand },
+  addPropertyText: { fontSize: 14, fontWeight: '600', color: me.brand2 },
 });

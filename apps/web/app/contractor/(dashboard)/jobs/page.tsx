@@ -1,9 +1,10 @@
 'use client';
 
+import { SessionRetry } from '@/components/auth/SessionRetry';
 import React, { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { AnimatePresence } from 'framer-motion';
-import toast from 'react-hot-toast';
+
 import { ContractorPageWrapper } from '@/app/contractor/components/ContractorPageWrapper';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { LoadingSpinner } from '@/components/ui';
@@ -30,7 +31,12 @@ import { MintEditorialContractorJobs } from './MintEditorialContractorJobs';
  */
 export default function ContractorJobsPage2025() {
   const router = useRouter();
-  const { user, loading: loadingUser } = useCurrentUser();
+  const {
+    user,
+    loading: loadingUser,
+    error: sessionError,
+    refresh: retrySession,
+  } = useCurrentUser();
   const [jobs, setJobs] = useState<Job[]>([]);
   const [loadingJobs, setLoadingJobs] = useState(true);
   const [filter, setFilter] = useState<JobsFilter>('active');
@@ -42,6 +48,10 @@ export default function ContractorJobsPage2025() {
     totalValue: 0,
   });
   const [loadingStats, setLoadingStats] = useState(true);
+  const [statsUnavailable, setStatsUnavailable] = useState(false);
+  const [jobsUnavailable, setJobsUnavailable] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const retry = () => setAttempt((n) => n + 1);
 
   // Hydration-safe Mint Editorial detection — kept at the top of the
   // component above any early returns. Same rules-of-hooks pattern we
@@ -49,6 +59,8 @@ export default function ContractorJobsPage2025() {
   const [isMintEditorial, setIsMintEditorial] = useState(false);
   useEffect(() => {
     if (typeof document === 'undefined') return;
+    if (new URLSearchParams(window.location.search).get('filter') === 'bid')
+      setFilter('bid');
     setIsMintEditorial(
       document.documentElement.dataset.theme === 'mint-editorial'
     );
@@ -58,38 +70,66 @@ export default function ContractorJobsPage2025() {
   useEffect(() => {
     if (!user) return;
 
+    let active = true;
     setLoadingStats(true);
+    setStatsUnavailable(false);
     fetchJobStats()
-      .then(setAllJobsStats)
-      .catch((error) => logFetchError(error, 'fetch stats'))
-      .finally(() => setLoadingStats(false));
-  }, [user]);
+      .then((stats) => {
+        if (active) setAllJobsStats(stats);
+      })
+      .catch((error) => {
+        if (active) {
+          logFetchError(error, 'fetch stats');
+          setStatsUnavailable(true);
+        }
+      })
+      .finally(() => {
+        if (active) setLoadingStats(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [user, attempt]);
 
   // Fetch contractor's jobs based on filter type
   useEffect(() => {
     if (!user) return;
 
+    let active = true;
     setLoadingJobs(true);
+    setJobsUnavailable(false);
     fetchJobsByFilter(filter, categoryFilter)
-      .then(setJobs)
+      .then((rows) => {
+        if (active) setJobs(rows);
+      })
       .catch((error) => {
+        if (!active) return;
         logFetchError(error, 'fetch jobs');
-        toast.error(
-          error instanceof Error ? error.message : 'Failed to load jobs'
-        );
+        setJobsUnavailable(true);
         setJobs([]);
       })
-      .finally(() => setLoadingJobs(false));
-  }, [user, filter, categoryFilter]);
+      .finally(() => {
+        if (active) setLoadingJobs(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [user, filter, categoryFilter, attempt]);
 
   // Server-side gate already in `/contractor/layout.tsx`. This is
   // belt-and-braces for the brief client-hydration window.
   useEffect(() => {
-    if (!loadingUser && (!user || user.role !== 'contractor')) {
+    if (
+      !loadingUser &&
+      !sessionError &&
+      (!user || user.role !== 'contractor')
+    ) {
       router.push('/login');
     }
-  }, [user, loadingUser, router]);
+  }, [user, loadingUser, sessionError, router]);
 
+  if (!loadingUser && !user && sessionError)
+    return <SessionRetry retry={retrySession} />;
   if (loadingUser) {
     return <LoadingSpinner fullScreen />;
   }
@@ -107,13 +147,24 @@ export default function ContractorJobsPage2025() {
         loadingStats={loadingStats}
         jobs={jobs}
         loadingJobs={loadingJobs}
+        jobsUnavailable={jobsUnavailable}
+        statsUnavailable={statsUnavailable}
+        retry={retry}
       />
     );
   }
 
   return (
     <ContractorPageWrapper>
-      <JobsHero loadingStats={loadingStats} stats={allJobsStats} />
+      {(statsUnavailable || jobsUnavailable) && (
+        <button type='button' onClick={retry}>
+          Couldn't load all job data. Retry
+        </button>
+      )}
+      <JobsHero
+        loadingStats={loadingStats || statsUnavailable}
+        stats={allJobsStats}
+      />
 
       <div className='w-full space-y-6'>
         <div className='flex flex-col gap-6'>
@@ -126,7 +177,7 @@ export default function ContractorJobsPage2025() {
 
           {loadingJobs ? (
             <LoadingSpinner message='Loading jobs...' />
-          ) : jobs.length === 0 ? (
+          ) : jobsUnavailable ? null : jobs.length === 0 ? (
             <MotionDiv
               className='bg-white rounded-2xl border border-gray-200 p-12 text-center'
               variants={fadeIn}

@@ -1,7 +1,7 @@
 /**
  * AISearchService for Mobile
  *
- * HTTP client for AI-powered semantic search.
+ * HTTP client for contractor directory search.
  * All AI operations route through Next.js API routes (no direct Supabase calls).
  * Types are shared from @mintenance/ai-core.
  *
@@ -26,7 +26,7 @@ export type {
 
 export class AISearchService {
   /**
-   * Perform semantic search across jobs and contractors
+   * Search the public contractor directory
    */
   static async search(
     query: string,
@@ -42,7 +42,6 @@ export class AISearchService {
       );
 
       logger.info('AI search completed', {
-        query,
         resultsCount: data.results.length,
         searchTime: Date.now() - startTime,
       });
@@ -91,24 +90,6 @@ export class AISearchService {
     } catch (error) {
       logger.error('Failed to get trending searches', error);
       return [];
-    }
-  }
-
-  /**
-   * Search for similar jobs
-   */
-  static async findSimilarJobs(
-    jobId: string,
-    limit: number = 5
-  ): Promise<SearchResult[]> {
-    try {
-      const data = await mobileApiClient.get<{ similar: SearchResult[] }>(
-        `/api/ai/similar-jobs/${jobId}?limit=${limit}`
-      );
-      return data.similar;
-    } catch (error) {
-      logger.error('Failed to find similar jobs', error);
-      throw error;
     }
   }
 

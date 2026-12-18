@@ -1,6 +1,6 @@
 import { expect } from 'detox';
 import { freshInstall } from './fresh-install';
-import { expectAssignedJob, loginAsHomeowner, navigateToTab } from './helpers';
+import { dashboardHeading, expectAssignedJob, loginAsHomeowner, navigateToTab } from './helpers';
 
 describe('Homeowner Job Flow', () => {
   beforeAll(async () => {
@@ -9,7 +9,7 @@ describe('Homeowner Job Flow', () => {
   });
 
   it('should display the home screen with key sections', async () => {
-    await expect(element(by.id('home-screen'))).toBeVisible();
+    await expect(element(dashboardHeading())).toBeVisible();
   });
 
   it('shows the assigned job on the Jobs tab', async () => {
@@ -19,7 +19,7 @@ describe('Homeowner Job Flow', () => {
 
   it('opens the conversation list', async () => {
     await navigateToTab('Messages');
-    await expect(element(by.text('Conversations'))).toBeVisible();
+    await waitFor(element(by.text(/^(Conversations|CONVERSATIONS)$/))).toBeVisible().withTimeout(10000);
   });
 
   it('shows the homeowner profile', async () => {
@@ -39,6 +39,6 @@ describe('Homeowner Job Flow', () => {
     for (const segment of ['Where', 'When', 'What']) {
       await expect(element(by.text(segment))).toBeVisible();
     }
-    await expect(element(by.label('Search and create job'))).toBeVisible();
+    await expect(element(by.label('Continue to job details'))).toBeVisible();
   });
 });

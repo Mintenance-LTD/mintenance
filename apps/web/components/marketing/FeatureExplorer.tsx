@@ -34,10 +34,7 @@ export function FeatureExplorer({
                     type='button'
                     aria-pressed={i === selected}
                     aria-controls='feature-preview'
-                    onClick={() => {
-                      setSelected(i);
-                      setPhone(false);
-                    }}
+                    onClick={() => setSelected(i)}
                   >
                     {icon}
                     {title}
@@ -54,7 +51,7 @@ export function FeatureExplorer({
           </div>
           <figure id='feature-preview' className={s.screen}>
             <div className={s.toolbar}>
-              <span>Example workspace</span>
+              <span>{showPhone ? 'Sample data' : 'Example workspace'}</span>
               {current.mobileScreenshot && (
                 <button type='button' onClick={() => setPhone(!phone)}>
                   View {showPhone ? 'web' : 'mobile'}{' '}
@@ -64,7 +61,9 @@ export function FeatureExplorer({
             </div>
             <button
               type='button'
-              className={s.preview}
+              className={
+                showPhone ? `${s.preview} ${s.phonePreview}` : s.preview
+              }
               onClick={() => modal.current?.showModal()}
               aria-label={'Enlarge ' + alt}
             >
@@ -76,9 +75,16 @@ export function FeatureExplorer({
                 unoptimized
                 sizes='(max-width:900px) 90vw, 48vw'
               />
-              <ZoomIn size={22} aria-hidden />
+              {!showPhone && <ZoomIn size={22} aria-hidden />}
             </button>
-            <figcaption aria-live='polite'>{alt}</figcaption>
+            <figcaption aria-live='polite'>
+              {showPhone && (
+                <span className={s.zoomHint}>
+                  <ZoomIn size={16} aria-hidden /> Select image to enlarge
+                </span>
+              )}
+              {alt}
+            </figcaption>
           </figure>
         </div>
         <dialog ref={modal} aria-label={alt} className={s.dialog}>
@@ -89,7 +95,13 @@ export function FeatureExplorer({
           >
             <X aria-hidden />
           </button>
-          <Image alt={alt} src={src} width={1440} height={900} unoptimized />
+          <Image
+            alt={alt}
+            src={src}
+            width={showPhone ? 780 : 1440}
+            height={showPhone ? 1688 : 900}
+            unoptimized
+          />
         </dialog>
       </div>
     </section>

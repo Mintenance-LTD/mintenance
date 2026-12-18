@@ -139,3 +139,20 @@ it.each(['homeowner', 'contractor'] as const)(
     }
   }
 );
+
+it('only advertises editing before assignment and keeps the available schedule action', () => {
+  const { rerender } = render(<QuickActionsList jobId='job' status='posted' />);
+  expect(
+    screen.getByRole('link', { name: 'Edit job description' })
+  ).toHaveAttribute('href', '/jobs/job/edit');
+  rerender(<QuickActionsList jobId='job' status='assigned' />);
+  expect(
+    screen.queryByRole('link', { name: 'Edit job description' })
+  ).not.toBeInTheDocument();
+  expect(
+    screen.queryByRole('link', { name: 'Withdraw job posting' })
+  ).not.toBeInTheDocument();
+  expect(
+    screen.getByRole('link', { name: 'Change scheduled date' })
+  ).toHaveAttribute('href', '/jobs/job/schedule');
+});

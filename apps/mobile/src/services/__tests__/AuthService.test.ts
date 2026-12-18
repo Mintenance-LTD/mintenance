@@ -32,6 +32,7 @@ jest.mock('@react-native-async-storage/async-storage', () => ({
 
 // Mock supabase
 jest.mock('../../config/supabase', () => ({
+  supabaseUrl:'https://staging.example.invalid',
   supabase: {
     auth: {
       signUp: jest.fn(),
@@ -135,7 +136,7 @@ describe('AuthService', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     resetRateLimit('auth_register', 'newuser@example.com');
-    (mobileApiClient.post as jest.Mock).mockReset().mockResolvedValue({ checked: true, isBreached: false });
+    (mobileApiClient.post as jest.Mock).mockReset().mockResolvedValue({ checked: true, isBreached: false, authUrl:'https://staging.example.invalid',ticket: 'Mw1!' + 'a'.repeat(64) });
   });
 
   describe('signUp', () => {
@@ -151,6 +152,9 @@ describe('AuthService', () => {
       { checked: true, isBreached: true },
       { checked: false, isBreached: false },
       { isBreached: false },
+      { checked: true, isBreached: false },
+      { checked: true, isBreached: false, authUrl:'https://staging.example.invalid',ticket: 'invalid' },
+      { checked: true, isBreached: false, authUrl:'https://different.example.invalid',ticket:'Mw1!'+'a'.repeat(64) },
     ])(
       'does not create an account for an unsafe or unchecked password: %j',
       async (result) => {
@@ -185,7 +189,7 @@ describe('AuthService', () => {
 
       expect(supabase.auth.signUp).toHaveBeenCalledWith({
         email: signUpData.email,
-        password: signUpData.password,
+        password: 'Mw1!' + 'a'.repeat(64),
         options: {
           data: {
             first_name: signUpData.firstName,
@@ -220,7 +224,7 @@ describe('AuthService', () => {
 
       expect(supabase.auth.signUp).toHaveBeenCalledWith({
         email: phoneEmail,
-        password: signUpData.password,
+        password: 'Mw1!' + 'a'.repeat(64),
         options: {
           data: {
             first_name: signUpData.firstName,
@@ -243,6 +247,14 @@ describe('AuthService', () => {
       await expect(AuthService.signUp(signUpData)).rejects.toThrow(
         'Unable to sign in right now. Please try again.'
       );
+    });
+
+    it('explains a rejected password without sending it to Auth', async () => {
+      (mobileApiClient.post as jest.Mock).mockRejectedValueOnce({
+        message: 'Password should not contain sequential characters',
+      });
+      await expect(AuthService.signUp(signUpData)).rejects.toThrow(/avoid sequences/);
+      expect(supabase.auth.signUp).not.toHaveBeenCalled();
     });
 
     it('should validate all required fields', async () => {
@@ -528,11 +540,17 @@ describe('AuthService', () => {
         error: null,
       });
 
-      await AuthService.resetPassword('test@example.com');
-
-      expect(supabase.auth.resetPasswordForEmail).toHaveBeenCalledWith(
-        'test@example.com'
-      );
+      const previous = process.env.EXPO_PUBLIC_API_URL;
+      try {
+        process.env.EXPO_PUBLIC_API_URL = 'https://staging.example.invalid';
+        await AuthService.resetPassword('test@example.com');
+        expect(supabase.auth.resetPasswordForEmail).toHaveBeenCalledWith(
+          'test@example.com', { redirectTo: 'https://staging.example.invalid/reset-password' }
+        );
+      } finally {
+        if (previous === undefined) delete process.env.EXPO_PUBLIC_API_URL;
+        else process.env.EXPO_PUBLIC_API_URL = previous;
+      }
     });
 
     it('should validate email format', async () => {

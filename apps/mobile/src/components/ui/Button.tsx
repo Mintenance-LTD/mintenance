@@ -61,7 +61,7 @@ const MINT_VARIANT_STYLES: Record<
   { backgroundColor: string; color: string; borderColor: string }
 > = {
   primary: {
-    backgroundColor: me.brand,
+    backgroundColor: me.brand2,
     color: me.onBrand,
     borderColor: 'transparent',
   },
@@ -77,7 +77,7 @@ const MINT_VARIANT_STYLES: Record<
   },
   tertiary: {
     backgroundColor: 'transparent',
-    color: me.brand,
+    color: me.brand2,
     borderColor: 'transparent',
   },
   ghost: {
@@ -91,7 +91,7 @@ const MINT_VARIANT_STYLES: Record<
     borderColor: 'transparent',
   },
   success: {
-    backgroundColor: me.brand,
+    backgroundColor: me.brand2,
     color: me.onBrand,
     borderColor: 'transparent',
   },
@@ -175,7 +175,7 @@ export const Button: React.FC<ButtonProps> = ({
       : theme.colors.textTertiary
     : variantStyles.backgroundColor;
   const borderColor = variantStyles.borderColor;
-  const color = disabled && mint ? me.ink4 : variantStyles.color;
+  const color = disabled && mint ? me.ink2 : variantStyles.color;
   const isTertiary = variant === 'tertiary';
 
   const handlePress = () => {

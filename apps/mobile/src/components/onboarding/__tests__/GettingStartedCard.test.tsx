@@ -2,6 +2,9 @@ import React from 'react';
 import { render, fireEvent, waitFor } from '@testing-library/react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { GettingStartedCard } from '../GettingStartedCard';
+jest.mock('../OnboardingGateStack', () => ({
+  OnboardingGateStack: () => null,
+}));
 const mockNavigate = jest.fn();
 let mockAccount = 'owner-a';
 jest.mock('../../../contexts/AuthContext', () => ({

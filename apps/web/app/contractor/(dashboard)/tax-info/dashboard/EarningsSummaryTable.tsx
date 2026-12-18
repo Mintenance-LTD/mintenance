@@ -33,7 +33,7 @@ export function EarningsSummaryTable({
       </div>
 
       {summaries.length > 0 ? (
-        <div className='overflow-x-auto'>
+        <div className='overflow-x-auto' role='region' aria-label='Earnings by tax year' tabIndex={0}>
           <table
             className='w-full'
             role='table'

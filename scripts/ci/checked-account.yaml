@@ -1,0 +1,81 @@
+appId: ${APP_ID}
+name: Signed-in staging dashboard
+---
+- launchApp:
+    clearState: true
+    clearKeychain: true
+    permissions:
+      all: deny
+- extendedWaitUntil:
+    visible: 'Sign in to an existing account'
+    timeout: 90000
+- tapOn: 'Sign in to an existing account'
+- extendedWaitUntil:
+    visible:
+      id: 'email-input'
+    timeout: 20000
+- tapOn:
+    id: 'email-input'
+- waitForAnimationToEnd
+- inputText: ${MAESTRO_FIXTURE_EMAIL}
+- tapOn:
+    id: 'password-input'
+- waitForAnimationToEnd
+- inputText: ${MAESTRO_FIXTURE_PASSWORD}
+- waitForAnimationToEnd
+# Go on a secure iOS input submits the form. Do not tap submit a second time.
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - pressKey: Enter
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - hideKeyboard
+      - scrollUntilVisible:
+          element:
+            id: 'login-submit'
+          direction: DOWN
+      - tapOn:
+          id: 'login-submit'
+- extendedWaitUntil:
+    visible: 'Skip onboarding|Skip for now|Skip setup for now|Not now|Not Now|Remind me later|Explore the app first|${ROLE_ACTION}'
+    timeout: 60000
+- repeat:
+    times: 10
+    while:
+      visible: 'Skip onboarding|Skip for now|Skip setup for now|Not now|Not Now|Remind me later|Explore the app first'
+    commands:
+      - tapOn: 'Skip onboarding|Skip for now|Skip setup for now|Not now|Not Now|Remind me later|Explore the app first'
+      - waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: '${ROLE_ACTION}'
+    timeout: 20000
+- assertVisible:
+    id: 'home-screen'
+- assertNotVisible:
+    id: 'login-error-banner'
+- runFlow:
+    when:
+      true: ${FIXTURE_ROLE === 'PHOTO_CONTRACTOR' || FIXTURE_ROLE === 'PHOTO_HOMEOWNER'}
+    commands:
+      - tapOn: 'Jobs tab'
+      - extendedWaitUntil:
+          visible: '\[QA\] Photo workflow(,.*)?'
+          timeout: 35000
+- runFlow:
+    when:
+      true: ${FIXTURE_ROLE === 'PHOTO_CONTRACTOR'}
+    commands:
+      - tapOn: '\[QA\] Photo workflow(,.*)?'
+      - extendedWaitUntil:
+          visible: 'Upload Before Photos'
+          timeout: 30000
+      - tapOn: 'Upload Before Photos'
+      - extendedWaitUntil:
+          visible: 'Take a photo'
+          timeout: 15000
+      - assertVisible: 'Choose from gallery'
+- stopApp

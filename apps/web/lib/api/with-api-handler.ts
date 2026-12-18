@@ -1,3 +1,5 @@
+import { SessionUnavailableError } from '@/lib/auth/session-read';
+import { sessionUnavailableResponse } from '@/lib/auth/session-unavailable-response';
 /**
  * API Route Handler Middleware
  *
@@ -455,6 +457,8 @@ export function withApiHandler(
       // Public handler (no auth)
       return await (handler as PublicHandler)(request, { params });
     } catch (error) {
+      if (error instanceof SessionUnavailableError)
+        return sessionUnavailableResponse(error);
       // Pass request + context so the error log includes method,
       // pathname, userId, and route params. Without this the
       // "API Error" warn line is unactionable — multiple routes

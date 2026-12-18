@@ -162,7 +162,7 @@ export function MintEditorialReportingLinks({
           </p>
         ) : (
           <div className='row' style={{ gap: 10, flexWrap: 'wrap' }}>
-            <select
+            <select aria-label='Property for the new reporting link'
               className='field'
               value={selectedProperty}
               onChange={(e) => setSelectedProperty(e.target.value)}

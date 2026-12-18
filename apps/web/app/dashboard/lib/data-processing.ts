@@ -3,6 +3,7 @@
  * Business logic for processing and calculating dashboard metrics
  */
 
+import { isOpenPropertyJob } from '@mintenance/shared';
 import { formatMoney } from '@/lib/utils/currency';
 import { theme } from '@/lib/theme';
 import { DashboardMetric } from '../components/dashboard-metrics.types';
@@ -72,7 +73,7 @@ export function combineBidsAndQuotes(
  * Filter jobs by status
  */
 export function filterJobsByStatus(jobs: Job[]) {
-  const activeJobs = jobs.filter((j) => ['posted', 'assigned', 'in_progress'].includes(j.status || ''));
+  const activeJobs = jobs.filter((j) => isOpenPropertyJob(j.status || ''));
   const completedJobs = jobs.filter((j) => j.status === 'completed');
   const postedJobs = jobs.filter((j) => j.status === 'posted');
   const awaitingBids = jobs.filter((j) => j.status === 'posted' && !j.contractor_id);
@@ -555,4 +556,3 @@ export function prepareRecentActivities(
 
   return activities.slice(0, 4).map(({ timestampDate, ...rest }) => rest);
 }
-

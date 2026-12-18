@@ -152,7 +152,7 @@ describe('SmartJobAnalysis', () => {
         expect(screen.getByText('Smart Job Analysis')).toBeInTheDocument();
       });
 
-      expect(screen.getByText('85% confidence')).toBeInTheDocument();
+      expect(screen.queryByText(/% confidence/)).not.toBeInTheDocument();
       expect(screen.getByText('Plumbing')).toBeInTheDocument();
     });
 
@@ -309,9 +309,7 @@ describe('SmartJobAnalysis', () => {
 
       await waitFor(() => {
         expect(
-          screen.getByText(
-            /AI suggestions based on your description and images/
-          )
+          screen.getByText(/Suggestions from keywords in your description/)
         ).toBeInTheDocument();
       });
     });

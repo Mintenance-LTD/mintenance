@@ -2,11 +2,18 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { NextRequest } from 'next/server';
 const mocks = vi.hoisted(() => ({
   rpc: vi.fn(),
+  resolve: vi.fn(),
   authorize: vi.fn(),
   actor: { id: 'manager', role: 'homeowner' },
 }));
 vi.mock('@/lib/api/supabaseServer', () => ({
-  serverSupabase: { rpc: mocks.rpc },
+  serverSupabase: {
+    rpc: mocks.rpc,
+    from: () => ({select: () => ({eq:()=>({maybeSingle:async()=>({
+      data:{address:'1 Road',city:'Bristol',postcode:'BS1 5AH',country:'UK',latitude:51.45,longitude:-2.6},
+      error:null,
+    })})})}),
+  },
   createRequestScopedClient: vi.fn(),
 }));
 vi.mock('@/lib/api/with-api-handler', () => ({
@@ -23,6 +30,9 @@ vi.mock('@/lib/api/with-api-handler', () => ({
 }));
 vi.mock('@/lib/services/property-team/PropertyTeamService', () => ({
   PropertyTeamService: { authorize: mocks.authorize },
+}));
+vi.mock('@/lib/services/geocoding/forward-geocode', () => ({
+  resolveAddressCoordinates: mocks.resolve,
 }));
 import { PUT } from '@/app/api/properties/[id]/route';
 
@@ -44,11 +54,11 @@ describe('property edit response and attachment persistence', () => {
       error: null,
     });
   });
-  const request = () =>
+  const request = (fields:Record<string,unknown> = {}) =>
     new NextRequest('http://localhost/api/properties/property', {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name: 'Renamed' }),
+      body: JSON.stringify({ name: 'Renamed', ...fields }),
     });
 
   it('routes a manager edit through the atomic save without returning the entry code', async () => {
@@ -71,6 +81,24 @@ describe('property edit response and attachment persistence', () => {
       })
     );
     expect(mocks.rpc).not.toHaveBeenCalledWith('read_property_entry_secret', expect.anything());
+  });
+
+  it('does not overwrite an existing location on a full-form rename', async () => {
+    await PUT(request({address:'1 Road', city:'Bristol', postcode:'BS1 5AH'}), {params: Promise.resolve({id:'property'})});
+    expect(mocks.resolve).not.toHaveBeenCalled();
+    expect(mocks.rpc.mock.calls[0][1].p_fields).not.toHaveProperty('latitude');
+  });
+  it('forwards a newly chosen pin to the property save', async () => {
+    const pin = {latitude:51.4522, longitude:-2.6111};
+    mocks.resolve.mockResolvedValueOnce(pin);
+    await PUT(request(pin), {params: Promise.resolve({id:'property'})});
+    expect(mocks.resolve).toHaveBeenCalledWith(expect.objectContaining({clientLatitude:pin.latitude,clientLongitude:pin.longitude}));
+    expect(mocks.rpc.mock.calls[0][1].p_fields).toMatchObject(pin);
+  });
+  it('clears outdated coordinates if a new address cannot be located', async () => {
+    mocks.resolve.mockResolvedValueOnce(null);
+    await PUT(request({postcode:'BS1 1AA'}), {params: Promise.resolve({id:'property'})});
+    expect(mocks.rpc.mock.calls[0][1].p_fields).toMatchObject({latitude:null, longitude:null});
   });
 
   it('retains owner access to the entry code', async () => {
