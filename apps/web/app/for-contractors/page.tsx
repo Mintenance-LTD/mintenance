@@ -52,7 +52,7 @@ const FEATURES: MarketingFeature[] = [
     screenshotAlt: 'Current web Discover page with distance and budget filters',
     mobileScreenshot: '/media/landing/mobile-contractor-map.webp',
     mobileAlt:
-      'Current mobile job map with fictional locations and a demo Quick Bid card',
+      'Mobile job map with fictional locations and a demo Quick Bid card',
   },
   {
     icon: BarChart3,
@@ -80,9 +80,9 @@ const FEATURES: MarketingFeature[] = [
     title: 'Plan your week',
     description:
       'Move between bids, contracts and active jobs. Check upcoming visits and see what each client needs next.',
-    mobileScreenshot: '/media/landing/mobile-contractor-jobs.webp',
+    mobileScreenshot: '/media/landing/mobile-contractor-home.webp',
     mobileAlt:
-      'Current mobile job workspace with bids, contracts and active-job tabs',
+      'Mobile dashboard with two visits, active jobs and the next appointment',
     screenshot: '/media/landing/contractor-jobs.webp',
     screenshotAlt:
       'Current contractor job list with fictional customers and status badges',
@@ -92,12 +92,12 @@ const FEATURES: MarketingFeature[] = [
     title: 'Document completed work',
     description:
       'Add progress photos, submit completion evidence for review and follow the payment status.',
-    screenshot: '/media/landing/contractor-finance.webp',
+    screenshot: '/media/landing/contractor-jobs.webp',
     screenshotAlt:
-      'Current finance overview showing demo revenue and pending payouts',
-    mobileScreenshot: '/media/landing/mobile-contractor-home.webp',
+      'Contractor job list with example job statuses and customer details',
+    mobileScreenshot: '/media/landing/mobile-contractor-jobs.webp',
     mobileAlt:
-      'Mobile contractor dashboard with Active Portfolio, earnings, and rating stats',
+      'Mobile job list with in-progress, assigned and completed repairs',
   },
 ];
 

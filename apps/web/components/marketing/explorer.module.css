@@ -83,6 +83,18 @@
   background: none;
   border: none;
 }
+.preview.phonePreview {
+  width: min(100%, clamp(235px, 32svh, 309px));
+  aspect-ratio: 390 / 844;
+  margin-inline: auto;
+  border-radius: 26px;
+  box-shadow:
+    0 0 0 5px #103b35,
+    0 16px 32px #113a3524;
+}
+.phonePreview img {
+  border-radius: inherit;
+}
 .preview img {
   object-fit: contain;
   filter: drop-shadow(0 8px 10px #1c49321a);
@@ -106,6 +118,15 @@
   font-size: 13px;
   color: var(--me-ink-2);
   margin-top: 20px;
+}
+.zoomHint {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  color: var(--me-brand);
+  margin-bottom: 8px;
+  font-weight: 600;
 }
 .dialog {
   margin: auto;
@@ -149,6 +170,9 @@
   }
   .toolbar button {
     padding: 10px;
+  }
+  .preview.phonePreview {
+    width: min(93%, 295px);
   }
   .preview {
     aspect-ratio: 1.35;
