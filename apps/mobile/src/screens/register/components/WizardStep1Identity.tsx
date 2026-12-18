@@ -21,9 +21,13 @@ import { PasswordStrengthBar } from '../../../components/ui/PasswordStrengthBar'
 import { TermsSection } from './TermsSection';
 import { me } from '../../../design-system/mint-editorial';
 
-// Keep AutoFill's suggestion compatible with our symbol requirement.
-const passwordRules =
-  'minlength: 8; required: upper; required: lower; required: digit; required: [@$!%*?&];';
+// Keep the two masked editors independent on iOS. Treating both as a
+// generated password lets UIKit take over editing after the first key.
+// Pasting from a password manager still works. Leave sign-in AutoFill alone.
+const signupTraits: TextInputProps =
+  Platform.OS === 'ios'
+    ? { textContentType: 'none', autoComplete: 'off' }
+    : { textContentType: 'newPassword', autoComplete: 'new-password' };
 
 // The meter changes after every key. Keep that render out of the native
 // iPhone editor so that UIKit retains the selection and marked text.
@@ -43,7 +47,7 @@ function useSecureInput(
 
   const nativeInput = React.useMemo<TextInputProps>(() => {
     // Seed a revisited step once. An empty seed should leave the editor
-    // completely native on first entry, including during AutoFill.
+    // completely native on first entry, including during paste.
     let latest = initial.current;
     const commit = (text: string) => {
       if (text === latest) return;
@@ -152,7 +156,7 @@ export const WizardStep1Identity: React.FC<WizardStep1IdentityProps> = ({
         autoCapitalize='none'
         autoCorrect={false}
         accessibilityHint='Enter your email address for account creation'
-        textContentType={Platform.OS === 'ios' ? 'username' : 'emailAddress'}
+        textContentType='emailAddress'
         autoComplete='email'
         variant='outline'
         size='lg'
@@ -182,9 +186,7 @@ export const WizardStep1Identity: React.FC<WizardStep1IdentityProps> = ({
         }
         secureTextEntry={!passwordVisible}
         accessibilityHint='Create a secure password with at least 8 characters'
-        textContentType='newPassword'
-        passwordRules={passwordRules}
-        autoComplete='new-password'
+        {...signupTraits}
         variant='outline'
         size='lg'
         fullWidth
@@ -213,9 +215,7 @@ export const WizardStep1Identity: React.FC<WizardStep1IdentityProps> = ({
         leftIcon='lock-closed-outline'
         secureTextEntry
         accessibilityHint='Re-enter your password to confirm it matches'
-        textContentType='newPassword'
-        passwordRules={passwordRules}
-        autoComplete='new-password'
+        {...signupTraits}
         variant='outline'
         size='lg'
         fullWidth

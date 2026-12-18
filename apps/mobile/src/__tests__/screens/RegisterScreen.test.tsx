@@ -497,12 +497,16 @@ describe('RegisterScreen', () => {
       expect(input.props.autoCapitalize).toBe('none');
       expect(input.props.autoCorrect).toBe(false);
       expect(input.props.spellCheck).toBe(false);
-      expect(input.props.textContentType).toBe('newPassword');
-      expect(input.props.autoComplete).toBe('new-password');
-      expect(input.props.passwordRules).toContain('required: [@$!%*?&];');
+      expect(input.props.secureTextEntry).toBe(true);
       if (Platform.OS === 'ios') {
+        expect(input.props.textContentType).toBe('none');
+        expect(input.props.autoComplete).toBe('off');
+        expect(input.props.passwordRules).toBeUndefined();
         expect(input.props.defaultValue).toBeUndefined();
         expect(input.props.value).toBeUndefined();
+      } else {
+        expect(input.props.textContentType).toBe('newPassword');
+        expect(input.props.autoComplete).toBe('new-password');
       }
     }
     expect(confirmation.props.returnKeyType).toBe('done');

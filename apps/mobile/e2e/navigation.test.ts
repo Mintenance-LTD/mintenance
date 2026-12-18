@@ -1,5 +1,5 @@
 import { expect } from 'detox';
-import { freshInstall } from './fresh-install';
+import { freshInstall, reportAndroidFocus } from './fresh-install';
 import {
   dashboardHeading,
   backToProfile,
@@ -132,9 +132,14 @@ describe('Contractor Tab Navigation', () => {
     try {
       await navigateToTab('Find');
       await element(by.label('Open filters')).tap();
-      await waitFor(element(by.text('Filter jobs')))
-        .toBeVisible()
-        .withTimeout(10000);
+      try {
+        await waitFor(element(by.text('Filter jobs')))
+          .toBeVisible()
+          .withTimeout(10000);
+      } catch (error) {
+        reportAndroidFocus();
+        throw error;
+      }
       await element(by.label('Close filters')).tap();
       await waitFor(element(by.text('Filter jobs')))
         .not.toBeVisible()

@@ -72,18 +72,14 @@ describe('Public authentication', () => {
       // Public breach example, never an account credential. Verify the
       // component received it without toggling secure entry or reading it.
       const typeExample = async (target: typeof password) => {
-        if (device.getPlatform() === 'ios') {
-          // Match sign-in's native keyboard sequence and ensure that the
-          // confirmation entry starts independently of any autofill.
-          await target.clearText();
-          await waitFor(target).toBeFocused().withTimeout(10000);
-        }
+        // Each case starts with a fresh form. An extra clear action can
+        // re-enter the secure editor and change its selection on iOS.
+        await waitFor(target).toBeFocused().withTimeout(10000);
         if (mode === 'replacement') {
           await target.replaceText('Password1!');
         } else {
           // A separate Detox action for each character re-enters the secure
           // iOS field. Type one uninterrupted keyboard sequence instead.
-          await expect(target).toBeFocused();
           await target.typeText('Password1!');
         }
       };

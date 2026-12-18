@@ -524,7 +524,7 @@ describe('useExploreMapViewModel — location init on mount (profile coords path
     );
   });
 
-  it('requests permission when not already granted, then reads GPS', async () => {
+  it('keeps discovery interactive until the user explicitly requests location', async () => {
     mockGetForegroundPermissionsAsync.mockResolvedValue({
       status: 'undetermined',
     });
@@ -536,6 +536,12 @@ describe('useExploreMapViewModel — location init on mount (profile coords path
     });
 
     const { result } = renderHook(() => useExploreMapViewModel());
+    await waitFor(() => expect(result.current.regionResolved).toBe(true));
+    expect(mockRequestForegroundPermissionsAsync).not.toHaveBeenCalled();
+    expect(mockGetCurrentPositionAsync).not.toHaveBeenCalled();
+    await act(async () => {
+      await result.current.centerOnUser();
+    });
     await waitFor(() =>
       expect(result.current.userLocation).toEqual({
         latitude: 40,
