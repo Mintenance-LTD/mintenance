@@ -992,6 +992,17 @@ export const ExploreMapScreen: React.FC<ExploreMapScreenProps> = ({
           contentContainerStyle={styles.categoryScroll}
           style={styles.categoryRow}
         >
+          {listMode && (
+            <TouchableOpacity
+              accessibilityRole='button'
+              accessibilityLabel='Find jobs near my location'
+              style={emptyStateStyles.ctaButtonSecondary}
+              onPress={viewModel.centerOnUser}
+            >
+              <Ionicons name='navigate' size={16} color={me.brand} />
+              <Text style={emptyStateStyles.ctaTextSecondary}>Near me</Text>
+            </TouchableOpacity>
+          )}
           {!listMode && coverageAreas[0] && (
             <TouchableOpacity
               accessibilityRole='button'

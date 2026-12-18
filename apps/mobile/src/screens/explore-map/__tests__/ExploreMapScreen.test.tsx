@@ -805,6 +805,14 @@ describe('ExploreMapScreen — map unavailable fallback', () => {
     expect(queryByTestId('map-view')).toBeNull();
   });
 
+  it('lets list users request GPS without opening a map', () => {
+    mockShouldRenderNativeMap = false;
+    const { getByLabelText } = render(<ExploreMapScreen />);
+    expect(mockCenterOnUser).not.toHaveBeenCalled();
+    fireEvent.press(getByLabelText('Find jobs near my location'));
+    expect(mockCenterOnUser).toHaveBeenCalledTimes(1);
+  });
+
   it('card press goes straight to details when map unavailable', () => {
     mockShouldRenderNativeMap = false;
     mockVmState = makeVm({ jobs: [makeJob()], jobCount: 1 });
