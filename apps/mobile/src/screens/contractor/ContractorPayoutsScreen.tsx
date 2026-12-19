@@ -294,12 +294,6 @@ const ReadyCard: React.FC<{
           <Text style={styles.cardTitle}>Ready to receive payouts</Text>
         </View>
 
-        <Text style={styles.cardBody}>
-          Funds still held in escrow are shown on the Escrow screen. Only
-          released earnings count towards the payout balance below. Transfers
-          run weekly once the minimum is reached; bank arrival follows Stripe
-          processing.
-        </Text>
         <View style={styles.balanceRow}>
           <View style={styles.balanceCell}>
             <Text style={styles.balanceLabel}>
@@ -329,8 +323,11 @@ const ReadyCard: React.FC<{
               : pending >= threshold
                 ? 'Your balance is eligible for the next weekly transfer.'
                 : `Minimum transfer: ${formatMoney(threshold, currency)}.`}{' '}
-          These figures cover weekly transfers, not all direct settlements or
-          confirmed bank arrivals.
+          Only released earnings count. Check Escrow for held funds.
+        </Text>
+        <Text style={styles.cardBody}>
+          Weekly transfers exclude direct settlements. Check Stripe for bank
+          arrival dates.
         </Text>
 
         {balance?.lastPayoutAt && (
@@ -425,7 +422,7 @@ const styles = StyleSheet.create({
   card: {
     backgroundColor: me.surface,
     padding: 16,
-    borderRadius: 12,
+    borderRadius: 18,
     gap: 12,
     borderWidth: 1,
     borderColor: me.line,
@@ -439,13 +436,18 @@ const styles = StyleSheet.create({
   bulletList: { gap: 4 },
   bullet: { fontSize: 13, color: me.ink2 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  balanceRow: { flexDirection: 'row', gap: 16 },
-  balanceCell: { flex: 1 },
-  balanceLabel: { fontSize: 12, color: me.ink2 },
+  balanceRow: {
+    gap: 16,
+    backgroundColor: me.forest,
+    padding: 20,
+    borderRadius: 18,
+  },
+  balanceCell: { gap: 5 },
+  balanceLabel: { fontSize: 13, color: me.mint, fontWeight: '600' },
   balanceAmount: {
-    fontSize: 20,
-    fontWeight: '600',
-    color: me.ink,
+    fontFamily: me.font.display,
+    fontSize: 30,
+    color: me.surface,
   },
   progressSection: { gap: 6 },
   progressLabels: { flexDirection: 'row', justifyContent: 'space-between' },
@@ -466,7 +468,7 @@ const styles = StyleSheet.create({
     borderRadius: 8,
   },
   successText: { fontSize: 13, color: me.okFg },
-  lastPayout: { fontSize: 11, color: me.ink2 },
+  lastPayout: { fontSize: 13, color: me.ink2 },
   warnBox: {
     padding: 10,
     backgroundColor: me.warnBg,

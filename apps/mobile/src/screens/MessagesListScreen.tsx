@@ -114,11 +114,18 @@ const MessagesListScreen: React.FC = () => {
       <View style={styles.container}>
         {/* Editorial v2: eyebrow + serif headline pattern. */}
         <View style={styles.topBar}>
-          <View style={{ flex: 1 }} />
+          <Text
+            style={[styles.headline, { flex: 1 }]}
+            accessibilityRole='header'
+          >
+            Messages
+          </Text>
           <TouchableOpacity
             style={styles.searchButton}
             accessibilityRole='button'
-            accessibilityLabel='Search conversations'
+            accessibilityLabel={
+              isSearching ? 'Close search' : 'Search conversations'
+            }
             onPress={() => {
               setIsSearching((prev) => !prev);
               setSearchQuery('');
@@ -132,12 +139,7 @@ const MessagesListScreen: React.FC = () => {
             />
           </TouchableOpacity>
         </View>
-        <View style={styles.screenHeader}>
-          <Text style={styles.eyebrow}>Conversations</Text>
-          <Text style={styles.headline} accessibilityRole='header'>
-            Messages
-          </Text>
-        </View>
+
         {isSearching && (
           <View style={styles.searchContainer}>
             <SearchBar
@@ -154,7 +156,10 @@ const MessagesListScreen: React.FC = () => {
               key={value}
               accessibilityRole='button'
               accessibilityState={{ selected: filter === value }}
-              onPress={() => setFilter(value)}
+              onPress={() => {
+                setSearchQuery('');
+                setFilter(value);
+              }}
               style={[styles.filter, filter === value && styles.selectedFilter]}
             >
               <Text
@@ -168,11 +173,13 @@ const MessagesListScreen: React.FC = () => {
             </TouchableOpacity>
           ))}
         </View>
-        <Text style={styles.filterHelp}>
-          {searchQuery.trim()
-            ? 'Searching all conversation history.'
-            : 'Older keeps conversations inactive for 90 days. Nothing is deleted.'}
-        </Text>
+        {(filter === 'Older' || !!searchQuery.trim()) && (
+          <Text style={styles.filterHelp}>
+            {searchQuery.trim()
+              ? 'Searching all conversation history.'
+              : 'Conversations inactive for 90 days appear here. Nothing is deleted.'}
+          </Text>
+        )}
         {loading ? (
           <View style={styles.content}>{renderSkeletonMessages()}</View>
         ) : error && conversations.length === 0 ? (

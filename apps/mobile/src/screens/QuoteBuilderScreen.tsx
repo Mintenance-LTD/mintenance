@@ -242,15 +242,6 @@ export const QuoteBuilderScreen = ({
         )}
         ListHeaderComponent={
           <>
-            <TouchableOpacity
-              accessibilityRole='link'
-              onPress={() => void openMarketplaceBids()}
-              style={{ paddingVertical: 12 }}
-            >
-              <Text style={{ color: me.brand2, fontWeight: '600' }}>
-                Marketplace bids on web
-              </Text>
-            </TouchableOpacity>
             {stats && (
               <View style={styles.statsCard}>
                 <View style={styles.statsGrid}>
@@ -355,6 +346,15 @@ export const QuoteBuilderScreen = ({
                 {visible.length} {visible.length === 1 ? 'quote' : 'quotes'}
               </Text>
             </View>
+            <TouchableOpacity
+              accessibilityRole='link'
+              onPress={() => void openMarketplaceBids()}
+              style={{ paddingVertical: 12 }}
+            >
+              <Text style={{ color: me.brand2, fontWeight: '600' }}>
+                Marketplace bids on web
+              </Text>
+            </TouchableOpacity>
             {listError && (
               <View style={styles.error}>
                 <Banner message={listError} variant='error' />

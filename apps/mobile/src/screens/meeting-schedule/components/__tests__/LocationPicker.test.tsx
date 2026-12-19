@@ -189,7 +189,7 @@ describe('LocationPicker Component', () => {
         />
       );
       const indicator = UNSAFE_getByType('ActivityIndicator' as any);
-      expect(indicator.props.color).toBe('#1A2520');
+      expect(indicator.props.color).toBe('#102E29');
     });
 
     it('should not show error or success states when loading', () => {
@@ -446,7 +446,7 @@ describe('LocationPicker Component', () => {
       const successIcon = icons.find(
         (icon: any) => icon.props.name === 'location'
       );
-      expect(successIcon.props.color).toBe('#3F8C7A');
+      expect(successIcon.props.color).toBe('#087566');
     });
 
     it('should not show loading or error states when success', () => {

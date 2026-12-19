@@ -597,4 +597,26 @@ describe('RegisterScreen', () => {
     const passwordInput = getByTestId('registration-password-input');
     expect(passwordInput.props.secureTextEntry).toBe(true);
   });
+
+  it('returns to the password fields after a breach and keeps the email', async () => {
+    const message =
+      'This password has appeared in a data breach. Please choose a different password.';
+    const signUp = jest.fn().mockRejectedValue(new Error(message));
+    renderAuth({ signUp });
+    const utils = render(<RegisterScreen />);
+    await fillThroughToStep3(utils, { role: 'homeowner' });
+    await act(async () => {
+      fireEvent.press(utils.getByText('Create Account'));
+    });
+    expect(utils.getByText(message)).toBeTruthy();
+    expect(utils.getByTestId('registration-email-input').props.value).toBe(
+      'john@example.com'
+    );
+    for (const id of ['registration-password-input', 'confirm-password-input']) {
+      const { value, defaultValue } = utils.getByTestId(id).props;
+      // Android controls value. iOS seeds the native secure input only if non-empty.
+      expect(value ?? defaultValue ?? '').toBe('');
+    }
+    expect(signUp).toHaveBeenCalledTimes(1);
+  });
 });

@@ -91,13 +91,13 @@ export const styles = StyleSheet.create({
     borderBottomWidth: 3,
     borderBottomColor: 'transparent',
   },
-  tabActive: { borderBottomColor: me.brand },
+  tabActive: { backgroundColor: me.brandSoft, borderBottomColor: me.brand },
   tabText: {
     fontSize: 13,
     fontWeight: '600',
     color: me.ink2,
   },
-  tabTextActive: { color: me.brand },
+  tabTextActive: { color: me.brand2 },
   // Address
   addressCard: {
     backgroundColor: me.surface,
@@ -183,7 +183,7 @@ export const styles = StyleSheet.create({
   },
   specTile: {
     flex: 1,
-    minWidth: 60,
+    minWidth: '45%',
     backgroundColor: me.bg2,
     borderRadius: 16,
     padding: 8,
@@ -200,6 +200,7 @@ export const styles = StyleSheet.create({
     marginBottom: 8,
   },
   specTileValue: {
+    textAlign: 'center',
     fontSize: 14,
     fontWeight: '700',
     color: me.ink,

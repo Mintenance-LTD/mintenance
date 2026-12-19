@@ -22,6 +22,7 @@ import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import type { RouteProp } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import { LoadingSpinner, ErrorView } from '../../components/shared';
+import { goToTab } from '../../navigation/hooks';
 import { CommonActions, useFocusEffect } from '@react-navigation/native';
 import { useJobDetailsViewModel } from './viewmodels/JobDetailsViewModel';
 import { useJobBids, useMyBidForJob } from '../../hooks/useJobs';
@@ -91,25 +92,38 @@ interface Props {
  * preserved; only the orchestration + state remain here.
  */
 export const JobDetailsScreen: React.FC<Props> = ({ route, navigation }) => {
+  const origin = route?.params?.returnToTab;
+  const discovery = route?.params?.returnToDiscovery;
+  const backLabel = discovery
+    ? 'Back to Find Jobs'
+    : origin
+      ? 'Go back'
+      : 'Back to jobs';
+  const leaveJob = useCallback(() => {
+    navigation.popTo('JobsList');
+    if (discovery) goToTab(navigation, 'AddTab');
+    else if (origin) goToTab(navigation, origin);
+  }, [navigation, origin, discovery]);
+
   useFocusEffect(
     useCallback(() => {
       const subscription = BackHandler.addEventListener(
         'hardwareBackPress',
         () => {
-          navigation.popTo('JobsList');
+          leaveJob();
           return true;
         }
       );
       return () => subscription.remove();
-    }, [navigation])
+    }, [leaveJob])
   );
 
   const pendingScreen = (content: React.ReactNode) => (
     <View style={{ flex: 1, paddingTop: insets.top }}>
       <TouchableOpacity
         accessibilityRole='button'
-        accessibilityLabel='Back to jobs'
-        onPress={() => navigation.popTo('JobsList')}
+        accessibilityLabel={backLabel}
+        onPress={leaveJob}
         style={{
           padding: 16,
           flexDirection: 'row',
@@ -118,7 +132,7 @@ export const JobDetailsScreen: React.FC<Props> = ({ route, navigation }) => {
         }}
       >
         <Ionicons name='arrow-back' size={24} />
-        <Text>Back to jobs</Text>
+        <Text>{backLabel}</Text>
       </TouchableOpacity>
       {content}
     </View>
@@ -307,7 +321,7 @@ export const JobDetailsScreen: React.FC<Props> = ({ route, navigation }) => {
     return (
       <ErrorView
         message='Missing job reference. The link you opened did not include a job id.'
-        onRetry={() => navigation.popTo('JobsList')}
+        onRetry={leaveJob}
       />
     );
   }
@@ -333,7 +347,7 @@ export const JobDetailsScreen: React.FC<Props> = ({ route, navigation }) => {
     return (
       <ErrorView
         message='Job not found'
-        onRetry={() => navigation.popTo('JobsList')}
+        onRetry={leaveJob}
       />
     );
   }
@@ -406,7 +420,7 @@ export const JobDetailsScreen: React.FC<Props> = ({ route, navigation }) => {
 
         <TouchableOpacity
           style={[styles.backButton, { top: insets.top + 8 }]}
-          onPress={() => navigation.popTo('JobsList')}
+          onPress={leaveJob}
           accessibilityRole='button'
           accessibilityLabel='Go back'
         >

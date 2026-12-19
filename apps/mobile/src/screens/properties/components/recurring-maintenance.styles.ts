@@ -17,11 +17,9 @@ export const styles = StyleSheet.create({
     marginBottom: 12,
   },
   sectionTitle: {
-    fontSize: 12,
+    fontSize: 16,
     fontWeight: '700',
-    color: me.ink2,
-    textTransform: 'uppercase',
-    letterSpacing: 0.8,
+    color: me.ink,
   },
   form: {
     marginBottom: 12,

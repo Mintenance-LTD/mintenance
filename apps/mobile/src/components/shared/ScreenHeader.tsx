@@ -48,7 +48,7 @@ export const ScreenHeader: React.FC<ScreenHeaderProps> = ({
       style={[
         styles.container,
         {
-          backgroundColor: me.bg2,
+          backgroundColor: me.surface,
           borderBottomColor: me.line,
         },
       ]}
@@ -57,7 +57,7 @@ export const ScreenHeader: React.FC<ScreenHeaderProps> = ({
         {shouldShowBack && resolvedOnBack && (
           <TouchableOpacity
             onPress={resolvedOnBack}
-            style={[styles.backButton, { backgroundColor: me.bg3 }]}
+            style={[styles.backButton, { backgroundColor: me.bg2 }]}
             accessibilityRole='button'
             accessibilityLabel='Go back'
           >
@@ -70,7 +70,7 @@ export const ScreenHeader: React.FC<ScreenHeaderProps> = ({
       <View style={styles.centerSection}>
         <Text
           style={[styles.title, { color: me.ink }]}
-          numberOfLines={1}
+          numberOfLines={2}
           accessibilityRole='header'
         >
           {title}
@@ -92,10 +92,10 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 20,
-    paddingVertical: 20,
-    backgroundColor: me.bg2,
-    borderBottomWidth: 0,
+    paddingHorizontal: 16,
+    paddingVertical: 9,
+    backgroundColor: me.surface,
+    borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: me.line,
   },
   leftSection: {
@@ -107,7 +107,7 @@ const styles = StyleSheet.create({
     width: 44,
     height: 44,
     borderRadius: 22,
-    backgroundColor: me.bg3,
+    backgroundColor: me.bg2,
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -118,7 +118,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
   },
   title: {
-    fontSize: 20,
+    fontFamily: me.font.display,
+    letterSpacing: -0.45,
+    fontSize: 18,
     fontWeight: '600',
     color: me.ink,
   },
@@ -130,6 +132,6 @@ const styles = StyleSheet.create({
   rightSection: {
     flexDirection: 'row',
     alignItems: 'center',
-    width: 44,
+    minWidth: 44,
   },
 });

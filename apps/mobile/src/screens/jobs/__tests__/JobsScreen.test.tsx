@@ -754,6 +754,29 @@ describe('JobsScreen', () => {
     expect(getByTestId('jobcard-high')).toBeTruthy();
   });
 
+  it('sorts from the contractor base and puts jobs without coordinates last', () => {
+    setAuth({ ...CONTRACTOR, latitude: 52.8, longitude: -2.1 });
+    mockMainQueryState = {
+      data: [
+        job({ id: 'unknown', latitude: null, longitude: null }),
+        job({ id: 'far', latitude: 52.6, longitude: -2.1 }),
+        job({ id: 'close', latitude: 52.81, longitude: -2.1 }),
+      ],
+      isError: false,
+      error: null,
+      isFetching: false,
+    };
+    const { getByTestId, getAllByTestId } = render(<JobsScreen />);
+    fireEvent.press(getByTestId('set-sort-nearest'));
+    expect(
+      getAllByTestId(/^jobcard-[^-]+$/).map((item) => item.props.testID)
+    ).toEqual([
+      'jobcard-close',
+      'jobcard-far',
+      'jobcard-unknown',
+    ]);
+  });
+
   it('contractor map mode renders ExploreMap inside error boundary; back returns to list', () => {
     setAuth(CONTRACTOR);
     mockMainQueryState = {
@@ -809,7 +832,7 @@ describe('JobsScreen', () => {
     });
   });
 
-  it('isFetching drives the RefreshControl refreshing prop', () => {
+  it('keeps the refresh spinner out of the search header during first load', () => {
     setAuth(HOMEOWNER);
     mockMainQueryState = {
       data: [],
@@ -820,7 +843,7 @@ describe('JobsScreen', () => {
     const { UNSAFE_getByType } = render(<JobsScreen />);
     const rn = jest.requireActual('react-native');
     const rc = UNSAFE_getByType(rn.RefreshControl);
-    expect(rc.props.refreshing).toBe(true);
+    expect(rc.props.refreshing).toBe(false);
   });
 
   it('loads saved job ids from AsyncStorage on mount', async () => {

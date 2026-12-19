@@ -141,7 +141,6 @@ export const ServiceAreasScreen: React.FC<Props> = ({ navigation }) => {
         ListHeaderComponent={
           <View>
             <View style={s.screenHeader}>
-              <Text style={s.eyebrow}>Service areas</Text>
               <Text style={s.headline}>Service Areas</Text>
               <Text style={s.sub}>
                 {primary
@@ -162,16 +161,14 @@ export const ServiceAreasScreen: React.FC<Props> = ({ navigation }) => {
               <Text
                 style={{ color: me.ink, fontWeight: '700', marginBottom: 6 }}
               >
-                Your base and your coverage
+                Where you want to work
               </Text>
               <Text style={{ color: me.ink2, lineHeight: 21 }}>
-                Your account address helps fill in new zones. Changing it does
-                not move existing zones. Use + to add coverage around your new
-                address, then disable any old zones.
+                Changing your address leaves saved zones in place. Add a zone
+                with + and switch off any you no longer cover.
               </Text>
-              <Text style={{ color: me.ink2, lineHeight: 21, marginTop: 8 }}>
-                Saved coverage refreshes when you return to Find Jobs. You can
-                also browse beyond your coverage by moving the map.
+              <Text style={{ color: me.ink2, lineHeight: 20, marginTop: 6 }}>
+                Open Find Jobs to see saved zones or search further afield.
               </Text>
             </View>
             {primary ? (

@@ -47,13 +47,13 @@ exports[`ProfileStats Component Snapshot Stability renders consistently with max
             "width": 36,
           },
           {
-            "backgroundColor": "#DCEAE5",
+            "backgroundColor": "#DBF3EB",
           },
         ]
       }
     >
       <Text
-        color="#3F8C7A"
+        color="#087566"
         name="briefcase"
         size={18}
       >
@@ -63,7 +63,7 @@ exports[`ProfileStats Component Snapshot Stability renders consistently with max
     <Text
       style={
         {
-          "color": "#1A2520",
+          "color": "#102E29",
           "fontSize": 22,
           "fontWeight": "800",
           "letterSpacing": -0.5,
@@ -76,7 +76,7 @@ exports[`ProfileStats Component Snapshot Stability renders consistently with max
     <Text
       style={
         {
-          "color": "#4A5751",
+          "color": "#405D57",
           "fontSize": 12,
           "fontWeight": "500",
           "marginTop": 2,
@@ -136,7 +136,7 @@ exports[`ProfileStats Component Snapshot Stability renders consistently with max
     <Text
       style={
         {
-          "color": "#1A2520",
+          "color": "#102E29",
           "fontSize": 22,
           "fontWeight": "800",
           "letterSpacing": -0.5,
@@ -242,7 +242,7 @@ exports[`ProfileStats Component Snapshot Stability renders consistently with max
     <Text
       style={
         {
-          "color": "#1A2520",
+          "color": "#102E29",
           "fontSize": 22,
           "fontWeight": "800",
           "letterSpacing": -0.5,
@@ -255,7 +255,7 @@ exports[`ProfileStats Component Snapshot Stability renders consistently with max
     <Text
       style={
         {
-          "color": "#4A5751",
+          "color": "#405D57",
           "fontSize": 12,
           "fontWeight": "500",
           "marginTop": 2,
@@ -315,13 +315,13 @@ exports[`ProfileStats Component Snapshot Stability renders consistently with typ
             "width": 36,
           },
           {
-            "backgroundColor": "#DCEAE5",
+            "backgroundColor": "#DBF3EB",
           },
         ]
       }
     >
       <Text
-        color="#3F8C7A"
+        color="#087566"
         name="briefcase"
         size={18}
       >
@@ -331,7 +331,7 @@ exports[`ProfileStats Component Snapshot Stability renders consistently with typ
     <Text
       style={
         {
-          "color": "#1A2520",
+          "color": "#102E29",
           "fontSize": 22,
           "fontWeight": "800",
           "letterSpacing": -0.5,
@@ -344,7 +344,7 @@ exports[`ProfileStats Component Snapshot Stability renders consistently with typ
     <Text
       style={
         {
-          "color": "#4A5751",
+          "color": "#405D57",
           "fontSize": 12,
           "fontWeight": "500",
           "marginTop": 2,
@@ -404,7 +404,7 @@ exports[`ProfileStats Component Snapshot Stability renders consistently with typ
     <Text
       style={
         {
-          "color": "#1A2520",
+          "color": "#102E29",
           "fontSize": 22,
           "fontWeight": "800",
           "letterSpacing": -0.5,
@@ -510,7 +510,7 @@ exports[`ProfileStats Component Snapshot Stability renders consistently with typ
     <Text
       style={
         {
-          "color": "#1A2520",
+          "color": "#102E29",
           "fontSize": 22,
           "fontWeight": "800",
           "letterSpacing": -0.5,
@@ -523,7 +523,7 @@ exports[`ProfileStats Component Snapshot Stability renders consistently with typ
     <Text
       style={
         {
-          "color": "#4A5751",
+          "color": "#405D57",
           "fontSize": 12,
           "fontWeight": "500",
           "marginTop": 2,
@@ -583,13 +583,13 @@ exports[`ProfileStats Component Snapshot Stability renders consistently with zer
             "width": 36,
           },
           {
-            "backgroundColor": "#DCEAE5",
+            "backgroundColor": "#DBF3EB",
           },
         ]
       }
     >
       <Text
-        color="#3F8C7A"
+        color="#087566"
         name="briefcase"
         size={18}
       >
@@ -599,7 +599,7 @@ exports[`ProfileStats Component Snapshot Stability renders consistently with zer
     <Text
       style={
         {
-          "color": "#1A2520",
+          "color": "#102E29",
           "fontSize": 22,
           "fontWeight": "800",
           "letterSpacing": -0.5,
@@ -612,7 +612,7 @@ exports[`ProfileStats Component Snapshot Stability renders consistently with zer
     <Text
       style={
         {
-          "color": "#4A5751",
+          "color": "#405D57",
           "fontSize": 12,
           "fontWeight": "500",
           "marginTop": 2,
@@ -672,7 +672,7 @@ exports[`ProfileStats Component Snapshot Stability renders consistently with zer
     <Text
       style={
         {
-          "color": "#1A2520",
+          "color": "#102E29",
           "fontSize": 22,
           "fontWeight": "800",
           "letterSpacing": -0.5,
@@ -778,7 +778,7 @@ exports[`ProfileStats Component Snapshot Stability renders consistently with zer
     <Text
       style={
         {
-          "color": "#1A2520",
+          "color": "#102E29",
           "fontSize": 22,
           "fontWeight": "800",
           "letterSpacing": -0.5,
@@ -791,7 +791,7 @@ exports[`ProfileStats Component Snapshot Stability renders consistently with zer
     <Text
       style={
         {
-          "color": "#4A5751",
+          "color": "#405D57",
           "fontSize": 12,
           "fontWeight": "500",
           "marginTop": 2,

@@ -25,25 +25,24 @@ export const MonthHero: React.FC<Props> = ({
     <Text style={styles.eyebrow}>This month</Text>
     <Text style={styles.amount}>{formatCurrency(thisMonth)}</Text>
     <Text style={styles.sub}>
-      {receiptCount} {receiptCount === 1 ? 'receipt' : 'receipts'} ·
-      auto-categorised
+      {receiptCount} {receiptCount === 1 ? 'expense' : 'expenses'} recorded
     </Text>
   </View>
 );
 
 const styles = StyleSheet.create({
   card: {
-    backgroundColor: me.warnBg,
+    backgroundColor: me.forest,
     borderRadius: 18,
     paddingVertical: 18,
     paddingHorizontal: 20,
-    marginHorizontal: 20,
+    marginHorizontal: 0,
     marginBottom: 22,
   },
   eyebrow: {
     fontSize: 11,
     fontWeight: '700',
-    color: me.warnFg,
+    color: me.mint,
     textTransform: 'uppercase',
     letterSpacing: 1.4,
     marginBottom: 6,
@@ -51,12 +50,12 @@ const styles = StyleSheet.create({
   amount: {
     fontFamily: me.font.display,
     fontSize: 36,
-    color: me.warnFg,
+    color: me.mint,
     letterSpacing: me.displayTracking,
   },
   sub: {
     fontSize: 13,
-    color: me.warnFg,
+    color: me.mint,
     marginTop: 6,
   },
 });

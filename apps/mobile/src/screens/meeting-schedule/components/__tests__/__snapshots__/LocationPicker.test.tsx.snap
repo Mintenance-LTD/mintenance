@@ -34,7 +34,7 @@ exports[`LocationPicker Component Basic Rendering should match snapshot in loadi
           "textTransform": "uppercase",
         },
         {
-          "color": "#768079",
+          "color": "#5B706B",
         },
       ]
     }
@@ -53,7 +53,7 @@ exports[`LocationPicker Component Basic Rendering should match snapshot in loadi
     }
   >
     <ActivityIndicator
-      color="#1A2520"
+      color="#102E29"
       size="small"
     />
     <Text
@@ -63,7 +63,7 @@ exports[`LocationPicker Component Basic Rendering should match snapshot in loadi
             "fontSize": 14,
           },
           {
-            "color": "#4A5751",
+            "color": "#405D57",
           },
         ]
       }
@@ -108,7 +108,7 @@ exports[`LocationPicker Component Error State should match snapshot in error sta
           "textTransform": "uppercase",
         },
         {
-          "color": "#768079",
+          "color": "#5B706B",
         },
       ]
     }
@@ -166,7 +166,7 @@ exports[`LocationPicker Component Error State should match snapshot in error sta
             "paddingVertical": 10,
           },
           {
-            "backgroundColor": "#1A2520",
+            "backgroundColor": "#102E29",
           },
         ]
       }
@@ -225,7 +225,7 @@ exports[`LocationPicker Component Error State should match snapshot in error sta
           "textTransform": "uppercase",
         },
         {
-          "color": "#768079",
+          "color": "#5B706B",
         },
       ]
     }
@@ -283,7 +283,7 @@ exports[`LocationPicker Component Error State should match snapshot in error sta
             "paddingVertical": 10,
           },
           {
-            "backgroundColor": "#1A2520",
+            "backgroundColor": "#102E29",
           },
         ]
       }
@@ -342,7 +342,7 @@ exports[`LocationPicker Component Loading State should match snapshot with locat
           "textTransform": "uppercase",
         },
         {
-          "color": "#768079",
+          "color": "#5B706B",
         },
       ]
     }
@@ -361,7 +361,7 @@ exports[`LocationPicker Component Loading State should match snapshot with locat
     }
   >
     <ActivityIndicator
-      color="#1A2520"
+      color="#102E29"
       size="small"
     />
     <Text
@@ -371,7 +371,7 @@ exports[`LocationPicker Component Loading State should match snapshot with locat
             "fontSize": 14,
           },
           {
-            "color": "#4A5751",
+            "color": "#405D57",
           },
         ]
       }
@@ -416,7 +416,7 @@ exports[`LocationPicker Component Success State should match snapshot in success
           "textTransform": "uppercase",
         },
         {
-          "color": "#768079",
+          "color": "#5B706B",
         },
       ]
     }
@@ -434,7 +434,7 @@ exports[`LocationPicker Component Success State should match snapshot in success
           "padding": 14,
         },
         {
-          "backgroundColor": "#E9F1EB",
+          "backgroundColor": "#EFF4F2",
         },
       ]
     }
@@ -450,13 +450,13 @@ exports[`LocationPicker Component Success State should match snapshot in success
             "width": 40,
           },
           {
-            "backgroundColor": "#DCEAE5",
+            "backgroundColor": "#DBF3EB",
           },
         ]
       }
     >
       <Ionicons
-        color="#3F8C7A"
+        color="#087566"
         name="location"
         size={20}
       />
@@ -477,7 +477,7 @@ exports[`LocationPicker Component Success State should match snapshot in success
               "marginBottom": 2,
             },
             {
-              "color": "#4A5751",
+              "color": "#405D57",
             },
           ]
         }
@@ -492,7 +492,7 @@ exports[`LocationPicker Component Success State should match snapshot in success
               "fontWeight": "500",
             },
             {
-              "color": "#1A2520",
+              "color": "#102E29",
             },
           ]
         }
@@ -538,7 +538,7 @@ exports[`LocationPicker Component Success State should match snapshot in success
           "textTransform": "uppercase",
         },
         {
-          "color": "#768079",
+          "color": "#5B706B",
         },
       ]
     }

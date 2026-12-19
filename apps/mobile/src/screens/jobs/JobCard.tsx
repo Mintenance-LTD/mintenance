@@ -64,6 +64,10 @@ export const JobCard: React.FC<JobCardProps> = ({
   const catKey = item.category?.toLowerCase() || 'general';
   const catColor = CATEGORY_COLORS[catKey] ?? CATEGORY_COLORS.general;
   const categoryIcon = CATEGORY_ICONS[catKey] ?? 'construct-outline';
+  const categoryLabel = item.category
+    ? item.category.charAt(0).toUpperCase() +
+      item.category.slice(1).replace(/_/g, ' ')
+    : 'General';
   const timeLabel = !Number.isFinite(daysAgo)
     ? 'Date unavailable'
     : daysAgo === 0
@@ -71,8 +75,20 @@ export const JobCard: React.FC<JobCardProps> = ({
       : daysAgo === 1
         ? '1d ago'
         : `${daysAgo}d ago`;
-  const statusStyle = STATUS_STYLES[item.status] ?? STATUS_STYLES.posted;
   const action = contractorJob?.contractor_action;
+  const disputed =
+    action?.kind === 'dispute' ||
+    String(item.status) === 'disputed' ||
+    (item as { workspaceStatus?: { disputed?: boolean } }).workspaceStatus
+      ?.disputed === true;
+  const statusStyle = disputed
+    ? {
+        label: 'Disputed',
+        icon: 'pause-circle-outline' as const,
+        bg: me.warnBg,
+        text: me.warnFg,
+      }
+    : (STATUS_STYLES[item.status] ?? STATUS_STYLES.posted);
   const showContractorContext =
     isContractor &&
     !item.archived_at &&
@@ -83,6 +99,13 @@ export const JobCard: React.FC<JobCardProps> = ({
     now
   );
 
+  const missedVisit = item.status === 'assigned' && visit?.passed && !disputed;
+  const confirmVisit =
+    missedVisit && (action?.kind === 'photos' || action?.kind === 'start');
+  const visitMessage = confirmVisit
+    ? 'Confirm access with the homeowner or agree a new visit time.'
+    : pastContractorVisitMessage(action);
+  const disputeMessage = 'Dispute under review · Payment paused';
   const contractorName = (item as unknown as Record<string, unknown>)
     .contractor_name as string | undefined;
 
@@ -94,9 +117,13 @@ export const JobCard: React.FC<JobCardProps> = ({
       accessibilityRole='button'
       accessibilityLabel={[
         item.title,
-        locationStr,
+        item.propertyLabel || locationStr,
+        disputed && disputeMessage,
         showContractorContext && contractorJobReference(item.id),
-        action?.label,
+        showContractorContext && !disputed && !confirmVisit && action?.label,
+        showContractorContext &&
+          missedVisit &&
+          `Visit window passed. ${visitMessage}`,
       ]
         .filter(Boolean)
         .join(', ')}
@@ -180,7 +207,7 @@ export const JobCard: React.FC<JobCardProps> = ({
                 textTransform: 'capitalize',
               }}
             >
-              {catKey.replace(/_/g, ' ')}
+              {categoryLabel}
             </Text>
           )}
           {isUrgent && (
@@ -220,11 +247,7 @@ export const JobCard: React.FC<JobCardProps> = ({
             color={statusStyle.text}
           />
           <Text style={[styles.statusBadgeText, { color: statusStyle.text }]}>
-            {item.archived_at
-              ? 'Archived'
-              : action?.kind === 'dispute'
-                ? 'Disputed'
-                : statusStyle.label}
+            {item.archived_at ? 'Archived' : statusStyle.label}
           </Text>
         </View>
       )}
@@ -235,6 +258,13 @@ export const JobCard: React.FC<JobCardProps> = ({
         <Text style={styles.jobTitle} numberOfLines={2}>
           {item.title}
         </Text>
+        {disputed && (
+          <Text
+            style={{ color: me.warnFg, fontWeight: '700', marginBottom: 12 }}
+          >
+            {disputeMessage}
+          </Text>
+        )}
         {showContractorContext && (
           <View
             style={{
@@ -253,7 +283,7 @@ export const JobCard: React.FC<JobCardProps> = ({
                   ? ' · Visit date not set'
                   : ''}
             </Text>
-            {action && (
+            {action && !disputed && !confirmVisit && (
               <View
                 style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}
               >
@@ -261,9 +291,7 @@ export const JobCard: React.FC<JobCardProps> = ({
                   name={
                     action.kind === 'photos'
                       ? 'camera-outline'
-                      : action.kind === 'dispute'
-                        ? 'alert-circle-outline'
-                        : 'arrow-forward-circle-outline'
+                      : 'arrow-forward-circle-outline'
                   }
                   size={18}
                   color={me.brand}
@@ -273,9 +301,9 @@ export const JobCard: React.FC<JobCardProps> = ({
                 </Text>
               </View>
             )}
-            {item.status === 'assigned' && visit?.passed && (
+            {missedVisit && (
               <Text style={{ color: me.warnFg, fontSize: 14, lineHeight: 20 }}>
-                Visit window passed. {pastContractorVisitMessage(action)}
+                Visit window passed. {visitMessage}
               </Text>
             )}
           </View>
@@ -307,28 +335,30 @@ export const JobCard: React.FC<JobCardProps> = ({
 
         {/* Tags row: category + bid pressure */}
         <View style={styles.tagsRow}>
-          <View
-            style={[
-              styles.categoryTag,
-              { backgroundColor: catColor?.bg ?? '#F5F5F5' },
-            ]}
-          >
-            <Ionicons
-              name={categoryIcon}
-              size={12}
-              color={catColor?.text ?? '#616161'}
-            />
-            <Text
+          {(hasPhotos || isUrgent) && (
+            <View
               style={[
-                styles.categoryTagText,
-                { color: catColor?.text ?? '#616161' },
+                styles.categoryTag,
+                { backgroundColor: catColor?.bg ?? '#F5F5F5' },
               ]}
             >
-              {item.category
-                ? item.category.charAt(0).toUpperCase() + item.category.slice(1)
-                : 'General'}
-            </Text>
-          </View>
+              {hasPhotos && (
+                <Ionicons
+                  name={categoryIcon}
+                  size={12}
+                  color={catColor?.text ?? '#616161'}
+                />
+              )}
+              <Text
+                style={[
+                  styles.categoryTagText,
+                  { color: catColor?.text ?? '#616161' },
+                ]}
+              >
+                {categoryLabel}
+              </Text>
+            </View>
+          )}
           {!!bidCount && bidCount > 0 && (
             <View style={styles.bidBadge}>
               <Ionicons name='people-outline' size={12} color={me.accent} />
@@ -346,6 +376,7 @@ export const JobCard: React.FC<JobCardProps> = ({
 
         {/* Homeowner: Progress dots for assigned/in-progress jobs */}
         {!isContractor &&
+          !disputed &&
           (item.status === 'assigned' || item.status === 'in_progress') && (
             <View style={styles.progressSection}>
               <ProgressDots status={item.status} />

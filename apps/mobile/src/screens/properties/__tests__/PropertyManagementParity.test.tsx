@@ -139,12 +139,13 @@ it('shows a certificate connection failure with retry, not invented missing cert
     ).toBeTruthy()
   );
   expect(view.queryByText('Gas Safety')).toBeNull();
+  expect(view.queryByText(/^No certificates on file\./)).toBeNull();
   fireEvent.press(view.getByLabelText('Retry loading certificates'));
   await waitFor(() =>
-    expect(
-      view.getByText('No certificate records have been added.')
-    ).toBeTruthy()
+    expect(view.getAllByText(/^No certificates on file\./)).toHaveLength(1)
   );
+  expect(view.queryByLabelText('Search certificates')).toBeNull();
+  expect(view.queryByLabelText('Retry loading certificates')).toBeNull();
 });
 it('preserves separate room certificate records and supports search', async () => {
   mockGet.mockResolvedValue({

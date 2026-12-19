@@ -9,6 +9,7 @@
  * preserved.
  */
 
+import { ErrorView } from '../components/shared/ErrorView';
 import React, { useState, useEffect, useRef } from 'react';
 import {
   View,
@@ -20,12 +21,8 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import * as Location from 'expo-location';
-import type {
-  ContractorMeeting,
-  MeetingUpdate,
-  LocationData,
-} from '@mintenance/types';
+
+import type { ContractorMeeting, MeetingUpdate } from '@mintenance/types';
 
 import { styles } from './meetingDetailsStyles';
 import { useJobTravelTracking } from '../hooks/useJobTravelTracking';
@@ -37,9 +34,9 @@ import { me } from '../design-system/mint-editorial';
 
 import { calculateDistanceKm } from './meeting-details/utils';
 import {
-  callContractor,
+  callParticipant,
   cancelMeeting,
-  messageContractor,
+  messageParticipant,
   rescheduleMeeting,
 } from './meeting-details/actions';
 import type { MapRegion } from './meeting-details/components/MapPlaceholder';
@@ -53,6 +50,9 @@ interface Props {
   route: { params: { meetingId: string } };
   navigation: {
     goBack: () => void;
+    getParent?: () =>
+      { popTo?: (name: string, params: object) => void } | undefined;
+    addListener?: (name: 'focus', handler: () => void) => () => void;
     navigate: (screen: string, params?: Record<string, unknown>) => void;
   };
 }
@@ -61,12 +61,14 @@ const MeetingDetailsScreen: React.FC<Props> = ({ route, navigation }) => {
   const insets = useSafeAreaInsets();
   const { user } = useAuth();
   const { meetingId } = route.params;
+  const asContractor = user?.role === 'contractor';
 
+  const [retry, setRetry] = useState(0);
   const [loading, setLoading] = useState(true);
   const [meeting, setMeeting] = useState<ContractorMeeting | null>(null);
   const [contractorLocation, setContractorLocation] =
     useState<ContractorLocation | null>(null);
-  const [, setUserLocation] = useState<LocationData | null>(null);
+
   const [updates, setUpdates] = useState<MeetingUpdate[]>([]);
   const [region, setRegion] = useState<MapRegion | null>(null);
 
@@ -100,27 +102,37 @@ const MeetingDetailsScreen: React.FC<Props> = ({ route, navigation }) => {
     },
   });
 
+  useEffect(
+    () => navigation.addListener?.('focus', () => setRetry((n) => n + 1)),
+    [navigation]
+  );
   useEffect(() => {
+    if (user?.role === 'homeowner') {
+      const target = {
+        screen: 'JobsTab',
+        params: {
+          screen: 'VisitDetails',
+          params: { appointmentId: meetingId },
+          initial: false,
+        },
+      };
+      const root = navigation.getParent?.();
+      if (root?.popTo) root.popTo('Main', target);
+      else navigation.navigate('Main', target);
+      return;
+    }
+    let active = true;
+    setMeeting(null);
+    setUpdates([]);
+    setContractorLocation(null);
     const initializeScreen = async () => {
       try {
         setLoading(true);
 
         const meetingData = await MeetingService.getMeetingById(meetingId);
-        if (!meetingData) {
-          Alert.alert('Error', 'Meeting not found');
-          navigation.goBack();
-          return;
-        }
+        if (!active || !meetingData) return;
         setMeeting(meetingData);
-
-        const { status } = await Location.requestForegroundPermissionsAsync();
-        if (status === 'granted') {
-          const location = await Location.getCurrentPositionAsync({});
-          setUserLocation({
-            latitude: location.coords.latitude,
-            longitude: location.coords.longitude,
-          });
-        }
+        setLoading(false);
 
         setRegion({
           latitude: meetingData.latitude ?? 0,
@@ -136,10 +148,12 @@ const MeetingDetailsScreen: React.FC<Props> = ({ route, navigation }) => {
           meetingData.contractor_id,
           meetingData.job_id ? { jobId: meetingData.job_id } : undefined
         );
+        if (!active) return;
         setContractorLocation(contractorLoc);
 
         const meetingUpdates =
           await MeetingService.getMeetingUpdates(meetingId);
+        if (!active) return;
         setUpdates(meetingUpdates);
 
         // Real-time subscriptions
@@ -147,33 +161,41 @@ const MeetingDetailsScreen: React.FC<Props> = ({ route, navigation }) => {
           MeetingService.subscribeToContractorLocation(
             meetingData.contractor_id,
             (location) => {
-              if (location) setContractorLocation(location);
+              if (active && location) setContractorLocation(location);
             },
             meetingData.job_id ? { jobId: meetingData.job_id } : undefined
           );
         meetingSubscription.current = MeetingService.subscribeToMeetingUpdates(
           meetingId,
           (updatedMeeting) => {
-            if (updatedMeeting) setMeeting(updatedMeeting);
+            if (active && updatedMeeting) setMeeting(updatedMeeting);
           }
         );
       } catch (error) {
         logger.error('Error initializing meeting details:', error);
-        Alert.alert('Error', 'Failed to load meeting details');
       } finally {
-        setLoading(false);
+        if (active) setLoading(false);
       }
     };
 
     initializeScreen();
 
     return () => {
+      active = false;
       locationSubscription.current?.unsubscribe();
       meetingSubscription.current?.unsubscribe();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [meetingId]);
+  }, [meetingId, retry, user?.role, navigation]);
 
+  if (!loading && !meeting)
+    return (
+      <ErrorView
+        message="We couldn't load this meeting."
+        onRetry={() => setRetry((n) => n + 1)}
+        onBack={() => navigation.goBack()}
+      />
+    );
   if (loading || !meeting) {
     return (
       <View style={styles.loadingContainer}>
@@ -198,6 +220,8 @@ const MeetingDetailsScreen: React.FC<Props> = ({ route, navigation }) => {
     <View style={styles.container}>
       <View style={[styles.header, { paddingTop: insets.top }]}>
         <TouchableOpacity
+          accessibilityRole='button'
+          accessibilityLabel='Go back'
           style={styles.backButton}
           onPress={() => navigation.goBack()}
         >
@@ -207,7 +231,7 @@ const MeetingDetailsScreen: React.FC<Props> = ({ route, navigation }) => {
       </View>
 
       <ScrollView style={styles.content} showsVerticalScrollIndicator={false}>
-        <MeetingInfoCard meeting={meeting} />
+        <MeetingInfoCard meeting={meeting} asContractor={asContractor} />
 
         <LocationMapSection
           meeting={meeting}
@@ -217,13 +241,30 @@ const MeetingDetailsScreen: React.FC<Props> = ({ route, navigation }) => {
           etaMinutes={travelTracking.eta}
         />
 
-        {user?.role === 'contractor' && meeting.status === 'scheduled' && (
-          <TravelTrackingPanel travel={travelTracking} />
-        )}
+        {asContractor &&
+          !!meeting.job_id &&
+          !!(meeting.latitude || meeting.longitude) &&
+          ['scheduled', 'confirmed', 'rescheduled'].includes(
+            meeting.status
+          ) && <TravelTrackingPanel travel={travelTracking} />}
 
         <MeetingActionsRow
-          onCall={() => callContractor(meeting)}
-          onMessage={() => messageContractor(meeting, navigation)}
+          canChange={
+            asContractor &&
+            ['scheduled', 'confirmed', 'rescheduled', 'pending'].includes(
+              meeting.status
+            )
+          }
+          canMessage={!!meeting.job_id}
+          canCall={
+            !!(asContractor
+              ? meeting.homeowner?.phone
+              : meeting.contractor?.phone)
+          }
+          onCall={() => callParticipant(meeting, asContractor)}
+          onMessage={() =>
+            messageParticipant(meeting, navigation, asContractor)
+          }
           onReschedule={() => rescheduleMeeting(meeting, meetingId, navigation)}
           onCancel={() =>
             cancelMeeting({

@@ -41,22 +41,29 @@ export const inboxStyles = StyleSheet.create({
   button: {
     minHeight: 44,
     paddingVertical: 10,
-    paddingHorizontal: 13,
+    paddingHorizontal: 12,
+    maxWidth: '100%',
     borderRadius: me.radius.btn,
     backgroundColor: me.bg2,
     justifyContent: 'center',
     alignItems: 'center',
   },
-  buttonPrimary: { backgroundColor: me.brand2 },
-  buttonSelected: {
-    backgroundColor: me.brandSoft,
-    borderWidth: 1,
-    borderColor: me.brand2,
-  },
+  buttonPrimary: { backgroundColor: me.brand, minHeight: 50 },
+  buttonSelected: { backgroundColor: me.forest },
   buttonDisabled: { opacity: 0.55 },
-  buttonText: { fontFamily: me.font.bodySemiBold, fontSize: 14, color: me.ink },
+  buttonText: {
+    textAlign: 'center',
+    flexShrink: 1,
+    fontFamily: me.font.bodySemiBold,
+    fontSize: 14,
+    color: me.ink,
+  },
   buttonTextPrimary: { color: me.onBrand },
-  back: { alignSelf: 'flex-start', marginVertical: 4 },
+  back: {
+    alignSelf: 'flex-start',
+    marginVertical: 4,
+    backgroundColor: me.surface,
+  },
   input: {
     backgroundColor: me.surface,
     borderWidth: 1,
@@ -119,7 +126,7 @@ export function InboxButton({
       <Text
         style={[
           inboxStyles.buttonText,
-          primary && inboxStyles.buttonTextPrimary,
+          (primary || selected) && inboxStyles.buttonTextPrimary,
         ]}
       >
         {label}

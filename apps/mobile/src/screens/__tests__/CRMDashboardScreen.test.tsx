@@ -185,7 +185,7 @@ describe('CRMDashboardScreen — loading / error / empty', () => {
     ).toBeTruthy();
     // CTA navigates to the Jobs tab.
     fireEvent.press(getByText('Find Jobs'));
-    expect(mockTabNavigate).toHaveBeenCalledWith('JobsTab', undefined);
+    expect(mockTabNavigate).toHaveBeenCalledWith('AddTab', undefined);
   });
 
   it('handles a missing `clients` field (res.clients || [] fallback)', async () => {
@@ -248,7 +248,7 @@ describe('CRMDashboardScreen — populated metrics + cards', () => {
     expect(getByText('Boiler repair')).toBeTruthy();
     // £ revenue badge formatted with locale separators (£ + amount render
     // as separate string children of one Text node).
-    expect(getByText('£1,500')).toBeTruthy();
+    expect(getByText('£1,500.00')).toBeTruthy();
   });
 
   it('renders initials fallback + default status dot when image/status absent', async () => {

@@ -24,7 +24,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import type { MessagingStackParamList } from '../navigation/types';
-import { goBackSafe } from '../navigation/hooks';
+import { goBackSafe, goToTab } from '../navigation/hooks';
 import { RouteProp } from '@react-navigation/native';
 import { Message } from '../services/MessagingService';
 // AUDIT_PUNCH_LIST P1 #23 (B-P1-2) — VideoCallInterface (live WebRTC
@@ -41,7 +41,7 @@ import {
   useMarkMessagesAsRead,
   useRealTimeMessages,
 } from '../hooks/useMessaging';
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { queryKeys } from '../lib/queryClient';
 import { ResponsiveContainer, useResponsive } from '../components/responsive';
 import { ChatHeader } from './messaging/components/ChatHeader';
@@ -66,7 +66,66 @@ interface Props {
   navigation: NativeStackNavigationProp<MessagingStackParamList, 'Messaging'>;
 }
 
-const MessagingScreen: React.FC<Props> = ({ route, navigation }) => {
+// Notification links and the visit card may carry only the job ID.
+// Never mount a send-capable composer with an empty recipient.
+function ResolveConversation({ route, navigation }: Props) {
+  const { user } = useAuth();
+  const jobId = route.params.conversationId;
+  const lookup = useQuery({
+    queryKey: ['thread-participants', user?.id, jobId],
+    enabled: !!jobId && !!user?.id,
+    queryFn: async () => {
+      const { JobService } = await import('../services/JobService');
+      const job = await JobService.getJobById(jobId);
+      const recipient =
+        job?.contractor_id === user?.id
+          ? job?.homeowner_id
+          : job?.homeowner_id === user?.id
+            ? job?.contractor_id
+            : undefined;
+      return job && recipient && recipient !== user?.id
+        ? { recipientId: recipient, jobTitle: job.title }
+        : null;
+    },
+  });
+  if (lookup.isLoading) return <MessagingLoading />;
+  if (!lookup.data)
+    return (
+      <MessagingError
+        description={
+          lookup.isError
+            ? undefined
+            : 'This link has no active conversation. Open the job from your inbox.'
+        }
+        onRetry={() => void lookup.refetch()}
+        onBack={() => navigation.navigate('MessagesList')}
+      />
+    );
+  return (
+    <Conversation
+      navigation={navigation}
+      route={{
+        ...route,
+        params: {
+          ...route.params,
+          ...lookup.data,
+          recipientName:
+            route.params.recipientName ||
+            (user?.role === 'contractor' ? 'Homeowner' : 'Contractor'),
+        },
+      }}
+    />
+  );
+}
+
+const MessagingScreen: React.FC<Props> = (props) =>
+  props.route.params.recipientId ? (
+    <Conversation {...props} />
+  ) : (
+    <ResolveConversation {...props} />
+  );
+
+const Conversation: React.FC<Props> = ({ route, navigation }) => {
   const {
     conversationId: jobId,
     jobTitle = '',
@@ -102,6 +161,7 @@ const MessagingScreen: React.FC<Props> = ({ route, navigation }) => {
 
   const {
     data: rawMessages,
+    refetch,
     isLoading: loading,
     error,
     hasOlder,
@@ -488,7 +548,10 @@ const MessagingScreen: React.FC<Props> = ({ route, navigation }) => {
   if (loading) return <MessagingLoading />;
   if (error && messages.length === 0)
     return (
-      <MessagingError onRetry={() => goBackSafe(navigation, 'MessagesList')} />
+      <MessagingError
+        onRetry={() => void refetch()}
+        onBack={() => navigation.navigate('MessagesList')}
+      />
     );
 
   return (
@@ -514,7 +577,7 @@ const MessagingScreen: React.FC<Props> = ({ route, navigation }) => {
             onViewJobDetails={() => {
               navigation.getParent?.()?.navigate('JobsTab', {
                 screen: 'JobDetails',
-                params: { jobId },
+                params: { jobId, returnToTab: 'MessagingTab' },
               });
             }}
             onSendQuote={
@@ -554,6 +617,7 @@ const MessagingScreen: React.FC<Props> = ({ route, navigation }) => {
             }
             ListEmptyComponent={
               <MessagingEmpty
+                contractor={user?.role === 'contractor'}
                 jobTitle={jobTitle}
                 onQuickMessage={(text) => handleSendMessage(text)}
               />
@@ -607,14 +671,10 @@ const MessagingScreen: React.FC<Props> = ({ route, navigation }) => {
         onSend={handleQuickQuoteSend}
         onOpenFullQuote={() => {
           setShowQuoteModal(false);
-          (
-            navigation as {
-              navigate: (
-                screen: string,
-                params?: Record<string, unknown>
-              ) => void;
-            }
-          ).navigate('CreateQuote', { jobId });
+          goToTab(navigation, 'BusinessTab', {
+            screen: 'CreateQuote',
+            params: { jobId },
+          });
         }}
       />
     </View>

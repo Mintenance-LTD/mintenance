@@ -82,10 +82,17 @@ export type AuthStackParamList = {
 // JOBS STACK NAVIGATION TYPES
 // ============================================================================
 
+export type JobOrigin =
+  'ProfileTab' | 'BusinessTab' | 'MessagingTab' | 'HomeTab';
 export type JobsStackParamList = {
   QuoteAmendments: { jobId: string };
-  JobsList: undefined;
-  JobDetails: { jobId: string };
+  JobsList: { postedId?: string } | undefined;
+  JobDetails: {
+    jobId: string;
+    returnToTab?: JobOrigin;
+    returnToDiscovery?: boolean;
+    justPosted?: boolean;
+  };
   JobPosting: { presetCategory?: string; photoDraftKey?: string } | undefined;
   // 2026-05-23: PostJobWizard route retired. Silver-mode users no
   // longer need a separate screen — JobPostingScreen now plumbs
@@ -93,7 +100,11 @@ export type JobsStackParamList = {
   // ≥56pt touch targets). The 3-step wizard had drifted from the
   // canonical validation + submit pipeline and was deleted.
   ExploreMap: undefined;
-  BidSubmission: { jobId: string; existingBidId?: string };
+  BidSubmission: {
+    jobId: string;
+    existingBidId?: string;
+    returnToDiscovery?: boolean;
+  };
   AddPaymentMethod: undefined;
   JobPayment: {
     jobId: string;
@@ -106,14 +117,16 @@ export type JobsStackParamList = {
   JobTimeline: { jobId: string };
   Dispute: { jobId: string; jobTitle: string };
   RetainedDisputes: undefined;
-  DisputeDetails: import('../services/DisputeReader').DisputeTarget;
+  DisputeDetails: import('../services/DisputeReader').DisputeTarget & {
+    returnToTab?: JobOrigin;
+  };
   ContractorPaymentDetails: { escrowId: string };
   VisitDetails: { appointmentId: string };
   JobWorkWindow: { jobId: string };
   BidReview: { jobId: string };
   PhotoReview: { jobId: string };
   PhotoUpload: { jobId: string; photoType: 'before' | 'after' };
-  ContractView: { jobId: string; contractId?: string };
+  ContractView: { jobId: string; contractId?: string; returnToTab?: JobOrigin };
   ContractPreparation: { jobId: string; jobTitle?: string };
   ReviewSubmission: {
     jobId: string;
@@ -212,8 +225,7 @@ export type ProfileStackParamList = {
   PropertyInspection: { propertyId: string; reportId: string };
   EditProperty: { propertyId: string };
   PropertyAssessment:
-    | { propertyId?: string; propertyAddress?: string }
-    | undefined;
+    { propertyId?: string; propertyAddress?: string } | undefined;
   AddProperty: undefined;
   /** Choose which room to film before the recorder opens. */
   RoomPicker: { propertyId: string; propertyName?: string };
@@ -311,7 +323,17 @@ export type ProfileStackParamList = {
 
 export type ModalStackParamList = {
   ServiceRequest:
-    | { propertyId?: string; priority?: 'low' | 'medium' | 'high' }
+    | {
+        propertyId?: string;
+        priority?: 'low' | 'medium' | 'high';
+        draft?: {
+          category: string;
+          title: string;
+          description: string;
+          roomIds: string[];
+          timing: string;
+        };
+      }
     | undefined;
   EmergencyJob: { propertyId?: string } | undefined;
   // Tier 1 step 7 (2026-04-19 onboarding audit) — live-capture
@@ -321,6 +343,8 @@ export type ModalStackParamList = {
   CreateQuote: { jobId?: string };
   QuickQuote: { jobId?: string; clientName?: string; clientPhone?: string };
   MeetingSchedule: {
+    rescheduleMeetingId?: string;
+    jobId?: string;
     contractorId: string;
     contractorName?: string;
   };
@@ -348,6 +372,7 @@ export type ModalStackParamList = {
   AIAssessment: undefined;
   AISearch: undefined;
   QuickJobPost: {
+    postedId?: string;
     propertyId: string;
     propertyName: string;
     propertyAddress: string;

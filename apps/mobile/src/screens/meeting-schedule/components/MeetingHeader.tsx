@@ -14,22 +14,28 @@ import { me } from '../../../design-system/mint-editorial';
 import type { User, Job } from '@mintenance/types';
 
 interface MeetingHeaderProps {
+  hideTitle?: boolean;
   contractor?: User;
   job?: Job;
 }
 
 export const MeetingHeader: React.FC<MeetingHeaderProps> = ({
   contractor,
+  hideTitle,
   job,
 }) => {
   return (
     <View style={[styles.container, { backgroundColor: me.surface }]}>
-      <View style={styles.headerRow}>
-        <View style={styles.iconWrap}>
-          <Ionicons name='calendar-outline' size={20} color='#3B82F6' />
+      {!hideTitle && (
+        <View style={styles.headerRow}>
+          <View style={styles.iconWrap}>
+            <Ionicons name='calendar-outline' size={20} color='#3B82F6' />
+          </View>
+          <Text style={[styles.title, { color: me.ink }]}>
+            Schedule Meeting
+          </Text>
         </View>
-        <Text style={[styles.title, { color: me.ink }]}>Schedule Meeting</Text>
-      </View>
+      )}
 
       {contractor && (
         <View style={styles.infoRow}>

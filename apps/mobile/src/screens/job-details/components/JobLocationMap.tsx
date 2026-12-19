@@ -16,6 +16,10 @@ import {
   type TravelStage,
 } from '../../../hooks/useContractorLiveLocation';
 import { shouldRenderNativeMap as shouldRenderNativeMapUtil } from '../../../utils/mapAvailability';
+import {
+  StagingStreetMap,
+  stagingStreets,
+} from '../../../components/map/StagingStreetMap';
 
 interface ContractorLocation {
   latitude: number;
@@ -204,7 +208,7 @@ export const JobLocationMap: React.FC<Props> = ({
     contractor ? renderLiveHeader() : renderStaticHeader();
 
   // Address-only fallback: no coords OR Android-without-key.
-  if (!hasValidCoords || !shouldRenderNativeMap) {
+  if (!hasValidCoords || (!shouldRenderNativeMap && !stagingStreets)) {
     return (
       <View style={styles.container}>
         {renderHeader()}
@@ -230,46 +234,55 @@ export const JobLocationMap: React.FC<Props> = ({
       {renderHeader()}
       <Text style={styles.address}>{address}</Text>
       <View style={styles.mapWrap}>
-        <MapView
-          style={styles.map}
-          region={region}
-          scrollEnabled={false}
-          zoomEnabled={false}
-          pitchEnabled={false}
-          rotateEnabled={false}
-        >
-          <Marker coordinate={{ latitude: lat, longitude: lng }} />
-          {contractor && (
-            <>
-              <Polyline
-                coordinates={[
-                  {
+        {stagingStreets ? (
+          <StagingStreetMap
+            region={region}
+            destination={{ latitude: lat, longitude: lng }}
+            base={contractor}
+            gps
+          />
+        ) : (
+          <MapView
+            style={styles.map}
+            region={region}
+            scrollEnabled={false}
+            zoomEnabled={false}
+            pitchEnabled={false}
+            rotateEnabled={false}
+          >
+            <Marker coordinate={{ latitude: lat, longitude: lng }} />
+            {contractor && (
+              <>
+                <Polyline
+                  coordinates={[
+                    {
+                      latitude: contractor.latitude,
+                      longitude: contractor.longitude,
+                    },
+                    { latitude: lat, longitude: lng },
+                  ]}
+                  strokeColor={me.brand}
+                  strokeWidth={3}
+                  lineDashPattern={[6, 6]}
+                />
+                <Marker
+                  coordinate={{
                     latitude: contractor.latitude,
                     longitude: contractor.longitude,
-                  },
-                  { latitude: lat, longitude: lng },
-                ]}
-                strokeColor={me.brand}
-                strokeWidth={3}
-                lineDashPattern={[6, 6]}
-              />
-              <Marker
-                coordinate={{
-                  latitude: contractor.latitude,
-                  longitude: contractor.longitude,
-                }}
-                anchor={{ x: 0.5, y: 0.5 }}
-                flat
-                rotation={contractor.heading ?? 0}
-                title='Contractor'
-              >
-                <View style={styles.contractorMarker}>
-                  <Ionicons name='arrow-up' size={16} color={me.onBrand} />
-                </View>
-              </Marker>
-            </>
-          )}
-        </MapView>
+                  }}
+                  anchor={{ x: 0.5, y: 0.5 }}
+                  flat
+                  rotation={contractor.heading ?? 0}
+                  title='Contractor'
+                >
+                  <View style={styles.contractorMarker}>
+                    <Ionicons name='arrow-up' size={16} color={me.onBrand} />
+                  </View>
+                </Marker>
+              </>
+            )}
+          </MapView>
+        )}
       </View>
       <TouchableOpacity
         style={styles.directionsBtn}

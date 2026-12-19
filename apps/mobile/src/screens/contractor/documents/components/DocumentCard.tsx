@@ -49,7 +49,7 @@ export function DocumentCard({
           </DocIcon>
 
           <View style={styles.docInfo}>
-            <Text style={styles.docName} numberOfLines={1}>
+            <Text style={styles.docName} numberOfLines={2}>
               {document.filename}
             </Text>
             <View style={styles.docMeta}>

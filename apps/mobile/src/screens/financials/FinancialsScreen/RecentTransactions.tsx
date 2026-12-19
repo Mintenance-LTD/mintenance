@@ -68,7 +68,7 @@ export const RecentTransactions: React.FC<RecentTransactionsProps> = ({
                 <Ionicons name={config.icon} size={18} color={config.color} />
               </View>
               <View style={styles.transactionInfo}>
-                <Text style={styles.transactionTitle} numberOfLines={1}>
+                <Text style={styles.transactionTitle} numberOfLines={2}>
                   {payment.job_title || 'Payment'}
                 </Text>
                 <Text style={styles.transactionDate}>

@@ -126,7 +126,7 @@ const AddActionScreen: React.FC = () => {
   // Contractor: AddTab IS the destination — render the Find Jobs map inline so
   // the tab indicator correctly highlights "Find Jobs".
   if (user?.role === 'contractor') {
-    return <SafeExploreMapScreen />;
+    return <SafeExploreMapScreen returnToDiscovery />;
   }
 
   return null;

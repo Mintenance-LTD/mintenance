@@ -2,12 +2,22 @@ import { StyleSheet } from 'react-native';
 import { me } from '../design-system/mint-editorial';
 
 export const styles = StyleSheet.create({
-  filters: { flexDirection: 'row', gap: 6, paddingHorizontal: 16 },
+  filters: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    backgroundColor: me.bg2,
+    borderRadius: 16,
+    padding: 4,
+    marginHorizontal: 16,
+    marginVertical: 10,
+  },
   filter: {
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    borderRadius: 20,
-    backgroundColor: me.surface,
+    flexGrow: 1,
+    minHeight: 44,
+    paddingHorizontal: 6,
+    borderRadius: 13,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   selectedFilter: { backgroundColor: me.brand },
   filterHelp: {
@@ -26,27 +36,15 @@ export const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: me.surface,
   },
-  container: {
-    flex: 1,
-    backgroundColor: me.bg2,
-  },
+  container: { flex: 1, backgroundColor: me.surface },
   // Editorial v2 top bar + serif headline (2026-05-22).
   topBar: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 12,
-    paddingTop: 8,
+    paddingHorizontal: 18,
+    paddingTop: 12,
     paddingBottom: 4,
-  },
-  screenHeader: { paddingHorizontal: 20, paddingTop: 4, paddingBottom: 14 },
-  eyebrow: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: me.brand,
-    textTransform: 'uppercase',
-    letterSpacing: 1.2,
-    marginBottom: 6,
   },
   headline: {
     fontFamily: me.font.display,
@@ -76,15 +74,11 @@ export const styles = StyleSheet.create({
   conversationCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: 14,
-    paddingHorizontal: 20,
+    paddingVertical: 16,
+    marginHorizontal: 16,
+    borderBottomWidth: 1,
+    borderBottomColor: me.line2,
     backgroundColor: me.surface,
-    marginHorizontal: 12,
-    marginTop: 8,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: me.line,
-    ...me.shadow.card,
   },
   avatarContainer: {
     position: 'relative',
@@ -133,6 +127,7 @@ export const styles = StyleSheet.create({
     color: me.ink3,
   },
   jobType: {
+    marginVertical: 3,
     fontSize: 12,
     color: me.ink2,
     fontWeight: '500',

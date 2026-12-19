@@ -8,7 +8,7 @@
  * @compliance MVVM - Business logic only
  */
 
-import { useState, useEffect, useCallback } from 'react';
+import { useRef, useState, useEffect, useCallback } from 'react';
 import { Alert } from 'react-native';
 import * as Location from 'expo-location';
 import { logger } from '../../../utils/logger';
@@ -63,13 +63,18 @@ export const useMeetingScheduleViewModel = (
   contractorId: string,
   jobId: string,
   _contractor?: User,
-  _job?: Job
+  _job?: Job,
+  rescheduleMeetingId?: string,
+  onSaved?: () => void
 ): MeetingScheduleViewModel => {
   const { user } = useAuth();
 
   const [loading, setLoading] = useState(false);
-  const [selectedDate, setSelectedDate] = useState(new Date());
-  const [selectedTime, setSelectedTime] = useState(new Date());
+  const saving = useRef(false);
+  const [selectedDate, setSelectedDate] = useState(
+    () => new Date(Date.now() + 3600000)
+  );
+  const [selectedTime, setSelectedTime] = useState(selectedDate);
   const [showDatePicker, setShowDatePicker] = useState(false);
   const [showTimePicker, setShowTimePicker] = useState(false);
   const [meetingType, setMeetingType] = useState<MeetingType>('site_visit');
@@ -142,11 +147,13 @@ export const useMeetingScheduleViewModel = (
   }, []);
 
   const scheduleMeeting = useCallback(async () => {
-    if (!user || !location) {
+    if (saving.current) return;
+    if (!user || (!rescheduleMeetingId && !location)) {
       Alert.alert('Error', 'Missing required information to schedule meeting.');
       return;
     }
 
+    saving.current = true;
     setLoading(true);
     try {
       // Combine date + time into a single ISO datetime
@@ -158,6 +165,31 @@ export const useMeetingScheduleViewModel = (
         0
       );
 
+      if (
+        !Number.isFinite(combined.getTime()) ||
+        combined.getTime() <= Date.now()
+      ) {
+        Alert.alert(
+          'Choose a later time',
+          'Select a future date and time for this meeting.'
+        );
+        return;
+      }
+      if (rescheduleMeetingId) {
+        await MeetingService.rescheduleMeeting(
+          rescheduleMeetingId,
+          combined.toISOString(),
+          user.id,
+          notes.trim() || undefined
+        );
+        Alert.alert(
+          'Meeting rescheduled',
+          'The new date and time have been saved.'
+        );
+        onSaved?.();
+        return;
+      }
+      if (!location) return;
       await MeetingService.createMeeting({
         jobId,
         homeownerId: user.id,
@@ -169,11 +201,18 @@ export const useMeetingScheduleViewModel = (
         notes,
       });
       Alert.alert('Success', 'Meeting scheduled successfully!');
+      onSaved?.();
       logger.info('Meeting scheduled', { contractorId, jobId, meetingType });
     } catch (error) {
       logger.error('Failed to schedule meeting:', error);
-      Alert.alert('Error', 'Failed to schedule meeting. Please try again.');
+      Alert.alert(
+        'Error',
+        rescheduleMeetingId
+          ? 'We could not move this meeting. Check the current time and try again.'
+          : 'Failed to schedule meeting. Please try again.'
+      );
     } finally {
+      saving.current = false;
       setLoading(false);
     }
   }, [
@@ -184,6 +223,8 @@ export const useMeetingScheduleViewModel = (
     meetingType,
     selectedDate,
     selectedTime,
+    rescheduleMeetingId,
+    onSaved,
     duration,
     notes,
   ]);
@@ -193,8 +234,8 @@ export const useMeetingScheduleViewModel = (
   }, []);
 
   useEffect(() => {
-    initializeLocation();
-  }, [initializeLocation]);
+    if (!rescheduleMeetingId) void initializeLocation();
+  }, [initializeLocation, rescheduleMeetingId]);
 
   return {
     // State

@@ -37,21 +37,20 @@ interface LocationSoftAskModalProps {
   onOpenSettings: () => void | Promise<unknown>;
 }
 
-const BENEFITS: { icon: keyof typeof Ionicons.glyphMap; text: string }[] =
-  [
-    {
-      icon: 'briefcase-outline',
-      text: 'See jobs posted in your service area',
-    },
-    {
-      icon: 'map-outline',
-      text: 'Homeowners find you on the map when they search nearby',
-    },
-    {
-      icon: 'navigate-outline',
-      text: 'Get accurate travel times so you can plan your day',
-    },
-  ];
+const BENEFITS: { icon: keyof typeof Ionicons.glyphMap; text: string }[] = [
+  {
+    icon: 'briefcase-outline',
+    text: 'See jobs posted in your service area',
+  },
+  {
+    icon: 'map-outline',
+    text: 'Centre the jobs map on your current location',
+  },
+  {
+    icon: 'navigate-outline',
+    text: 'Compare distances before you bid',
+  },
+];
 
 export const LocationSoftAskModal: React.FC<LocationSoftAskModalProps> = ({
   visible,
@@ -92,7 +91,7 @@ export const LocationSoftAskModal: React.FC<LocationSoftAskModalProps> = ({
           <Text style={styles.subtitle}>
             {isDenied
               ? 'Location is turned off for Mintenance. Enable it in Settings to see jobs near you and get matched based on your area.'
-              : 'Allow location access while you use the app — we only read your location when Mintenance is open.'}
+              : 'Use your location to find work nearby. You can also browse by moving the map.'}
           </Text>
 
           <View style={styles.benefits}>

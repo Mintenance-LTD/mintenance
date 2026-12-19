@@ -27,8 +27,14 @@ export const AccessibilitySettingsScreen: React.FC = () => {
 
   if (loading) {
     return (
-      <View style={styles.center}>
-        <ActivityIndicator color={me.brand} />
+      <View style={styles.container}>
+        <MintScreenBackBar title='Accessibility' fallbackScreen='ProfileMain' />
+        <View style={styles.center}>
+          <ActivityIndicator
+            accessibilityLabel='Loading accessibility settings'
+            color={me.brand}
+          />
+        </View>
       </View>
     );
   }
@@ -50,11 +56,13 @@ export const AccessibilitySettingsScreen: React.FC = () => {
             <View style={styles.rowLabelGroup}>
               <Text style={styles.rowTitle}>Silver mode</Text>
               <Text style={styles.rowDesc}>
-                Larger text and controls in the job posting form. Phone
-                accessibility settings control text size elsewhere.
+                Use larger text and controls when posting a job.
               </Text>
             </View>
             <Switch
+              accessibilityLabel='Silver mode'
+              accessibilityHint='Larger controls for posting a job'
+              thumbColor={me.surface}
               disabled={loading || saving || !!error}
               value={silverMode}
               onValueChange={() => {
@@ -66,6 +74,13 @@ export const AccessibilitySettingsScreen: React.FC = () => {
               }}
             />
           </View>
+        </View>
+        <View style={styles.section}>
+          <Text style={styles.rowTitle}>Text size across the app</Text>
+          <Text style={styles.rowDesc}>
+            Use your phone’s display settings to change the text size for
+            messages, job details and other screens.
+          </Text>
         </View>
       </ScrollView>
     </View>

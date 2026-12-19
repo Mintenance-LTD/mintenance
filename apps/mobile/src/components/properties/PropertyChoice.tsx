@@ -1,3 +1,4 @@
+import { Ionicons } from '@expo/vector-icons';
 import React, { useState, type ReactNode } from 'react';
 import {
   Modal,
@@ -39,13 +40,12 @@ export function PropertyChoice({
         style={styles.trigger}
       >
         <Text style={styles.label}>{selected?.label ?? value}</Text>
-        <Text
+        <Ionicons
           accessibilityElementsHidden
-          importantForAccessibility='no'
-          style={styles.label}
-        >
-          ⌄
-        </Text>
+          name='chevron-down'
+          size={17}
+          color={me.brand2}
+        />
       </TouchableOpacity>
       {open && (
         <Modal
@@ -75,13 +75,31 @@ export function PropertyChoice({
                     key={option.value}
                     accessibilityRole='radio'
                     accessibilityState={{ checked: value === option.value }}
-                    style={styles.option}
+                    style={[
+                      styles.option,
+                      value === option.value && {
+                        backgroundColor: me.brandSoft,
+                        borderRadius: 12,
+                        paddingHorizontal: 10,
+                      },
+                    ]}
                     onPress={() => {
                       onChange(option.value);
                       setOpen(false);
                     }}
                   >
-                    <Text style={styles.label}>{option.label}</Text>
+                    <Text
+                      style={[
+                        styles.label,
+                        {
+                          flexShrink: 1,
+                          lineHeight: 20,
+                          color: value === option.value ? me.brand2 : me.ink,
+                        },
+                      ]}
+                    >
+                      {option.label}
+                    </Text>
                     {value === option.value && (
                       <Text
                         style={styles.label}

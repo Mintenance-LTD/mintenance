@@ -8,7 +8,6 @@ import type { ProfileStackParamList } from '../../navigation/types';
 import { me } from '../../design-system/mint-editorial';
 import { useFinancialsData } from './FinancialsScreen/useFinancialsData';
 import { HeroSection } from './FinancialsScreen/HeroSection';
-import { StatCardsRow } from './FinancialsScreen/StatCardsRow';
 import { BudgetOverview } from './FinancialsScreen/BudgetOverview';
 import { SpendingBreakdown } from './FinancialsScreen/SpendingBreakdown';
 import { SubscriptionCard } from './FinancialsScreen/SubscriptionCard';
@@ -33,11 +32,11 @@ export const FinancialsScreen: React.FC = () => {
     );
 
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, { paddingTop: insets.top }]}>
       <StatusBar
         translucent
         backgroundColor='transparent'
-        barStyle='light-content'
+        barStyle='dark-content'
       />
 
       <ScrollView
@@ -48,7 +47,7 @@ export const FinancialsScreen: React.FC = () => {
           <RefreshControl
             refreshing={false}
             onRefresh={refetch}
-            tintColor={me.onBrand}
+            tintColor={me.brand}
             colors={[me.brand]}
           />
         }
@@ -57,14 +56,9 @@ export const FinancialsScreen: React.FC = () => {
           totalSpent={data.totalSpent}
           thisMonth={data.thisMonth}
           inEscrow={data.inEscrow}
-          insetsTop={insets.top}
-          onBack={() => navigation.goBack()}
-        />
-
-        <StatCardsRow
-          totalSpent={data.totalSpent}
-          inEscrow={data.inEscrow}
           refunded={data.refunded}
+          insetsTop={0}
+          onBack={() => navigation.goBack()}
         />
 
         <View style={styles.contentBody}>

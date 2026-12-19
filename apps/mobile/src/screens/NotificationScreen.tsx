@@ -287,56 +287,56 @@ const NotificationInbox: React.FC<{ userId?: string }> = ({ userId }) => {
         unreadCount={unreadCount}
         onTabChange={setActiveTab}
       />
-      {hasOlder && (
-        <View style={styles.older}>
-          {olderError && (
-            <Text accessibilityRole='alert'>
-              Could not load older notifications.
-            </Text>
-          )}
-          <TouchableOpacity
-            accessibilityRole='button'
-            accessibilityLabel='Load older notifications'
-            disabled={loadingOlder || refreshing}
-            onPress={() => void loadOlder()}
-          >
-            <Text style={styles.olderButton}>
-              {loadingOlder
-                ? 'Loading older notifications…'
-                : 'Load older notifications'}
-            </Text>
-          </TouchableOpacity>
-        </View>
-      )}
-      {filteredNotifications.length === 0 ? (
-        <NotificationEmpty activeTab={activeTab} hasOlder={hasOlder} />
-      ) : (
-        <FlatList
-          data={filteredNotifications}
-          keyExtractor={(item) => item.id}
-          renderItem={({ item }) => (
-            <CompactNotification
-              notification={item}
-              onPress={() => handleNotificationPress(item)}
-              onMarkRead={() => handleMarkRead(item)}
-            />
-          )}
-          refreshControl={
-            <RefreshControl
-              refreshing={refreshing}
-              onRefresh={handleRefresh}
-              tintColor={me.brand}
-              colors={[me.brand]}
-            />
-          }
-          contentContainerStyle={styles.listContainer}
-          showsVerticalScrollIndicator={false}
-        />
-      )}
+      <FlatList
+        ListFooterComponent={
+          hasOlder ? (
+            <View style={styles.older}>
+              {olderError && (
+                <Text accessibilityRole='alert'>
+                  Could not load older notifications.
+                </Text>
+              )}
+              <TouchableOpacity
+                accessibilityRole='button'
+                accessibilityLabel='Load older notifications'
+                disabled={loadingOlder || refreshing}
+                onPress={() => void loadOlder()}
+              >
+                <Text style={styles.olderButton}>
+                  {loadingOlder
+                    ? 'Loading older notifications…'
+                    : 'Load older notifications'}
+                </Text>
+              </TouchableOpacity>
+            </View>
+          ) : null
+        }
+        ListEmptyComponent={
+          <NotificationEmpty activeTab={activeTab} hasOlder={hasOlder} />
+        }
+        data={filteredNotifications}
+        keyExtractor={(item) => item.id}
+        renderItem={({ item }) => (
+          <CompactNotification
+            notification={item}
+            onPress={() => handleNotificationPress(item)}
+            onMarkRead={() => handleMarkRead(item)}
+          />
+        )}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={handleRefresh}
+            tintColor={me.brand}
+            colors={[me.brand]}
+          />
+        }
+        contentContainerStyle={styles.listContainer}
+        showsVerticalScrollIndicator={false}
+      />
     </View>
   );
 };
-
 const styles = StyleSheet.create({
   container: {
     flex: 1,
@@ -346,7 +346,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingTop: 8,
     paddingBottom: 24,
+    flexGrow: 1,
   },
   older: { paddingHorizontal: 16, alignItems: 'center', gap: 8 },
-  olderButton: { color: me.brand, fontWeight: '600', padding: 8 },
+  olderButton: { color: me.brand, fontWeight: '600', padding: 14 },
 });

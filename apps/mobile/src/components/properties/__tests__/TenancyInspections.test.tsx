@@ -97,7 +97,7 @@ it('creates a written report inside the chosen folder', async () => {
   const ui = show();
   await ui.findByText('New tenancy folder');
   fireEvent.press(ui.getByLabelText('Tenancy folder: Choose a tenancy'));
-  fireEvent.press(ui.getByText(/Tenancy 2026 · 2026-01-01/));
+  fireEvent.press(ui.getByText(/Tenancy 2026 · 1 Jan 2026/));
   await ui.findByText('Create an inspection for this tenancy');
   fireEvent.press(ui.getByLabelText('Check-in inspection'));
   fireEvent.changeText(ui.getByLabelText('Report title'), 'Move-in');
@@ -146,7 +146,7 @@ it('reuses the same report save request when the first response is lost', async 
     .mockRejectedValueOnce(new Error('Lost response'));
   const ui = show();
   fireEvent.press(await ui.findByLabelText('Tenancy folder: Choose a tenancy'));
-  fireEvent.press(ui.getByText(/Tenancy 2026 · 2026-01-01/));
+  fireEvent.press(ui.getByText(/Tenancy 2026 · 1 Jan 2026/));
   await ui.findByText('Create an inspection for this tenancy');
   fireEvent.press(ui.getByLabelText('Check-in inspection'));
   fireEvent.changeText(ui.getByLabelText('Report title'), 'Retry fixture');
@@ -171,7 +171,7 @@ it('requires evidence review before recording a clean check-out', async () => {
   const ui = show();
   await ui.findByText('New tenancy folder');
   fireEvent.press(ui.getByLabelText('Tenancy folder: Choose a tenancy'));
-  fireEvent.press(ui.getByText(/Tenancy 2026 · 2026-01-01/));
+  fireEvent.press(ui.getByText(/Tenancy 2026 · 1 Jan 2026/));
   await ui.findByText('Create an inspection for this tenancy');
   fireEvent.press(ui.getByLabelText('Check-out inspection'));
   fireEvent.changeText(ui.getByLabelText('Report title'), 'Clean check-out');
@@ -201,7 +201,7 @@ it('edits the selected tenancy with optimistic revision', async () => {
   const ui = show();
   await ui.findByText('New tenancy folder');
   fireEvent.press(ui.getByLabelText('Tenancy folder: Choose a tenancy'));
-  fireEvent.press(ui.getByText(/Tenancy 2026 · 2026-01-01/));
+  fireEvent.press(ui.getByText(/Tenancy 2026 · 1 Jan 2026/));
   fireEvent.press(ui.getByText('Edit tenancy folder'));
   fireEvent.changeText(
     ui.getByLabelText('Tenancy ends (optional, YYYY-MM-DD)'),
@@ -228,7 +228,7 @@ it('keeps inspection shortcuts disabled until a tenancy is selected and preserve
   fireEvent.press(ui.getByLabelText('Check-out inspection'));
   expect(ui.queryByLabelText('Report title')).toBeNull();
   fireEvent.press(ui.getByLabelText('Tenancy folder: Choose a tenancy'));
-  fireEvent.press(ui.getByText(/Tenancy 2026 · 2026-01-01/));
+  fireEvent.press(ui.getByText(/Tenancy 2026 · 1 Jan 2026/));
   await ui.findByText('Create an inspection for this tenancy');
   fireEvent.press(ui.getByLabelText('Check-in inspection'));
   fireEvent.changeText(ui.getByLabelText('Report title'), 'Keep my draft');
@@ -279,7 +279,7 @@ it('keeps shortcuts disabled for a selected read-only tenancy', async () => {
     );
   const ui = show();
   fireEvent.press(await ui.findByLabelText('Tenancy folder: Choose a tenancy'));
-  fireEvent.press(ui.getByText(/Tenancy 2026 · 2026-01-01/));
+  fireEvent.press(ui.getByText(/Tenancy 2026 · 1 Jan 2026/));
   await ui.findByText(/View saved reports below/);
   fireEvent.press(ui.getByLabelText('Check-out inspection'));
   expect(ui.queryByLabelText('Report title')).toBeNull();
@@ -355,7 +355,8 @@ it('withholds the correction action from a report viewer', async () => {
 
 it('shares the exact report at the configured web origin and leaves PDF export available', async () => {
   const saved = process.env.EXPO_PUBLIC_WEB_URL;
-  process.env.EXPO_PUBLIC_WEB_URL = 'https://preview.example.test/some-base-path';
+  process.env.EXPO_PUBLIC_WEB_URL =
+    'https://preview.example.test/some-base-path';
   try {
     jest.mocked(mobileApiClient.get).mockResolvedValue({
       folder,
@@ -366,7 +367,9 @@ it('shares the exact report at the configured web origin and leaves PDF export a
     const ui = show(originalReport.id);
     fireEvent.press(await ui.findByText('Share member-only report link'));
     expect(Share.share).toHaveBeenCalledWith({
-      message: 'https://preview.example.test/properties/property/inspections/' + originalReport.id,
+      message:
+        'https://preview.example.test/properties/property/inspections/' +
+        originalReport.id,
     });
     expect(ui.getByText('Download PDF')).toBeTruthy();
   } finally {

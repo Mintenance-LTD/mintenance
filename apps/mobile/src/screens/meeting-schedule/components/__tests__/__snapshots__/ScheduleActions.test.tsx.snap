@@ -33,7 +33,7 @@ exports[`ScheduleActions Component Basic Rendering should match snapshot in norm
           },
           {},
           {
-            "backgroundColor": "#E9F1EB",
+            "backgroundColor": "#EFF4F2",
           },
         ]
       }
@@ -46,7 +46,7 @@ exports[`ScheduleActions Component Basic Rendering should match snapshot in norm
               "fontWeight": "600",
             },
             {
-              "color": "#1A2520",
+              "color": "#102E29",
             },
           ]
         }
@@ -70,7 +70,7 @@ exports[`ScheduleActions Component Basic Rendering should match snapshot in norm
           },
           {},
           {
-            "backgroundColor": "#1A2520",
+            "backgroundColor": "#102E29",
           },
         ]
       }
@@ -128,7 +128,7 @@ exports[`ScheduleActions Component Loading State should match snapshot in loadin
           },
           {},
           {
-            "backgroundColor": "#E9F1EB",
+            "backgroundColor": "#EFF4F2",
           },
         ]
       }
@@ -141,7 +141,7 @@ exports[`ScheduleActions Component Loading State should match snapshot in loadin
               "fontWeight": "600",
             },
             {
-              "color": "#1A2520",
+              "color": "#102E29",
             },
           ]
         }
@@ -165,7 +165,7 @@ exports[`ScheduleActions Component Loading State should match snapshot in loadin
           },
           {},
           {
-            "backgroundColor": "#1A2520",
+            "backgroundColor": "#102E29",
           },
         ]
       }

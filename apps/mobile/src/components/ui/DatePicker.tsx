@@ -5,6 +5,7 @@ import {
   TouchableOpacity,
   StyleSheet,
   Platform,
+  Keyboard,
 } from 'react-native';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { Ionicons } from '@expo/vector-icons';
@@ -49,7 +50,10 @@ export const DatePicker: React.FC<DatePickerProps> = ({
       {!hideLabel && <Text style={styles.label}>{label}</Text>}
       <TouchableOpacity
         style={styles.button}
-        onPress={() => setShow(true)}
+        onPress={() => {
+          Keyboard.dismiss();
+          setShow(true);
+        }}
         accessibilityRole='button'
         accessibilityLabel={`${label}: ${formatted ?? placeholder}. Double tap to change`}
       >
@@ -74,9 +78,9 @@ export const DatePicker: React.FC<DatePickerProps> = ({
           mode={mode}
           display={Platform.OS === 'ios' ? 'spinner' : 'default'}
           minimumDate={minimumDate}
-          onChange={(_, date) => {
+          onChange={(event, date) => {
             setShow(false);
-            if (date) onChange(date);
+            if (date && event?.type !== 'dismissed') onChange(date);
           }}
         />
       )}

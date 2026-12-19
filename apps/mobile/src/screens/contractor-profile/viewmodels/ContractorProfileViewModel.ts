@@ -164,6 +164,7 @@ export const useContractorProfileViewModel = (
     getParent?: () =>
       | {
           navigate: (screen: string, params?: Record<string, unknown>) => void;
+          popTo?: (screen: string, params: Record<string, unknown>) => void;
         }
       | undefined;
   }>();
@@ -294,7 +295,10 @@ export const useContractorProfileViewModel = (
         logger.warn('Failed to fetch reviews', reviewErr);
       }
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Failed to load profile';
+      const msg =
+        err instanceof Error && !(err instanceof TypeError)
+          ? err.message
+          : 'Failed to load profile';
       setError(msg);
       logger.error('Failed to fetch contractor profile', err);
     } finally {
@@ -325,19 +329,15 @@ export const useContractorProfileViewModel = (
       recipientId: contractor.id,
       recipientName: contractor.name,
     };
-    // The contractor profile is mounted inside a modal stack; the
-    // messaging screen lives in the parent stack, so jump up one level
-    // before navigating. Falls back to a same-stack navigate if no
-    // parent is exposed (test environments / direct deep-link).
+    // The root stack owns the modal and Main. Messaging is a child of
+    // Main's tab navigator, not a direct child of the modal's parent.
     const parent = navigation.getParent?.();
-    if (parent) {
-      parent.navigate('MessagingTab', {
-        screen: 'Messaging',
-        params: navParams,
-      });
-    } else {
-      navigation.navigate('Messaging', navParams);
-    }
+    const target = {
+      screen: 'MessagingTab',
+      params: { screen: 'Messaging', params: navParams },
+    };
+    if (parent?.popTo) parent.popTo('Main', target);
+    else (parent ?? navigation).navigate('Main', target);
   }, [
     contractor.id,
     contractor.name,

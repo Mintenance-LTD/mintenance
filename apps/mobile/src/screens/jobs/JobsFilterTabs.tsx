@@ -18,6 +18,7 @@ import {
 
 interface JobsFilterTabsProps {
   isContractor: boolean;
+  canSortByDistance?: boolean;
   sortMode: SortMode;
   selectedFilter: FilterStatus;
   filterCounts: Record<FilterStatus, number>;
@@ -27,6 +28,7 @@ interface JobsFilterTabsProps {
 
 export const JobsFilterTabs: React.FC<JobsFilterTabsProps> = ({
   isContractor,
+  canSortByDistance = false,
   sortMode,
   selectedFilter,
   filterCounts,
@@ -96,6 +98,7 @@ export const JobsFilterTabs: React.FC<JobsFilterTabsProps> = ({
             contentContainerStyle={[styles.scrollRow, { marginTop: 6 }]}
           >
             {SORT_TABS.map((tab) => {
+              if (tab.key === 'nearest' && !canSortByDistance) return null;
               const active = sortMode === tab.key;
               return (
                 <TouchableOpacity
@@ -195,15 +198,16 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   sortTab: {
+    minHeight: 44,
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: 10,
     paddingVertical: 6,
-    borderRadius: 16,
+    borderRadius: 22,
     backgroundColor: me.bg2,
   },
   sortTabActive: {
-    backgroundColor: me.ink,
+    backgroundColor: me.brand,
   },
   sortTabText: {
     fontSize: 13,

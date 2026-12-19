@@ -75,7 +75,9 @@ type Tab =
 // `@mintenance/types` Job has `budget?: number` (optional), which
 // won't satisfy those downstream consumers — so we keep a local
 // shape here that matches the consumer contract exactly.
+import { JobSearchService } from '../../services/JobSearchService';
 interface PropertyJobRow {
+  archived_at?: string | null;
   id: string;
   status: string;
   budget: number;
@@ -154,6 +156,8 @@ export const PropertyDetailScreen: React.FC<Props> = ({
   const [refreshing, setRefreshing] = useState(false);
   const [accessDenied, setAccessDenied] = useState(false);
   const scrollRef = useRef<ScrollView>(null);
+  const tabsRef = useRef<ScrollView>(null);
+  const offsets = useRef<Partial<Record<Tab, number>>>({});
   const [activeTab, setActiveTab] = useState<Tab>('overview');
   const [documentSection, setDocumentSection] = useState<
     'certificates' | 'files' | 'room-photos'
@@ -219,6 +223,7 @@ export const PropertyDetailScreen: React.FC<Props> = ({
       // the API was broken. Let react-query surface the error so the
       // UI can render a real failure indicator below.
       type ApiJobRow = {
+        archived_at?: string | null;
         id: string;
         title: string;
         status: string;
@@ -235,6 +240,19 @@ export const PropertyDetailScreen: React.FC<Props> = ({
         : (res as { jobs?: ApiJobRow[] })?.jobs;
       if (!Array.isArray(rows))
         throw new Error('Property jobs response was incomplete');
+      // Older property history responses omit archived_at. Only join records
+      // already visible via the property endpoint. Never add unrelated jobs.
+      const archiveDates = new Map<string, string | null>();
+      if (
+        user?.role === 'homeowner' &&
+        propertyId &&
+        rows.some(
+          (r) => r.archived_at === undefined && isOpenPropertyJob(r.status)
+        )
+      ) {
+        const personal = await JobSearchService.getPropertyJobs(propertyId);
+        for (const j of personal) archiveDates.set(j.id, j.archived_at ?? null);
+      }
       // Coerce into the shared Job shape so downstream consumers
       // (PropertyHealthScore, SpendingAnalytics) typecheck. budget
       // is NUMERIC from Postgres — arrives as a string via
@@ -254,6 +272,7 @@ export const PropertyDetailScreen: React.FC<Props> = ({
               : 0;
         return {
           id: r.id,
+          archived_at: r.archived_at ?? archiveDates.get(r.id),
           title: r.title,
           status: r.status,
           budget: numericBudget,
@@ -288,12 +307,11 @@ export const PropertyDetailScreen: React.FC<Props> = ({
   const propertyJobs = (jobsData || []).filter(
     (job) => canOpenParticipantJob || job.status !== 'draft'
   );
-  const visibleJobs =
-    jobFilter === 'open'
-      ? propertyJobs.filter((job) => isOpenPropertyJob(job.status))
-      : propertyJobs;
+  const activeJobs = propertyJobs.filter(
+    (j) => !j.archived_at && isOpenPropertyJob(j.status)
+  );
+  const visibleJobs = jobFilter === 'open' ? activeJobs : propertyJobs;
   const completedJobs = propertyJobs.filter((j) => j.status === 'completed');
-  const activeJobs = propertyJobs.filter((j) => isOpenPropertyJob(j.status));
   // 2026-05-22 audit C5: jobs.budget is Postgres NUMERIC, serialised
   // as a string by supabase-js. `sum + (j.budget || 0)` with a string
   // budget silently concatenates and the "Total Spent" tile renders
@@ -489,14 +507,14 @@ export const PropertyDetailScreen: React.FC<Props> = ({
     return (
       <ErrorView
         message='Property reference missing. Please open the property from your portfolio.'
-        onRetry={() => goBackSafe(navigation, 'Properties')}
+        onBack={() => goBackSafe(navigation, 'Properties')}
       />
     );
   if (accessDenied)
     return (
       <ErrorView
         message='Property access is no longer available.'
-        onRetry={() => goBackSafe(navigation, 'Properties')}
+        onBack={() => goBackSafe(navigation, 'Properties')}
       />
     );
   if (isLoading) return <LoadingSpinner message='Loading property...' />;
@@ -572,16 +590,12 @@ export const PropertyDetailScreen: React.FC<Props> = ({
         <View style={styles.section}>
           <View style={styles.jobHistoryHeader}>
             <Text style={styles.sectionTitle}>
-              {showHistory ? 'Job history' : 'Open jobs'}
+              {showHistory
+                ? 'Job history'
+                : activeJobs.length > 2
+                  ? `Open jobs · 2 of ${activeJobs.length}`
+                  : 'Open jobs'}
             </Text>
-            {totalSpent > 0 && (
-              <View style={styles.totalSpentBadge}>
-                <Text style={styles.totalSpentText}>
-                  {'\u00A3'}
-                  {totalSpent.toLocaleString('en-GB')} budgeted
-                </Text>
-              </View>
-            )}
           </View>
           {showHistory && (
             <View style={styles.statsRow}>
@@ -646,7 +660,10 @@ export const PropertyDetailScreen: React.FC<Props> = ({
                     if (canOpenParticipantJob) {
                       (navigation as ReturnType<typeof Object>).navigate(
                         'JobsTab',
-                        { screen: 'JobDetails', params: { jobId: job.id } }
+                        {
+                          screen: 'JobDetails',
+                          params: { jobId: job.id, returnToTab: 'ProfileTab' },
+                        }
                       );
                     } else {
                       navigation.navigate('PropertyRepair', {
@@ -700,8 +717,10 @@ export const PropertyDetailScreen: React.FC<Props> = ({
                       }
                       size='sm'
                     >
-                      {PROPERTY_JOB_STATUS_LABELS[job.status] ??
-                        'Status unavailable'}
+                      {job.archived_at
+                        ? 'Archived'
+                        : (PROPERTY_JOB_STATUS_LABELS[job.status] ??
+                          'Status unavailable')}
                     </Badge>
                   </View>
                 </TouchableOpacity>
@@ -867,11 +886,8 @@ export const PropertyDetailScreen: React.FC<Props> = ({
           initial={{
             access_mode:
               (p?.access_mode as
-                | 'key_safe'
-                | 'smart_lock'
-                | 'in_person'
-                | null
-                | undefined) ?? null,
+                'key_safe' | 'smart_lock' | 'in_person' | null | undefined) ??
+              null,
             key_safe_code:
               (p?.key_safe_code as string | null | undefined) ?? null,
             access_notes:
@@ -1143,8 +1159,9 @@ export const PropertyDetailScreen: React.FC<Props> = ({
       </View>
 
       <ScrollView
+        ref={tabsRef}
         horizontal
-        showsHorizontalScrollIndicator={false}
+        showsHorizontalScrollIndicator
         style={{ flexGrow: 0 }}
         contentContainerStyle={styles.tabRow}
       >
@@ -1157,12 +1174,19 @@ export const PropertyDetailScreen: React.FC<Props> = ({
         ).map((tab) => (
           <TouchableOpacity
             key={tab.key}
+            onLayout={(event) => {
+              offsets.current[tab.key] = event.nativeEvent.layout.x;
+            }}
             accessibilityRole='tab'
             accessibilityState={{ selected: activeTab === tab.key }}
             style={[styles.tab, activeTab === tab.key && styles.tabActive]}
             onPress={() => {
               Keyboard.dismiss();
               setActiveTab(tab.key);
+              tabsRef.current?.scrollTo({
+                x: Math.max(0, (offsets.current[tab.key] ?? 0) - 32),
+                animated: true,
+              });
               scrollRef.current?.scrollTo({ y: 0, animated: false });
             }}
           >
@@ -1201,7 +1225,7 @@ export const PropertyDetailScreen: React.FC<Props> = ({
             />
           }
         >
-          <PropertyViewSwitcher />
+          {activeTab === 'overview' && <PropertyViewSwitcher />}
           {activeTab === 'overview' && renderOverviewTab()}
           {activeTab === 'access' && renderAccessTab()}
           {activeTab === 'maintenance' && renderMaintenanceTab()}
@@ -1230,7 +1254,7 @@ export const PropertyDetailScreen: React.FC<Props> = ({
               openJob={(jobId) =>
                 (navigation as ReturnType<typeof Object>).navigate('JobsTab', {
                   screen: 'JobDetails',
-                  params: { jobId },
+                  params: { jobId, returnToTab: 'ProfileTab' },
                 })
               }
             />

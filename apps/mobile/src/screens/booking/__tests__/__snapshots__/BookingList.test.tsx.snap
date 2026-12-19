@@ -17,7 +17,7 @@ exports[`BookingList Snapshot Tests should match snapshot for empty state 1`] = 
   showsVerticalScrollIndicator={false}
   style={
     {
-      "backgroundColor": "#E9F1EB",
+      "backgroundColor": "#EFF4F2",
       "flex": 1,
     }
   }
@@ -45,7 +45,7 @@ exports[`BookingList Snapshot Tests should match snapshot for empty state 1`] = 
     >
       <Ionicons
         accessible={false}
-        color="#4A5751"
+        color="#405D57"
         name="calendar-outline"
         size={32}
       />
@@ -53,7 +53,7 @@ exports[`BookingList Snapshot Tests should match snapshot for empty state 1`] = 
     <Text
       style={
         {
-          "color": "#1A2520",
+          "color": "#102E29",
           "fontSize": 18,
           "fontWeight": "700",
           "marginBottom": 6,
@@ -65,7 +65,7 @@ exports[`BookingList Snapshot Tests should match snapshot for empty state 1`] = 
     <Text
       style={
         {
-          "color": "#4A5751",
+          "color": "#405D57",
           "fontSize": 14,
           "lineHeight": 20,
           "textAlign": "center",
@@ -79,7 +79,7 @@ exports[`BookingList Snapshot Tests should match snapshot for empty state 1`] = 
       onPress={[Function]}
       style={
         {
-          "backgroundColor": "#3F8C7A",
+          "backgroundColor": "#087566",
           "borderRadius": 12,
           "marginTop": 20,
           "paddingHorizontal": 24,
@@ -117,7 +117,7 @@ exports[`BookingList Snapshot Tests should match snapshot for multiple bookings 
   showsVerticalScrollIndicator={false}
   style={
     {
-      "backgroundColor": "#E9F1EB",
+      "backgroundColor": "#EFF4F2",
       "flex": 1,
     }
   }
@@ -301,7 +301,7 @@ exports[`BookingList Snapshot Tests should match snapshot for single booking 1`]
   showsVerticalScrollIndicator={false}
   style={
     {
-      "backgroundColor": "#E9F1EB",
+      "backgroundColor": "#EFF4F2",
       "flex": 1,
     }
   }

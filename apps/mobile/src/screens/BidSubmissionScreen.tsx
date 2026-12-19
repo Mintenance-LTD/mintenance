@@ -18,7 +18,7 @@ import { mobileApiClient } from '../utils/mobileApiClient';
 import { useAuth } from '../contexts/AuthContext';
 import { Job } from '@mintenance/types';
 import { JobsStackParamList } from '../navigation/types';
-import { goBackSafe } from '../navigation/hooks';
+import { goBackSafe, goToTab } from '../navigation/hooks';
 import { logger } from '../utils/logger';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -197,6 +197,21 @@ const BidSubmissionScreen: React.FC<Props> = ({ route, navigation }) => {
     lineItems.length > 0
   );
   const allowExit = useUnsavedChanges(isDirty);
+  const fromMap = route?.params?.returnToDiscovery === true;
+  // Register after the draft guard. A cancelled discard stays in the editor.
+  useEffect(() => {
+    if (!fromMap) return;
+    return navigation.addListener('beforeRemove', (event) => {
+      if (
+        event.defaultPrevented ||
+        !['POP', 'GO_BACK', 'POP_TO', 'POP_TO_TOP'].includes(
+          event.data.action.type
+        )
+      )
+        return;
+      goToTab(navigation, 'AddTab');
+    });
+  }, [navigation, fromMap, isDirty]);
 
   useEffect(() => {
     // audit-73 P3: skip the load if jobId is missing — the missing-

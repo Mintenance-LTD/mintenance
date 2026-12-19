@@ -1,22 +1,7 @@
-/**
- * SplashScreen — Mint Editorial v2 (2026-05-22, from
- * `.design-bundle/.../redesign-v2/mobile-auth.html` screen 01).
- *
- * Brand-gradient full-bleed first impression. Watermark leaf, large
- * serif-styled headline, two ranked CTAs:
- *   1. Create account (primary, white-on-mint)
- *   2. Sign in (secondary, glass)
- *
- * Sits ahead of the existing role-picker (WelcomeScreen) as the new
- * AuthNavigator initial route. Returning users tap "Sign in" → Login;
- * new users tap "Create account" → Welcome (role pick) → Register.
- *
- * Only available account journeys are advertised here.
- */
-
 import React from 'react';
 import {
   Image,
+  ScrollView,
   StatusBar,
   StyleSheet,
   Text,
@@ -24,7 +9,7 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { LinearGradient } from 'expo-linear-gradient';
+import { StreetScene } from '../../components/shared/StreetScene';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { useNavigation } from '@react-navigation/native';
 import type { AuthStackParamList } from '../../navigation/types';
@@ -34,7 +19,7 @@ import { me } from '../../design-system/mint-editorial';
 // used by ResetPasswordScreen, RegisterScreen and the old
 // WelcomeScreen header so the brand presence is consistent across
 // the auth stack.
-const appIcon = require('../../../assets/icon.png');
+const appIcon = require('../../../assets/logo-mark.png');
 
 type SplashScreenNavigationProp = NativeStackNavigationProp<
   AuthStackParamList,
@@ -55,73 +40,56 @@ export const SplashScreen: React.FC = () => {
   return (
     <View style={styles.root}>
       <StatusBar barStyle='light-content' />
-      {/* Canonical brand gradient — two-stop brand2 → brand. The
-          mobile-auth.html spec's three-stop variant added a lighter
-          mint highlight (`#5BA897`) that isn't part of the shared
-          design-tokens palette; using the two-stop form keeps the
-          screen on theme. */}
-      <LinearGradient
-        colors={[me.brand2, me.brand] as const}
-        start={{ x: 0, y: 0 }}
-        end={{ x: 1, y: 1 }}
-        style={StyleSheet.absoluteFill}
-      />
-
-      {/* Decorative brand watermark — bottom-right, very low opacity.
-          Uses the same icon asset as the foreground tile, tinted via
-          tintColor + opacity so the silhouette reads against the
-          mint gradient without competing with the headline. */}
-      <View style={styles.watermark} pointerEvents='none'>
-        <Image
-          source={appIcon}
-          style={styles.watermarkImage}
-          resizeMode='contain'
-          accessible={false}
-        />
-      </View>
-
       <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
-        <View style={styles.contentBlock}>
-          <View style={styles.logoTile}>
+        <ScrollView
+          contentContainerStyle={styles.contentBlock}
+          showsVerticalScrollIndicator={false}
+        >
+          <View style={styles.brandRow}>
             <Image
               source={appIcon}
               style={styles.logoImage}
               resizeMode='contain'
               accessible={false}
             />
+            <Text style={styles.wordmark}>Mintenance</Text>
           </View>
-
-          <Text style={styles.headline} accessibilityRole='header'>
-            Trusted trades.{'\n'}Held safe.
-          </Text>
-          <Text style={styles.subhead}>
-            Post jobs, compare real bids, and fund escrow before work starts.
-            Release payment after approving the work.
-          </Text>
-
-          <View style={styles.ctaStack}>
-            <TouchableOpacity
-              style={styles.primaryBtn}
-              onPress={handleCreateAccount}
-              activeOpacity={0.9}
-              accessibilityRole='button'
-              accessibilityLabel='Create a new Mintenance account'
-            >
-              <Text style={styles.primaryBtnText}>Create account</Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={styles.secondaryBtn}
-              onPress={handleSignIn}
-              activeOpacity={0.85}
-              accessibilityRole='button'
-              accessibilityLabel='Sign in to an existing account'
-            >
-              <Text style={styles.secondaryBtnText}>Sign in</Text>
-            </TouchableOpacity>
-
+          <View style={styles.scene} pointerEvents='none'>
+            <StreetScene />
           </View>
-        </View>
+          <View style={styles.copy}>
+            <Text style={styles.headline} accessibilityRole='header'>
+              Property care{'\n'}
+              <Text style={{ color: me.mint }}>made simple.</Text>
+            </Text>
+            <Text style={styles.subhead}>
+              Find trusted trades and compare bids. Fund escrow before work
+              starts, then release payment once you approve the work.
+            </Text>
+
+            <View style={styles.ctaStack}>
+              <TouchableOpacity
+                style={styles.primaryBtn}
+                onPress={handleCreateAccount}
+                activeOpacity={0.9}
+                accessibilityRole='button'
+                accessibilityLabel='Create a new Mintenance account'
+              >
+                <Text style={styles.primaryBtnText}>Create account</Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={styles.secondaryBtn}
+                onPress={handleSignIn}
+                activeOpacity={0.85}
+                accessibilityRole='button'
+                accessibilityLabel='Sign in to an existing account'
+              >
+                <Text style={styles.secondaryBtnText}>Sign in</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </ScrollView>
       </SafeAreaView>
     </View>
   );
@@ -132,78 +100,70 @@ export default SplashScreen;
 const styles = StyleSheet.create({
   root: {
     flex: 1,
-    backgroundColor: me.brand2,
+    backgroundColor: me.forest,
   },
   safe: {
     flex: 1,
   },
-  watermark: {
-    position: 'absolute',
-    right: -180,
-    bottom: -180,
-    width: 520,
-    height: 520,
-    opacity: 0.08,
-    transform: [{ rotate: '-10deg' }],
-  },
-  watermarkImage: {
-    width: '100%',
-    height: '100%',
-  },
-  logoImage: {
-    width: 36,
-    height: 36,
-    borderRadius: 8,
-  },
-  contentBlock: {
-    flex: 1,
-    justifyContent: 'flex-end',
-    paddingHorizontal: 28,
-    paddingBottom: 28,
-  },
-  logoTile: {
-    width: 56,
-    height: 56,
-    borderRadius: 16,
-    backgroundColor: me.onBrand,
+  brandRow: {
+    flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 28,
+    paddingHorizontal: 24,
+    paddingVertical: 16,
+    gap: 8,
   },
+  wordmark: {
+    fontFamily: me.font.display,
+    color: me.onBrand,
+    fontSize: 22,
+    letterSpacing: -0.8,
+  },
+  logoImage: { width: 32, height: 32, tintColor: me.mint },
+  scene: { minHeight: 158, flexGrow: 1, flexBasis: 0, maxHeight: 340 },
+  contentBlock: {
+    flexGrow: 1,
+    justifyContent: 'space-between',
+    width: '100%',
+    maxWidth: 560,
+    alignSelf: 'center',
+  },
+  copy: { paddingHorizontal: 24, paddingBottom: 22, paddingTop: 12 },
   headline: {
     fontFamily: me.font.display,
-    fontSize: 44,
-    lineHeight: 48,
+    fontSize: 39,
+    lineHeight: 44,
     color: me.onBrand,
-    letterSpacing: me.displayTracking,
+    letterSpacing: -1.45,
     marginBottom: 14,
   },
   subhead: {
     fontSize: 15,
     lineHeight: 22,
     color: 'rgba(255,255,255,0.88)',
-    marginBottom: 36,
+    marginBottom: 24,
   },
   ctaStack: {
     gap: 10,
   },
   primaryBtn: {
-    height: 54,
+    minHeight: 54,
+    paddingVertical: 12,
     borderRadius: 14,
-    backgroundColor: me.onBrand,
+    backgroundColor: me.mint,
     alignItems: 'center',
     justifyContent: 'center',
   },
   primaryBtnText: {
-    color: me.brand2,
+    color: me.forest,
     fontSize: 15,
     fontWeight: '700',
     letterSpacing: 0.1,
   },
   secondaryBtn: {
-    height: 54,
+    minHeight: 54,
+    paddingVertical: 12,
     borderRadius: 14,
-    backgroundColor: 'rgba(255,255,255,0.14)',
+    backgroundColor: 'transparent',
     borderWidth: 1,
     borderColor: 'rgba(255,255,255,0.25)',
     alignItems: 'center',

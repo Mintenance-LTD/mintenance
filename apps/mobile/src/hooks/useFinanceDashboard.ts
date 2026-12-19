@@ -40,10 +40,7 @@ export const useFinanceDashboard = () => {
       setFinancialData(data);
     } catch (err) {
       logger.error('Error loading financial data', err);
-      const message = err instanceof Error ? err.message : 'Unknown error';
-      setError(
-        `Failed to load financial data: ${message}. Pull down to retry.`
-      );
+      setError('Failed to load financial data. Please try again.');
       // Keep previous data visible if available
     } finally {
       setLoading(false);

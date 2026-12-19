@@ -5,7 +5,7 @@ exports[`BookingCard Snapshot Stability should render consistently for cancelled
   style={
     {
       "backgroundColor": "#FFFFFF",
-      "borderColor": "#D8E2DA",
+      "borderColor": "#D8E4E0",
       "borderRadius": 12,
       "borderWidth": 1,
       "elevation": 1,
@@ -41,7 +41,7 @@ exports[`BookingCard Snapshot Stability should render consistently for cancelled
       <Text
         style={
           {
-            "color": "#1A2520",
+            "color": "#102E29",
             "fontSize": 17,
             "fontWeight": "700",
           }
@@ -96,7 +96,7 @@ exports[`BookingCard Snapshot Stability should render consistently for cancelled
       style={
         {
           "alignItems": "center",
-          "backgroundColor": "#E9F1EB",
+          "backgroundColor": "#EFF4F2",
           "borderRadius": 18,
           "height": 36,
           "justifyContent": "center",
@@ -105,7 +105,7 @@ exports[`BookingCard Snapshot Stability should render consistently for cancelled
       }
     >
       <Ionicons
-        color="#4A5751"
+        color="#405D57"
         name="share-outline"
         size={18}
       />
@@ -124,7 +124,7 @@ exports[`BookingCard Snapshot Stability should render consistently for cancelled
       style={
         {
           "alignItems": "center",
-          "backgroundColor": "#1A2520",
+          "backgroundColor": "#102E29",
           "borderRadius": 20,
           "height": 40,
           "justifyContent": "center",
@@ -155,7 +155,7 @@ exports[`BookingCard Snapshot Stability should render consistently for cancelled
       <Text
         style={
           {
-            "color": "#1A2520",
+            "color": "#102E29",
             "fontSize": 15,
             "fontWeight": "600",
             "marginBottom": 2,
@@ -167,7 +167,7 @@ exports[`BookingCard Snapshot Stability should render consistently for cancelled
       <Text
         style={
           {
-            "color": "#4A5751",
+            "color": "#405D57",
             "fontSize": 13,
           }
         }
@@ -194,14 +194,14 @@ exports[`BookingCard Snapshot Stability should render consistently for cancelled
       }
     >
       <Ionicons
-        color="#4A5751"
+        color="#405D57"
         name="calendar-outline"
         size={15}
       />
       <Text
         style={
           {
-            "color": "#4A5751",
+            "color": "#405D57",
             "fontSize": 13,
           }
         }
@@ -219,14 +219,14 @@ exports[`BookingCard Snapshot Stability should render consistently for cancelled
       }
     >
       <Ionicons
-        color="#4A5751"
+        color="#405D57"
         name="time-outline"
         size={15}
       />
       <Text
         style={
           {
-            "color": "#4A5751",
+            "color": "#405D57",
             "fontSize": 13,
           }
         }
@@ -244,14 +244,14 @@ exports[`BookingCard Snapshot Stability should render consistently for cancelled
       }
     >
       <Ionicons
-        color="#4A5751"
+        color="#405D57"
         name="hourglass-outline"
         size={15}
       />
       <Text
         style={
           {
-            "color": "#4A5751",
+            "color": "#405D57",
             "fontSize": 13,
           }
         }
@@ -279,7 +279,7 @@ exports[`BookingCard Snapshot Stability should render consistently for cancelled
       <Text
         style={
           {
-            "color": "#768079",
+            "color": "#5B706B",
             "fontSize": 11,
             "marginBottom": 2,
           }
@@ -290,7 +290,7 @@ exports[`BookingCard Snapshot Stability should render consistently for cancelled
       <Text
         style={
           {
-            "color": "#1A2520",
+            "color": "#102E29",
             "fontSize": 20,
             "fontWeight": "700",
           }
@@ -322,7 +322,7 @@ exports[`BookingCard Snapshot Stability should render consistently for cancelled
         <Text
           style={
             {
-              "color": "#1A2520",
+              "color": "#102E29",
               "fontSize": 13,
               "fontWeight": "600",
             }
@@ -331,7 +331,7 @@ exports[`BookingCard Snapshot Stability should render consistently for cancelled
           Details
         </Text>
         <Ionicons
-          color="#768079"
+          color="#5B706B"
           name="chevron-forward"
           size={14}
         />
@@ -346,7 +346,7 @@ exports[`BookingCard Snapshot Stability should render consistently for completed
   style={
     {
       "backgroundColor": "#FFFFFF",
-      "borderColor": "#D8E2DA",
+      "borderColor": "#D8E4E0",
       "borderRadius": 12,
       "borderWidth": 1,
       "elevation": 1,
@@ -382,7 +382,7 @@ exports[`BookingCard Snapshot Stability should render consistently for completed
       <Text
         style={
           {
-            "color": "#1A2520",
+            "color": "#102E29",
             "fontSize": 17,
             "fontWeight": "700",
           }
@@ -437,7 +437,7 @@ exports[`BookingCard Snapshot Stability should render consistently for completed
       style={
         {
           "alignItems": "center",
-          "backgroundColor": "#E9F1EB",
+          "backgroundColor": "#EFF4F2",
           "borderRadius": 18,
           "height": 36,
           "justifyContent": "center",
@@ -446,7 +446,7 @@ exports[`BookingCard Snapshot Stability should render consistently for completed
       }
     >
       <Ionicons
-        color="#4A5751"
+        color="#405D57"
         name="share-outline"
         size={18}
       />
@@ -465,7 +465,7 @@ exports[`BookingCard Snapshot Stability should render consistently for completed
       style={
         {
           "alignItems": "center",
-          "backgroundColor": "#1A2520",
+          "backgroundColor": "#102E29",
           "borderRadius": 20,
           "height": 40,
           "justifyContent": "center",
@@ -496,7 +496,7 @@ exports[`BookingCard Snapshot Stability should render consistently for completed
       <Text
         style={
           {
-            "color": "#1A2520",
+            "color": "#102E29",
             "fontSize": 15,
             "fontWeight": "600",
             "marginBottom": 2,
@@ -508,7 +508,7 @@ exports[`BookingCard Snapshot Stability should render consistently for completed
       <Text
         style={
           {
-            "color": "#4A5751",
+            "color": "#405D57",
             "fontSize": 13,
           }
         }
@@ -535,14 +535,14 @@ exports[`BookingCard Snapshot Stability should render consistently for completed
       }
     >
       <Ionicons
-        color="#4A5751"
+        color="#405D57"
         name="calendar-outline"
         size={15}
       />
       <Text
         style={
           {
-            "color": "#4A5751",
+            "color": "#405D57",
             "fontSize": 13,
           }
         }
@@ -560,14 +560,14 @@ exports[`BookingCard Snapshot Stability should render consistently for completed
       }
     >
       <Ionicons
-        color="#4A5751"
+        color="#405D57"
         name="time-outline"
         size={15}
       />
       <Text
         style={
           {
-            "color": "#4A5751",
+            "color": "#405D57",
             "fontSize": 13,
           }
         }
@@ -585,14 +585,14 @@ exports[`BookingCard Snapshot Stability should render consistently for completed
       }
     >
       <Ionicons
-        color="#4A5751"
+        color="#405D57"
         name="hourglass-outline"
         size={15}
       />
       <Text
         style={
           {
-            "color": "#4A5751",
+            "color": "#405D57",
             "fontSize": 13,
           }
         }
@@ -620,7 +620,7 @@ exports[`BookingCard Snapshot Stability should render consistently for completed
       <Text
         style={
           {
-            "color": "#768079",
+            "color": "#5B706B",
             "fontSize": 11,
             "marginBottom": 2,
           }
@@ -631,7 +631,7 @@ exports[`BookingCard Snapshot Stability should render consistently for completed
       <Text
         style={
           {
-            "color": "#1A2520",
+            "color": "#102E29",
             "fontSize": 20,
             "fontWeight": "700",
           }
@@ -655,7 +655,7 @@ exports[`BookingCard Snapshot Stability should render consistently for completed
         style={
           {
             "alignItems": "center",
-            "backgroundColor": "#E9F1EB",
+            "backgroundColor": "#EFF4F2",
             "borderRadius": 10,
             "flexDirection": "row",
             "gap": 4,
@@ -672,7 +672,7 @@ exports[`BookingCard Snapshot Stability should render consistently for completed
         <Text
           style={
             {
-              "color": "#1A2520",
+              "color": "#102E29",
               "fontSize": 12,
               "fontWeight": "600",
             }
@@ -694,7 +694,7 @@ exports[`BookingCard Snapshot Stability should render consistently for completed
         <Text
           style={
             {
-              "color": "#1A2520",
+              "color": "#102E29",
               "fontSize": 13,
               "fontWeight": "600",
             }
@@ -703,7 +703,7 @@ exports[`BookingCard Snapshot Stability should render consistently for completed
           Details
         </Text>
         <Ionicons
-          color="#768079"
+          color="#5B706B"
           name="chevron-forward"
           size={14}
         />
@@ -718,7 +718,7 @@ exports[`BookingCard Snapshot Stability should render consistently for upcoming 
   style={
     {
       "backgroundColor": "#FFFFFF",
-      "borderColor": "#D8E2DA",
+      "borderColor": "#D8E4E0",
       "borderRadius": 12,
       "borderWidth": 1,
       "elevation": 1,
@@ -754,7 +754,7 @@ exports[`BookingCard Snapshot Stability should render consistently for upcoming 
       <Text
         style={
           {
-            "color": "#1A2520",
+            "color": "#102E29",
             "fontSize": 17,
             "fontWeight": "700",
           }
@@ -809,7 +809,7 @@ exports[`BookingCard Snapshot Stability should render consistently for upcoming 
       style={
         {
           "alignItems": "center",
-          "backgroundColor": "#E9F1EB",
+          "backgroundColor": "#EFF4F2",
           "borderRadius": 18,
           "height": 36,
           "justifyContent": "center",
@@ -818,7 +818,7 @@ exports[`BookingCard Snapshot Stability should render consistently for upcoming 
       }
     >
       <Ionicons
-        color="#4A5751"
+        color="#405D57"
         name="share-outline"
         size={18}
       />
@@ -837,7 +837,7 @@ exports[`BookingCard Snapshot Stability should render consistently for upcoming 
       style={
         {
           "alignItems": "center",
-          "backgroundColor": "#1A2520",
+          "backgroundColor": "#102E29",
           "borderRadius": 20,
           "height": 40,
           "justifyContent": "center",
@@ -868,7 +868,7 @@ exports[`BookingCard Snapshot Stability should render consistently for upcoming 
       <Text
         style={
           {
-            "color": "#1A2520",
+            "color": "#102E29",
             "fontSize": 15,
             "fontWeight": "600",
             "marginBottom": 2,
@@ -880,7 +880,7 @@ exports[`BookingCard Snapshot Stability should render consistently for upcoming 
       <Text
         style={
           {
-            "color": "#4A5751",
+            "color": "#405D57",
             "fontSize": 13,
           }
         }
@@ -907,14 +907,14 @@ exports[`BookingCard Snapshot Stability should render consistently for upcoming 
       }
     >
       <Ionicons
-        color="#4A5751"
+        color="#405D57"
         name="calendar-outline"
         size={15}
       />
       <Text
         style={
           {
-            "color": "#4A5751",
+            "color": "#405D57",
             "fontSize": 13,
           }
         }
@@ -932,14 +932,14 @@ exports[`BookingCard Snapshot Stability should render consistently for upcoming 
       }
     >
       <Ionicons
-        color="#4A5751"
+        color="#405D57"
         name="time-outline"
         size={15}
       />
       <Text
         style={
           {
-            "color": "#4A5751",
+            "color": "#405D57",
             "fontSize": 13,
           }
         }
@@ -957,14 +957,14 @@ exports[`BookingCard Snapshot Stability should render consistently for upcoming 
       }
     >
       <Ionicons
-        color="#4A5751"
+        color="#405D57"
         name="hourglass-outline"
         size={15}
       />
       <Text
         style={
           {
-            "color": "#4A5751",
+            "color": "#405D57",
             "fontSize": 13,
           }
         }
@@ -992,7 +992,7 @@ exports[`BookingCard Snapshot Stability should render consistently for upcoming 
       <Text
         style={
           {
-            "color": "#768079",
+            "color": "#5B706B",
             "fontSize": 11,
             "marginBottom": 2,
           }
@@ -1003,7 +1003,7 @@ exports[`BookingCard Snapshot Stability should render consistently for upcoming 
       <Text
         style={
           {
-            "color": "#1A2520",
+            "color": "#102E29",
             "fontSize": 20,
             "fontWeight": "700",
           }
@@ -1027,7 +1027,7 @@ exports[`BookingCard Snapshot Stability should render consistently for upcoming 
         style={
           {
             "alignItems": "center",
-            "backgroundColor": "#E9F1EB",
+            "backgroundColor": "#EFF4F2",
             "borderRadius": 10,
             "flexDirection": "row",
             "gap": 4,
@@ -1037,14 +1037,14 @@ exports[`BookingCard Snapshot Stability should render consistently for upcoming 
         }
       >
         <Ionicons
-          color="#4A5751"
+          color="#405D57"
           name="refresh-outline"
           size={14}
         />
         <Text
           style={
             {
-              "color": "#1A2520",
+              "color": "#102E29",
               "fontSize": 12,
               "fontWeight": "600",
             }
@@ -1059,7 +1059,7 @@ exports[`BookingCard Snapshot Stability should render consistently for upcoming 
           [
             {
               "alignItems": "center",
-              "backgroundColor": "#E9F1EB",
+              "backgroundColor": "#EFF4F2",
               "borderRadius": 10,
               "flexDirection": "row",
               "gap": 4,
@@ -1081,7 +1081,7 @@ exports[`BookingCard Snapshot Stability should render consistently for upcoming 
           style={
             [
               {
-                "color": "#1A2520",
+                "color": "#102E29",
                 "fontSize": 12,
                 "fontWeight": "600",
               },
@@ -1107,7 +1107,7 @@ exports[`BookingCard Snapshot Stability should render consistently for upcoming 
         <Text
           style={
             {
-              "color": "#1A2520",
+              "color": "#102E29",
               "fontSize": 13,
               "fontWeight": "600",
             }
@@ -1116,7 +1116,7 @@ exports[`BookingCard Snapshot Stability should render consistently for upcoming 
           Details
         </Text>
         <Ionicons
-          color="#768079"
+          color="#5B706B"
           name="chevron-forward"
           size={14}
         />

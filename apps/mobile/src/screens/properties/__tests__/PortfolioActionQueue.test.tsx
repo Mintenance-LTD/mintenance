@@ -44,7 +44,7 @@ it('loads on expansion, opens the correct property and retrieves the next page',
     </QueryClientProvider>
   );
   expect(mockGet).not.toHaveBeenCalled();
-  fireEvent.press(view.getByText('Maintenance action queue +'));
+  fireEvent.press(view.getByLabelText('Maintenance action queue'));
   await waitFor(() => expect(view.getByText('Repair')).toBeTruthy());
   fireEvent.press(view.getByText('Open property →'));
   expect(open).toHaveBeenCalledWith('property');
@@ -68,7 +68,7 @@ it('shows a retry action after a failed load', async () => {
       <PortfolioActionQueue onOpenProperty={jest.fn()} />
     </QueryClientProvider>
   );
-  fireEvent.press(view.getByText('Maintenance action queue +'));
+  fireEvent.press(view.getByLabelText('Maintenance action queue'));
   await waitFor(() =>
     expect(view.getByText('Unable to load actions. Tap to retry.')).toBeTruthy()
   );

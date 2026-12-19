@@ -79,7 +79,7 @@ const FinanceDashboardScreen: React.FC<FinanceDashboardScreenProps> = ({
   const monthly = financialData?.monthly_revenue ?? [];
 
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, { paddingTop: insets.top }]}>
       <StatusBar
         translucent
         backgroundColor='transparent'
@@ -99,7 +99,7 @@ const FinanceDashboardScreen: React.FC<FinanceDashboardScreenProps> = ({
           />
         }
       >
-        <View style={[styles.topNav, { paddingTop: insets.top + 8 }]}>
+        <View style={[styles.topNav, { paddingTop: 8 }]}>
           <TouchableOpacity
             onPress={() => navigation.goBack()}
             style={styles.backBtn}
@@ -121,7 +121,6 @@ const FinanceDashboardScreen: React.FC<FinanceDashboardScreenProps> = ({
         </View>
 
         <View style={styles.screenHeader}>
-          <Text style={styles.eyebrow}>Finance</Text>
           <Text style={styles.headline}>Finance</Text>
           <Text style={styles.sub}>This month so far</Text>
         </View>
@@ -132,6 +131,12 @@ const FinanceDashboardScreen: React.FC<FinanceDashboardScreenProps> = ({
           periodMonths={periodMonths}
         />
 
+        <View style={{ marginVertical: 12 }}>
+          <PeriodSelector
+            selectedPeriod={selectedPeriod}
+            onPeriodChange={setSelectedPeriod}
+          />
+        </View>
         <FinanceBento
           cashIn={financialData?.escrow_revenue ?? 0}
           expenses={financialData?.total_expenses ?? 0}
@@ -141,11 +146,6 @@ const FinanceDashboardScreen: React.FC<FinanceDashboardScreenProps> = ({
         />
 
         <View style={styles.contentBody}>
-          <PeriodSelector
-            selectedPeriod={selectedPeriod}
-            onPeriodChange={setSelectedPeriod}
-          />
-
           {error ? (
             <View style={styles.errorCard}>
               <View style={styles.errorIconWrap}>

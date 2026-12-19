@@ -21,10 +21,10 @@ jest.mock('../../../../theme', () => ({
   theme: {
     colors: {
       surface: '#FFFFFF',
-      border: '#D8E2DA',
-      primary: '#1A2520',
-      textTertiary: '#768079',
-      textPrimary: '#1A2520',
+      border: '#D8E4E0',
+      primary: '#102E29',
+      textTertiary: '#5B706B',
+      textPrimary: '#102E29',
     },
     spacing: {
       lg: 16,
@@ -296,7 +296,7 @@ describe('ProfileTabs Component', () => {
           );
 
       const hasPrimaryBorder = styles.some(
-        (style: any) => style?.borderBottomColor === '#1A2520'
+        (style: any) => style?.borderBottomColor === '#102E29'
       );
       expect(hasPrimaryBorder).toBe(true);
     });
@@ -316,7 +316,7 @@ describe('ProfileTabs Component', () => {
           );
 
       const hasActiveTextColor = styles.some(
-        (style: any) => style?.color === '#1A2520'
+        (style: any) => style?.color === '#102E29'
       );
       const hasActiveTextWeight = styles.some(
         (style: any) => style?.fontWeight === '600'
@@ -361,7 +361,7 @@ describe('ProfileTabs Component', () => {
           );
 
       const color = styles.reverse().find((s: any) => s?.color)?.color;
-      expect(color).toBe('#768079');
+      expect(color).toBe('#5B706B');
     });
 
     it('visual distinction between active Photos and inactive Reviews', () => {
@@ -395,8 +395,8 @@ describe('ProfileTabs Component', () => {
         .reverse()
         .find((s: any) => s?.color)?.color;
 
-      expect(photosColor).toBe('#1A2520');
-      expect(reviewsColor).toBe('#768079');
+      expect(photosColor).toBe('#102E29');
+      expect(reviewsColor).toBe('#5B706B');
     });
   });
 
@@ -420,7 +420,7 @@ describe('ProfileTabs Component', () => {
           );
 
       const hasPrimaryBorder = styles.some(
-        (style: any) => style?.borderBottomColor === '#1A2520'
+        (style: any) => style?.borderBottomColor === '#102E29'
       );
       expect(hasPrimaryBorder).toBe(true);
     });
@@ -440,7 +440,7 @@ describe('ProfileTabs Component', () => {
           );
 
       const hasActiveTextColor = styles.some(
-        (style: any) => style?.color === '#1A2520'
+        (style: any) => style?.color === '#102E29'
       );
       const hasActiveTextWeight = styles.some(
         (style: any) => style?.fontWeight === '600'
@@ -485,7 +485,7 @@ describe('ProfileTabs Component', () => {
           );
 
       const color = styles.reverse().find((s: any) => s?.color)?.color;
-      expect(color).toBe('#768079');
+      expect(color).toBe('#5B706B');
     });
 
     it('visual distinction between active Reviews and inactive Photos', () => {
@@ -519,8 +519,8 @@ describe('ProfileTabs Component', () => {
         .reverse()
         .find((s: any) => s?.color)?.color;
 
-      expect(photosColor).toBe('#768079');
-      expect(reviewsColor).toBe('#1A2520');
+      expect(photosColor).toBe('#5B706B');
+      expect(reviewsColor).toBe('#102E29');
     });
   });
 
@@ -584,7 +584,7 @@ describe('ProfileTabs Component', () => {
         expect.arrayContaining([
           expect.objectContaining({
             borderBottomWidth: 1,
-            borderBottomColor: '#D8E2DA',
+            borderBottomColor: '#D8E4E0',
           }),
         ])
       );
@@ -607,7 +607,7 @@ describe('ProfileTabs Component', () => {
             flexDirection: 'row',
             backgroundColor: '#FFFFFF',
             borderBottomWidth: 1,
-            borderBottomColor: '#D8E2DA',
+            borderBottomColor: '#D8E4E0',
           }),
         ])
       );
@@ -868,7 +868,7 @@ describe('ProfileTabs Component', () => {
       expect(styles).toEqual(
         expect.arrayContaining([
           expect.objectContaining({
-            color: '#768079',
+            color: '#5B706B',
           }),
         ])
       );
@@ -887,7 +887,7 @@ describe('ProfileTabs Component', () => {
       expect(styles).toEqual(
         expect.arrayContaining([
           expect.objectContaining({
-            color: '#768079',
+            color: '#5B706B',
           }),
         ])
       );
@@ -907,7 +907,7 @@ describe('ProfileTabs Component', () => {
             (s: any) => s && typeof s === 'object'
           );
 
-      const hasActiveColor = styles.some((s: any) => s?.color === '#1A2520');
+      const hasActiveColor = styles.some((s: any) => s?.color === '#102E29');
       const hasActiveWeight = styles.some((s: any) => s?.fontWeight === '600');
 
       expect(hasActiveColor).toBe(true);
@@ -928,7 +928,7 @@ describe('ProfileTabs Component', () => {
             (s: any) => s && typeof s === 'object'
           );
 
-      const hasActiveColor = styles.some((s: any) => s?.color === '#1A2520');
+      const hasActiveColor = styles.some((s: any) => s?.color === '#102E29');
       const hasActiveWeight = styles.some((s: any) => s?.fontWeight === '600');
 
       expect(hasActiveColor).toBe(true);
@@ -1047,7 +1047,7 @@ describe('ProfileTabs Component', () => {
           );
 
       const hasActiveColorBefore = photosStylesBefore.some(
-        (s: any) => s?.color === '#1A2520'
+        (s: any) => s?.color === '#102E29'
       );
       expect(hasActiveColorBefore).toBe(true);
 
@@ -1065,7 +1065,7 @@ describe('ProfileTabs Component', () => {
           );
 
       const hasActiveColorAfter = reviewsStylesAfter.some(
-        (s: any) => s?.color === '#1A2520'
+        (s: any) => s?.color === '#102E29'
       );
       expect(hasActiveColorAfter).toBe(true);
     });
@@ -1085,7 +1085,7 @@ describe('ProfileTabs Component', () => {
           );
 
       const hasActiveColorBefore = reviewsStylesBefore.some(
-        (s: any) => s?.color === '#1A2520'
+        (s: any) => s?.color === '#102E29'
       );
       expect(hasActiveColorBefore).toBe(true);
 
@@ -1103,7 +1103,7 @@ describe('ProfileTabs Component', () => {
           );
 
       const hasActiveColorAfter = photosStylesAfter.some(
-        (s: any) => s?.color === '#1A2520'
+        (s: any) => s?.color === '#102E29'
       );
       expect(hasActiveColorAfter).toBe(true);
     });

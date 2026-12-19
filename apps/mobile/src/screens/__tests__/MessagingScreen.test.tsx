@@ -22,6 +22,7 @@ import { Alert } from 'react-native';
 // ---------------------------------------------------------------------------
 // Single shared bag for all factory-referenced state (mock-prefixed → allowed)
 // ---------------------------------------------------------------------------
+const mockReloadThread = jest.fn();
 const mockShared: {
   rawMessages: unknown;
   loading: boolean;
@@ -173,6 +174,7 @@ jest.mock('../../contexts/AuthContext', () => ({
 }));
 
 jest.mock('@tanstack/react-query', () => ({
+  useQuery: (options: unknown) => mockParticipantQuery(options),
   useQueryClient: () => ({
     setQueryData: (...a: unknown[]) => mockShared.setQueryData(...a),
     getQueryData: (...a: unknown[]) => mockShared.getQueryData(...a),
@@ -193,6 +195,7 @@ jest.mock('../../hooks/useMessaging', () => ({
     data: mockShared.rawMessages,
     isLoading: mockShared.loading,
     error: mockShared.error,
+    refetch: mockReloadThread,
   }),
   useSendMessage: () => ({
     mutateAsync: (...a: unknown[]) => mockShared.mutateAsync(...a),
@@ -438,6 +441,12 @@ jest.mock('../../components/video-call/VideoCallScheduler', () => {
   };
 });
 
+const mockParticipantQuery = jest.fn();
+const mockGetJobForThread = jest.fn();
+jest.mock('../../services/JobService', () => ({
+  JobService: { getJobById: (id: string) => mockGetJobForThread(id) },
+}));
+
 const HOMEOWNER = { id: 'user-1', role: 'homeowner', first_name: 'Hank' };
 const CONTRACTOR = { id: 'user-1', role: 'contractor', first_name: 'Carla' };
 
@@ -506,17 +515,40 @@ beforeEach(() => {
 });
 
 describe('MessagingScreen — early returns', () => {
+  it('recovers a missing recipient only for the other participant on the job', async () => {
+    const refetch = jest.fn();
+    mockParticipantQuery.mockReturnValue({ data: null, refetch });
+    const screen = renderScreen({ recipientId: undefined });
+    fireEvent.press(screen.getByTestId('state-error'));
+    expect(refetch).toHaveBeenCalled();
+    const lookup = mockParticipantQuery.mock.calls[0][0];
+    expect(lookup.queryKey).toEqual(['thread-participants', 'user-1', 'job-1']);
+    mockGetJobForThread.mockResolvedValueOnce({
+      homeowner_id: 'user-1',
+      contractor_id: 'user-2',
+      title: 'Fix sink',
+    });
+    await expect(lookup.queryFn()).resolves.toEqual({
+      recipientId: 'user-2',
+      jobTitle: 'Fix sink',
+    });
+    mockGetJobForThread.mockResolvedValueOnce({
+      homeowner_id: 'user-3',
+      contractor_id: 'user-2',
+    });
+    await expect(lookup.queryFn()).resolves.toBeNull();
+  });
   it('renders loading state', () => {
     mockShared.loading = true;
     const { getByTestId } = renderScreen();
     expect(getByTestId('state-loading')).toBeTruthy();
   });
 
-  it('renders error state and goes back on retry', () => {
+  it('retries the message request without leaving the thread', () => {
     mockShared.error = new Error('boom');
     const { getByTestId } = renderScreen();
     fireEvent.press(getByTestId('state-error'));
-    expect(mockNavigation.goBack).toHaveBeenCalled();
+    expect(mockReloadThread).toHaveBeenCalled();
   });
 });
 
@@ -1004,8 +1036,9 @@ describe('MessagingScreen — quick quote modal', () => {
   it('opens full quote screen and closes modal', () => {
     const utils = openModal();
     fireEvent.press(utils.getByTestId('quote-full'));
-    expect(mockNavigation.navigate).toHaveBeenCalledWith('CreateQuote', {
-      jobId: 'job-1',
+    expect(mockNavigation.navigate).toHaveBeenCalledWith('BusinessTab', {
+      screen: 'CreateQuote',
+      params: { jobId: 'job-1' },
     });
   });
 });

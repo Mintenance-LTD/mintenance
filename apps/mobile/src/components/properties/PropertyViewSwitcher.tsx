@@ -1,3 +1,4 @@
+import { Ionicons } from '@expo/vector-icons';
 import React from 'react';
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import { useNavigation, type NavigationProp } from '@react-navigation/native';
@@ -74,6 +75,17 @@ export function PropertyViewSwitcher({
           </>
         )}
       </PropertyChoice>
+      <TouchableOpacity
+        accessibilityRole='button'
+        style={[styles.linkButton, { marginLeft: 'auto' }]}
+        onPress={() =>
+          navigation.navigate('ProfileTab', { screen: 'Properties' })
+        }
+      >
+        <Ionicons name='business-outline' size={17} color={me.brand2} />
+        <Text style={styles.link}>Property records</Text>
+        <Ionicons name='chevron-forward' size={15} color={me.brand2} />
+      </TouchableOpacity>
       {ready && view === 'agency' && accountId && (
         <AgencyWorkspaceLinks
           key={accountId}
@@ -81,15 +93,6 @@ export function PropertyViewSwitcher({
           navigation={navigation}
         />
       )}
-      <TouchableOpacity
-        accessibilityRole='button'
-        style={styles.linkButton}
-        onPress={() =>
-          navigation.navigate('ProfileTab', { screen: 'Properties' })
-        }
-      >
-        <Text style={styles.link}>Property records</Text>
-      </TouchableOpacity>
     </View>
   );
 }
@@ -122,7 +125,7 @@ function AgencyWorkspaceLinks({
     ? 'Open Agency workspace'
     : 'Set up an Agency workspace';
   return (
-    <>
+    <View style={styles.agency}>
       {(hasWorkspace || canSetUp) && (
         <TouchableOpacity
           accessible
@@ -133,7 +136,10 @@ function AgencyWorkspaceLinks({
             navigation.navigate('ProfileTab', { screen: 'PortfolioInbox' })
           }
         >
-          <Text style={styles.link}>{workspaceLabel}</Text>
+          <Ionicons name='briefcase-outline' size={17} color={me.brand2} />
+          <Text style={styles.link}>
+            {hasWorkspace ? 'Workspace' : 'Set up an Agency workspace'}
+          </Text>
         </TouchableOpacity>
       )}
       {canOpenCrm && (
@@ -146,7 +152,8 @@ function AgencyWorkspaceLinks({
             navigation.navigate('ProfileTab', { screen: 'AgencyCrm' })
           }
         >
-          <Text style={styles.link}>Open Agency CRM</Text>
+          <Ionicons name='people-outline' size={17} color={me.brand2} />
+          <Text style={styles.link}>Agency CRM</Text>
         </TouchableOpacity>
       )}
       {!!data && !canOpenCrm && (
@@ -154,7 +161,7 @@ function AgencyWorkspaceLinks({
           Shared properties and agency workspace access are separate.
         </Text>
       )}
-    </>
+    </View>
   );
 }
 const styles = StyleSheet.create({
@@ -164,9 +171,29 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     flexWrap: 'wrap',
     alignItems: 'center',
-    gap: 12,
+    columnGap: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: me.radius.card,
+    backgroundColor: me.surface,
+    borderColor: me.line2,
+    borderWidth: 1,
   },
-  detail: { color: me.ink2, fontSize: 13, lineHeight: 19, marginTop: 12 },
-  linkButton: { minHeight: 44, justifyContent: 'center' },
-  link: { color: me.brand2, fontWeight: '600' },
+  agency: {
+    width: '100%',
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'space-around',
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: me.line,
+  },
+  detail: { color: me.ink2, fontSize: 13, lineHeight: 19, marginBottom: 6 },
+  linkButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    minHeight: 44,
+    justifyContent: 'center',
+  },
+  link: { fontSize: 13, flexShrink: 1, color: me.brand2, fontWeight: '600' },
 });

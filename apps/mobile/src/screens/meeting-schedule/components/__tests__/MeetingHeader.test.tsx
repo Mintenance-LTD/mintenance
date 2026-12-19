@@ -288,7 +288,7 @@ describe('MeetingHeader Component', () => {
       );
       expect(personIcon).toBeTruthy();
       expect(personIcon.props.size).toBe(14);
-      expect(personIcon.props.color).toBe('#4A5751');
+      expect(personIcon.props.color).toBe('#405D57');
     });
 
     it('should render briefcase icon with correct props when job provided', () => {
@@ -299,7 +299,7 @@ describe('MeetingHeader Component', () => {
       );
       expect(briefcaseIcon).toBeTruthy();
       expect(briefcaseIcon.props.size).toBe(14);
-      expect(briefcaseIcon.props.color).toBe('#4A5751');
+      expect(briefcaseIcon.props.color).toBe('#405D57');
     });
 
     it('should use consistent icon sizes for info icons', () => {

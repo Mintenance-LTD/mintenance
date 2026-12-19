@@ -9,6 +9,7 @@
  * preserved.
  */
 
+import { accountOrigin } from '../../navigation/useJobReturn';
 import React, { useState, useMemo, useCallback } from 'react';
 import {
   View,
@@ -16,12 +17,11 @@ import {
   FlatList,
   RefreshControl,
   StatusBar,
-  TouchableOpacity,
+  TextInput,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
 import { goToTab } from '../../navigation/hooks';
-import { Ionicons } from '@expo/vector-icons';
 
 import * as DocumentPicker from 'expo-document-picker';
 
@@ -49,7 +49,7 @@ export const DocumentsScreen: React.FC = () => {
   const isContractor = user?.role === 'contractor';
   const [filter, setFilter] = useState<DocFilter>('all');
 
-  const { data, isLoading, refetch } = useDocumentsQuery({
+  const { data, isLoading, isFetching, error, refetch } = useDocumentsQuery({
     userId: user?.id,
     isContractor,
   });
@@ -57,11 +57,12 @@ export const DocumentsScreen: React.FC = () => {
   const toggleStarMutation = useToggleStar();
 
   const documents = useMemo(() => data ?? [], [data]);
-  const filtered =
-    filter === 'all'
-      ? documents
-      : documents.filter((d) => d.category === filter);
-
+  const [search, setSearch] = useState('');
+  const filtered = documents.filter(
+    (d) =>
+      (filter === 'all' || d.category === filter) &&
+      d.filename.toLowerCase().includes(search.trim().toLowerCase())
+  );
   const stats = useMemo(() => {
     const categories = new Set(documents.map((d) => d.category));
     const totalSize = documents.reduce((sum, d) => sum + (d.file_size || 0), 0);
@@ -93,7 +94,14 @@ export const DocumentsScreen: React.FC = () => {
     (jobId: string, contractId: string) => {
       goToTab(navigation, 'JobsTab', {
         screen: 'ContractView',
-        params: { jobId, ...(isContractor && { contractId }) },
+        params: {
+          jobId,
+          ...(isContractor && { contractId }),
+          returnToTab: accountOrigin(
+            navigation.getParent?.()?.getState?.(),
+            'ProfileTab'
+          ),
+        },
       });
     },
     [navigation, isContractor]
@@ -111,8 +119,13 @@ export const DocumentsScreen: React.FC = () => {
   );
 
   return (
-    <View style={styles.container}>
-      <StatusBar barStyle='light-content' />
+    <View
+      style={[
+        styles.container,
+        { paddingTop: insets.top, backgroundColor: me.bg },
+      ]}
+    >
+      <StatusBar barStyle='dark-content' />
 
       <FlatList
         data={filtered}
@@ -120,17 +133,19 @@ export const DocumentsScreen: React.FC = () => {
         contentContainerStyle={styles.list}
         refreshControl={
           <RefreshControl
-            refreshing={isLoading}
+            refreshing={isFetching && !!data}
             onRefresh={refetch}
             tintColor='#FFFFFF'
             colors={[me.brand]}
-            progressViewOffset={140}
+            progressViewOffset={0}
           />
         }
         ListHeaderComponent={
           <View>
             <DocumentsHero
-              topInset={insets.top}
+              topInset={0}
+              loading={isLoading}
+              failed={!!error}
               isContractor={isContractor}
               count={stats.count}
               categories={stats.categories}
@@ -148,6 +163,26 @@ export const DocumentsScreen: React.FC = () => {
                 }
               />
             )}
+            <TextInput
+              accessibilityLabel='Search documents'
+              placeholder='Search by file name'
+              placeholderTextColor={me.ink2}
+              value={search}
+              onChangeText={setSearch}
+              autoCorrect={false}
+              clearButtonMode='while-editing'
+              style={{
+                marginHorizontal: 16,
+                marginBottom: 10,
+                minHeight: 46,
+                borderRadius: 14,
+                backgroundColor: me.surface,
+                paddingHorizontal: 16,
+                color: me.ink,
+                borderColor: me.line,
+                borderWidth: 1,
+              }}
+            />
             <FilterChips
               filter={filter}
               filterCounts={filterCounts}
@@ -155,18 +190,35 @@ export const DocumentsScreen: React.FC = () => {
             />
             <View style={styles.resultsRow}>
               <Text style={styles.resultsText}>
-                {filtered.length}{' '}
-                {filtered.length === 1 ? 'document' : 'documents'}
+                {isLoading
+                  ? 'Loading your documents…'
+                  : error
+                    ? 'Documents unavailable'
+                    : `${filtered.length} ${filtered.length === 1 ? 'document' : 'documents'}`}
               </Text>
             </View>
           </View>
         }
         ListEmptyComponent={
-          <DocumentsEmptyState
-            filter={filter}
-            isContractor={isContractor}
-            onUpload={handlePickDocument}
-          />
+          isLoading ? null : error ? (
+            <Text
+              style={{ padding: 24, color: me.brand2 }}
+              accessibilityRole='button'
+              onPress={() => refetch()}
+            >
+              Could not load documents. Tap to retry.
+            </Text>
+          ) : search.trim() ? (
+            <Text style={{ padding: 24, color: me.ink2 }}>
+              No files match your search.
+            </Text>
+          ) : (
+            <DocumentsEmptyState
+              filter={filter}
+              isContractor={isContractor}
+              onUpload={handlePickDocument}
+            />
+          )
         }
         renderItem={({ item }) => (
           <DocumentCard
@@ -178,16 +230,6 @@ export const DocumentsScreen: React.FC = () => {
         )}
         showsVerticalScrollIndicator={false}
       />
-
-      {isContractor && (
-        <TouchableOpacity
-          style={[styles.fab, { bottom: insets.bottom + 20 }]}
-          onPress={handlePickDocument}
-          accessibilityLabel='Upload document'
-        >
-          <Ionicons name='add' size={28} color={me.onBrand} />
-        </TouchableOpacity>
-      )}
     </View>
   );
 };

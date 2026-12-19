@@ -13,97 +13,6 @@ export const styles = StyleSheet.create({
     paddingBottom: 40,
   },
 
-  // Full-bleed Hero
-  hero: {
-    paddingHorizontal: 20,
-    paddingBottom: 40,
-    overflow: 'hidden',
-  },
-  heroDecorCircle: {
-    position: 'absolute',
-    width: 200,
-    height: 200,
-    borderRadius: 100,
-    backgroundColor: 'rgba(255,255,255,0.06)',
-    top: -50,
-    right: -40,
-  },
-  heroDecorSmall: {
-    position: 'absolute',
-    width: 100,
-    height: 100,
-    borderRadius: 50,
-    backgroundColor: 'rgba(255,255,255,0.04)',
-    bottom: 10,
-    left: -20,
-  },
-  heroDecorDiamond: {
-    position: 'absolute',
-    width: 50,
-    height: 50,
-    backgroundColor: 'rgba(255,255,255,0.05)',
-    top: 80,
-    right: 60,
-    transform: [{ rotate: '45deg' }],
-    borderRadius: 6,
-  },
-  heroNav: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 24,
-    zIndex: 1,
-  },
-  heroNavTitle: {
-    fontSize: 18,
-    fontWeight: '700',
-    color: me.onBrand,
-    letterSpacing: -0.3,
-  },
-  heroLabel: {
-    fontSize: 13,
-    color: 'rgba(255,255,255,0.7)',
-    fontWeight: '500',
-    letterSpacing: 0.5,
-    textTransform: 'uppercase',
-    marginBottom: 4,
-    zIndex: 1,
-  },
-  heroAmount: {
-    fontSize: 40,
-    fontWeight: '700',
-    color: me.onBrand,
-    letterSpacing: -1.5,
-    marginBottom: 24,
-    zIndex: 1,
-  },
-  heroStatsRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    zIndex: 1,
-  },
-  heroStat: {
-    alignItems: 'flex-start',
-  },
-  heroStatValue: {
-    fontSize: 22,
-    fontWeight: '700',
-    color: me.onBrand,
-    letterSpacing: -0.3,
-  },
-  heroStatLabel: {
-    fontSize: 12,
-    color: 'rgba(255,255,255,0.7)',
-    fontWeight: '500',
-    marginTop: 2,
-  },
-  heroStatDivider: {
-    width: 1,
-    height: 30,
-    backgroundColor: 'rgba(255,255,255,0.2)',
-    marginHorizontal: 24,
-  },
-
   // Stat Cards — overlap hero bottom
   statCardsRow: {
     flexDirection: 'row',
@@ -140,6 +49,7 @@ export const styles = StyleSheet.create({
 
   // Content body
   contentBody: {
+    paddingTop: 16,
     paddingHorizontal: 16,
   },
 
@@ -171,103 +81,7 @@ export const styles = StyleSheet.create({
   },
 
   // Budget Overview
-  budgetRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginBottom: 14,
-  },
-  budgetItem: {},
-  budgetLabel: {
-    fontSize: 12,
-    color: me.ink2,
-    fontWeight: '500',
-    marginBottom: 4,
-  },
-  budgetValue: {
-    fontSize: 18,
-    fontWeight: '700',
-    color: me.ink,
-    letterSpacing: -0.3,
-  },
-  budgetBarBg: {
-    height: 8,
-    backgroundColor: me.bg3,
-    borderRadius: 4,
-    overflow: 'hidden',
-    marginBottom: 10,
-  },
-  budgetBarFill: {
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: me.brand,
-  },
-  budgetHint: {
-    fontSize: 13,
-    color: me.brand,
-    fontWeight: '600',
-  },
-
-  // Donut
-  donutContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginTop: 8,
-    marginBottom: 20,
-    paddingBottom: 20,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: me.line,
-  },
-  donutOuter: {
-    width: 120,
-    height: 120,
-    borderRadius: 60,
-    borderWidth: 12,
-    borderColor: me.line,
-    backgroundColor: '#FAFAFA',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  donutInner: {
-    alignItems: 'center',
-  },
-  donutTotal: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: me.ink,
-    letterSpacing: -0.3,
-  },
-  donutLabel: {
-    fontSize: 10,
-    color: me.ink2,
-    fontWeight: '500',
-    marginTop: 1,
-  },
-  donutLegend: {
-    flex: 1,
-    marginLeft: 20,
-    gap: 8,
-  },
-  legendItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  legendDot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-  },
-  legendLabel: {
-    fontSize: 13,
-    color: me.ink,
-    fontWeight: '500',
-    flex: 1,
-  },
-  legendPercent: {
-    fontSize: 13,
-    color: me.ink2,
-    fontWeight: '600',
-  },
+  budgetHint: { fontSize: 14, lineHeight: 21, color: me.ink2 },
 
   // Category Progress Bars
   categoryRow: {
@@ -287,12 +101,14 @@ export const styles = StyleSheet.create({
     flex: 1,
   },
   categoryTopRow: {
+    gap: 8,
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     marginBottom: 6,
   },
   categoryName: {
+    flexShrink: 1,
     fontSize: 14,
     color: me.ink,
     fontWeight: '600',

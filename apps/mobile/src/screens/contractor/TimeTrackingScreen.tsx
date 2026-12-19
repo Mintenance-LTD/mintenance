@@ -96,22 +96,20 @@ export const TimeTrackingScreen: React.FC = () => {
         .eq('contractor_id', user.id)
         .order('date', { ascending: false });
       if (error) throw new Error(error.message);
-      return (data || []).map(
-        (e: Record<string, unknown>): TimeEntry => ({
-          id: e.id as string,
-          task_description: (e.task_description as string) || '',
-          job_title:
-            ((e.job as Record<string, unknown>)?.title as string) ||
-            (e.job_title as string) ||
-            undefined,
-          date: e.date as string,
-          hours: ((e.duration_minutes as number) || 0) / 60,
-          hourly_rate: (e.hourly_rate as number) || 0,
-          billable: (e.is_billable as boolean) ?? false,
-          status: (e.status as string) || 'stopped',
-          startTime: (e.start_time as string) || undefined,
-        })
-      );
+      return (data || []).map((e: Record<string, unknown>): TimeEntry => ({
+        id: e.id as string,
+        task_description: (e.task_description as string) || '',
+        job_title:
+          ((e.job as Record<string, unknown>)?.title as string) ||
+          (e.job_title as string) ||
+          undefined,
+        date: e.date as string,
+        hours: ((e.duration_minutes as number) || 0) / 60,
+        hourly_rate: (e.hourly_rate as number) || 0,
+        billable: (e.is_billable as boolean) ?? false,
+        status: (e.status as string) || 'stopped',
+        startTime: (e.start_time as string) || undefined,
+      }));
     },
     enabled: !!user?.id,
   });
@@ -286,7 +284,6 @@ export const TimeTrackingScreen: React.FC = () => {
       </View>
 
       <View style={styles.screenHeader}>
-        <Text style={styles.eyebrow}>Time</Text>
         <Text style={styles.headline}>Time</Text>
         <Text style={styles.sub}>Track hours against any job</Text>
       </View>
@@ -299,6 +296,9 @@ export const TimeTrackingScreen: React.FC = () => {
             <Text style={styles.heroSub}>
               {runningEntry.task_description || 'Timed work'}
               {runningEntry.job_title ? ` — ${runningEntry.job_title}` : ''}
+            </Text>
+            <Text style={styles.heroSub}>
+              Time is saved to the nearest minute, with a one-minute minimum.
             </Text>
             <View style={styles.heroBtnRow}>
               <TouchableOpacity
@@ -341,7 +341,7 @@ export const TimeTrackingScreen: React.FC = () => {
               </Text>
             ) : (
               <Text style={styles.heroSub}>
-                Start a timer or log billable hours to bill in one tap.
+                Start timing a visit or add hours you’ve already worked.
               </Text>
             )}
             <View style={styles.heroBtnRow}>
@@ -358,39 +358,54 @@ export const TimeTrackingScreen: React.FC = () => {
                 />
                 <Text style={styles.heroBtnSecondaryText}>Start timer</Text>
               </TouchableOpacity>
-              <TouchableOpacity
-                style={[
-                  styles.heroBtnPrimary,
-                  !canCreateInvoice && styles.heroBtnDisabled,
-                ]}
-                onPress={handleCreateInvoice}
-                disabled={!canCreateInvoice}
-                accessibilityRole='button'
-                accessibilityLabel='Stop tracking and create invoice'
-              >
-                <Ionicons
-                  name='document-text-outline'
-                  size={16}
-                  color={me.brand}
-                />
-                <Text style={styles.heroBtnPrimaryText}>Stop & invoice</Text>
-              </TouchableOpacity>
+              {canCreateInvoice ? (
+                <TouchableOpacity
+                  style={[
+                    styles.heroBtnPrimary,
+                    !canCreateInvoice && styles.heroBtnDisabled,
+                  ]}
+                  onPress={handleCreateInvoice}
+                  disabled={!canCreateInvoice}
+                  accessibilityRole='button'
+                  accessibilityLabel='Create invoice'
+                >
+                  <Ionicons
+                    name='document-text-outline'
+                    size={16}
+                    color={me.brand}
+                  />
+                  <Text style={styles.heroBtnPrimaryText}>Create invoice</Text>
+                </TouchableOpacity>
+              ) : (
+                <TouchableOpacity
+                  style={styles.heroBtnPrimary}
+                  accessibilityRole='button'
+                  accessibilityLabel='Add time entry'
+                  onPress={() => navigation.navigate('AddTimeEntry')}
+                >
+                  <Ionicons name='add' color={me.forest} size={18} />
+                  <Text style={styles.heroBtnPrimaryText}>Log hours</Text>
+                </TouchableOpacity>
+              )}
             </View>
           </>
         )}
       </View>
 
-      <View style={styles.bentoRow}>
-        <View style={styles.bentoTile}>
-          <Text style={styles.bentoLabel}>Today</Text>
-          <Text style={styles.bentoValue}>{formatHours(totalHoursToday)}</Text>
+      {(totalHoursWeek > 0 || runningEntry) && (
+        <View style={styles.bentoRow}>
+          <View style={styles.bentoTile}>
+            <Text style={styles.bentoLabel}>Today</Text>
+            <Text style={styles.bentoValue}>
+              {formatHours(totalHoursToday)}
+            </Text>
+          </View>
+          <View style={styles.bentoTile}>
+            <Text style={styles.bentoLabel}>This week</Text>
+            <Text style={styles.bentoValue}>{formatHours(totalHoursWeek)}</Text>
+          </View>
         </View>
-        <View style={styles.bentoTile}>
-          <Text style={styles.bentoLabel}>This week</Text>
-          <Text style={styles.bentoValue}>{formatHours(totalHoursWeek)}</Text>
-        </View>
-      </View>
-
+      )}
       <Text style={styles.sectionEyebrow}>Recent entries</Text>
 
       {isLoading ? (
@@ -428,7 +443,7 @@ export const TimeTrackingScreen: React.FC = () => {
               </View>
               <Text style={styles.emptyTitle}>No entries yet</Text>
               <Text style={styles.emptySubtitle}>
-                Tap the + button to log your first hours.
+                Your saved hours will appear here by date.
               </Text>
             </View>
           }
@@ -456,14 +471,19 @@ export const TimeTrackingScreen: React.FC = () => {
         />
       )}
 
-      <TouchableOpacity
-        style={styles.fab}
-        onPress={() => navigation.navigate('AddTimeEntry')}
-        accessibilityRole='button'
-        accessibilityLabel='Add time entry'
-      >
-        <Ionicons name='add' size={26} color={me.onBrand} />
-      </TouchableOpacity>
+      {canCreateInvoice && !runningEntry && (
+        <TouchableOpacity
+          style={[
+            styles.heroBtnPrimary,
+            { margin: 12, flex: undefined, minHeight: 46 },
+          ]}
+          accessibilityRole='button'
+          accessibilityLabel='Add time entry'
+          onPress={() => navigation.navigate('AddTimeEntry')}
+        >
+          <Text style={styles.heroBtnPrimaryText}>+ Log hours</Text>
+        </TouchableOpacity>
+      )}
     </View>
   );
 };

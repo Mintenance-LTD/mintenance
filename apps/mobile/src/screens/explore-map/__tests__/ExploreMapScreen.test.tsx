@@ -134,6 +134,11 @@ jest.mock('../useCoverageAreas', () => ({
 }));
 
 // ── map availability (toggle per-test) ──
+jest.mock('../../../components/map/StagingStreetMap', () => ({
+  ...jest.requireActual('../../../components/map/StagingStreetMap'),
+  stagingStreets: false,
+}));
+jest.mock('expo-image', () => ({ Image: 'Image' }));
 let mockShouldRenderNativeMap = true;
 jest.mock('../../../utils/mapAvailability', () => ({
   shouldRenderNativeMap: () => mockShouldRenderNativeMap,
@@ -224,12 +229,40 @@ const makeVm = (overrides: any = {}): any => ({
 
 beforeEach(() => {
   jest.clearAllMocks();
+  jest.requireMock('../../../components/map/StagingStreetMap').stagingStreets =
+    false;
   mockShouldRenderNativeMap = true;
   mockScrollToIndexThrows = false;
   mockVmState = makeVm();
 });
 
 describe('ExploreMapScreen — focus effect + base render', () => {
+  it('keeps staging streets interactive without the Google SDK, with a list alternative', () => {
+    jest.requireMock(
+      '../../../components/map/StagingStreetMap'
+    ).stagingStreets = true;
+    mockShouldRenderNativeMap = false;
+    const jobs = [makeJob(), makeJob({ id: 'job-2', title: 'Paint kitchen' })];
+    mockVmState = makeVm({ jobs, jobCount: 2 });
+    const { getByTestId, getByLabelText, queryByTestId, queryByText } = render(
+      <ExploreMapScreen />
+    );
+    expect(queryByTestId('map-view')).toBeNull();
+    fireEvent(getByTestId('staging-street-map'), 'layout', {
+      nativeEvent: { layout: { width: 390, height: 420 } },
+    });
+    fireEvent.press(getByLabelText('Explore 2 nearby jobs'));
+    expect(mockHandleJobSelect).toHaveBeenCalledWith(jobs[1]);
+    expect(mockHandleRegionChange).toHaveBeenCalledTimes(1);
+    fireEvent.press(getByLabelText('Zoom in'));
+    expect(mockHandleRegionChange).toHaveBeenCalledTimes(2);
+    fireEvent.press(getByLabelText('Show job list'));
+    expect(queryByTestId('staging-street-map')).toBeNull();
+    expect(queryByText('Map unavailable')).toBeNull();
+    fireEvent.press(getByLabelText('Show job map'));
+    expect(getByTestId('staging-street-map')).toBeTruthy();
+  });
+
   it('renders the map and refetches jobs on focus', () => {
     const { getByTestId } = render(<ExploreMapScreen />);
     expect(getByTestId('map-view')).toBeTruthy();
@@ -544,6 +577,17 @@ describe('ExploreMapScreen — carousel card interactions', () => {
     expect(mockGoToTab).toHaveBeenCalledWith(expect.anything(), 'JobsTab', {
       screen: 'BidSubmission',
       params: { jobId: 'job-1' },
+    });
+  });
+
+  it('Find Jobs passes the return destination → JobDetails', () => {
+    const job = makeJob();
+    mockVmState = makeVm({ jobs: [job], jobCount: 1 });
+    const { getByText } = render(<ExploreMapScreen returnToDiscovery />);
+    fireEvent.press(getByText('Details'), { stopPropagation: jest.fn() });
+    expect(mockGoToTab).toHaveBeenCalledWith(expect.anything(), 'JobsTab', {
+      screen: 'JobDetails',
+      params: { jobId: 'job-1', returnToDiscovery: true },
     });
   });
 

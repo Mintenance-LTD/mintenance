@@ -512,7 +512,23 @@ const RecurringEditor: React.FC<Props> = ({
   return (
     <View style={styles.container}>
       <View style={styles.header}>
-        <Text style={styles.sectionTitle}>RECURRING MAINTENANCE</Text>
+        <Text style={[styles.sectionTitle, { flex: 1 }]}>
+          Recurring maintenance
+        </Text>
+        <TouchableOpacity
+          accessibilityRole='button'
+          accessibilityLabel='Refresh schedules'
+          disabled={busy || isFetching}
+          accessibilityState={{ disabled: busy || isFetching }}
+          style={styles.actionBtn}
+          onPress={() => void refreshSchedules()}
+        >
+          <Ionicons
+            name='refresh-outline'
+            size={20}
+            color={busy || isFetching ? me.ink3 : me.brand2}
+          />
+        </TouchableOpacity>
         {editable && (
           <TouchableOpacity
             accessibilityRole='button'
@@ -545,16 +561,6 @@ const RecurringEditor: React.FC<Props> = ({
         )}
       </View>
 
-      <TouchableOpacity
-        accessibilityRole='button'
-        accessibilityLabel='Refresh schedules'
-        disabled={busy || isFetching}
-        accessibilityState={{ disabled: busy || isFetching }}
-        style={styles.actionBtn}
-        onPress={() => void refreshSchedules()}
-      >
-        <Text style={styles.emptyText}>Refresh schedules</Text>
-      </TouchableOpacity>
       {!!recovery && (
         <Text accessibilityRole='alert' style={styles.emptyText}>
           {recovery}
@@ -790,7 +796,18 @@ const RecurringEditor: React.FC<Props> = ({
                   <Text style={[styles.scheduleTitle, { flex: 1 }]}>
                     {template}
                   </Text>
-                  <Text style={{ color: me.brand2, padding: 12 }}>Set up</Text>
+                  <Text
+                    style={{
+                      color: me.brand2,
+                      backgroundColor: me.brandSoft,
+                      fontWeight: '600',
+                      borderRadius: 12,
+                      paddingVertical: 8,
+                      paddingHorizontal: 12,
+                    }}
+                  >
+                    Set up
+                  </Text>
                 </TouchableOpacity>
               ))}
             </View>

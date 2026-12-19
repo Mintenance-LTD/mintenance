@@ -124,6 +124,13 @@ export const CalendarScreen: React.FC<Props> = ({ navigation }) => {
   const [refreshing, setRefreshing] = useState(false);
   const [selectedDate, setSelectedDate] = useState(new Date());
 
+  function moveWeek(offset: number) {
+    setSelectedDate((current) => {
+      const day = new Date(current);
+      day.setDate(day.getDate() + offset * 7);
+      return day;
+    });
+  }
   const weekDays = useMemo(() => getWeekDays(selectedDate), [selectedDate]);
   const selectedDateKey = toDateKey(selectedDate);
   const weekStart = toDateKey(weekDays[0] ?? selectedDate);
@@ -170,25 +177,23 @@ export const CalendarScreen: React.FC<Props> = ({ navigation }) => {
           weekEnd
       );
 
-      return (res.appointments || []).map(
-        (a): ScheduleItem => ({
-          id: a.id,
-          // 2026-05-25 audit-43 P2: stop using the appointment id as a
-          // jobId fallback. A standalone appointment (no job link) has
-          // job?.id and jobId both undefined; defaulting to a.id meant
-          // tapping the event navigated to JobDetails with that
-          // non-existent jobId. Now null → press handler skips nav.
-          job_id: a.job?.id || a.jobId || null,
-          job_title: a.job?.title || a.jobTitle || a.title || 'Untitled',
-          date: a.date,
-          time_start: a.time || '09:00',
-          time_end: a.endTime,
-          status: a.status || 'scheduled',
-          address: a.locationAddress || a.location,
-          clientResponse: a.clientResponse,
-          canRespond: a.canRespond,
-        })
-      );
+      return (res.appointments || []).map((a): ScheduleItem => ({
+        id: a.id,
+        // 2026-05-25 audit-43 P2: stop using the appointment id as a
+        // jobId fallback. A standalone appointment (no job link) has
+        // job?.id and jobId both undefined; defaulting to a.id meant
+        // tapping the event navigated to JobDetails with that
+        // non-existent jobId. Now null → press handler skips nav.
+        job_id: a.job?.id || a.jobId || null,
+        job_title: a.job?.title || a.jobTitle || a.title || 'Untitled',
+        date: a.date,
+        time_start: a.time || '09:00',
+        time_end: a.endTime,
+        status: a.status || 'scheduled',
+        address: a.locationAddress || a.location,
+        clientResponse: a.clientResponse,
+        canRespond: a.canRespond,
+      }));
     },
     enabled: !!user?.id,
     retry: 2,
@@ -254,9 +259,28 @@ export const CalendarScreen: React.FC<Props> = ({ navigation }) => {
       </View>
 
       <View style={styles.screenHeader}>
-        <Text style={styles.eyebrow}>Calendar</Text>
         <Text style={styles.headline}>Calendar</Text>
-        <Text style={styles.sub}>{headerSub}</Text>
+        <View style={styles.controls}>
+          <TouchableOpacity
+            accessibilityRole='button'
+            accessibilityLabel='Previous week'
+            style={styles.arrow}
+            onPress={() => moveWeek(-1)}
+          >
+            <Ionicons name='chevron-back' size={20} color={me.brand} />
+          </TouchableOpacity>
+          <Text accessibilityLiveRegion='polite' style={styles.sub}>
+            {headerSub}
+          </Text>
+          <TouchableOpacity
+            accessibilityRole='button'
+            accessibilityLabel='Next week'
+            style={styles.arrow}
+            onPress={() => moveWeek(1)}
+          >
+            <Ionicons name='chevron-forward' size={20} color={me.brand} />
+          </TouchableOpacity>
+        </View>
       </View>
 
       <View style={styles.weekRow}>
@@ -331,15 +355,21 @@ export const CalendarScreen: React.FC<Props> = ({ navigation }) => {
           <Ionicons name='calendar-clear-outline' size={28} color={me.brand} />
           <Text style={styles.stateTitle}>No events</Text>
           <Text style={styles.stateSubtitle}>
-            Your day is clear. Time to line up the next job.
+            Select another date to see scheduled appointments.
           </Text>
           <TouchableOpacity
             style={styles.browseButton}
             onPress={() =>
-              goToTab(navigation, 'JobsTab', { screen: 'JobsList' })
+              user?.role === 'contractor'
+                ? goToTab(navigation, 'AddTab')
+                : goToTab(navigation, 'JobsTab', { screen: 'JobsList' })
             }
           >
-            <Text style={styles.browseButtonText}>Browse jobs →</Text>
+            <Text style={styles.browseButtonText}>
+              {user?.role === 'contractor'
+                ? 'Find jobs on the map →'
+                : 'View my jobs →'}
+            </Text>
           </TouchableOpacity>
         </View>
       ) : (

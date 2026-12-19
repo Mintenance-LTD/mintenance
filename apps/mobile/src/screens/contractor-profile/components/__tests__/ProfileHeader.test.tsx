@@ -380,7 +380,7 @@ describe('ProfileHeader Component', () => {
       expect(styles).toEqual(
         expect.arrayContaining([
           expect.objectContaining({
-            color: '#768079',
+            color: '#5B706B',
           }),
         ])
       );

@@ -146,7 +146,23 @@ export const QuoteDetailScreen: React.FC<QuoteDetailScreenProps> = ({
         })
       : '\u2014';
 
-  if (loading) return <LoadingSpinner message='Loading quote…' />;
+  if (loading)
+    return (
+      <View style={styles.container}>
+        <View style={[styles.header, { paddingTop: insets.top }]}>
+          <TouchableOpacity
+            style={styles.headerButton}
+            accessibilityRole='button'
+            accessibilityLabel='Back'
+            onPress={() => navigation.goBack()}
+          >
+            <Ionicons name='arrow-back' size={24} color={me.ink} />
+          </TouchableOpacity>
+          <Text style={styles.headerTitle}>Quote</Text>
+        </View>
+        <LoadingSpinner message='Loading quote…' />
+      </View>
+    );
 
   if (!quote) {
     return (
@@ -248,7 +264,10 @@ export const QuoteDetailScreen: React.FC<QuoteDetailScreenProps> = ({
                         screen: 'JobsTab',
                         params: {
                           screen: 'JobDetails',
-                          params: { jobId: linkedJob.id },
+                          params: {
+                            jobId: linkedJob.id,
+                            returnToTab: 'BusinessTab',
+                          },
                         },
                       })
                     )

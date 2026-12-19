@@ -14,6 +14,9 @@ import type { ProfileStackParamList } from '../types';
 
 // Business-related screen wrappers (same as used in ProfileNavigator)
 import {
+  SafeReplyToReviewScreen,
+  SafeQuoteAmendmentPreparationScreen,
+  SafeBusinessProfileScreen,
   SafeInvoiceManagementScreen,
   SafeCreateInvoiceScreen,
   SafeInvoiceDetailScreen,
@@ -43,6 +46,8 @@ import {
 } from './profile/ProfileBusinessNavigator';
 
 import {
+  SafeHelpCenterScreen,
+  SafeLearningCardsScreen,
   SafeInsuranceScreen,
   SafeTeamScreen,
   SafeMarketingScreen,
@@ -173,6 +178,28 @@ const BusinessNavigator = () => {
       <BusinessStack.Screen
         name='EscrowDashboard'
         component={SafeEscrowDashboardScreen}
+      />
+      {/* These destinations are also reached from within Business. Preserve
+          the stack so Back returns to the review, quote or payment. */}
+      <BusinessStack.Screen
+        name='ReplyToReview'
+        component={SafeReplyToReviewScreen}
+      />
+      <BusinessStack.Screen
+        name='QuoteAmendmentPreparation'
+        component={SafeQuoteAmendmentPreparationScreen}
+      />
+      <BusinessStack.Screen
+        name='BusinessProfile'
+        component={SafeBusinessProfileScreen}
+      />
+      <BusinessStack.Screen
+        name='HelpCenter'
+        component={SafeHelpCenterScreen}
+      />
+      <BusinessStack.Screen
+        name='LearningCards'
+        component={SafeLearningCardsScreen}
       />
     </BusinessStack.Navigator>
   );

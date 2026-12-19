@@ -98,7 +98,9 @@ const collectPortfolioImages = (data: ContractorPublicShape): string[] => {
     if (typeof entry === 'string') out.push(entry);
     else if (entry?.url) out.push(entry.url);
   }
-  return Array.from(new Set(out));
+  return Array.from(
+    new Set(out.filter((url) => typeof url === 'string' && url.trim()))
+  );
 };
 
 interface Props {
@@ -108,6 +110,8 @@ interface Props {
 export const MyPublicProfileScreen: React.FC<Props> = ({ navigation }) => {
   const insets = useSafeAreaInsets();
   const { user } = useAuth();
+  const [broken, setBroken] = React.useState<string[]>([]);
+  const [avatarError, setAvatarError] = React.useState<string>();
   const userId = user?.id;
 
   const { data, isLoading, error, refetch } = useQuery({
@@ -157,7 +161,13 @@ export const MyPublicProfileScreen: React.FC<Props> = ({ navigation }) => {
       >
         <View style={styles.coverWrap}>
           <View style={styles.cover}>
-            <Text style={styles.coverPlaceholder}>PUBLIC PROFILE</Text>
+            <Text style={styles.coverPlaceholder}>Public profile</Text>
+            <Ionicons
+              name='hammer-outline'
+              size={116}
+              color={me.mint + '26'}
+              style={{ position: 'absolute', right: 15, bottom: -30 }}
+            />
           </View>
           <Pressable
             onPress={() => navigation.goBack()}
@@ -179,14 +189,21 @@ export const MyPublicProfileScreen: React.FC<Props> = ({ navigation }) => {
 
           {/* Avatar — overlaps the cover band. */}
           <View style={styles.avatarFrame}>
-            {data?.avatarUrl ? (
+            {isLoading ? (
+              <ActivityIndicator color={me.mint} />
+            ) : data?.avatarUrl && data.avatarUrl !== avatarError ? (
               <Image
+                onError={() => setAvatarError(data.avatarUrl ?? undefined)}
                 source={{ uri: data.avatarUrl }}
                 style={styles.avatarImg}
               />
             ) : (
               <Text style={styles.avatarInitials}>
-                {initialsFromName(data?.name || '')}
+                {data?.name ? (
+                  initialsFromName(data.name)
+                ) : (
+                  <Ionicons name='person' size={22} color={me.surface} />
+                )}
               </Text>
             )}
           </View>
@@ -194,7 +211,22 @@ export const MyPublicProfileScreen: React.FC<Props> = ({ navigation }) => {
 
         {isLoading ? (
           <View style={styles.loadingWrap}>
-            <ActivityIndicator size='large' color={me.brand} />
+            <View
+              accessibilityLabel='Loading public profile'
+              style={{ alignSelf: 'stretch', padding: 20, gap: 14 }}
+            >
+              {[70, 50, 100, 95, 80].map((w, i) => (
+                <View
+                  key={i}
+                  style={{
+                    backgroundColor: me.bg3,
+                    height: i === 0 ? 28 : 16,
+                    borderRadius: 8,
+                    width: (w + '%') as `${number}%`,
+                  }}
+                />
+              ))}
+            </View>
           </View>
         ) : error || !data ? (
           <View style={styles.loadingWrap}>
@@ -213,10 +245,7 @@ export const MyPublicProfileScreen: React.FC<Props> = ({ navigation }) => {
             <View style={styles.pillRow}>
               {rating && (
                 <View style={[styles.pill, styles.pillBrand]}>
-                  <Text style={styles.pillBrandText}>
-                    ★ {rating}
-                    {reviewCount > 0 ? ` · ${reviewCount} reviews` : ''}
-                  </Text>
+                  <Text style={styles.pillBrandText}>★ {rating}/ 5</Text>
                 </View>
               )}
               {data.verified && (
@@ -239,6 +268,12 @@ export const MyPublicProfileScreen: React.FC<Props> = ({ navigation }) => {
             {data.bio ? <Text style={styles.bio}>{data.bio}</Text> : null}
 
             <View style={styles.statRow}>
+              <View style={styles.statCard}>
+                <Text style={styles.statValue}>{reviewCount}</Text>
+                <Text style={styles.statLabel}>
+                  {reviewCount === 1 ? 'Review' : 'Reviews'}
+                </Text>
+              </View>
               <View style={styles.statCard}>
                 <Text style={styles.statValue}>
                   {data.total_jobs_completed ?? 0}
@@ -276,11 +311,38 @@ export const MyPublicProfileScreen: React.FC<Props> = ({ navigation }) => {
                 </Text>
                 <View style={styles.gridRow}>
                   {portfolioImages.slice(0, 6).map((url, i) => (
-                    <Image
-                      key={`${url}-${i}`}
-                      source={{ uri: url }}
-                      style={styles.gridTile}
-                    />
+                    <View
+                      key={url + i}
+                      style={[
+                        styles.gridTile,
+                        {
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          overflow: 'hidden',
+                          gap: 6,
+                        },
+                      ]}
+                    >
+                      {broken.includes(url) ? (
+                        <>
+                          <Ionicons
+                            name='image-outline'
+                            size={26}
+                            color={me.ink2}
+                          />
+                          <Text style={{ color: me.ink2, fontSize: 12 }}>
+                            Photo unavailable
+                          </Text>
+                        </>
+                      ) : (
+                        <Image
+                          accessibilityLabel={'Project photo ' + (i + 1)}
+                          onError={() => setBroken((prev) => [...prev, url])}
+                          source={{ uri: url }}
+                          style={{ width: '100%', height: '100%' }}
+                        />
+                      )}
+                    </View>
                   ))}
                 </View>
               </>

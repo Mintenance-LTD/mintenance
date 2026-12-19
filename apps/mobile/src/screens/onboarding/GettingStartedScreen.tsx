@@ -20,7 +20,7 @@ import {
 } from '@mintenance/shared';
 import { useAuth } from '../../contexts/AuthContext';
 import { mobileApiClient } from '../../utils/mobileApiClient';
-import { useOnboardingTokens } from '../../hooks/useOnboardingTheme';
+import { me } from '../../design-system/mint-editorial';
 import { OnboardingModal } from '../../components/onboarding/OnboardingModal';
 import { ScreenHeader } from '../../components/shared';
 import { useOnboardingAudience } from '../../hooks/useOnboardingAudience';
@@ -49,7 +49,7 @@ function AccountGuides({
 }) {
   const navigation =
     useNavigation<NavigationProp<Record<string, object | undefined>>>();
-  const me = useOnboardingTokens();
+
   const [replay, setReplay] = useState(false);
   const personas = onboardingPersonas(role);
   const [persona, setPersona] = useState<OnboardingPersona>(
@@ -57,7 +57,12 @@ function AccountGuides({
   );
   const [search, setSearch] = useState('');
   const [selected, setSelected] = useState<string | null>(null);
-  const guides = guidesForPersona(persona);
+  const list = useRef<ScrollView>(null);
+  const guides = guidesForPersona(persona).filter((g) =>
+    `${g.title} ${g.steps.join(' ')}`
+      .toLowerCase()
+      .includes(search.trim().toLowerCase())
+  );
   const current = guides.find((g) => g.id === selected) ?? guides[0];
   const nextGuide = guides[guides.findIndex((g) => g.id === current?.id) + 1];
   return (
@@ -74,8 +79,12 @@ function AccountGuides({
         showBack={navigation.canGoBack()}
         onBack={() => navigation.goBack()}
       />
-      <ScrollView contentContainerStyle={{ padding: 20, gap: 16 }}>
-        <Text style={{ color: me.ink, fontSize: 16 }}>
+      <ScrollView
+        ref={list}
+        keyboardShouldPersistTaps='handled'
+        contentContainerStyle={{ padding: 16, gap: 14 }}
+      >
+        <Text style={{ color: me.ink2, fontSize: 15, lineHeight: 22 }}>
           Choose the guides for how you use Mintenance. Your account and
           permissions determine which features you can use.
         </Text>
@@ -98,23 +107,34 @@ function AccountGuides({
               accessibilityState={{ selected: p === persona }}
               onPress={() => {
                 setPersona(p);
+                setSearch('');
                 setSelected(null);
               }}
               style={{
                 padding: 12,
                 minHeight: 44,
                 borderRadius: 20,
-                backgroundColor: p === persona ? me.brandSoft : me.surface,
+                backgroundColor: p === persona ? me.brand : me.surface,
               }}
             >
-              <Text style={{ color: me.ink }}>{PERSONA_LABELS[p]}</Text>
+              <Text
+                style={{
+                  color: p === persona ? me.surface : me.ink,
+                  fontWeight: '600',
+                }}
+              >
+                {PERSONA_LABELS[p]}
+              </Text>
             </TouchableOpacity>
           ))}
         </View>
         <TextInput
           accessibilityLabel='Find a feature guide'
           value={search}
-          onChangeText={setSearch}
+          onChangeText={(value) => {
+            setSearch(value);
+            setSelected(null);
+          }}
           placeholder='Find a feature'
           placeholderTextColor={me.ink2}
           style={{
@@ -136,7 +156,10 @@ function AccountGuides({
         {nextGuide && (
           <TouchableOpacity
             accessibilityRole='button'
-            onPress={() => setSelected(nextGuide.id)}
+            onPress={() => {
+              setSelected(nextGuide.id);
+              list.current?.scrollTo({ y: 0 });
+            }}
             style={{ paddingVertical: 12 }}
           >
             <Text style={{ color: me.ink, textDecorationLine: 'underline' }}>
@@ -144,17 +167,21 @@ function AccountGuides({
             </Text>
           </TouchableOpacity>
         )}
+        {!guides.length && (
+          <Text style={{ color: me.ink2 }}>
+            No matching guides. Try another word or role.
+          </Text>
+        )}
         {guides
-          .filter((g) =>
-            `${g.title} ${g.steps.join(' ')}`
-              .toLowerCase()
-              .includes(search.toLowerCase())
-          )
+          .filter((g) => g.id !== current?.id)
           .map((g) => (
             <TouchableOpacity
               accessibilityRole='button'
               key={g.id}
-              onPress={() => setSelected(g.id)}
+              onPress={() => {
+                setSelected(g.id);
+                list.current?.scrollTo({ y: 0 });
+              }}
               style={{
                 padding: 16,
                 borderRadius: 12,
@@ -190,7 +217,7 @@ function MobileGuide({
 }) {
   const navigation =
     useNavigation<NavigationProp<Record<string, object | undefined>>>();
-  const me = useOnboardingTokens();
+
   const journey = `guide-${persona}-${guide.id}`;
   const key = `onboarding:v2:mobile:${userId}:${journey}`;
   const [read, setRead] = useState(false);
@@ -200,11 +227,13 @@ function MobileGuide({
   const revision = useRef(0);
   const nativeTarget = ['post-job'].includes(guide.id)
     ? { screen: 'JobsTab', params: { screen: 'JobPosting' } }
-    : ['bids', 'completion', 'find-work', 'evidence'].includes(guide.id)
-      ? { screen: 'JobsTab', params: { screen: 'JobsList' } }
-      : ['messages', 'trade-messages'].includes(guide.id)
-        ? { screen: 'MessagingTab', params: { screen: 'MessagesList' } }
-        : null;
+    : guide.id === 'find-work'
+      ? { screen: 'AddTab', params: undefined }
+      : ['bids', 'completion', 'evidence'].includes(guide.id)
+        ? { screen: 'JobsTab', params: { screen: 'JobsList' } }
+        : ['messages', 'trade-messages'].includes(guide.id)
+          ? { screen: 'MessagingTab', params: { screen: 'MessagesList' } }
+          : null;
   async function save() {
     if (saveInFlight.current) return;
     saveInFlight.current = true;
@@ -244,6 +273,7 @@ function MobileGuide({
       setRead(
         !!cached ||
           (remote.status === 'fulfilled' &&
+            Array.isArray(remote.value?.progress) &&
             remote.value.progress.some(
               (p) =>
                 p.journey === journey &&
@@ -289,7 +319,9 @@ function MobileGuide({
       style={{
         padding: 20,
         borderRadius: 16,
-        backgroundColor: me.brandSoft,
+        backgroundColor: me.surface,
+        borderColor: me.line2,
+        borderWidth: 1,
         gap: 12,
       }}
     >
@@ -319,7 +351,12 @@ function MobileGuide({
         accessibilityRole='button'
         disabled={saving}
         onPress={() => void save()}
-        style={{ padding: 14, borderRadius: 24, backgroundColor: me.brand }}
+        style={{
+          padding: 14,
+          borderRadius: 14,
+          alignItems: 'center',
+          backgroundColor: me.brand,
+        }}
       >
         <Text style={{ color: me.onBrand }}>
           {saving

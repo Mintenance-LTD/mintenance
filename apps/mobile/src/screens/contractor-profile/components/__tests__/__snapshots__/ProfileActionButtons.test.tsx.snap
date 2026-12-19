@@ -24,7 +24,7 @@ exports[`ProfileActionButtons Component Snapshot Stability renders consistently 
       [
         {
           "alignItems": "center",
-          "backgroundColor": "#3F8C7A",
+          "backgroundColor": "#087566",
           "borderRadius": 16,
           "elevation": 6,
           "flexDirection": "row",
@@ -93,12 +93,12 @@ exports[`ProfileActionButtons Component Snapshot Stability renders consistently 
         -
         20
         -
-        #1A2520
+        #102E29
       </Text>
       <Text
         style={
           {
-            "color": "#4A5751",
+            "color": "#405D57",
             "fontSize": 11,
             "fontWeight": "500",
           }
@@ -126,12 +126,12 @@ exports[`ProfileActionButtons Component Snapshot Stability renders consistently 
         -
         20
         -
-        #1A2520
+        #102E29
       </Text>
       <Text
         style={
           {
-            "color": "#4A5751",
+            "color": "#405D57",
             "fontSize": 11,
             "fontWeight": "500",
           }
@@ -159,12 +159,12 @@ exports[`ProfileActionButtons Component Snapshot Stability renders consistently 
         -
         20
         -
-        #1A2520
+        #102E29
       </Text>
       <Text
         style={
           {
-            "color": "#4A5751",
+            "color": "#405D57",
             "fontSize": 11,
             "fontWeight": "500",
           }

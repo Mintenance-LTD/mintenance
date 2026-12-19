@@ -87,7 +87,7 @@ export const MessageComposer: React.FC<MessageComposerProps> = ({
             value={value}
             onChangeText={onChangeText}
             placeholder='Type a message...'
-            placeholderTextColor={me.ink4}
+            placeholderTextColor={me.ink3}
             multiline
             maxLength={500}
             editable={!isSending}
@@ -101,20 +101,20 @@ export const MessageComposer: React.FC<MessageComposerProps> = ({
             hasText && !isSending
               ? styles.sendButtonActive
               : styles.sendButtonInactive,
-            { opacity: isDisabled ? 0.4 : 1 },
           ]}
           onPress={onSend}
           disabled={isDisabled}
+          accessibilityState={{ disabled: isDisabled, busy: isSending }}
           accessibilityRole='button'
           accessibilityLabel='Send message'
         >
           {isSending ? (
-            <ActivityIndicator size='small' color={me.onBrand} />
+            <ActivityIndicator size='small' color={me.brand} />
           ) : (
             <Ionicons
               name='send'
               size={18}
-              color={me.onBrand}
+              color={isDisabled ? me.ink3 : me.onBrand}
               style={{ marginLeft: 2 }}
             />
           )}
@@ -168,9 +168,9 @@ const styles = StyleSheet.create({
     paddingVertical: 0,
   },
   sendButton: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
     justifyContent: 'center',
     alignItems: 'center',
     marginBottom: 2,

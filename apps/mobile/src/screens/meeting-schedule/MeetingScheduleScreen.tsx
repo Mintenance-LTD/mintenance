@@ -34,6 +34,7 @@ interface Props {
   route: {
     params: {
       contractorId: string;
+      rescheduleMeetingId?: string;
       jobId?: string;
       contractor?: User;
       job?: Job;
@@ -47,13 +48,16 @@ export const MeetingScheduleScreen: React.FC<Props> = ({
   navigation,
 }) => {
   const params = route.params ?? {};
+  const moving = params.rescheduleMeetingId;
   const { contractorId = '', jobId, contractor, job } = params;
 
   const viewModel = useMeetingScheduleViewModel(
     contractorId,
     jobId ?? '',
     contractor,
-    job
+    job,
+    moving,
+    () => navigation.goBack()
   );
 
   if (viewModel.loading) {
@@ -63,7 +67,7 @@ export const MeetingScheduleScreen: React.FC<Props> = ({
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: me.bg2 }]}>
       <ScreenHeader
-        title='Schedule Meeting'
+        title={moving ? 'Reschedule meeting' : 'Schedule Meeting'}
         onBackPress={() => navigation.goBack()}
       />
 
@@ -76,7 +80,9 @@ export const MeetingScheduleScreen: React.FC<Props> = ({
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps='handled'
         >
-          <MeetingHeader contractor={contractor} job={job} />
+          {(contractor || job) && (
+            <MeetingHeader hideTitle contractor={contractor} job={job} />
+          )}
 
           <DateTimeSelector
             selectedDate={viewModel.selectedDate}
@@ -89,25 +95,43 @@ export const MeetingScheduleScreen: React.FC<Props> = ({
             onShowTimePicker={viewModel.setShowTimePicker}
           />
 
-          <MeetingTypeSelector
-            meetingTypes={viewModel.meetingTypes}
-            selectedType={viewModel.meetingType}
-            duration={viewModel.duration}
-            onTypeSelect={viewModel.setMeetingType}
-            onDurationChange={viewModel.setDuration}
-          />
+          {moving ? (
+            <Text
+              style={{
+                color: me.ink2,
+                fontSize: 15,
+                lineHeight: 22,
+                marginBottom: 16,
+              }}
+            >
+              Choose a new start time. The duration and location will stay the
+              same.
+            </Text>
+          ) : (
+            <>
+              <MeetingTypeSelector
+                meetingTypes={viewModel.meetingTypes}
+                selectedType={viewModel.meetingType}
+                duration={viewModel.duration}
+                onTypeSelect={viewModel.setMeetingType}
+                onDurationChange={viewModel.setDuration}
+              />
 
-          <LocationPicker
-            location={viewModel.location}
-            locationStatus={viewModel.locationStatus}
-            onRetry={viewModel.initializeLocation}
-          />
+              <LocationPicker
+                location={viewModel.location}
+                locationStatus={viewModel.locationStatus}
+                onRetry={viewModel.initializeLocation}
+              />
+            </>
+          )}
 
           <View
             style={[styles.notesContainer, { backgroundColor: me.surface }]}
           >
             <Text style={[styles.notesLabel, { color: me.ink3 }]}>
-              Additional Notes (Optional)
+              {moving
+                ? 'Reason for changing (optional)'
+                : 'Additional Notes (Optional)'}
             </Text>
             <TextInput
               style={[
@@ -119,7 +143,11 @@ export const MeetingScheduleScreen: React.FC<Props> = ({
               ]}
               value={viewModel.notes}
               onChangeText={viewModel.setNotes}
-              placeholder='Add any additional details about the meeting...'
+              placeholder={
+                moving
+                  ? 'Why is the meeting moving?'
+                  : 'Add any additional details about the meeting...'
+              }
               placeholderTextColor={me.ink3}
               multiline
               numberOfLines={4}
@@ -130,6 +158,7 @@ export const MeetingScheduleScreen: React.FC<Props> = ({
       </KeyboardAvoidingView>
 
       <ScheduleActions
+        rescheduling={!!moving}
         loading={viewModel.loading}
         onSchedule={viewModel.scheduleMeeting}
         onCancel={() => navigation.goBack()}

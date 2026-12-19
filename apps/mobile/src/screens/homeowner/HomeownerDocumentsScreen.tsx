@@ -201,7 +201,7 @@ export const HomeownerDocumentsScreen: React.FC = () => {
   const [tab, setTab] = useState<TabKey>('all');
   const [search, setSearch] = useState('');
 
-  const { data, isLoading, error, refetch } = useQuery({
+  const { data, isLoading, isFetching, error, refetch } = useQuery({
     queryKey: ['homeowner-documents', user?.id],
     queryFn: () => mobileApiClient.get<DocumentsApiResponse>('/api/documents'),
     enabled: !!user?.id,
@@ -264,14 +264,19 @@ export const HomeownerDocumentsScreen: React.FC = () => {
     if (doc.job_id) {
       (navigation as ReturnType<typeof Object>).navigate('JobsTab', {
         screen: doc.type === 'contract' ? 'ContractView' : 'JobDetails',
-        params: { jobId: doc.job_id },
+        params: { jobId: doc.job_id, returnToTab: 'ProfileTab' },
       });
     }
   };
 
   return (
-    <View style={styles.container}>
-      <StatusBar barStyle='light-content' />
+    <View
+      style={[
+        styles.container,
+        { paddingTop: insets.top, backgroundColor: me.bg },
+      ]}
+    >
+      <StatusBar barStyle='dark-content' />
 
       <FlatList
         data={filtered}
@@ -279,11 +284,11 @@ export const HomeownerDocumentsScreen: React.FC = () => {
         contentContainerStyle={styles.list}
         refreshControl={
           <RefreshControl
-            refreshing={isLoading}
+            refreshing={isFetching && !!data}
             onRefresh={refetch}
             tintColor={me.onBrand}
             colors={[me.brand]}
-            progressViewOffset={140}
+            progressViewOffset={0}
           />
         }
         ListHeaderComponent={
@@ -292,12 +297,7 @@ export const HomeownerDocumentsScreen: React.FC = () => {
                 Replaces the prior mint-gradient hero with 2 decorative
                 circles + 4-up white-on-brand stat pills. Counts are
                 surfaced inline by the filter chips row below. */}
-            <View
-              style={[
-                localStyles.editorialHero,
-                { paddingTop: insets.top + 12 },
-              ]}
-            >
+            <View style={[localStyles.editorialHero, { paddingTop: 12 }]}>
               <View style={localStyles.editorialNavRow}>
                 <TouchableOpacity
                   style={localStyles.editorialNavBtn}
@@ -321,14 +321,8 @@ export const HomeownerDocumentsScreen: React.FC = () => {
                   </View>
                 ) : null}
               </View>
-              <Text style={localStyles.editorialEyebrow}>Library</Text>
+
               <Text style={localStyles.editorialTitle}>Documents</Text>
-              <Text style={localStyles.editorialSubtitle}>
-                {counts.total} {counts.total === 1 ? 'file' : 'files'} ·{' '}
-                {counts.contracts}{' '}
-                {counts.contracts === 1 ? 'contract' : 'contracts'} ·{' '}
-                {counts.bids} {counts.bids === 1 ? 'bid' : 'bids'}
-              </Text>
             </View>
 
             {/* Search */}
@@ -409,32 +403,41 @@ export const HomeownerDocumentsScreen: React.FC = () => {
 
             <View style={styles.resultsRow}>
               <Text style={styles.resultsText}>
-                {filtered.length}{' '}
-                {filtered.length === 1 ? 'document' : 'documents'}
+                {isLoading
+                  ? 'Loading your documents…'
+                  : error
+                    ? 'Documents unavailable'
+                    : `${filtered.length} ${filtered.length === 1 ? 'document' : 'documents'}`}
               </Text>
             </View>
           </View>
         }
         ListEmptyComponent={
-          <View style={styles.emptyContainer}>
-            <View style={styles.emptyIconWrap}>
-              <Ionicons name='folder-open-outline' size={32} color={me.brand} />
+          isLoading ? null : (
+            <View style={styles.emptyContainer}>
+              <View style={styles.emptyIconWrap}>
+                <Ionicons
+                  name='folder-open-outline'
+                  size={32}
+                  color={me.brand}
+                />
+              </View>
+              <Text style={styles.emptyTitle}>
+                {error
+                  ? 'Could not load documents'
+                  : search
+                    ? 'No results'
+                    : 'No documents yet'}
+              </Text>
+              <Text style={styles.emptyDesc}>
+                {error
+                  ? 'Pull down to retry. If this keeps happening, check your connection.'
+                  : search
+                    ? 'Try a different search term or clear filters.'
+                    : 'Documents appear here as you post jobs and receive bids.'}
+              </Text>
             </View>
-            <Text style={styles.emptyTitle}>
-              {error
-                ? 'Could not load documents'
-                : search
-                  ? 'No results'
-                  : 'No documents yet'}
-            </Text>
-            <Text style={styles.emptyDesc}>
-              {error
-                ? 'Pull down to retry. If this keeps happening, check your connection.'
-                : search
-                  ? 'Try a different search term or clear filters.'
-                  : 'Documents appear here as you post jobs and receive bids.'}
-            </Text>
-          </View>
+          )
         }
         renderItem={({ item }) => {
           const ts = TYPE_STYLE[item.type];
@@ -468,7 +471,7 @@ export const HomeownerDocumentsScreen: React.FC = () => {
                     <Ionicons name={ts.icon} size={22} color={ts.color} />
                   </DocIcon>
                   <View style={styles.docInfo}>
-                    <Text style={styles.docName} numberOfLines={1}>
+                    <Text style={styles.docName} numberOfLines={2}>
                       {item.name}
                     </Text>
                     <View style={styles.docMeta}>

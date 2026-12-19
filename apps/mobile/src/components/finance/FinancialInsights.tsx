@@ -70,7 +70,7 @@ export function buildInsights(
   // Exactly 0 means "no basis to comment" — getFinancialSummary returns 0
   // both for a flat quarter and when there isn't enough history to compare.
   // Saying nothing beats saying "grew 0.0%".
-  if (data.quarterly_growth !== 0) {
+  if (Number.isFinite(data.quarterly_growth) && data.quarterly_growth !== 0) {
     const up = data.quarterly_growth > 0;
     insights.push({
       key: 'growth',
@@ -86,7 +86,13 @@ export function buildInsights(
 
   const breakdown = data.expense_breakdown ?? [];
   const totalExpenses = data.total_expenses ?? 0;
-  if (breakdown.length > 0 && totalExpenses > 0) {
+  if (
+    breakdown.length > 0 &&
+    totalExpenses > 0 &&
+    breakdown.every(
+      (item) => Number.isFinite(item.percentage) && Number.isFinite(item.amount)
+    )
+  ) {
     const top = breakdown.reduce((a, b) => (b.amount > a.amount ? b : a));
     insights.push({
       key: 'top-expense',

@@ -278,8 +278,25 @@ describe('JobService', () => {
 
       const result = await JobService.getJobsByUser('homeowner-1', 'homeowner');
 
-      expect(mockApi.get).toHaveBeenCalledWith('/api/jobs');
+      expect(mockApi.get).toHaveBeenCalledWith(
+        '/api/jobs?workspace=1&limit=50'
+      );
       expect(result).toEqual(jobs);
+    });
+
+    it('follows opaque cursors and removes overlap without dropping older jobs', async () => {
+      mockApi.get
+        .mockResolvedValueOnce({ jobs: [{ id: 'j1' }], nextCursor: 'abc+123=' })
+        .mockResolvedValueOnce({
+          jobs: [{ id: 'j1' }, { id: 'j2', archived_at: 'yesterday' }],
+        });
+      expect(await JobService.getJobsByHomeowner('owner')).toEqual([
+        { id: 'j1' },
+        { id: 'j2', archived_at: 'yesterday' },
+      ]);
+      expect(mockApi.get).toHaveBeenLastCalledWith(
+        expect.stringContaining('cursor=abc%2B123%3D')
+      );
     });
 
     it('fetches jobs for a contractor and unwraps them', async () => {

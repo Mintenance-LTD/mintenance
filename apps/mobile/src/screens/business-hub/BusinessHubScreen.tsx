@@ -163,37 +163,100 @@ export const BusinessHubScreen: React.FC = () => {
         contentContainerStyle={styles.scrollContent}
       >
         <View style={styles.header}>
-          <Text style={styles.eyebrow}>Business hub</Text>
           <Text style={styles.headline}>Business</Text>
-          <Text style={styles.sub}>
-            Manage your contractor business with precision and efficiency.
-          </Text>
         </View>
-
-        <View style={styles.grid}>
-          {TOOLS.map((tool) => (
+        <View style={styles.quick}>
+          {(
+            [
+              {
+                label: 'New quote',
+                icon: 'document-text-outline',
+                run: () => navigation.navigate('CreateQuote', {}),
+              },
+              {
+                label: 'New invoice',
+                icon: 'receipt-outline',
+                run: () => navigation.navigate('CreateInvoice'),
+              },
+              {
+                label: 'Log time',
+                icon: 'time-outline',
+                run: () => navigation.navigate('AddTimeEntry'),
+              },
+            ] as const
+          ).map((item) => (
             <TouchableOpacity
-              key={tool.screen}
-              style={styles.toolCard}
-              onPress={() =>
-                (navigation.navigate as (screen: string) => void)(tool.screen)
-              }
+              key={item.label}
               accessibilityRole='button'
-              accessibilityLabel={`${tool.label}: ${tool.subtitle}`}
-              activeOpacity={0.78}
+              onPress={item.run}
+              style={styles.shortcut}
             >
-              <View style={styles.toolCardInner}>
-                <View
-                  style={[styles.iconWrap, { backgroundColor: tool.bgColor }]}
-                >
-                  <Ionicons name={tool.icon} size={20} color={tool.iconColor} />
-                </View>
-                <Text style={styles.toolLabel}>{tool.label}</Text>
-                <Text style={styles.toolSubtitle}>{tool.subtitle}</Text>
+              <View style={[styles.iconWrap, { backgroundColor: me.mint }]}>
+                <Ionicons name={item.icon} color={me.forest} size={22} />
               </View>
+              <Text style={styles.shortcutLabel}>{item.label}</Text>
             </TouchableOpacity>
           ))}
         </View>
+        {[
+          {
+            label: 'Work & clients',
+            tools: [
+              'Calendar',
+              'Clients',
+              'Quotes',
+              'Invoices',
+              'Time',
+              'Documents',
+            ],
+          },
+          {
+            label: 'Money',
+            tools: ['Finance', 'Expenses', 'Escrow', 'Payouts', 'Reports'],
+          },
+          {
+            label: 'Trade profile',
+            tools: ['Service Areas', 'Certifications'],
+          },
+        ].map((section) => (
+          <View key={section.label}>
+            <Text style={styles.section}>{section.label}</Text>
+            <View style={styles.grid}>
+              {section.tools.map((label) => {
+                const tool = TOOLS.find((t) => t.label === label);
+                if (!tool) return null;
+                return (
+                  <TouchableOpacity
+                    key={tool.screen}
+                    style={styles.toolCard}
+                    onPress={() =>
+                      (navigation.navigate as (screen: string) => void)(
+                        tool.screen
+                      )
+                    }
+                    accessibilityRole='button'
+                    accessibilityLabel={tool.label + ': ' + tool.subtitle}
+                    activeOpacity={0.78}
+                  >
+                    <View
+                      style={[
+                        styles.iconWrap,
+                        { backgroundColor: tool.bgColor },
+                      ]}
+                    >
+                      <Ionicons
+                        name={tool.icon}
+                        size={18}
+                        color={tool.iconColor}
+                      />
+                    </View>
+                    <Text style={styles.toolLabel}>{tool.label}</Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          </View>
+        ))}
       </ScrollView>
     </View>
   );

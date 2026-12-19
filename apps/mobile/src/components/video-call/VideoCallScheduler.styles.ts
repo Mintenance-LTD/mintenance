@@ -1,10 +1,10 @@
 import { StyleSheet, Platform } from 'react-native';
-import { theme } from '../../theme';
+import { me } from '../../design-system/mint-editorial';
 
 export const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: theme.colors.backgroundSecondary,
+    backgroundColor: me.bg2,
   },
   header: {
     flexDirection: 'row',
@@ -13,19 +13,26 @@ export const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 16,
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: theme.colors.border,
-    backgroundColor: theme.colors.surface,
+    borderBottomColor: me.line2,
+    backgroundColor: me.surface,
   },
   closeButton: {
-    padding: 4,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: me.bg2,
   },
   headerTitle: {
+    flex: 1,
+    textAlign: 'center',
     fontSize: 18,
     fontWeight: '600',
-    color: theme.colors.textPrimary,
+    color: me.ink,
   },
   placeholder: {
-    width: 32,
+    width: 44,
   },
   content: {
     flex: 1,
@@ -37,11 +44,11 @@ export const styles = StyleSheet.create({
   sectionTitle: {
     fontSize: 16,
     fontWeight: '600',
-    color: theme.colors.textPrimary,
+    color: me.ink,
     marginBottom: 12,
   },
   participantCard: {
-    backgroundColor: theme.colors.surface,
+    backgroundColor: me.surface,
     borderRadius: 12,
     padding: 16,
     gap: 12,
@@ -55,7 +62,7 @@ export const styles = StyleSheet.create({
     width: 36,
     height: 36,
     borderRadius: 18,
-    backgroundColor: theme.colors.backgroundSecondary,
+    backgroundColor: me.bg2,
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -63,10 +70,10 @@ export const styles = StyleSheet.create({
     flex: 1,
     fontSize: 16,
     fontWeight: '500',
-    color: theme.colors.textPrimary,
+    color: me.ink,
   },
   hostBadge: {
-    backgroundColor: theme.colors.textPrimary,
+    backgroundColor: me.brand,
     paddingHorizontal: 8,
     paddingVertical: 4,
     borderRadius: 12,
@@ -74,7 +81,7 @@ export const styles = StyleSheet.create({
   hostBadgeText: {
     fontSize: 12,
     fontWeight: '600',
-    color: theme.colors.textInverse,
+    color: me.onBrand,
   },
   callTypeContainer: {
     gap: 8,
@@ -82,50 +89,50 @@ export const styles = StyleSheet.create({
   callTypeOption: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: theme.colors.surface,
+    backgroundColor: me.surface,
     padding: 16,
     borderRadius: 12,
     gap: 12,
   },
   callTypeOptionSelected: {
-    backgroundColor: theme.colors.textPrimary,
+    backgroundColor: me.brand,
   },
   callTypeLabel: {
     fontSize: 16,
     fontWeight: '500',
-    color: theme.colors.textPrimary,
+    color: me.ink,
   },
   callTypeLabelSelected: {
-    color: theme.colors.textInverse,
+    color: me.onBrand,
   },
-  quickOptionsContainer: {
-    gap: 8,
-  },
+  quickOptionsContainer: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   quickOption: {
-    backgroundColor: theme.colors.surface,
+    flexGrow: 1,
+    flexBasis: '46%',
+    backgroundColor: me.surface,
     padding: 16,
     borderRadius: 12,
   },
   quickOptionSelected: {
-    backgroundColor: 'rgba(34, 34, 34, 0.06)',
+    backgroundColor: me.brandSoft,
     borderWidth: 2,
-    borderColor: theme.colors.textPrimary,
+    borderColor: me.brand,
   },
   quickOptionLabel: {
     fontSize: 16,
     fontWeight: '500',
-    color: theme.colors.textPrimary,
+    color: me.ink,
     marginBottom: 4,
   },
   quickOptionLabelSelected: {
-    color: theme.colors.textPrimary,
+    color: me.ink,
   },
   quickOptionTime: {
     fontSize: 14,
-    color: theme.colors.textSecondary,
+    color: me.ink2,
   },
   quickOptionTimeSelected: {
-    color: theme.colors.textPrimary,
+    color: me.ink,
   },
   customTimeContainer: {
     gap: 8,
@@ -133,7 +140,7 @@ export const styles = StyleSheet.create({
   dateTimeButton: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: theme.colors.surface,
+    backgroundColor: me.surface,
     padding: 16,
     borderRadius: 12,
     gap: 12,
@@ -142,17 +149,17 @@ export const styles = StyleSheet.create({
     flex: 1,
     fontSize: 16,
     fontWeight: '500',
-    color: theme.colors.textPrimary,
+    color: me.ink,
   },
   summaryContainer: {
     marginTop: 24,
     marginBottom: 24,
   },
   summaryCard: {
-    backgroundColor: theme.colors.surface,
+    backgroundColor: me.surface,
     padding: 20,
     borderRadius: 16,
-    ...theme.shadows.base,
+    ...me.shadow.card,
   },
   summaryHeader: {
     flexDirection: 'row',
@@ -163,26 +170,26 @@ export const styles = StyleSheet.create({
   summaryTitle: {
     fontSize: 16,
     fontWeight: '600',
-    color: theme.colors.textPrimary,
+    color: me.ink,
   },
   summaryDateTime: {
     fontSize: 18,
     fontWeight: '700',
-    color: theme.colors.textPrimary,
+    color: me.ink,
     marginBottom: 4,
   },
   summaryType: {
     fontSize: 14,
-    color: theme.colors.textSecondary,
+    color: me.ink2,
   },
   bottomActions: {
     flexDirection: 'row',
     paddingHorizontal: 16,
     paddingVertical: 16,
     paddingBottom: Platform.OS === 'ios' ? 34 : 16,
-    backgroundColor: theme.colors.surface,
+    backgroundColor: me.surface,
     borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: theme.colors.border,
+    borderTopColor: me.line2,
     gap: 12,
   },
   actionButton: {
@@ -193,22 +200,20 @@ export const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   cancelButton: {
-    backgroundColor: theme.colors.backgroundSecondary,
+    backgroundColor: me.bg2,
   },
   cancelButtonText: {
     fontSize: 16,
     fontWeight: '600',
-    color: theme.colors.textPrimary,
+    color: me.ink,
   },
   scheduleButton: {
-    backgroundColor: theme.colors.textPrimary,
+    backgroundColor: me.brand,
   },
-  scheduleButtonDisabled: {
-    backgroundColor: theme.colors.backgroundSecondary,
-  },
+  scheduleButtonDisabled: { backgroundColor: me.ink3 },
   scheduleButtonText: {
     fontSize: 16,
     fontWeight: '600',
-    color: theme.colors.textInverse,
+    color: me.onBrand,
   },
 });

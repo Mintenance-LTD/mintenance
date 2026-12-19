@@ -5,7 +5,7 @@ import { me } from '../../../design-system/mint-editorial';
 
 interface ContractorPerformanceProps {
   rating: number;
-  responseTime: string;
+  activeJobs: number;
   completedJobs?: number;
   // Verification flags from public.profiles. Previously hardcoded to
   // true, producing "Verified" badges on a brand-new unverified
@@ -24,12 +24,11 @@ interface MetricCard {
   iconBg: string;
   value: string;
   label: string;
-  sublabel: string;
 }
 
 export const ContractorPerformance: React.FC<ContractorPerformanceProps> = ({
   rating,
-  responseTime,
+  activeJobs,
   completedJobs = 0,
   identityVerified = false,
   licenseVerified = false,
@@ -43,34 +42,20 @@ export const ContractorPerformance: React.FC<ContractorPerformanceProps> = ({
       iconBg: me.warnBg,
       value: rating > 0 ? rating.toFixed(1) : '—',
       label: 'Rating',
-      sublabel: 'Customer score',
-    },
-    {
-      icon: 'checkmark-circle',
-      iconColor: me.brand,
-      iconBg: me.brandSoft,
-      value:
-        completedJobs > 0
-          ? `${Math.min(99, 88 + Math.round(completedJobs / 10))}%`
-          : '—',
-      label: 'Success Rate',
-      sublabel: 'Jobs completed',
     },
     {
       icon: 'time',
-      iconColor: '#3B82F6',
-      iconBg: '#DBEAFE',
-      value: responseTime || '—',
-      label: 'Response',
-      sublabel: 'Avg. reply time',
+      iconColor: me.brand,
+      iconBg: me.brandSoft,
+      value: String(activeJobs),
+      label: 'Active',
     },
     {
       icon: 'briefcase',
       iconColor: '#8B5CF6',
       iconBg: '#EDE9FE',
-      value: completedJobs > 0 ? String(completedJobs) : '—',
-      label: 'Jobs Done',
-      sublabel: 'Total completed',
+      value: String(completedJobs),
+      label: 'Completed',
     },
   ];
 
@@ -92,7 +77,6 @@ export const ContractorPerformance: React.FC<ContractorPerformanceProps> = ({
             </View>
             <Text style={styles.value}>{m.value}</Text>
             <Text style={styles.label}>{m.label}</Text>
-            <Text style={styles.sublabel}>{m.sublabel}</Text>
           </View>
         ))}
       </View>
@@ -100,22 +84,23 @@ export const ContractorPerformance: React.FC<ContractorPerformanceProps> = ({
       <View style={styles.verificationCard}>
         <Text style={styles.verificationTitle}>Verification Status</Text>
         <VerificationItem
-          label='Identity Verified'
+          label='Identity'
           icon='checkmark-circle'
           verified={identityVerified}
         />
         <VerificationItem
-          label='Licensed & Insured'
+          label='Trade profile'
           icon='shield-checkmark'
           verified={licenseVerified}
         />
         <VerificationItem
-          label='Payment Method'
+          label='Payout account'
           icon='card'
+          linked
           verified={paymentMethodLinked}
         />
         <VerificationItem
-          label='Phone Number'
+          label='Phone number'
           icon='call'
           verified={phoneVerified}
         />
@@ -127,6 +112,7 @@ export const ContractorPerformance: React.FC<ContractorPerformanceProps> = ({
 interface VerificationItemProps {
   label: string;
   icon: 'checkmark-circle' | 'shield-checkmark' | 'card' | 'call';
+  linked?: boolean;
   verified: boolean;
 }
 
@@ -134,10 +120,11 @@ const VerificationItem: React.FC<VerificationItemProps> = ({
   label,
   icon,
   verified,
+  linked,
 }) => (
   <View
     style={styles.verificationRow}
-    accessibilityLabel={`${label}: ${verified ? 'verified' : 'not verified'}`}
+    accessibilityLabel={`${label}: ${verified ? (linked ? 'linked' : 'verified') : linked ? 'not linked' : 'not verified'}`}
   >
     <View
       style={[
@@ -166,7 +153,13 @@ const VerificationItem: React.FC<VerificationItemProps> = ({
           },
         ]}
       >
-        {verified ? 'Verified' : 'Pending'}
+        {verified
+          ? linked
+            ? 'Linked'
+            : 'Verified'
+          : linked
+            ? 'Not linked'
+            : 'Unverified'}
       </Text>
     </View>
   </View>
@@ -189,7 +182,9 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   card: {
-    width: '47.5%',
+    flex: 1,
+    minWidth: 80,
+    alignItems: 'center',
     backgroundColor: me.surface,
     borderRadius: 16,
     padding: 14,

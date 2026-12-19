@@ -42,7 +42,7 @@ exports[`MapSearchBar Snapshot Consistency matches snapshot with category and ba
         "flexShrink": 0,
         "height": 44,
         "justifyContent": "center",
-        "shadowColor": "#1A2520",
+        "shadowColor": "#102E29",
         "shadowOffset": {
           "height": 2,
           "width": 0,
@@ -54,7 +54,7 @@ exports[`MapSearchBar Snapshot Consistency matches snapshot with category and ba
     }
   >
     <Ionicons
-      color="#1A2520"
+      color="#102E29"
       name="arrow-back"
       size={20}
     />
@@ -75,7 +75,7 @@ exports[`MapSearchBar Snapshot Consistency matches snapshot with category and ba
         "paddingLeft": 16,
         "paddingRight": 8,
         "paddingVertical": 10,
-        "shadowColor": "#1A2520",
+        "shadowColor": "#102E29",
         "shadowOffset": {
           "height": 2,
           "width": 0,
@@ -86,7 +86,7 @@ exports[`MapSearchBar Snapshot Consistency matches snapshot with category and ba
     }
   >
     <Ionicons
-      color="#1A2520"
+      color="#102E29"
       name="search"
       size={18}
     />
@@ -101,7 +101,7 @@ exports[`MapSearchBar Snapshot Consistency matches snapshot with category and ba
       <Text
         style={
           {
-            "color": "#1A2520",
+            "color": "#102E29",
             "fontSize": 14,
             "fontWeight": "600",
           }
@@ -113,7 +113,7 @@ exports[`MapSearchBar Snapshot Consistency matches snapshot with category and ba
         numberOfLines={1}
         style={
           {
-            "color": "#4A5751",
+            "color": "#405D57",
             "fontSize": 12,
             "marginTop": 1,
           }
@@ -137,7 +137,7 @@ exports[`MapSearchBar Snapshot Consistency matches snapshot with category and ba
       style={
         {
           "alignItems": "center",
-          "backgroundColor": "#E9F1EB",
+          "backgroundColor": "#EFF4F2",
           "borderRadius": 18,
           "height": 36,
           "justifyContent": "center",
@@ -146,7 +146,7 @@ exports[`MapSearchBar Snapshot Consistency matches snapshot with category and ba
       }
     >
       <Ionicons
-        color="#1A2520"
+        color="#102E29"
         name="options-outline"
         size={16}
       />
@@ -188,7 +188,7 @@ exports[`MapSearchBar Snapshot Consistency matches snapshot without category 1`]
         "paddingLeft": 16,
         "paddingRight": 8,
         "paddingVertical": 10,
-        "shadowColor": "#1A2520",
+        "shadowColor": "#102E29",
         "shadowOffset": {
           "height": 2,
           "width": 0,
@@ -199,7 +199,7 @@ exports[`MapSearchBar Snapshot Consistency matches snapshot without category 1`]
     }
   >
     <Ionicons
-      color="#1A2520"
+      color="#102E29"
       name="search"
       size={18}
     />
@@ -214,7 +214,7 @@ exports[`MapSearchBar Snapshot Consistency matches snapshot without category 1`]
       <Text
         style={
           {
-            "color": "#1A2520",
+            "color": "#102E29",
             "fontSize": 14,
             "fontWeight": "600",
           }
@@ -226,7 +226,7 @@ exports[`MapSearchBar Snapshot Consistency matches snapshot without category 1`]
         numberOfLines={1}
         style={
           {
-            "color": "#4A5751",
+            "color": "#405D57",
             "fontSize": 12,
             "marginTop": 1,
           }
@@ -250,7 +250,7 @@ exports[`MapSearchBar Snapshot Consistency matches snapshot without category 1`]
       style={
         {
           "alignItems": "center",
-          "backgroundColor": "#E9F1EB",
+          "backgroundColor": "#EFF4F2",
           "borderRadius": 18,
           "height": 36,
           "justifyContent": "center",
@@ -259,7 +259,7 @@ exports[`MapSearchBar Snapshot Consistency matches snapshot without category 1`]
       }
     >
       <Ionicons
-        color="#1A2520"
+        color="#102E29"
         name="options-outline"
         size={16}
       />

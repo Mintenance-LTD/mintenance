@@ -98,6 +98,7 @@ export const styles = StyleSheet.create({
     gap: 8,
   },
   filterChip: {
+    minHeight: 44,
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: 14,
@@ -107,9 +108,7 @@ export const styles = StyleSheet.create({
     gap: 5,
     ...me.shadow.card,
   },
-  filterChipActive: {
-    backgroundColor: me.ink,
-  },
+  filterChipActive: { backgroundColor: me.brand },
   filterChipText: {
     fontSize: 13,
     fontWeight: '600',
@@ -166,9 +165,7 @@ export const styles = StyleSheet.create({
     overflow: 'hidden',
     ...me.shadow.card,
   },
-  docAccent: {
-    width: 4,
-  },
+  docAccent: { width: 2 },
   docContent: {
     flex: 1,
     padding: 14,
@@ -190,18 +187,21 @@ export const styles = StyleSheet.create({
     flex: 1,
   },
   docName: {
+    lineHeight: 20,
     fontSize: 15,
     fontWeight: '600',
     color: me.ink,
     marginBottom: 4,
   },
   docMeta: {
+    rowGap: 5,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
     flexWrap: 'wrap',
   },
   categoryPill: {
+    flexShrink: 1,
     paddingHorizontal: 8,
     paddingVertical: 2,
     borderRadius: 6,

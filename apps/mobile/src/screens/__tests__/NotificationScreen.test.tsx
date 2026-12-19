@@ -31,18 +31,22 @@ jest.mock('react-native', () => {
     keyExtractor?: (item: unknown, index: number) => string;
     refreshControl?: unknown;
     ListEmptyComponent?: unknown;
+    ListFooterComponent?: unknown;
   }) => {
     const { data = [], renderItem, keyExtractor } = props;
     return RealReact.createElement(
       actual.ScrollView,
       { refreshControl: props.refreshControl },
-      data.map((item, index) =>
-        RealReact.createElement(
-          RealReact.Fragment,
-          { key: keyExtractor ? keyExtractor(item, index) : String(index) },
-          renderItem ? renderItem({ item, index }) : null
-        )
-      )
+      data.length
+        ? data.map((item, index) =>
+            RealReact.createElement(
+              RealReact.Fragment,
+              { key: keyExtractor ? keyExtractor(item, index) : String(index) },
+              renderItem ? renderItem({ item, index }) : null
+            )
+          )
+        : props.ListEmptyComponent,
+      props.ListFooterComponent
     );
   };
   return { ...actual, FlatList };

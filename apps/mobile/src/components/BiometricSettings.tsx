@@ -15,7 +15,7 @@ import { me } from '../design-system/mint-editorial';
 
 const BiometricSettings: React.FC = () => {
   const { enableBiometric, disableBiometric, user } = useAuth();
-  const [isAvailable, setIsAvailable] = useState(false);
+  const [isAvailable, setIsAvailable] = useState<boolean | null>(null);
   const [isEnabled, setIsEnabled] = useState(false);
   const [biometricTypes, setBiometricTypes] = useState<string[]>([]);
   const [loading, setLoading] = useState(false);
@@ -23,6 +23,7 @@ const BiometricSettings: React.FC = () => {
   useEffect(() => {
     let active = true;
     setIsEnabled(false);
+    setIsAvailable(null);
     const check = async () => {
       try {
         const available = await BiometricService.isAvailable();
@@ -39,6 +40,7 @@ const BiometricSettings: React.FC = () => {
           types.map((type) => BiometricService.getTypeDisplayName(type))
         );
       } catch (error) {
+        if (active) setIsAvailable(false);
         logger.error('Error checking biometric status:', error);
       }
     };
@@ -120,6 +122,14 @@ const BiometricSettings: React.FC = () => {
   };
 
   // Don't render if biometrics aren't available
+  if (isAvailable === null)
+    return (
+      <View style={styles.container}>
+        <Text accessibilityLiveRegion='polite' style={styles.subtitle}>
+          Checking this phone…
+        </Text>
+      </View>
+    );
   if (!isAvailable) {
     return (
       <View style={styles.container}>
@@ -142,20 +152,15 @@ const BiometricSettings: React.FC = () => {
     <View style={styles.container}>
       <View style={styles.header}>
         <Ionicons name='finger-print' size={24} color={me.ink} />
-        <Text style={styles.title}>Biometric Authentication</Text>
+        <Text style={styles.title}>Sign in on this phone</Text>
       </View>
 
-      <Text style={styles.subtitle}>
-        Available: {biometricTypes.join(', ')}
-      </Text>
+      <Text style={styles.subtitle}>{biometricTypes.join(' · ')}</Text>
 
       <View style={styles.settingRow}>
         <View style={styles.settingInfo}>
           <Text style={styles.settingLabel}>Enable Biometric Sign-In</Text>
-          <Text style={styles.settingDescription}>
-            Sign in as {user?.email}. One account can be remembered on this
-            phone. Enabling this replaces the previously remembered account.
-          </Text>
+          <Text style={styles.settingDescription}>{user?.email}</Text>
         </View>
         <Switch
           value={isEnabled}
@@ -172,6 +177,10 @@ const BiometricSettings: React.FC = () => {
         />
       </View>
 
+      <Text style={[styles.settingDescription, { marginBottom: 14 }]}>
+        This phone remembers one account. Turning this on replaces the
+        previously remembered account.
+      </Text>
       {isEnabled && (
         <TouchableOpacity
           style={styles.testButton}

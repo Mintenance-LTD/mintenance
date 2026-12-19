@@ -32,6 +32,13 @@ import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import type { JobsStackParamList } from '../../navigation/types';
 import { goToTab } from '../../navigation/hooks';
 import MapView, { Circle, Marker, PROVIDER_GOOGLE } from 'react-native-maps';
+import {
+  StagingStreetMap,
+  stagingStreets,
+  type StreetHandle,
+} from '../../components/map/StagingStreetMap';
+import type { Bounds } from '../../components/map/streetProjection';
+import { StagingJobPins } from './components/StagingJobPins';
 import { DiscoveryFilters } from './components/DiscoveryFilters';
 import { useCoverageAreas } from './useCoverageAreas';
 import { Ionicons } from '@expo/vector-icons';
@@ -561,11 +568,13 @@ const CarouselCard: React.FC<{
 };
 
 interface ExploreMapScreenProps {
+  returnToDiscovery?: boolean;
   onBackToList?: () => void;
 }
 
 export const ExploreMapScreen: React.FC<ExploreMapScreenProps> = ({
   onBackToList,
+  returnToDiscovery = false,
 }) => {
   const insets = useSafeAreaInsets();
   const viewModel = useExploreMapViewModel();
@@ -597,14 +606,39 @@ export const ExploreMapScreen: React.FC<ExploreMapScreenProps> = ({
   // configured with only the non-public GOOGLE_MAPS_API_KEY secret
   // had a valid Maps key in the manifest but the runtime fell back
   // to "Map unavailable").
-  const shouldRenderNativeMap = shouldRenderNativeMapUtil();
-  const listMode = listRequested || !shouldRenderNativeMap;
+  const mapEnabled = stagingStreets || shouldRenderNativeMapUtil();
+  const streets = useRef<StreetHandle>(null);
+  const focusMap = useCallback(
+    (region: Bounds) => {
+      mapRef.current?.animateToRegion(region, 300);
+      if (streets.current) {
+        streets.current.focus(region);
+        viewModel.handleRegionChange(region);
+      }
+    },
+    [viewModel.handleRegionChange]
+  );
+  // A new GPS fix supersedes a manual pan, even at the same coordinates.
+  const previousLocation = useRef(viewModel.userLocation);
+  useEffect(() => {
+    if (
+      viewModel.userLocation &&
+      previousLocation.current !== viewModel.userLocation
+    ) {
+      streets.current?.focus({
+        ...viewModel.region,
+        ...viewModel.userLocation,
+      });
+    }
+    previousLocation.current = viewModel.userLocation;
+  }, [viewModel.userLocation, viewModel.region]);
+  const listMode = listRequested || !mapEnabled;
 
   // 2026-07-17: draw the contractor's configured coverage on the map
   // and, when neither saved profile coords nor GPS resolved a
   // viewport, fall back to their primary service area instead of the
   // generic London default. Decorative + best-effort.
-  const coverageAreas = useCoverageAreas(shouldRenderNativeMap);
+  const coverageAreas = useCoverageAreas(mapEnabled);
   const coverageViewportApplied = useRef(false);
   useEffect(() => {
     const primary = coverageAreas[0];
@@ -617,18 +651,20 @@ export const ExploreMapScreen: React.FC<ExploreMapScreenProps> = ({
       return;
     }
     coverageViewportApplied.current = true;
-    mapRef.current?.animateToRegion(
-      {
-        latitude: primary.centerLatitude,
-        longitude: primary.centerLongitude,
-        // Frame the whole coverage circle: delta ≈ diameter in degrees
-        // with ~30% margin.
-        latitudeDelta: Math.max((primary.radiusKm * 2.6) / 111.32, 0.05),
-        longitudeDelta: Math.max((primary.radiusKm * 2.6) / 111.32, 0.05),
-      },
-      300
-    );
-  }, [coverageAreas, viewModel.userLocation, viewModel.regionResolved]);
+    focusMap({
+      latitude: primary.centerLatitude,
+      longitude: primary.centerLongitude,
+      // Frame the whole coverage circle: delta ≈ diameter in degrees
+      // with ~30% margin.
+      latitudeDelta: Math.max((primary.radiusKm * 2.6) / 111.32, 0.05),
+      longitudeDelta: Math.max((primary.radiusKm * 2.6) / 111.32, 0.05),
+    });
+  }, [
+    coverageAreas,
+    viewModel.userLocation,
+    viewModel.regionResolved,
+    focusMap,
+  ]);
 
   // 2026-05-24 audit-38 P2: refetch jobs every time the map regains
   // focus. Previously, after a contractor submitted a bid from
@@ -665,15 +701,12 @@ export const ExploreMapScreen: React.FC<ExploreMapScreenProps> = ({
       // historically come back as strings — passing one of those to
       // animateToRegion crashes the native MapView module on Android.
       if (Number.isFinite(job.latitude) && Number.isFinite(job.longitude)) {
-        mapRef.current?.animateToRegion(
-          {
-            latitude: job.latitude,
-            longitude: job.longitude,
-            latitudeDelta: 0.02,
-            longitudeDelta: 0.02,
-          },
-          300
-        );
+        focusMap({
+          latitude: job.latitude,
+          longitude: job.longitude,
+          latitudeDelta: 0.02,
+          longitudeDelta: 0.02,
+        });
       }
     }
   };
@@ -691,7 +724,7 @@ export const ExploreMapScreen: React.FC<ExploreMapScreenProps> = ({
     viewModel.handleJobSelect(null);
     goToTab(navigation, 'JobsTab', {
       screen: 'JobDetails',
-      params: { jobId },
+      params: { jobId, ...(returnToDiscovery ? { returnToDiscovery } : {}) },
     });
   };
 
@@ -699,7 +732,7 @@ export const ExploreMapScreen: React.FC<ExploreMapScreenProps> = ({
     viewModel.handleJobSelect(null);
     goToTab(navigation, 'JobsTab', {
       screen: 'BidSubmission',
-      params: { jobId },
+      params: { jobId, ...(returnToDiscovery ? { returnToDiscovery } : {}) },
     });
   };
 
@@ -725,7 +758,56 @@ export const ExploreMapScreen: React.FC<ExploreMapScreenProps> = ({
 
       {/* FULL-BLEED MAP — fills entire screen */}
       {!listMode ? (
-        viewModel.regionResolved ? (
+        viewModel.regionResolved && stagingStreets ? (
+          <View
+            style={[
+              StyleSheet.absoluteFill,
+              { top: headerHeight, bottom: controlsBottom - 16 },
+            ]}
+          >
+            <StagingStreetMap
+              ref={streets}
+              region={viewModel.region}
+              base={viewModel.userLocation}
+              gps={viewModel.locationGranted}
+              zones={coverageAreas}
+              onMove={viewModel.handleRegionChange}
+            >
+              {(position, visible, frame) => (
+                <StagingJobPins
+                  jobs={viewModel.jobs}
+                  activeIndex={activeJobIndex}
+                  position={position}
+                  frame={frame}
+                  onSelect={(index, cluster) => {
+                    const job = viewModel.jobs[index];
+                    if (!job) return;
+                    viewModel.handleJobSelect(job);
+                    carouselRef.current?.scrollToOffset({
+                      offset: index * (CARD_WIDTH + 12),
+                      animated: true,
+                    });
+                    if (cluster) {
+                      const region = {
+                        latitude: job.latitude,
+                        longitude: job.longitude,
+                        latitudeDelta: Math.max(
+                          visible.latitudeDelta / 3,
+                          0.003
+                        ),
+                        longitudeDelta: Math.max(
+                          visible.longitudeDelta / 3,
+                          0.003
+                        ),
+                      };
+                      focusMap(region);
+                    }
+                  }}
+                />
+              )}
+            </StagingStreetMap>
+          </View>
+        ) : viewModel.regionResolved ? (
           <MapView
             ref={mapRef}
             provider={MAP_PROVIDER}
@@ -883,7 +965,7 @@ export const ExploreMapScreen: React.FC<ExploreMapScreenProps> = ({
             { backgroundColor: me.bg, paddingTop: headerHeight },
           ]}
         >
-          {!shouldRenderNativeMap && (
+          {!mapEnabled && (
             <Text style={{ padding: 10, color: me.ink2, textAlign: 'center' }}>
               Map unavailable
             </Text>
@@ -975,7 +1057,7 @@ export const ExploreMapScreen: React.FC<ExploreMapScreenProps> = ({
               />
             </TouchableOpacity>
           </View>
-          {shouldRenderNativeMap && (
+          {mapEnabled && (
             <TouchableOpacity
               style={styles.backButton}
               onPress={() => setListRequested((v) => !v)}
@@ -1026,8 +1108,8 @@ export const ExploreMapScreen: React.FC<ExploreMapScreenProps> = ({
                     0.05
                   ),
                 };
-                viewModel.handleRegionChange(region);
-                mapRef.current?.animateToRegion(region, 300);
+                if (!stagingStreets) viewModel.handleRegionChange(region);
+                focusMap(region);
               }}
             >
               <Ionicons name='business-outline' size={16} color={me.brand} />

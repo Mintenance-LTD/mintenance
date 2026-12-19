@@ -17,6 +17,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '../../contexts/AuthContext';
 import { JobService } from '../../services/JobService';
 import { Job } from '@mintenance/types';
+import { calculateDistance } from '../explore-map/viewmodels/discoverRowMapper';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { queryKeys } from '../../lib/queryClient';
 import { ResponsiveContainer } from '../../components/responsive';
@@ -144,6 +145,14 @@ const JobsScreen: React.FC = () => {
   const { propertyFilter, setPropertyFilter, jobProperties, byProperty } =
     useJobPropertyFilter(allJobs);
 
+  const originLat = user?.latitude,
+    originLng = user?.longitude;
+  const canSortByDistance =
+    Number.isFinite(originLat) &&
+    Number.isFinite(originLng) &&
+    allJobs.some(
+      (j) => Number.isFinite(j.latitude) && Number.isFinite(j.longitude)
+    );
   const filteredJobs = useMemo(() => {
     // Property first, so the status tabs and search then narrow within the
     // chosen house rather than fighting it.
@@ -213,8 +222,18 @@ const JobsScreen: React.FC = () => {
               new Date(a.created_at || a.createdAt || 0).getTime()
           );
           break;
+        case 'nearest': {
+          const distance = (j: Job) =>
+            originLat != null &&
+            originLng != null &&
+            j.latitude != null &&
+            j.longitude != null
+              ? calculateDistance(originLat, originLng, j.latitude, j.longitude)
+              : Infinity;
+          data.sort((a, b) => distance(a) - distance(b));
+          break;
+        }
         case 'for_you':
-        case 'nearest':
         default:
           data.sort(
             (a, b) =>
@@ -251,6 +270,8 @@ const JobsScreen: React.FC = () => {
     sortMode,
     isContractor,
     byProperty,
+    originLat,
+    originLng,
   ]);
 
   const onRefresh = () => {
@@ -381,6 +402,7 @@ const JobsScreen: React.FC = () => {
       )}
 
       <JobsFilterTabs
+        canSortByDistance={canSortByDistance}
         isContractor={isContractor}
         sortMode={sortMode}
         selectedFilter={selectedFilter}
@@ -425,25 +447,39 @@ const JobsScreen: React.FC = () => {
           contentContainerStyle={styles.listContainer}
           ListHeaderComponent={ListHeader}
           ListEmptyComponent={
-            isPending ? (
+            isError ? null : isPending || (isFetching && !allJobs.length) ? (
               <Text style={{ padding: 24 }}>Loading your jobs…</Text>
             ) : (
               <JobsEmptyState
                 isContractor={isContractor}
                 selectedFilter={selectedFilter}
-                onClearSearch={() => setSearchQuery('')}
+                hasFilters={
+                  !!searchQuery.trim() ||
+                  propertyFilter !== 'all' ||
+                  selectedFilter !== 'all'
+                }
+                onClearSearch={() => {
+                  setSearchQuery('');
+                  setDebouncedQuery('');
+                  setPropertyFilter('all');
+                  setSelectedFilter('all');
+                }}
                 onSortModeChange={setSortMode}
-                onAddJob={handleAddJob}
+                onAddJob={
+                  isContractor
+                    ? () => navigation.getParent()?.navigate('AddTab')
+                    : handleAddJob
+                }
               />
             )
           }
           refreshControl={
             <RefreshControl
-              refreshing={isFetching}
+              refreshing={isFetching && !!allJobs.length}
               onRefresh={onRefresh}
               tintColor={me.brand}
               colors={[me.brand]}
-              progressViewOffset={120}
+              progressViewOffset={0}
             />
           }
           showsVerticalScrollIndicator={false}

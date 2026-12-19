@@ -149,7 +149,9 @@ export const SelfieCaptureScreen: React.FC = () => {
             accessibilityRole='button'
             accessibilityLabel='Cancel and go back'
           >
-            <Text style={styles.cancelLinkText}>Cancel</Text>
+            <Text style={[styles.cancelLinkText, { color: me.brand }]}>
+              Cancel
+            </Text>
           </TouchableOpacity>
         </View>
       </SafeAreaView>

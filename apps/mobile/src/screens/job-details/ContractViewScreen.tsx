@@ -45,6 +45,7 @@ import { useAuth } from '../../contexts/AuthContext';
 import { mobileApiClient } from '../../utils/mobileApiClient';
 import { JobCRUDService } from '../../services/JobCRUDService';
 import { JobsStackParamList } from '../../navigation/types';
+import { useJobReturn } from '../../navigation/useJobReturn';
 import { goBackSafe, goToTab } from '../../navigation/hooks';
 import { me } from '../../design-system/mint-editorial';
 import { ContractSignatureSection } from './components/ContractSignatureSection';
@@ -78,13 +79,13 @@ interface Props {
 export const ContractViewScreen: React.FC<Props> = ({ route, navigation }) => {
   const { jobId, contractId } = route.params;
   const isPreview = !!contractId;
-  const back = () => {
+  const back = useJobReturn(navigation, route.params.returnToTab, () => {
     if (isPreview) {
       goToTab(navigation, 'ProfileTab', { screen: 'Documents' });
     } else {
       goBackSafe(navigation, 'JobsList');
     }
-  };
+  });
   const { user } = useAuth();
   const insets = useSafeAreaInsets();
   const [contract, setContract] = useState<Contract | null>(null);

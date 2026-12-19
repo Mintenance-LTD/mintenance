@@ -221,7 +221,7 @@ export const EditPropertyScreen: React.FC<Props> = ({ navigation, route }) => {
     return (
       <ErrorView
         message='Property reference missing. Please open the property from your portfolio.'
-        onRetry={() => navigation.goBack()}
+        onBack={() => navigation.goBack()}
       />
     );
   if (isLoading) return <LoadingSpinner message='Loading property...' />;
@@ -236,7 +236,7 @@ export const EditPropertyScreen: React.FC<Props> = ({ navigation, route }) => {
     return (
       <ErrorView
         message='You do not have permission to edit this property.'
-        onRetry={() => navigation.goBack()}
+        onBack={() => navigation.goBack()}
       />
     );
 

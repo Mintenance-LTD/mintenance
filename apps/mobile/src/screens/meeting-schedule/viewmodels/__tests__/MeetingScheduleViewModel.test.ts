@@ -20,9 +20,11 @@ jest.mock('expo-location', () => ({
 }));
 
 const mockCreateMeeting = jest.fn();
+const mockReschedule = jest.fn();
 jest.mock('@/services/MeetingService', () => ({
   __esModule: true,
   MeetingService: {
+    rescheduleMeeting: (...a: unknown[]) => mockReschedule(...a),
     createMeeting: (...a: unknown[]) => mockCreateMeeting(...a),
   },
 }));
@@ -104,6 +106,44 @@ describe('initializeLocation', () => {
 });
 
 describe('scheduleMeeting', () => {
+  it('moves an existing visit only once and does not request location or create a duplicate', async () => {
+    const saved = jest.fn();
+    const { result } = renderHook(() =>
+      useMeetingScheduleViewModel(
+        'c1',
+        'j1',
+        undefined,
+        undefined,
+        'visit-1',
+        saved
+      )
+    );
+    await act(async () => {
+      await Promise.all([
+        result.current.scheduleMeeting(),
+        result.current.scheduleMeeting(),
+      ]);
+    });
+    expect(mockReschedule).toHaveBeenCalledTimes(1);
+    expect(mockReschedule).toHaveBeenCalledWith(
+      'visit-1',
+      expect.any(String),
+      'h1',
+      undefined
+    );
+    expect(mockReqPerm).not.toHaveBeenCalled();
+    expect(mockCreateMeeting).not.toHaveBeenCalled();
+    expect(saved).toHaveBeenCalledTimes(1);
+  });
+  it('leaves the original visit alone when the chosen time has passed', async () => {
+    const { result } = renderHook(() =>
+      useMeetingScheduleViewModel('c1', 'j1', undefined, undefined, 'visit-1')
+    );
+    act(() => result.current.setSelectedDate(new Date(0)));
+    await act(async () => result.current.scheduleMeeting());
+    expect(mockReschedule).not.toHaveBeenCalled();
+    expect(mockCreateMeeting).not.toHaveBeenCalled();
+  });
   it('alerts when required info is missing (no location)', async () => {
     mockReqPerm.mockResolvedValue({ status: 'denied' }); // -> no location
     const result = await ready();

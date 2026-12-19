@@ -92,7 +92,9 @@ export const usePaymentMethodsViewModel = (): PaymentMethodsViewModel => {
       setSelectedMethod(defaultCard?.id ?? null);
     } catch (err) {
       const msg =
-        err instanceof Error ? err.message : 'Failed to load payment methods';
+        err instanceof Error && !(err instanceof TypeError)
+          ? err.message
+          : 'Failed to load payment methods';
       setError(msg);
       logger.error('Failed to fetch payment methods', err);
     } finally {

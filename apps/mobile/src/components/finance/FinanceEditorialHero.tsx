@@ -10,7 +10,13 @@
  * a misleading "+0%" or a NaN.
  */
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, type LayoutChangeEvent } from 'react-native';
+import {
+  View,
+  Text,
+  TouchableOpacity,
+  StyleSheet,
+  type LayoutChangeEvent,
+} from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { me } from '../../design-system/mint-editorial';
 import { Sparkline } from './Sparkline';
@@ -42,6 +48,7 @@ export const FinanceEditorialHero: React.FC<Props> = ({
   formatCurrency,
   periodMonths,
 }) => {
+  const [selected, setSelected] = useState<number | null>(null);
   const [sparkWidth, setSparkWidth] = useState(0);
   const handleSparkLayout = (e: LayoutChangeEvent) => {
     const w = e.nativeEvent.layout.width;
@@ -51,6 +58,14 @@ export const FinanceEditorialHero: React.FC<Props> = ({
   const monthLabel = MONTH_LABELS[new Date().getMonth()] ?? '';
   const series =
     monthlyRevenue && monthlyRevenue.length > 0 ? monthlyRevenue : [0];
+  const monthAt = (i: number) => {
+    const now = new Date();
+    return new Date(
+      now.getFullYear(),
+      now.getMonth() - series.length + 1 + i,
+      1
+    ).toLocaleDateString('en-GB', { month: 'short', year: '2-digit' });
+  };
   const latest = series[series.length - 1] ?? 0;
   const prior = series.length >= 2 ? (series[series.length - 2] ?? 0) : null;
 
@@ -75,7 +90,8 @@ export const FinanceEditorialHero: React.FC<Props> = ({
           />
           <Text style={styles.deltaText}>
             {deltaPositive ? '+' : ''}
-            {deltaPct.toFixed(0)}% vs prior · {formatCurrency(prior as number)}
+            {deltaPct.toFixed(0)}% vs last month ·{' '}
+            {formatCurrency(prior as number)}
           </Text>
         </View>
       )}
@@ -85,21 +101,76 @@ export const FinanceEditorialHero: React.FC<Props> = ({
           hero. Measure the real width and pass it. */}
       {periodMonths ? (
         <Text style={styles.trendLabel}>
-          Trend · last {periodMonths} months
+          Released revenue · last {periodMonths} months
         </Text>
       ) : null}
       <View style={styles.sparkWrap} onLayout={handleSparkLayout}>
         {sparkWidth > 0 && (
           <Sparkline data={series} width={sparkWidth} height={64} />
         )}
+        <View
+          style={{
+            flexDirection: 'row',
+            justifyContent: 'space-between',
+            marginTop: 4,
+          }}
+        >
+          <Text style={styles.axis}>{monthAt(0)}</Text>
+          {series.length > 1 && (
+            <Text style={styles.axis}>{monthAt(series.length - 1)}</Text>
+          )}
+        </View>
+        <TouchableOpacity
+          style={StyleSheet.absoluteFill}
+          accessibilityRole='adjustable'
+          accessibilityLabel='Monthly released revenue'
+          accessibilityValue={{
+            text:
+              monthAt(selected ?? series.length - 1) +
+              ' ' +
+              formatCurrency(series[selected ?? series.length - 1] ?? 0),
+          }}
+          accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
+          onAccessibilityAction={(e) =>
+            setSelected(
+              Math.min(
+                series.length - 1,
+                Math.max(
+                  0,
+                  (selected ?? series.length - 1) +
+                    (e.nativeEvent.actionName === 'increment' ? 1 : -1)
+                )
+              )
+            )
+          }
+          onPress={(e) =>
+            setSelected(
+              Math.max(
+                0,
+                Math.min(
+                  series.length - 1,
+                  Math.round(
+                    ((series.length - 1) * e.nativeEvent.locationX) /
+                      Math.max(1, sparkWidth)
+                  )
+                )
+              )
+            )
+          }
+        />
       </View>
+      <Text style={styles.axis} accessibilityLiveRegion='polite'>
+        {selected != null && selected < series.length
+          ? monthAt(selected) + ' · ' + formatCurrency(series[selected] ?? 0)
+          : 'Tap the line to see monthly amounts'}
+      </Text>
     </View>
   );
 };
 
 const styles = StyleSheet.create({
   card: {
-    backgroundColor: me.brand2,
+    backgroundColor: me.forest,
     borderRadius: 20,
     paddingVertical: 22,
     paddingHorizontal: 22,
@@ -108,7 +179,7 @@ const styles = StyleSheet.create({
   eyebrow: {
     fontSize: 10,
     fontWeight: '700',
-    color: 'rgba(255,255,255,0.65)',
+    color: 'rgba(255,255,255,0.85)',
     textTransform: 'uppercase',
     letterSpacing: 1.6,
     marginBottom: 8,
@@ -133,13 +204,13 @@ const styles = StyleSheet.create({
   trendLabel: {
     fontSize: 11,
     fontWeight: '600',
-    color: 'rgba(255,255,255,0.6)',
+    color: 'rgba(255,255,255,0.85)',
     marginTop: 16,
   },
+  axis: { fontSize: 12, color: me.onBrand, fontWeight: '600' },
   sparkWrap: {
     marginTop: 8,
-    marginHorizontal: -22,
-    marginBottom: -22,
+    marginBottom: 4,
     paddingHorizontal: 0,
   },
 });

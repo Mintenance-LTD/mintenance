@@ -35,7 +35,7 @@ exports[`DateTimeSelector Component Basic Rendering should match snapshot in def
           "textTransform": "uppercase",
         },
         {
-          "color": "#768079",
+          "color": "#5B706B",
         },
       ]
     }
@@ -63,7 +63,7 @@ exports[`DateTimeSelector Component Basic Rendering should match snapshot in def
             "padding": 14,
           },
           {
-            "backgroundColor": "#E9F1EB",
+            "backgroundColor": "#EFF4F2",
           },
         ]
       }
@@ -111,7 +111,7 @@ exports[`DateTimeSelector Component Basic Rendering should match snapshot in def
                   "marginBottom": 2,
                 },
                 {
-                  "color": "#4A5751",
+                  "color": "#405D57",
                 },
               ]
             }
@@ -126,7 +126,7 @@ exports[`DateTimeSelector Component Basic Rendering should match snapshot in def
                   "fontWeight": "500",
                 },
                 {
-                  "color": "#1A2520",
+                  "color": "#102E29",
                 },
               ]
             }
@@ -136,7 +136,7 @@ exports[`DateTimeSelector Component Basic Rendering should match snapshot in def
         </View>
       </View>
       <Ionicons
-        color="#768079"
+        color="#5B706B"
         name="chevron-down"
         size={20}
       />
@@ -155,7 +155,7 @@ exports[`DateTimeSelector Component Basic Rendering should match snapshot in def
             "padding": 14,
           },
           {
-            "backgroundColor": "#E9F1EB",
+            "backgroundColor": "#EFF4F2",
           },
         ]
       }
@@ -208,7 +208,7 @@ exports[`DateTimeSelector Component Basic Rendering should match snapshot in def
                   "marginBottom": 2,
                 },
                 {
-                  "color": "#4A5751",
+                  "color": "#405D57",
                 },
               ]
             }
@@ -223,7 +223,7 @@ exports[`DateTimeSelector Component Basic Rendering should match snapshot in def
                   "fontWeight": "500",
                 },
                 {
-                  "color": "#1A2520",
+                  "color": "#102E29",
                 },
               ]
             }
@@ -233,7 +233,7 @@ exports[`DateTimeSelector Component Basic Rendering should match snapshot in def
         </View>
       </View>
       <Ionicons
-        color="#768079"
+        color="#5B706B"
         name="chevron-down"
         size={20}
       />

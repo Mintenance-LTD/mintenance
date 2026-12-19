@@ -636,7 +636,7 @@ describe('DateTimeSelector Component', () => {
         (icon: any) => icon.props.name === 'chevron-down'
       );
       chevronIcons.forEach((icon: any) => {
-        expect(icon.props.color).toBe('#768079');
+        expect(icon.props.color).toBe('#5B706B');
       });
     });
   });

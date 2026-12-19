@@ -190,7 +190,7 @@ const renderScreen = (nav = makeNav()) => {
   });
   const utils = render(
     <QueryClientProvider client={qc}>
-      { }
+      {}
       <InvoiceManagementScreen navigation={nav as any} />
     </QueryClientProvider>
   );
@@ -222,7 +222,7 @@ describe('InvoiceManagementScreen', () => {
     const { getByText } = renderScreen();
 
     await waitFor(() => expect(getByText('No invoices yet')).toBeTruthy());
-    expect(getByText('Tap the + button to bill your first job.')).toBeTruthy();
+    expect(getByText('Create invoice')).toBeTruthy();
     // Header KPI: 0 total · £0.00 unpaid
     expect(getByText('0 total · £0.00 unpaid')).toBeTruthy();
   });

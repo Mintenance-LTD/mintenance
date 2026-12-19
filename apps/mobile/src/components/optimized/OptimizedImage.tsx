@@ -118,6 +118,8 @@ export const OptimizedImage = memo<OptimizedImageProps>((props) => {
     if (typeof source === 'object' && source.uri) {
       try {
         const url = new URL(source.uri);
+        // Signed storage URLs must reach the server byte-for-byte unchanged.
+        if (url.search || url.pathname.includes('/sign/')) return source;
         url.searchParams.set('quality', QUALITY_MAP[quality].toString());
         return { uri: url.toString() };
       } catch {

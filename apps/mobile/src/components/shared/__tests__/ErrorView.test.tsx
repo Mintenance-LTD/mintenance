@@ -75,6 +75,13 @@ jest.mock('../../../theme', () => ({
 // ============================================================================
 
 describe('ErrorView Component', () => {
+  it('labels a return action separately from a retry', () => {
+    const leave = jest.fn();
+    const screen = render(<ErrorView message='Missing job' onBack={leave} />);
+    expect(screen.queryByText('Try Again')).toBeNull();
+    fireEvent.press(screen.getByText('Go back'));
+    expect(leave).toHaveBeenCalledTimes(1);
+  });
   // --------------------------------------------------------------------------
   // Core Rendering Tests
   // --------------------------------------------------------------------------

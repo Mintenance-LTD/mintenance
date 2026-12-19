@@ -12,10 +12,12 @@ import {
   NativeScrollEvent,
   TouchableOpacity,
   ViewStyle,
+  Text,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { OptimizedImage } from '../optimized/OptimizedImage';
+import { me } from '../../design-system/mint-editorial';
 import { theme } from '../../theme';
 
 // Shown when expo-image fails to resolve a URL — previously a stale
@@ -44,11 +46,13 @@ const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
 interface ImageCarouselProps {
   images: string[];
+  fallbackIcon?: React.ComponentProps<typeof Ionicons>['name'];
   height?: number;
   width?: number;
   showDots?: boolean;
   gradientOverlay?: boolean;
   overlayContent?: React.ReactNode;
+  onRetryPhotos?: () => Promise<void>;
   onImagePress?: (index: number) => void;
   style?: ViewStyle;
   testID?: string;
@@ -56,16 +60,31 @@ interface ImageCarouselProps {
 
 export const ImageCarousel: React.FC<ImageCarouselProps> = memo(
   ({
-    images,
+    images: originals,
+    fallbackIcon = 'construct-outline',
     height = 300,
     width,
     showDots = true,
     gradientOverlay = false,
     overlayContent,
+    onRetryPhotos,
     onImagePress,
     style,
     testID,
   }) => {
+    const [retrying, setRetrying] = useState(false);
+    const [failed, setFailed] = useState<Set<string>>(() => new Set());
+    // Preserve original indices for callers opening a separate gallery.
+    const images = onImagePress
+      ? originals
+      : originals.filter((url) => !failed.has(url));
+    const skip = useCallback(
+      (url: string) => {
+        if (!onImagePress)
+          setFailed((prev) => (prev.has(url) ? prev : new Set([...prev, url])));
+      },
+      [onImagePress]
+    );
     const [activeIndex, setActiveIndex] = useState(0);
     const carouselWidth = width || SCREEN_WIDTH;
 
@@ -88,7 +107,9 @@ export const ImageCarousel: React.FC<ImageCarouselProps> = memo(
           style={{ width: carouselWidth, height }}
         >
           <OptimizedImage
+            containerStyle={{ width: carouselWidth, height }}
             source={{ uri: item }}
+            onError={() => skip(item)}
             style={{ width: carouselWidth, height }}
             contentFit='cover'
             priority={index === 0 ? 'high' : 'low'}
@@ -99,10 +120,77 @@ export const ImageCarousel: React.FC<ImageCarouselProps> = memo(
           />
         </TouchableOpacity>
       ),
-      [carouselWidth, height, onImagePress, testID]
+      [carouselWidth, height, onImagePress, testID, skip]
     );
 
-    if (images.length === 0) return null;
+    if (!originals.length) return null;
+    if (!images.length)
+      return (
+        <View
+          style={[
+            {
+              width: carouselWidth,
+              height,
+              backgroundColor: me.brandSoft,
+              alignItems: 'center',
+              justifyContent: 'center',
+              overflow: 'hidden',
+            },
+            style,
+          ]}
+        >
+          <View
+            style={{
+              position: 'absolute',
+              right: -20,
+              bottom: -36,
+              opacity: 0.09,
+              transform: [{ rotate: '-15deg' }],
+            }}
+          >
+            <Ionicons name={fallbackIcon} size={160} color={me.brand2} />
+          </View>
+          <Ionicons name={fallbackIcon} size={38} color={me.brand2} />
+          <TouchableOpacity
+            accessibilityRole='button'
+            accessibilityLabel='Retry loading photos'
+            disabled={retrying}
+            accessibilityState={{ busy: retrying, disabled: retrying }}
+            onPress={async (e) => {
+              e?.stopPropagation?.();
+              if (retrying) return;
+              if (onRetryPhotos) {
+                setRetrying(true);
+                try {
+                  await onRetryPhotos();
+                } catch {
+                  // If the fresh read failed, still retry the original image once.
+                } finally {
+                  setRetrying(false);
+                }
+              }
+              setActiveIndex(0);
+              setFailed(new Set());
+            }}
+            style={{
+              padding: 13,
+              flexDirection: 'row',
+              gap: 6,
+              alignItems: 'center',
+            }}
+          >
+            <Ionicons name='refresh' size={16} color={me.brand2} />
+            <Text style={{ color: me.brand2, fontWeight: '600' }}>
+              {retrying ? 'Refreshing photos…' : 'Retry photos'}
+            </Text>
+          </TouchableOpacity>
+          {overlayContent && (
+            <View pointerEvents='none' style={styles.overlayContainer}>
+              {overlayContent}
+            </View>
+          )}
+        </View>
+      );
 
     if (images.length === 1) {
       return (
@@ -114,7 +202,9 @@ export const ImageCarousel: React.FC<ImageCarouselProps> = memo(
             style={{ width: carouselWidth, height }}
           >
             <OptimizedImage
+              containerStyle={{ width: carouselWidth, height }}
               source={{ uri: images[0] ?? '' }}
+              onError={() => skip(images[0] ?? '')}
               style={{ width: carouselWidth, height }}
               contentFit='cover'
               priority='high'
@@ -130,7 +220,9 @@ export const ImageCarousel: React.FC<ImageCarouselProps> = memo(
             />
           )}
           {overlayContent && (
-            <View style={styles.overlayContainer}>{overlayContent}</View>
+            <View pointerEvents='box-none' style={styles.overlayContainer}>
+              {overlayContent}
+            </View>
           )}
         </View>
       );
@@ -165,7 +257,9 @@ export const ImageCarousel: React.FC<ImageCarouselProps> = memo(
           />
         )}
         {overlayContent && (
-          <View style={styles.overlayContainer}>{overlayContent}</View>
+          <View pointerEvents='box-none' style={styles.overlayContainer}>
+            {overlayContent}
+          </View>
         )}
         {showDots && images.length > 1 && (
           <View style={styles.dotsContainer}>
@@ -174,7 +268,9 @@ export const ImageCarousel: React.FC<ImageCarouselProps> = memo(
                 key={i}
                 style={[
                   styles.dot,
-                  i === activeIndex ? styles.dotActive : styles.dotInactive,
+                  i === Math.min(activeIndex, images.length - 1)
+                    ? styles.dotActive
+                    : styles.dotInactive,
                 ]}
               />
             ))}
