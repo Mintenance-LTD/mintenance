@@ -15,6 +15,7 @@ import { me } from '../../design-system/mint-editorial';
 type InputVariant = 'default' | 'outline' | 'error' | 'filled' | 'underline';
 
 interface InputProps extends TextInputProps {
+  editor?: React.ComponentType<TextInputProps & React.RefAttributes<TextInput>>;
   containerStyle?: ViewStyle | ViewStyle[];
   variant?: InputVariant;
   label?: string;
@@ -92,6 +93,7 @@ const VARIANT_STYLES: Record<
 export const Input = forwardRef<TextInput, InputProps>(
   (
     {
+      editor: Editor = TextInput,
       containerStyle,
       style,
       variant = 'default',
@@ -146,7 +148,7 @@ export const Input = forwardRef<TextInput, InputProps>(
               style={styles.leftIcon}
             />
           ) : null}
-          <TextInput
+          <Editor
             ref={ref}
             accessibilityLabel={label}
             style={[styles.input, { color: v.color }, style]}

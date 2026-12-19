@@ -331,11 +331,12 @@ export async function checkPasswordBreach(password: string): Promise<{
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 5000);
   try {
-    const hash = crypto
-      .createHash('sha1')
-      .update(password)
-      .digest('hex')
-      .toUpperCase();
+    // HIBP's range protocol requires SHA-1. This transient digest is never
+    // stored or used for authentication. Auth verifiers remain bcrypt.
+    const bytes = new TextEncoder().encode(password);
+    const digest = await crypto.webcrypto.subtle.digest('SHA-1',bytes);
+    if (controller.signal.aborted) return {checked:false,isBreached:false};
+    const hash = Buffer.from(digest).toString('hex').toUpperCase();
     const prefix = hash.substring(0, 5);
     const suffix = hash.substring(5);
     const response = await fetch(

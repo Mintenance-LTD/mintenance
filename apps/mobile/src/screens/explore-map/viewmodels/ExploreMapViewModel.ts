@@ -156,16 +156,12 @@ const useJobsMapViewModel = (): JobsMapViewModel => {
 
         if (!isMounted.current) return;
 
-        const { status: existing } =
-          await Location.getForegroundPermissionsAsync();
-        let finalStatus = existing;
-        if (existing !== 'granted') {
-          const { status } = await Location.requestForegroundPermissionsAsync();
-          finalStatus = status;
-        }
+        // A system prompt here can intercept the first filter tap. Use
+        // existing permission for the fallback and ask only on Locate me.
+        const { status } = await Location.getForegroundPermissionsAsync();
         if (!isMounted.current) return;
 
-        if (finalStatus === 'granted') {
+        if (status === 'granted') {
           setLocationGranted(true);
           const loc = await Location.getCurrentPositionAsync({
             accuracy: Location.Accuracy.Balanced,

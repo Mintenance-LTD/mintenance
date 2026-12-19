@@ -444,7 +444,6 @@ jobs:
         timeout-minutes: 10
         run: xcrun simctl bootstatus "$DETOX_IOS_UDID" -b
       - name: Exercise the simulator software keyboard on a fresh staging install
-        if: github.event_name == 'workflow_dispatch'
         timeout-minutes: 16
         run: |
           set -eo pipefail

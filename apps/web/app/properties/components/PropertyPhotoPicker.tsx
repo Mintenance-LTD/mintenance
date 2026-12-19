@@ -1,7 +1,74 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { ImagePlus } from 'lucide-react';
+
+const formats = [
+  'jpeg',
+  'jpg',
+  'png',
+  'gif',
+  'webp',
+  'bmp',
+  'heic',
+  'heif',
+].map((type) => 'image/' + type);
+
+// Render decoded pixels only. Never assign an upload, object URL or user
+// string to an HTML source, and release the bitmap even after unmount.
+export function PropertyPhotoPreview({
+  file,
+  alt,
+  className,
+  style,
+}: {
+  file: File;
+  alt: string;
+  className?: string;
+  style?: CSSProperties;
+}) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  const [unavailable, setUnavailable] = useState(false);
+  useEffect(() => {
+    let cancelled = false;
+    setUnavailable(false);
+    async function draw() {
+      if (!formats.includes(file.type)) throw new Error();
+      const bitmap = await createImageBitmap(file);
+      try {
+        const canvas = ref.current;
+        if (cancelled || !canvas) return;
+        const scale = Math.min(1, 768 / Math.max(bitmap.width, bitmap.height));
+        canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+        canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+        const context = canvas.getContext('2d');
+        if (!context) throw new Error();
+        context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+      } finally {
+        bitmap.close();
+      }
+    }
+    void draw().catch(() => {
+      if (!cancelled) setUnavailable(true);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [file]);
+  return (
+    <>
+      {unavailable && <span className='text-sm'>Preview unavailable</span>}
+      <canvas
+        hidden={unavailable}
+        ref={ref}
+        role='img'
+        aria-label={alt}
+        style={style}
+        className={className}
+      />
+    </>
+  );
+}
 
 export function PropertyPhotoPicker({
   onFiles,
@@ -19,7 +86,7 @@ export function PropertyPhotoPicker({
     const next = Array.from(files);
     if (next.length + count > 10)
       return setError('Choose up to 10 new photos at a time.');
-    if (next.some((f) => !f.type.startsWith('image/') || !f.size))
+    if (next.some((f) => !formats.includes(f.type) || !f.size))
       return setError('Choose an image file for each photo.');
     if (next.some((f) => f.size > 4 * 1024 * 1024))
       return setError('Each photo must be 4 MB or smaller.');
@@ -56,7 +123,7 @@ export function PropertyPhotoPicker({
           type='file'
           disabled={disabled}
           multiple
-          accept='image/*'
+          accept={formats.join(',')}
           aria-label='Choose property photos'
           onChange={(e) => {
             choose(e.target.files);

@@ -15,17 +15,22 @@ export async function submitAndVerifyBid(
   await page.goto(`/contractor/bid/${id}`);
   await expect(page).not.toHaveURL(/\/login/);
   // The simple quote adds the default 20% VAT: £150.50 + £30.10 = £180.60.
-  await page.getByLabel(/subtotal before VAT/i).fill('150.50');
-  await page.getByLabel(/VAT rate/i).fill('20');
-  await expect(page.getByText('Customer total: £180.60')).toBeVisible();
+  await page
+    .getByRole('textbox', { name: /subtotal before VAT/i })
+    .fill('150.50');
+  await page.getByRole('spinbutton', { name: /VAT rate/i }).fill('20');
+  await expect(
+    page.getByRole('status', { name: 'Homeowner total' })
+  ).toContainText('£180.60');
   const description =
     'Synthetic audit proposal: qualified plumber will repair the leaking tap, including replacement parts and workmanship.';
-  await page.getByLabel(/proposal description/i).fill(description);
-  await page.getByLabel(/estimated duration/i).fill('2');
+  await page.getByRole('textbox', { name: /your proposal/i }).fill(description);
+  await page.getByRole('spinbutton', { name: /Duration \(days\)/i }).fill('2');
   const start = new Date();
   start.setDate(start.getDate() + 7);
   await page
     .getByLabel(/proposed start date/i)
+    .filter({ visible: true })
     .fill(start.toISOString().slice(0, 10));
   const responsePromise = page.waitForResponse(
     (response) =>

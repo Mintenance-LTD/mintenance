@@ -2,6 +2,8 @@
 
 Use dedicated, synthetic homeowner and contractor identities in the staging Auth project. Confirm both accounts, set the matching profile roles, finish first-run onboarding and add their IDs to the staging relay's allowed users. Use disposable test data and test-mode payments. Never reuse a real customer's credentials or a staff account.
 
+Use a marketplace-verified synthetic contractor for the map case. The unverified state has its own screen test and must continue to block discovery. Never grant a staff role or change verification in the test runner.
+
 Assign one job titled `[QA] Staging kitchen tap repair` to this pair with status `assigned`. Both roles must see that same job on the Jobs tab. Keep it separate from any disposable jobs used to test bidding. The payment tests use this pair with no saved cards, transactions or escrow balances. The photo suite uses another pair and an assigned job titled `[QA] Photo workflow`. Its staging records simulate an accepted contract past the cancellation window, escrow held without auto-release, no before photos and no active restriction. This checks the UI only. Test signatures, payment processing, real camera capture and later lifecycle transitions separately. Keep the photo IDs in the staging relay’s `STAGING_MOBILE_PHOTO_USER_IDS` list.
 
 Fresh installs can show onboarding even when the user has completed web onboarding. The tests use visible defer actions and then require both the dashboard and the correct role action. A successful Auth response alone cannot satisfy the device gate.

@@ -548,7 +548,7 @@ export function BidSubmissionClient2025({
             </div>
             <div
               className='rounded-xl bg-[#155547] p-4 text-white'
-              aria-live='polite'
+              role='status' aria-label='Homeowner total' aria-live='polite'
             >
               <p className='font-medium'>Homeowner total</p>
               <p className='mt-1 text-3xl font-bold tracking-tight'>

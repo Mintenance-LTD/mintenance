@@ -40,13 +40,20 @@ export async function prepareSignupPassword(
       isBreached: boolean;
       authUrl?: string;
       ticket?: string;
+      mode?: 'compatibility';
     }>('/api/auth/check-password-breach', { password, signupEmail: email });
     if (result?.isBreached === true) throw new Error('breach');
     if (
       result?.checked !== true ||
       result.isBreached !== false ||
       !supabaseUrl ||
-      result.authUrl !== supabaseUrl.replace(/\/$/, '') ||
+      result.authUrl !== supabaseUrl.replace(/\/$/, '')
+    )
+      throw new Error('Unverified password check');
+    if (result.mode === 'compatibility' && result.ticket === undefined)
+      return password;
+    if (
+      result.mode !== undefined ||
       typeof result.ticket !== 'string' ||
       !/^Mw1![a-f0-9]{64}$/.test(result.ticket)
     ) {

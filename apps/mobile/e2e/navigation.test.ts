@@ -1,5 +1,5 @@
 import { expect } from 'detox';
-import { freshInstall } from './fresh-install';
+import { freshInstall, reportAndroidFocus } from './fresh-install';
 import {
   dashboardHeading,
   backToProfile,
@@ -131,11 +131,28 @@ describe('Contractor Tab Navigation', () => {
       await device.disableSynchronization();
     try {
       await navigateToTab('Find');
-      await element(by.label('Open filters')).tap();
-      await waitFor(element(by.text('Filter jobs')))
+      // A mounted header can still be covered by the verification gate.
+      // Require a resolved marketplace response before testing the sheet.
+      await waitFor(element(by.id('discovery-results-ready')))
         .toBeVisible()
-        .withTimeout(10000);
-      await element(by.label('Close filters')).tap();
+        .withTimeout(30000);
+      await waitFor(element(by.id('discover-heading')))
+        .toBeVisible()
+        .withTimeout(15000);
+      const filters = element(by.label('Open filters'));
+      await waitFor(filters).toBeVisible(100).withTimeout(10000);
+      await filters.tap();
+      try {
+        await waitFor(element(by.text('Filter jobs')))
+          .toBeVisible()
+          .withTimeout(10000);
+      } catch (error) {
+        reportAndroidFocus();
+        throw error;
+      }
+      const close = element(by.label('Close filters'));
+      await waitFor(close).toBeVisible(100).withTimeout(10000);
+      await close.tap();
       await waitFor(element(by.text('Filter jobs')))
         .not.toBeVisible()
         .withTimeout(10000);

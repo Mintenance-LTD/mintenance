@@ -1,7 +1,10 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { withApiHandler } from '@/lib/api/with-api-handler';
-import { preparePasswordWrite } from '@/lib/checked-password';
+import {
+  approvePasswordWrite,
+  validatePasswordEncoding,
+} from '@/lib/checked-password';
 import { checkPasswordBreach } from '@mintenance/auth';
 import {
   BadRequestError,
@@ -20,7 +23,8 @@ const checkPasswordBreachSchema = z
 /**
  * POST /api/auth/check-password-breach
  *
- * Mobile sign-up receives a one-use value bound to the requested email.
+ * Strict mobile sign-up receives a one-use value bound to the email.
+ * Compatibility clients use their own checked input. Never echo it.
  * Older versions may still probe breach status, but cannot authorise a write.
  *
  * The endpoint receives the raw password over HTTPS, identical privacy posture
@@ -55,15 +59,23 @@ export const POST = withApiHandler(
     if (signupEmail) {
       const authUrl = process.env.NEXT_PUBLIC_SUPABASE_URL?.replace(/\/$/, '');
       if (!authUrl) throw new ServiceUnavailableError('Password protection');
-      const ticket = await preparePasswordWrite(password, {
+      const approval = await approvePasswordWrite(password, {
         email: signupEmail,
       });
       return NextResponse.json(
-        { checked: true, isBreached: false, authUrl, ticket },
+        {
+          checked: true,
+          isBreached: false,
+          authUrl,
+          ...(approval.mode === 'strict'
+            ? { ticket: approval.ticket }
+            : { mode: approval.mode }),
+        },
         { headers }
       );
     }
 
+    validatePasswordEncoding(password);
     const result = await checkPasswordBreach(password);
     if (result.checked !== true) {
       throw new ServiceUnavailableError('Password security check');

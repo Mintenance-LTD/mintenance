@@ -15,12 +15,11 @@ import {
   PropertyLocationPin,
   type PropertyPin,
 } from '../components/PropertyLocationPin';
-import { PropertyPhotoPicker } from '../components/PropertyPhotoPicker';
+import { PropertyPhotoPicker,PropertyPhotoPreview } from '../components/PropertyPhotoPicker';
 import { uploadPropertyPhotos } from '../components/uploadPropertyPhotos';
 import toast from 'react-hot-toast';
 import { useFeatureAccess } from '@/hooks/useFeatureAccess';
 import { useCSRF } from '@/lib/hooks/useCSRF';
-import Image from 'next/image';
 import Link from 'next/link';
 import { MintEditorialAddProperty } from './MintEditorialAddProperty';
 
@@ -58,7 +57,6 @@ export default function AddPropertyPage2025() {
     images: [],
   });
 
-  const [imagePreviews, setImagePreviews] = useState<string[]>([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   // Hydration-safe Mint Editorial detection — kept at the top of the
@@ -95,22 +93,18 @@ export default function AddPropertyPage2025() {
   };
 
   const handleImageUpload = (newFiles: File[]) => {
-    const newPreviews = newFiles.map((file) => URL.createObjectURL(file));
 
     setFormData((prev) => ({
       ...prev,
       images: [...prev.images, ...newFiles],
     }));
-    setImagePreviews((prev) => [...prev, ...newPreviews]);
   };
 
   const handleRemoveImage = (index: number) => {
-    URL.revokeObjectURL(imagePreviews[index]);
     setFormData((prev) => ({
       ...prev,
       images: prev.images.filter((_, i) => i !== index),
     }));
-    setImagePreviews((prev) => prev.filter((_, i) => i !== index));
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -245,7 +239,6 @@ export default function AddPropertyPage2025() {
       <MintEditorialAddProperty
         formData={formData}
         mapPin={mapPin}
-        imagePreviews={imagePreviews}
         isSubmitting={isSubmitting}
         onInputChange={handleInputChange}
         onImageUpload={handleImageUpload}
@@ -416,19 +409,16 @@ export default function AddPropertyPage2025() {
             </label>
             <PropertyPhotoPicker
               onFiles={handleImageUpload}
-              count={imagePreviews.length}
+              count={formData.images.length}
               disabled={isSubmitting}
             />
 
             {/* Image Previews */}
-            {imagePreviews.length > 0 && (
+            {formData.images.length > 0 && (
               <div className='grid grid-cols-2 sm:grid-cols-4 gap-4 mt-4'>
-                {imagePreviews.map((preview, index) => (
+                {formData.images.map((preview, index) => (
                   <div key={index} className='relative group aspect-square'>
-                    <Image
-                      fill
-                      unoptimized
-                      src={preview}
+                    <PropertyPhotoPreview file={preview}
                       alt={`Preview ${index + 1}`}
                       className='w-full h-full object-cover rounded-xl'
                     />

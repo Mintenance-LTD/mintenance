@@ -47,7 +47,15 @@ test.describe('Payment & Checkout Flow', () => {
       await page.goto('/checkout?jobId=job-123&bidId=bid-456');
       await page.waitForLoadState('networkidle');
 
-      await expect(page.getByText(/missing price id/i)).toBeVisible();
+      await expect(
+        page.getByRole('heading', { name: 'Choose what to pay for' })
+      ).toBeVisible();
+      await expect(
+        page.getByRole('link', { name: 'View jobs', exact: true })
+      ).toHaveAttribute('href', '/jobs');
+      await expect(
+        page.getByRole('link', { name: 'View plans', exact: true })
+      ).toHaveAttribute('href', '/pricing');
       // And it must NOT render the payment UI without a price.
       await expect(page.getByText(/complete your payment/i)).toHaveCount(0);
     });

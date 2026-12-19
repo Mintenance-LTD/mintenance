@@ -6,7 +6,7 @@ import {
   PropertyLocationPin,
   type PropertyPin,
 } from '../../../components/PropertyLocationPin';
-import { PropertyPhotoPicker } from '../../../components/PropertyPhotoPicker';
+import { PropertyPhotoPicker,PropertyPhotoPreview } from '../../../components/PropertyPhotoPicker';
 import { uploadPropertyPhotos } from '../../../components/uploadPropertyPhotos';
 import { ArrowLeft, Save, X, Home, Building2, Warehouse } from 'lucide-react';
 import toast from 'react-hot-toast';
@@ -56,7 +56,6 @@ export default function PropertyEditClient({
     property.photos
   );
   const [newFiles, setNewFiles] = useState<File[]>([]);
-  const [newFilePreviews, setNewFilePreviews] = useState<string[]>([]);
 
   const propertyTypes = [
     { value: 'residential', label: 'Residential', icon: Home },
@@ -84,9 +83,7 @@ export default function PropertyEditClient({
   };
 
   const handlePhotoUpload = (filesArr: File[]) => {
-    const previews = filesArr.map((file) => URL.createObjectURL(file));
     setNewFiles((prev) => [...prev, ...filesArr]);
-    setNewFilePreviews((prev) => [...prev, ...previews]);
   };
 
   const removeExistingPhoto = (index: number) => {
@@ -94,9 +91,7 @@ export default function PropertyEditClient({
   };
 
   const removeNewPhoto = (index: number) => {
-    URL.revokeObjectURL(newFilePreviews[index]);
     setNewFiles((prev) => prev.filter((_, i) => i !== index));
-    setNewFilePreviews((prev) => prev.filter((_, i) => i !== index));
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -439,12 +434,10 @@ export default function PropertyEditClient({
                     </div>
                   </div>
                 ))}
-                {newFilePreviews.map((preview, index) => (
+                {newFiles.map((preview, index) => (
                   <div key={`new-${index}`} className='relative group'>
                     <div className='aspect-square relative rounded-lg overflow-hidden bg-gray-100 ring-2 ring-teal-400'>
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img
-                        src={preview}
+                      <PropertyPhotoPreview file={preview}
                         alt={`New photo ${index + 1}`}
                         className='w-full h-full object-cover'
                       />

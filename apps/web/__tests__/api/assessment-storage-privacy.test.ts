@@ -114,7 +114,7 @@ it('restricts old photos to owner-checked reads, the original project and the ma
     url.replace('storage.example.test', 'foreign.test'),
     url.replace('job-photos', 'other/../job-photos'),
     url.replace('.webp', '.svg'),
-    url.replace('bathroom', '%2F'),
+    url.replaceAll('bathroom', '%2F'),
   ]) {
     expect(
       await resignAssessmentUrls([invalid], 3600, assessment, owner)

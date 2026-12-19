@@ -16,18 +16,20 @@ import {
   type TextInput,
   type TextInputProps,
 } from 'react-native';
+import { SignupEditor } from './SignupEditor';
 import { Input } from '../../../components/ui/Input';
 import { PasswordStrengthBar } from '../../../components/ui/PasswordStrengthBar';
 import { TermsSection } from './TermsSection';
 import { me } from '../../../design-system/mint-editorial';
 
-// Keep AutoFill's suggestion compatible with our symbol requirement.
-const passwordRules =
-  'minlength: 8; required: upper; required: lower; required: digit; required: [@$!%*?&];';
-
-// The meter changes after every key. Keep that render out of the native
-// iPhone editor so that UIKit retains the selection and marked text.
-const SecureInput = React.memo(Input);
+// Use the same controlled editor as sign-in. Keep the form as the only
+// owner of the value. A second cached copy can diverge on a focus change.
+const signupTraits: TextInputProps = {
+  textContentType: 'newPassword',
+  autoComplete: 'new-password',
+  passwordRules:
+    'minlength: 8; required: upper; required: lower; required: digit; required: [@$!%*?&];',
+};
 
 function useSecureInput(
   value: string,
@@ -35,41 +37,28 @@ function useSecureInput(
   validate: (text?: string) => void,
   next?: React.RefObject<TextInput | null>
 ): TextInputProps {
-  const initial = React.useRef(value);
-  const callbacks = React.useRef({ onChangeText, validate });
+  const change = React.useRef(onChangeText);
   React.useLayoutEffect(() => {
-    callbacks.current = { onChangeText, validate };
-  }, [onChangeText, validate]);
+    change.current = onChangeText;
+  }, [onChangeText]);
+  const handleChange = React.useCallback((text: string) => {
+    change.current(text);
+  }, []);
 
-  const nativeInput = React.useMemo<TextInputProps>(() => {
-    // Seed a revisited step once. An empty seed should leave the editor
-    // completely native on first entry, including during AutoFill.
-    let latest = initial.current;
-    const commit = (text: string) => {
-      if (text === latest) return;
-      latest = text;
-      callbacks.current.onChangeText(text);
-    };
-    return {
-      defaultValue: initial.current || undefined,
-      onChangeText: commit,
-      onSubmitEditing: ({ nativeEvent }) => {
-        commit(nativeEvent.text);
-        next?.current?.focus();
-      },
-      onEndEditing: ({ nativeEvent: { text } }) => {
-        commit(text);
-        callbacks.current.validate(text);
-      },
-    };
-  }, [next]);
-
-  if (Platform.OS === 'ios') return nativeInput;
   return {
     value,
-    onChangeText,
-    onBlur: () => validate(),
+    onChangeText: handleChange,
     onSubmitEditing: next ? () => next.current?.focus() : undefined,
+    ...(Platform.OS === 'ios'
+      ? {
+          // A paste can finish in the same frame as Next. Reconcile only
+          // the final editing event, never an intermediate submit snapshot.
+          onEndEditing: ({ nativeEvent: { text } }) => {
+            if (value !== text) handleChange(text);
+            validate(text);
+          },
+        }
+      : { onBlur: () => validate() }),
   };
 }
 
@@ -161,7 +150,7 @@ export const WizardStep1Identity: React.FC<WizardStep1IdentityProps> = ({
         containerStyle={styles.fieldSpacing}
       />
 
-      <SecureInput
+      <Input
         mint
         testID='registration-password-input'
         ref={passwordRef}
@@ -182,9 +171,8 @@ export const WizardStep1Identity: React.FC<WizardStep1IdentityProps> = ({
         }
         secureTextEntry={!passwordVisible}
         accessibilityHint='Create a secure password with at least 8 characters'
-        textContentType='newPassword'
-        passwordRules={passwordRules}
-        autoComplete='new-password'
+        editor={SignupEditor}
+        {...signupTraits}
         variant='outline'
         size='lg'
         fullWidth
@@ -197,7 +185,7 @@ export const WizardStep1Identity: React.FC<WizardStep1IdentityProps> = ({
         showGuidance={Platform.OS === 'ios'}
       />
 
-      <SecureInput
+      <Input
         mint
         testID='confirm-password-input'
         ref={confirmRef}
@@ -213,9 +201,8 @@ export const WizardStep1Identity: React.FC<WizardStep1IdentityProps> = ({
         leftIcon='lock-closed-outline'
         secureTextEntry
         accessibilityHint='Re-enter your password to confirm it matches'
-        textContentType='newPassword'
-        passwordRules={passwordRules}
-        autoComplete='new-password'
+        editor={SignupEditor}
+        {...signupTraits}
         variant='outline'
         size='lg'
         fullWidth

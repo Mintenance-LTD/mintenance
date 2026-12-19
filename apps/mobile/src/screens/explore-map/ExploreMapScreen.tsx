@@ -574,11 +574,12 @@ export const ExploreMapScreen: React.FC<ExploreMapScreenProps> = ({
   const [headerHeight, setHeaderHeight] = useState(insets.top + 120);
   const [carouselHeight, setCarouselHeight] = useState(236);
   const [emptyCardHeight, setEmptyCardHeight] = useState(224);
-  const showEmptyCard =
+  const resultsReady =
+    viewModel.regionResolved &&
     !viewModel.loading &&
     !viewModel.verificationRequired &&
-    !viewModel.errorMessage &&
-    viewModel.jobs.length === 0;
+    !viewModel.errorMessage;
+  const showEmptyCard = resultsReady && viewModel.jobs.length === 0;
   const controlsBottom =
     insets.bottom +
     (viewModel.jobs.length > 0
@@ -914,6 +915,11 @@ export const ExploreMapScreen: React.FC<ExploreMapScreenProps> = ({
 
       {/* ── FLOATING TOP BAR ─────────────────────────────────────────────── */}
       <View
+        testID={resultsReady ? 'discovery-results-ready' : undefined}
+        accessibilityElementsHidden={viewModel.verificationRequired}
+        importantForAccessibility={
+          viewModel.verificationRequired ? 'no-hide-descendants' : 'auto'
+        }
         onLayout={(e) => setHeaderHeight(e.nativeEvent.layout.height)}
         style={[styles.topBar, { paddingTop: insets.top + 8 }]}
       >
@@ -992,6 +998,17 @@ export const ExploreMapScreen: React.FC<ExploreMapScreenProps> = ({
           contentContainerStyle={styles.categoryScroll}
           style={styles.categoryRow}
         >
+          {listMode && (
+            <TouchableOpacity
+              accessibilityRole='button'
+              accessibilityLabel='Find jobs near my location'
+              style={emptyStateStyles.ctaButtonSecondary}
+              onPress={viewModel.centerOnUser}
+            >
+              <Ionicons name='navigate' size={16} color={me.brand} />
+              <Text style={emptyStateStyles.ctaTextSecondary}>Near me</Text>
+            </TouchableOpacity>
+          )}
           {!listMode && coverageAreas[0] && (
             <TouchableOpacity
               accessibilityRole='button'
@@ -1049,7 +1066,7 @@ export const ExploreMapScreen: React.FC<ExploreMapScreenProps> = ({
         </ScrollView>
       </View>
 
-      {filtersOpen && (
+      {filtersOpen && !viewModel.verificationRequired && (
         <DiscoveryFilters
           query={viewModel.searchQuery}
           category={viewModel.selectedCategory}

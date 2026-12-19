@@ -237,28 +237,43 @@ export const POST = withApiHandler(
           throw validationError;
         }
 
-        // Check if job exists and is accepting bids (include homeowner details for email)
-        const { data: job, error: jobError } = await userDb
+        // Direct jobs reads are restricted to participants. As in discovery,
+        // scope this server read to an eligible listing after contractor,
+        // verification and plan checks, without granting direct table access.
+        const { data: job, error: jobError } = await serverSupabase
           .from('jobs')
           .select(
             `
         id,
         title,
         status,
-        budget,
+        contractor_id,
         homeowner_id,
         homeowner:homeowner_id (
           id,
           email,
-          first_name,
-          last_name
+          first_name
         )
       `
           )
           .eq('id', validatedData.jobId)
-          .single();
+          .in('status', [JOB_STATUS.POSTED, 'open'])
+          .is('contractor_id', null)
+          .is('deleted_at', null)
+          .is('archived_at', null)
+          .is('cancelled_at', null)
+          .neq('homeowner_id', user.id)
+          .maybeSingle();
 
-        if (jobError || !job) {
+        if (jobError) {
+          logger.error('Failed to check marketplace listing', {
+            service: 'contractor',
+            jobId: validatedData.jobId,
+            code: jobError.code,
+          });
+          throw new Error('Unable to check job availability');
+        }
+        if (!job) {
           logger.warn('Bid submitted for non-existent job', {
             service: 'contractor',
             jobId: validatedData.jobId,
@@ -287,18 +302,11 @@ export const POST = withApiHandler(
           throw new ForbiddenError('You cannot bid on your own job');
         }
 
-        // SECURITY FIX: Verify job is not already assigned to a contractor
-        const { data: jobWithContractor } = await userDb
-          .from('jobs')
-          .select('contractor_id')
-          .eq('id', validatedData.jobId)
-          .single();
-
-        if (jobWithContractor?.contractor_id) {
+        if (job.contractor_id) {
           logger.warn('Bid submitted for already assigned job', {
             service: 'contractor',
             jobId: validatedData.jobId,
-            assignedContractor: jobWithContractor.contractor_id,
+            assignedContractor: job.contractor_id,
             attemptingContractor: user.id,
           });
           return NextResponse.json(
@@ -480,18 +488,16 @@ export const POST = withApiHandler(
         const homeowner = Array.isArray(job.homeowner)
           ? job.homeowner[0]
           : job.homeowner;
-        const homeownerName = homeowner
-          ? `${homeowner.first_name || ''} ${homeowner.last_name || ''}`.trim() ||
-            'Client'
-          : 'Client';
-        const homeownerEmail = homeowner?.email || '';
+        // Marketplace quotes are readable by the bidder. Keep contact
+        // details in the existing server notification path only.
+        const homeownerName = homeowner?.first_name?.trim() || 'Client';
 
         const quotePayload = prepareQuoteData(
           validatedData,
           user.id,
           job.title,
           homeownerName,
-          homeownerEmail
+          ''
         );
 
         // Get existing quote ID from bid
