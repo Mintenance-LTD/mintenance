@@ -5,17 +5,8 @@ import {
   loginAsHomeowner,
   loginAsContractor,
   openLogin,
+  settleIosTransition,
 } from './helpers';
-
-// openLogin disables automatic iOS synchronisation for the welcome loop.
-// UIKit reports focus and visibility before its keyboard snapshot stops
-// intercepting taps. Allow that transition to finish, then check the actual
-// control again. This pause never substitutes for a screen or field assertion.
-async function settleIosTransition() {
-  if (device.getPlatform() === 'ios') {
-    await new Promise((resolve) => setTimeout(resolve, 1100));
-  }
-}
 
 describe('Public authentication', () => {
   // Start clean even when another suite ran first. These cases never sign in,

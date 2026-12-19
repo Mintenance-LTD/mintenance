@@ -128,6 +128,19 @@ describe('Homeowner network changes and cached work', () => {
     await navigateToTab('Home');
     await expect(offline()).not.toBeVisible();
   });
+
+  // Exercise resume in the same signed-in homeowner session that loaded
+  // and refreshed this job. Reinstalling here discards the cache under test.
+  it('retains assigned job data when the app resumes', async () => {
+    await navigateToTab('Jobs');
+    await expectAssignedJob();
+    await disconnect();
+    await backgroundAndResume();
+    if (restoreRequired)
+      await waitFor(offline()).toBeVisible().withTimeout(15000);
+    await expectAssignedJob();
+    await reconnect();
+  });
 });
 
 describe('Job draft entry without submitting any work', () => {
@@ -204,16 +217,3 @@ async function backgroundAndResume() {
     throw new Error('Mintenance restarted during the background check');
   await waitFor(element(by.id('jobs-list'))).toExist().withTimeout(10000);
 }
-
-it('retains assigned job data when the app resumes', async () => {
-  await freshInstall();
-  await loginAsHomeowner();
-  await navigateToTab('Jobs');
-  await expectAssignedJob();
-  await disconnect();
-  await backgroundAndResume();
-  if (restoreRequired)
-    await waitFor(offline()).toBeVisible().withTimeout(15000);
-  await expectAssignedJob();
-  await reconnect();
-});
