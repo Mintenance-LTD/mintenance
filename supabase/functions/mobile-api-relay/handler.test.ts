@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createMobileRelay, type RelayDependencies } from './handler';
+import { createMobileRelay, type RelayDependencies } from './handler.ts';
 
 const id = '11111111-1111-4111-8111-111111111111';
 // Model the URL actually received after the hosted gateway strips /functions/v1.
@@ -40,9 +40,17 @@ test('MFA and signup reconciliation require the approved user bearer token', asy
     const f = fixture();
     assert.equal((await f.handler(request(path, { method }))).status, 200);
     assert.equal(f.verifications(), 1);
-    assert.equal(new Headers(f.calls[0].init.headers).get('authorization'), 'Bearer user.jwt.token');
-    const revoked = fixture({ verifyUser: async () => ({ id, confirmed: true, betaApproved: false }) });
-    assert.equal((await revoked.handler(request(path, { method }))).status, 403);
+    assert.equal(
+      new Headers(f.calls[0].init.headers).get('authorization'),
+      'Bearer user.jwt.token'
+    );
+    const revoked = fixture({
+      verifyUser: async () => ({ id, confirmed: true, betaApproved: false }),
+    });
+    assert.equal(
+      (await revoked.handler(request(path, { method }))).status,
+      403
+    );
     assert.equal(revoked.calls.length, 0);
   }
 });
@@ -333,4 +341,143 @@ test('deadline bounds Auth and no late verification can trigger forwarding', asy
   release({ id, confirmed: true });
   await new Promise((resolve) => setTimeout(resolve, 10));
   assert.equal(f.calls.length, 0);
+});
+const signupCheckPath = '/api/auth/check-password-breach';
+const sample = 'synthetic-signup-check-only!';
+const signupCheck = (data: object, path = signupCheckPath) =>
+  new Request(base + path, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(data),
+  });
+
+const approved = {
+  checked: true,
+  isBreached: false,
+  authUrl: 'https://ukrjudtlvapiajkjbcrd.supabase.co',
+  ticket: 'Mw1!' + 'a'.repeat(64),
+};
+const signup = { password: sample, signupEmail: 'fixture@example.invalid' };
+test('signup only goes to the pinned broker without caller headers or response diagnostics', async () => {
+  const f = fixture({
+    fetch: async (url, init) => {
+      assert.equal(
+        String(url),
+        'https://www.mintenance.co.uk' + signupCheckPath
+      );
+      assert.equal(init?.redirect, 'error');
+      assert.deepEqual(JSON.parse(String(init?.body)), signup);
+      assert.deepEqual(
+        [...new Headers(init?.headers).keys()],
+        ['content-type', 'x-vercel-protection-bypass']
+      );
+      return Response.json(
+        { ...approved, diagnostics: 'private' },
+        { headers: { 'set-cookie': 'private' } }
+      );
+    },
+  });
+  const req = signupCheck(signup);
+  req.headers.set('authorization', 'Bearer caller');
+  req.headers.set('cookie', 'caller');
+  const result = await f.handler(req);
+  assert.equal(result.status, 200);
+  assert.deepEqual(await result.json(), approved);
+  assert.equal(result.headers.get('cache-control'), 'no-store');
+  assert.equal(result.headers.has('set-cookie'), false);
+  assert.equal(f.verifications(), 0);
+});
+test('no tickets for a mismatched project, unchecked response or incomplete approval', async () => {
+  for (const data of [
+    { ...approved, authUrl: 'https://other.invalid' },
+    { ...approved, checked: false },
+    { ...approved, ticket: 'malformed' },
+    {},
+  ]) {
+    const f = fixture({ fetch: async () => Response.json(data) });
+    assert.equal((await f.handler(signupCheck(signup))).status, 503);
+  }
+  const f = fixture({
+    fetch: async () =>
+      Response.json(
+        { error: { message: 'appeared in a data breach: private' } },
+        { status: 400 }
+      ),
+  });
+  const r = await f.handler(signupCheck(signup));
+  assert.equal(r.status, 400);
+  assert.equal((await r.json()).error.message, 'appeared in a data breach');
+});
+test('reset requires approved account and matching bearer and strips all extras', async () => {
+  const path = '/api/auth/reset-password';
+  const req = (accessToken = 'user.jwt.token', suffix = '') =>
+    request(path + suffix, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        password: sample,
+        accessToken,
+        refreshToken: 'fixture',
+      }),
+    });
+  let sent = 0;
+  const f = fixture({
+    fetch: async () => {
+      sent++;
+      return Response.json({ success: true, diagnostic: 'private' });
+    },
+  });
+  assert.equal((await f.handler(signupCheck({}, path))).status, 401);
+  assert.equal((await f.handler(req('wrong'))).status, 400);
+  assert.equal((await f.handler(req(undefined, '?x'))).status, 403);
+  assert.equal(
+    (
+      await fixture({
+        verifyUser: async () => ({ id, confirmed: true, betaApproved: false }),
+      }).handler(req())
+    ).status,
+    403
+  );
+  assert.equal(sent, 0);
+  assert.deepEqual(await (await f.handler(req())).json(), { success: true });
+  assert.equal(sent, 1);
+});
+
+test('production compatibility sends only the checked decision for this project', async () => {
+  const expected = {
+    checked: true,
+    isBreached: false,
+    authUrl: approved.authUrl,
+  };
+  const mode = 'compatibility';
+  const f = fixture({
+    limitAuthToPasswordRollout: true,
+    fetch: async () => Response.json({ ...expected, mode, extra: 'private' }),
+  });
+  assert.deepEqual(await (await f.handler(signupCheck(signup))).json(), {
+    ...expected,
+    mode,
+  });
+  for (const invalid of [
+    { ...approved, mode },
+    { ...expected, mode, authUrl: 'https://other.invalid' },
+    { ...expected, mode, checked: false },
+  ]) {
+    const fail = fixture({ fetch: async () => Response.json(invalid) });
+    assert.equal((await fail.handler(signupCheck(signup))).status, 503);
+  }
+  assert.equal((await f.handler(request('/api/auth/mfa/status'))).status, 403);
+  assert.equal(
+    (
+      await f.handler(
+        request('/api/auth/post-signup-reconciliation', { method: 'POST' })
+      )
+    ).status,
+    403
+  );
+  assert.equal(
+    (await f.handler(request('/api/auth/reset-password', { method: 'GET' })))
+      .status,
+    403
+  );
 });

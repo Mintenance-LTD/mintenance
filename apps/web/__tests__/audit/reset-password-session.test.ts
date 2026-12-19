@@ -12,7 +12,10 @@ const m = vi.hoisted(() => ({
 vi.mock('bcryptjs', () => ({ default: { hash: async () => 'verifier' } }));
 vi.mock('@/lib/api/supabaseServer', () => ({
   serverSupabase: {
-    rpc: m.rpc,
+    rpc: (name: string, args: unknown) =>
+      name === 'password_write_mode'
+        ? Promise.resolve({ data: 'strict', error: null })
+        : m.rpc(name, args),
     from: () => ({ select: () => ({ eq: m.filter }) }),
   },
   createAnonClient: () => ({

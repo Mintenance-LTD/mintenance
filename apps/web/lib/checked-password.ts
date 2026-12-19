@@ -7,10 +7,9 @@ import {
 } from '@/lib/errors/api-error';
 
 type Target =
-  | { email: string; userId?: never }
-  | { userId: string; email?: never };
+  { email: string; userId?: never } | { userId: string; email?: never };
 
-async function requireCleanPassword(password: string) {
+export function validatePasswordEncoding(password: string) {
   // Do not check one value and persist a truncated or differently encoded one.
   if (
     Buffer.byteLength(password, 'utf8') > 72 ||
@@ -21,6 +20,9 @@ async function requireCleanPassword(password: string) {
       'Use a password of at most 72 UTF-8 bytes without invalid characters.'
     );
   }
+}
+async function requireCleanPassword(password: string) {
+  validatePasswordEncoding(password);
   const validation = PasswordValidator.validate(password, {
     minLength: 8,
     maxLength: 72,
@@ -42,11 +44,16 @@ async function requireCleanPassword(password: string) {
   }
 }
 
-// Supabase still authorises the write, validates the session and sends emails.
-// Only the guard consumes this short-lived value. Never use it for sign-in.
-export async function preparePasswordWrite(password: string, target: Target) {
+// Only a positive policy decision can choose the compatibility path. Never
+// switch to it on an RPC error, invalid ticket, or unavailable strict guard.
+export async function approvePasswordWrite(password: string, target: Target) {
   await requireCleanPassword(password);
   try {
+    const policy = await serverSupabase.rpc('password_write_mode');
+    if (policy.error) throw new Error();
+    if (policy.data === 'compatibility')
+      return { mode: 'compatibility' } as const;
+    if (policy.data !== 'strict') throw new Error();
     const verifier = (await bcrypt.hash(password, 12)).replace(
       /^\$2b\$/,
       '$2a$'
@@ -60,9 +67,16 @@ export async function preparePasswordWrite(password: string, target: Target) {
       }
     );
     if (!error && typeof data === 'string' && /^Mw1![a-f0-9]{64}$/.test(data))
-      return data;
+      return { mode: 'strict', ticket: data } as const;
   } catch {
     // Never include RPC arguments or provider diagnostics in errors/logs.
   }
   throw new ServiceUnavailableError('Password protection');
+}
+
+// Only a server-side Auth call may receive the original checked password.
+// The mobile endpoint serialises the decision, never this return value.
+export async function preparePasswordWrite(password: string, target: Target) {
+  const write = await approvePasswordWrite(password, target);
+  return write.mode === 'strict' ? write.ticket : password;
 }

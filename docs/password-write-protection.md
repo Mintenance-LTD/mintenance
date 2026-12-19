@@ -6,7 +6,20 @@ Supabase Free can keep managing sign-in, email verification and recovery. Minten
 
 This implementation depends on an application-owned trigger on managed `auth.users`. It assumes the hosted service accepts bcrypt verifiers and submits bcrypt hashes compatible with pgcrypto. Supabase can change these details. Recheck registration, recovery, sign-in and non-password flows after Auth upgrades. A provider format change should fail a new write. Never remove the guard to make a failing write succeed.
 
-## What happens during a write
+## Compatibility release
+
+Install `20261218184248_verify_password_compatibility.sql` after the original guard. It adds a service-only mode check and defaults compatibility to off. It leaves Auth users, sessions, hashes and the strict trigger untouched. Run `scripts/db-tests/password-write-mode.sql` in a transaction on idle isolated staging. The rollback is required.
+
+- Keep staging strict. For the legacy production window an operator can opt in with `update password_guard.policy set compatibility = true where singleton and not enforced and not exists(select from password_guard.pending)`. Check that `select public.password_write_mode(), public.password_guard_ready()` returns `compatibility, false`. Never turn off an already strict project to get this result.
+- All updated clients must get a successful server check. Only explicit compatibility uses the original checked password at Supabase. The mobile broker returns a mode and matching project URL and never echoes the password. A missing decision, pending strict ticket, provider outage or broken trigger blocks the updated write. Existing logins never call this check.
+- Older apps and direct Supabase clients can still submit a password without the server check. Compatibility protects the updated application flows only. A deployment does not update installed apps. Roll out the new mobile build and verify adoption and recovery before the strict cutover.
+- The release preflight requires matching mode and readiness responses from the production project plus a public known-breached range probe. A missing or ambiguous policy fails closed. Check the actual client journeys separately.
+
+### Mobile beta gateway
+
+The production gateway in `supabase/functions/mobile-api-relay` keeps the legacy password-only probe local. A signup email selects the fixed production broker. Only verified beta users can submit a reset with a matching bearer and recent recovery credentials. The production entrypoint restricts extra Auth routes during this release. Do not copy the staging origin or project ID. Deploy only the handler and index after the web release is ready. Test both gateways with `node --experimental-strip-types --test supabase/functions/mobile-api-relay/handler.test.ts supabase/functions/mobile-api-relay/password-check.test.ts scripts/staging/mobile-api-relay/handler.test.ts`.
+
+## Strict writes
 
 1. Web and mobile send the new password to Mintenance over HTTPS. The server validates its exact UTF-8 representation and rejects passwords over 72 bytes. Only the five-character SHA-1 prefix goes to the range service. A timeout, redirect, partial HTTP response, malformed response or positive match stops the write.
 2. The server generates a fresh cost-12 bcrypt verifier and calls a service-only RPC. A private unlogged table holds the verifier against the target email for signup or the authenticated user ID for changes. No raw passwords are stored. Never enable request-body or database-parameter logging for these paths.
@@ -32,11 +45,11 @@ The staging gateway source lives in `scripts/staging/mobile-api-relay`. Deploy o
 ## Cutover checklist
 
 - Apply the reviewed migration `20261215131240_enforce_checked_password_writes.sql` to an isolated database first. Installation leaves enforcement off. Run `scripts/db-tests/checked-password-writes.sql` as a single transaction, including its rollback. Confirm direct writes, substitution, wrong targets, expiry and replay all fail.
-- Only a database operator should activate enforcement. On staging, run `update password_guard.policy set enforced = true where singleton` and check `select public.password_guard_ready()`. The service role must be able to call the two broker RPCs. Public and authenticated clients must have no access.
+- Only a database operator should activate enforcement. On staging, run `update password_guard.policy set enforced = true, compatibility = false where singleton` and check `select public.password_guard_ready()`. The service role must be able to call the two broker RPCs. Public and authenticated clients must have no access.
 - With the isolated staging environment injected by the deployment provider, run `npx tsx ../../scripts/db-tests/password-guard-hosted.cts --isolated-staging` from `apps/web`. This creates and removes a synthetic confirmed account, generates a recovery link without email and checks password sign-in before and after recovery.
 - Validate real web and installed Android and iOS clients against the same isolated project. Check registration, confirmation links, rejected passwords, reset links, account change with MFA, old sessions, profile edits, passwordless sign-in and administrator invitations. Use the isolated QA client and preserve the production beta allowlist.
 - Coordinate the web deployment and the minimum supported mobile version. Legacy clients submit raw passwords directly to Auth. They cannot register or change passwords after activation. The new client refuses to proceed on a missing approval or mismatched project. Schedule a write pause during the transition and keep sign-in available.
-- Install the guard migration in its dormant state. After client rollout and compatibility checks, activate in the planned window and run `node scripts/ci/verify-hosted-auth.cjs` with the production environment. Both GitHub and Vercel must verify the pinned project's live trigger, policy and grants. A successful readiness response alone does not test the complete user journey.
+- Install the guard migration in its dormant state. After client rollout and compatibility checks, switch both flags in the same statement as on staging during the planned window and run `node scripts/ci/verify-hosted-auth.cjs` with the production environment. Both GitHub and Vercel must verify the pinned project's live trigger, policy and grants. A successful readiness response alone does not test the complete user journey.
 
 ## Incident response
 

@@ -512,3 +512,29 @@ test('instruments the Expo-generated namespace exactly once and keeps non-local 
   );
   assert.throws(() => prepareAndroid(root), /freshly generated/);
 });
+
+test('Metro selects the native signup editor on iOS and shared input on Android', async () => {
+  // Metro tries each extension in order, even before a platform-specific
+  // match on a later extension. Compiling a pod alone does not select it.
+  const { resolve } = require('metro-resolver');
+  const { resolver } = await require('../../apps/mobile/metro.config.js');
+  const dir = path.resolve(
+    __dirname,
+    '../../apps/mobile/src/screens/register/components'
+  );
+  const context = {
+    ...resolver,
+    assetExts: new Set(resolver.assetExts),
+    originModulePath: path.join(dir, 'WizardStep1Identity.tsx'),
+    getPackageForModule: () => null,
+    preferNativePlatform: true,
+    fileSystemLookup: (file) =>
+      fs.existsSync(file)
+        ? { exists: true, type: 'f', realPath: file }
+        : { exists: false },
+  };
+  const editor = (platform) =>
+    path.basename(resolve(context, './SignupEditor', platform).filePath);
+  assert.equal(editor('ios'), 'SignupEditor.ios.tsx');
+  assert.equal(editor('android'), 'SignupEditor.tsx');
+});

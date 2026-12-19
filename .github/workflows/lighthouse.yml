@@ -71,10 +71,12 @@ jobs:
         id: format
         if: always() && github.event_name == 'pull_request'
         uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
+        env:
+          LH_MANIFEST: ${{ steps.lighthouse.outputs.manifest }}
         with:
           script: |
-            const results = ${{ steps.lighthouse.outputs.manifest }};
-            if (!results || !results.length) {
+            const results = JSON.parse(process.env.LH_MANIFEST || '[]');
+            if (!Array.isArray(results) || !results.length) {
               core.setOutput('comment', 'Lighthouse CI did not produce results.');
               return;
             }
@@ -113,9 +115,11 @@ jobs:
       - name: Post PR comment
         if: always() && github.event_name == 'pull_request' && steps.format.outputs.comment
         uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
+        env:
+          LH_COMMENT: ${{ steps.format.outputs.comment }}
         with:
           script: |
-            const body = `${{ steps.format.outputs.comment }}`;
+            const body = process.env.LH_COMMENT;
             const { data: comments } = await github.rest.issues.listComments({
               owner: context.repo.owner,
               repo: context.repo.repo,
@@ -143,18 +147,20 @@ jobs:
       - name: Check accessibility gate
         if: always()
         uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
+        env:
+          LH_MANIFEST: ${{ steps.lighthouse.outputs.manifest }}
         with:
           script: |
-            const results = ${{ steps.lighthouse.outputs.manifest }};
-            if (!results || !results.length) {
-              core.warning('No Lighthouse results to check.');
+            const results = JSON.parse(process.env.LH_MANIFEST || '[]');
+            if (!Array.isArray(results) || !results.length) {
+              core.setFailed('Missing Lighthouse results. Check the checkout, build and audit steps.');
               return;
             }
             const a11yScores = results
               .map(r => r.summary?.accessibility)
-              .filter(s => s != null);
-            if (!a11yScores.length) {
-              core.warning('No accessibility scores found.');
+              .filter(s => Number.isFinite(s) && s >= 0 && s <= 1);
+            if (a11yScores.length !== results.length) {
+              core.setFailed('Missing or invalid accessibility score.');
               return;
             }
             const avgA11y = a11yScores.reduce((a, b) => a + b, 0) / a11yScores.length;

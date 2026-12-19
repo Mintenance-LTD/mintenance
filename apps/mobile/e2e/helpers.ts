@@ -7,6 +7,16 @@
 
 import { reportAndroidFocus } from './fresh-install';
 
+// openLogin disables automatic iOS synchronisation for the welcome loop.
+// UIKit reports focus and visibility before the navigation or keyboard snapshot stops
+// intercepting taps. Allow that transition to finish, then check the actual
+// control again. This pause never substitutes for a screen or field assertion.
+export async function settleIosTransition() {
+  if (device.getPlatform() === 'ios') {
+    await new Promise((resolve) => setTimeout(resolve, 1100));
+  }
+}
+
 export async function openLogin() {
   // The welcome screen also runs recurring animations. Poll its actual
   // controls instead of waiting for an idle animation queue on a cold boot.
@@ -433,6 +443,9 @@ export async function goBackFrom(
   await waitFor(back).toHaveLabel('Go back').withTimeout(5000);
   await back.tap();
   await waitFor(back).not.toBeVisible().withTimeout(10000);
+  // A popped card can already be off screen while UIKit is completing
+  // the transition. The underlying Back button won't take a tap yet.
+  await settleIosTransition();
 }
 
 export async function returnFromPaymentHistory() {
@@ -445,7 +458,13 @@ export async function returnFromPaymentHistory() {
 
 export async function backToProfile(from?: 'settings' | 'escrow') {
   if (from) await goBackFrom(from);
-  else await element(by.label('Go back')).tap();
+  else {
+    await settleIosTransition();
+    const back = element(by.label('Go back'));
+    await waitFor(back).toBeVisible().withTimeout(10000);
+    await back.tap();
+    await settleIosTransition();
+  }
   await waitFor(element(by.id('profile-scroll')))
     .toBeVisible()
     .withTimeout(10000);

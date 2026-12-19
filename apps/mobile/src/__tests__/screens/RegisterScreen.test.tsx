@@ -497,13 +497,12 @@ describe('RegisterScreen', () => {
       expect(input.props.autoCapitalize).toBe('none');
       expect(input.props.autoCorrect).toBe(false);
       expect(input.props.spellCheck).toBe(false);
+      expect(input.props.secureTextEntry).toBe(true);
       expect(input.props.textContentType).toBe('newPassword');
       expect(input.props.autoComplete).toBe('new-password');
       expect(input.props.passwordRules).toContain('required: [@$!%*?&];');
-      if (Platform.OS === 'ios') {
-        expect(input.props.defaultValue).toBeUndefined();
-        expect(input.props.value).toBeUndefined();
-      }
+      expect(input.props.defaultValue).toBeUndefined();
+      expect(input.props.value).toBe('');
     }
     expect(confirmation.props.returnKeyType).toBe('done');
     expect(confirmation.props.submitBehavior).toBe('blurAndSubmit');
@@ -530,10 +529,8 @@ describe('RegisterScreen', () => {
       fireEvent(confirmation, 'blur');
     }
     expect(getByText('Passwords do not match')).toBeTruthy();
-    if (Platform.OS !== 'ios') {
-      expect(password.props.value).toBe('Password1!');
-      expect(confirmation.props.value).toBe('different');
-    }
+    expect(password.props.value).toBe('Password1!');
+    expect(confirmation.props.value).toBe('different');
     fireEvent.changeText(password, '');
     expect(queryByTestId('password-format-ready')).toBeNull();
   });
@@ -576,6 +573,7 @@ describe('RegisterScreen', () => {
     for (const key of 'Password1!') {
       value += key;
       fireEvent.changeText(editor, value);
+      expect(editor.props.value).toBe(value);
       if (Platform.OS === 'ios') {
         expect(editor.props.onChangeText).toBe(onChange);
         if (key === 'P' || key === 'a') {

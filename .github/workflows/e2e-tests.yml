@@ -109,6 +109,12 @@ jobs:
           supabase status --workdir output/e2e-stack --output json > output/e2e-stack/status.json
           node scripts/ci/bootstrap-e2e.cjs output/e2e-stack/status.json
 
+      - name: Exercise both password policies and require strict protection after seeding
+        run: |
+          docker exec -i supabase_db_mintenance-e2e-ci psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 < scripts/db-tests/password-write-mode.sql
+          docker exec supabase_db_mintenance-e2e-ci psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 -c "UPDATE password_guard.policy SET enforced = true WHERE singleton"
+          test "$(docker exec supabase_db_mintenance-e2e-ci psql -X -U postgres -d postgres -Atc 'SELECT public.password_write_mode()')" = strict
+
       - name: Verify environment isolation
         run: |
           node --test scripts/ci/check-e2e-environment.test.cjs scripts/ci/e2e-client-ip.test.cjs

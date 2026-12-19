@@ -44,7 +44,7 @@ export function BudgetTimelineSection({
               value={budgetMin}
               onChange={(e) => onInputChange('budget.min', e.target.value)}
               min="0"
-              step="100"
+              step="0.01"
               className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-teal-500 focus:border-transparent"
             />
           </div>
@@ -55,7 +55,7 @@ export function BudgetTimelineSection({
               value={budgetMax}
               onChange={(e) => onInputChange('budget.max', e.target.value)}
               min="0"
-              step="100"
+              step="0.01"
               className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-teal-500 focus:border-transparent"
             />
           </div>

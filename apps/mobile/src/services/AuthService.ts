@@ -94,14 +94,14 @@ export class AuthService {
           context
         );
 
-        const ticket = await prepareSignupPassword(
+        const approvedPassword = await prepareSignupPassword(
           userData.password,
           userData.email
         );
 
         const { data, error } = await supabase.auth.signUp({
           email: userData.email,
-          password: ticket,
+          password: approvedPassword,
           options: {
             data: {
               first_name: userData.firstName,

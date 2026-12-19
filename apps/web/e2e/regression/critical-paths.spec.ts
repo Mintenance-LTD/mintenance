@@ -150,7 +150,7 @@ test.describe('Regression: Contractor Bid Flow', () => {
     await auth(page, TEST_USERS.contractor);
     await navigateAuthenticated(page, '/contractor/jobs/' + fixtureJob() + '/view');
     await page.getByRole('button', { name: /submit.*bid|place.*bid/i }).first().click();
-    await expect(page.getByLabel(/proposal description/i)).toBeVisible();
+    await expect(page.getByRole('textbox',{name:/your proposal/i})).toBeVisible();
   });
   test('contractor can submit a bid', async ({ page }) => {
     await auth(page, TEST_USERS.contractor);
@@ -200,7 +200,9 @@ test.describe('Regression: Payment & Escrow Flow', () => {
     await auth(page, TEST_USERS.homeowner);
     await page.goto('/checkout?jobId=job-123&bidId=bid-456');
     await page.waitForLoadState('networkidle');
-    await expect(page.getByText(/missing price id/i)).toBeVisible();
+    await expect(page.getByRole('heading',{name:'Choose what to pay for'})).toBeVisible();
+      await expect(page.getByRole('link',{name:'View jobs',exact:true})).toHaveAttribute('href','/jobs');
+      await expect(page.getByRole('link',{name:'View plans',exact:true})).toHaveAttribute('href','/pricing');
   });
 
   test('escrow approval page is accessible for homeowner', async ({ page }) => {

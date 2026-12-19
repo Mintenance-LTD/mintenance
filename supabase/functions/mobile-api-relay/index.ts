@@ -5,6 +5,8 @@ const anonKey = Deno.env.get('SUPABASE_ANON_KEY') ?? '';
 
 Deno.serve(
   createMobileRelay({
+    // Preserve the deployed private route list during the password rollout.
+    limitAuthToPasswordRollout: true,
     bypassSecret: Deno.env.get('MOBILE_RELAY_VERCEL_BYPASS') ?? '',
     allowedUserIds: (Deno.env.get('MOBILE_BETA_USER_IDS') ?? '')
       .split(',')

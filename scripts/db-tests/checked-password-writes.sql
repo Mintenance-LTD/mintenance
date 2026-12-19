@@ -1,6 +1,6 @@
 begin;
 -- Run inside a transaction and roll back. No real user is created or modified.
-update password_guard.policy set enforced = true;
+update password_guard.policy set enforced = true, compatibility = false;
 create temporary table guard_fixture (id uuid primary key, email text, encrypted_password text, note text);
 create trigger fixture_guard before insert or update on guard_fixture
   for each row execute function password_guard.enforce_write();

@@ -267,6 +267,25 @@ describe('ExploreMapScreen — loading state', () => {
 });
 
 describe('ExploreMapScreen — verification required gate', () => {
+  it('announces ready results only after discovery resolves for an eligible user', () => {
+    mockVmState = makeVm({ loading: true });
+    const { queryByTestId, getByLabelText, rerender } = render(
+      <ExploreMapScreen />
+    );
+    expect(queryByTestId('discovery-results-ready')).toBeNull();
+    mockVmState = makeVm({ verificationRequired: true });
+    rerender(<ExploreMapScreen />);
+    expect(queryByTestId('discovery-results-ready')).toBeNull();
+    expect(() => getByLabelText('Open filters')).toThrow();
+    mockVmState = makeVm({ errorMessage: 'Could not load jobs' });
+    rerender(<ExploreMapScreen />);
+    expect(queryByTestId('discovery-results-ready')).toBeNull();
+    mockVmState = makeVm();
+    rerender(<ExploreMapScreen />);
+    expect(queryByTestId('discovery-results-ready')).toBeTruthy();
+    expect(getByLabelText('Open filters')).toBeTruthy();
+  });
+
   it('renders the verification-blocked card and wires its CTA', () => {
     mockVmState = makeVm({ verificationRequired: true, loading: false });
     const { getByText, getByLabelText } = render(<ExploreMapScreen />);
@@ -803,6 +822,14 @@ describe('ExploreMapScreen — map unavailable fallback', () => {
     const { getByText, queryByTestId } = render(<ExploreMapScreen />);
     expect(getByText('Map unavailable')).toBeTruthy();
     expect(queryByTestId('map-view')).toBeNull();
+  });
+
+  it('lets list users request GPS without opening a map', () => {
+    mockShouldRenderNativeMap = false;
+    const { getByLabelText } = render(<ExploreMapScreen />);
+    expect(mockCenterOnUser).not.toHaveBeenCalled();
+    fireEvent.press(getByLabelText('Find jobs near my location'));
+    expect(mockCenterOnUser).toHaveBeenCalledTimes(1);
   });
 
   it('card press goes straight to details when map unavailable', () => {
