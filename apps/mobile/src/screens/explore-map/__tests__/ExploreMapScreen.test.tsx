@@ -267,6 +267,25 @@ describe('ExploreMapScreen — loading state', () => {
 });
 
 describe('ExploreMapScreen — verification required gate', () => {
+  it('announces ready results only after discovery resolves for an eligible user', () => {
+    mockVmState = makeVm({ loading: true });
+    const { queryByTestId, getByLabelText, rerender } = render(
+      <ExploreMapScreen />
+    );
+    expect(queryByTestId('discovery-results-ready')).toBeNull();
+    mockVmState = makeVm({ verificationRequired: true });
+    rerender(<ExploreMapScreen />);
+    expect(queryByTestId('discovery-results-ready')).toBeNull();
+    expect(() => getByLabelText('Open filters')).toThrow();
+    mockVmState = makeVm({ errorMessage: 'Could not load jobs' });
+    rerender(<ExploreMapScreen />);
+    expect(queryByTestId('discovery-results-ready')).toBeNull();
+    mockVmState = makeVm();
+    rerender(<ExploreMapScreen />);
+    expect(queryByTestId('discovery-results-ready')).toBeTruthy();
+    expect(getByLabelText('Open filters')).toBeTruthy();
+  });
+
   it('renders the verification-blocked card and wires its CTA', () => {
     mockVmState = makeVm({ verificationRequired: true, loading: false });
     const { getByText, getByLabelText } = render(<ExploreMapScreen />);

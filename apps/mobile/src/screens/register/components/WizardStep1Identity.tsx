@@ -16,6 +16,7 @@ import {
   type TextInput,
   type TextInputProps,
 } from 'react-native';
+import { SignupEditor } from './SignupEditor';
 import { Input } from '../../../components/ui/Input';
 import { PasswordStrengthBar } from '../../../components/ui/PasswordStrengthBar';
 import { TermsSection } from './TermsSection';
@@ -170,6 +171,7 @@ export const WizardStep1Identity: React.FC<WizardStep1IdentityProps> = ({
         }
         secureTextEntry={!passwordVisible}
         accessibilityHint='Create a secure password with at least 8 characters'
+        editor={SignupEditor}
         {...signupTraits}
         variant='outline'
         size='lg'
@@ -199,6 +201,7 @@ export const WizardStep1Identity: React.FC<WizardStep1IdentityProps> = ({
         leftIcon='lock-closed-outline'
         secureTextEntry
         accessibilityHint='Re-enter your password to confirm it matches'
+        editor={SignupEditor}
         {...signupTraits}
         variant='outline'
         size='lg'

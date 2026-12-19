@@ -131,15 +131,16 @@ describe('Contractor Tab Navigation', () => {
       await device.disableSynchronization();
     try {
       await navigateToTab('Find');
-      // Both platforms run this tab without automatic synchronisation.
-      // Wait until its floating header has reached the final safe area.
+      // A mounted header can still be covered by the verification gate.
+      // Require a resolved marketplace response before testing the sheet.
+      await waitFor(element(by.id('discovery-results-ready')))
+        .toBeVisible()
+        .withTimeout(30000);
       await waitFor(element(by.id('discover-heading')))
         .toBeVisible()
         .withTimeout(15000);
       const filters = element(by.label('Open filters'));
       await waitFor(filters).toBeVisible(100).withTimeout(10000);
-      await new Promise((resolve) => setTimeout(resolve, 750));
-      await expect(filters).toBeVisible(100);
       await filters.tap();
       try {
         await waitFor(element(by.text('Filter jobs')))
