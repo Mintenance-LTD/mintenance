@@ -54,6 +54,9 @@ final class SignupEditor: ExpoView, UITextFieldDelegate {
     super.init(appContext: appContext)
     field.delegate = self
     field.isSecureTextEntry = true
+    field.textContentType = .newPassword
+    field.passwordRules = UITextInputPasswordRules(descriptor:
+      "minlength: 8; maxlength: 72; required: upper; required: lower; required: digit; required: [@$!%*?&];")
     field.autocapitalizationType = .none
     field.autocorrectionType = .no
     field.spellCheckingType = .no
@@ -86,7 +89,34 @@ final class SignupEditor: ExpoView, UITextFieldDelegate {
     if let selection { field.selectedTextRange = selection }
   }
 
+  // Keep the keyboard's proposed range and the text used by the live
+  // rules in sync. UIKit ranges and cursor offsets are UTF-16. Leave
+  // marked text, system replacements, paste and AutoFill to UIKit.
+  func textField(_ textField: UITextField, shouldChangeCharactersIn range: NSRange,
+                 replacementString replacement: String) -> Bool {
+    guard textField.isSecureTextEntry, textField.markedTextRange == nil,
+          replacement.count == 1, !replacement.contains("\n"),
+          let current = textField.text, let slice = Range(range, in: current)
+    else { return true }
+
+    let updated = current.replacingCharacters(in: slice, with: replacement)
+    let offset = range.location + replacement.utf16.count
+    textField.text = updated
+    if let cursor = textField.position(from: textField.beginningOfDocument, offset: offset) {
+      textField.selectedTextRange = textField.textRange(from: cursor, to: cursor)
+    }
+    textField.sendActions(for: .editingChanged)
+    return false
+  }
+
   @objc private func edited() {
+    #if targetEnvironment(simulator)
+    // Only the isolated software-keyboard test requests this signal.
+    // No contents, lengths or input events are written to logs.
+    if ProcessInfo.processInfo.arguments.contains("-MintSignupKeyboardProbe") {
+      field.accessibilityLabel = (field.text ?? "").count >= 8 ? "Format length reached" : "Editing started"
+    }
+    #endif
     onInputValue(["text": field.text ?? ""])
   }
 

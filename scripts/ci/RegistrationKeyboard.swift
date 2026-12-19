@@ -6,6 +6,7 @@ final class RegistrationKeyboard: XCTestCase {
     @MainActor func testSoftwareKeys() {
         continueAfterFailure = false
         let app = XCUIApplication(bundleIdentifier: "com.mintenance.app")
+        app.launchArguments.append("-MintSignupKeyboardProbe")
         app.launch()
         defer { app.terminate() }
         func control(_ id: String) -> XCUIElement {
@@ -50,6 +51,13 @@ final class RegistrationKeyboard: XCTestCase {
         press(["!","exclamation mark"])
         print("Mint QA number and symbol tapped")
         reportProgress("final")
+        if field.label == "Format length reached" {
+            print("Mint QA native editor reached minimum")
+        } else if field.label == "Editing started" {
+            print("Mint QA native editor below minimum")
+        } else {
+            print("Mint QA native signal absent")
+        }
         // Check the rendered rule label even if the native identifier
         // remains that of the initial incomplete state. Never read a field.
         let ready = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Format requirements met")).firstMatch
