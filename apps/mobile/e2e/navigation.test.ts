@@ -131,7 +131,16 @@ describe('Contractor Tab Navigation', () => {
       await device.disableSynchronization();
     try {
       await navigateToTab('Find');
-      await element(by.label('Open filters')).tap();
+      // Both platforms run this tab without automatic synchronisation.
+      // Wait until its floating header has reached the final safe area.
+      await waitFor(element(by.id('discover-heading')))
+        .toBeVisible()
+        .withTimeout(15000);
+      const filters = element(by.label('Open filters'));
+      await waitFor(filters).toBeVisible(100).withTimeout(10000);
+      await new Promise((resolve) => setTimeout(resolve, 750));
+      await expect(filters).toBeVisible(100);
+      await filters.tap();
       try {
         await waitFor(element(by.text('Filter jobs')))
           .toBeVisible()
@@ -140,7 +149,9 @@ describe('Contractor Tab Navigation', () => {
         reportAndroidFocus();
         throw error;
       }
-      await element(by.label('Close filters')).tap();
+      const close = element(by.label('Close filters'));
+      await waitFor(close).toBeVisible(100).withTimeout(10000);
+      await close.tap();
       await waitFor(element(by.text('Filter jobs')))
         .not.toBeVisible()
         .withTimeout(10000);

@@ -446,8 +446,13 @@ jobs:
       - name: Exercise the simulator software keyboard on a fresh staging install
         if: github.event_name == 'workflow_dispatch'
         timeout-minutes: 16
-        run: |
+        run: &registration_keyboard |
           set -eo pipefail
+          if [[ "$GITHUB_EVENT_NAME" == "pull_request" ]]; then
+            [[ "$RUNNER_ENVIRONMENT" == "github-hosted" && "$EXPO_PUBLIC_ENVIRONMENT" == "staging" && "$MINTENANCE_AGENCY_DEVICE_QA" == "1" ]]
+            xcrun simctl uninstall "$DETOX_IOS_UDID" com.mintenance.app
+            xcrun simctl keychain "$DETOX_IOS_UDID" reset
+          fi
           xcrun simctl install "$DETOX_IOS_UDID" apps/mobile/ios/build/Build/Products/Release-iphonesimulator/Mintenance.app
           if ! ruby -rxcodeproj -e 'exit' 2>/dev/null; then
             gem install --user-install --no-document xcodeproj -v 1.27.0
@@ -471,6 +476,13 @@ jobs:
           MOBILE_E2E_PHOTO_CONTRACTOR_EMAIL: ${{ secrets.MOBILE_E2E_PHOTO_CONTRACTOR_EMAIL }}
           MOBILE_E2E_PHOTO_CONTRACTOR_PASSWORD: ${{ secrets.MOBILE_E2E_PHOTO_CONTRACTOR_PASSWORD }}
         working-directory: apps/mobile
+      # If the automated iOS run failed, distinguish software keyboard
+      # input from injected input on the same disposable staging device.
+      # Never substitute this result for the failed Detox job.
+      - name: Diagnose iOS input with the software keyboard
+        if: failure() && github.event_name == 'pull_request' && steps.ios_boot.outcome == 'success'
+        timeout-minutes: 16
+        run: *registration_keyboard
       # Raw Detox artifacts can contain signed-in screens and device logs.
       # Keep only the job result and sanitised diagnostics.
 

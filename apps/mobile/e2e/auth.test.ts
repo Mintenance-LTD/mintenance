@@ -92,9 +92,36 @@ describe('Public authentication', () => {
         await waitFor(target).toBeFocused().withTimeout(10000);
         if (mode === 'replacement') {
           await target.replaceText('Password1!');
+        } else if (device.getPlatform() === 'ios') {
+          // Keep the keyboard in the same editor as it switches from
+          // uppercase to lowercase, numbers and punctuation. Each action
+          // types actual keys. A replacement must never satisfy this case.
+          for (const [part, count] of [
+            ['P', 1],
+            ['assword', 3],
+            ['1', 4],
+            ['!', 5],
+          ] as const) {
+            await expect(target).toBeFocused();
+            await target.typeText(part);
+            if (target === password && count < 5) {
+              const progress = element(
+                by.text(
+                  new RegExp('^' + count + ' of 5 password requirements met')
+                )
+              );
+              try {
+                await waitFor(progress).toExist().withTimeout(3000);
+                console.info('Registration meter reached rule count', count);
+              } catch {
+                // Capture all stages before the mandatory final check.
+                console.info('Registration meter missed rule count', count);
+              }
+            } else {
+              await settleIosTransition();
+            }
+          }
         } else {
-          // A separate Detox action for each character re-enters the secure
-          // iOS field. Type one uninterrupted keyboard sequence instead.
           await target.typeText('Password1!');
         }
       };
