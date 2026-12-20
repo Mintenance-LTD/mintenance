@@ -1,3 +1,4 @@
+import { me } from '../../../../design-system/mint-editorial';
 import React from 'react';
 import { View, Text, TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -24,19 +25,31 @@ export function UrgencyGrid({
             key={opt.value}
             accessibilityRole='radio'
             accessibilityState={{ checked: urgency === opt.value }}
-            accessibilityLabel={opt.label}
             style={[
               styles.urgencyChip,
-              { backgroundColor: opt.color },
+              {
+                backgroundColor: me.bg,
+                borderWidth: 1,
+                borderColor: me.line,
+                minHeight: 48,
+              },
               urgency === opt.value && styles.urgencyChipActive,
             ]}
-            onPress={() => onChange(opt.value)}
+            accessibilityLabel={opt.label} onPress={() => onChange(opt.value)}
           >
-            <Text style={[styles.urgencyText, { color: opt.textColor }]}>
+            <Text
+              style={[
+                styles.urgencyText,
+                {
+                  flexShrink: 1,
+                  color: urgency === opt.value ? me.brand2 : me.ink2,
+                },
+              ]}
+            >
               {opt.label}
             </Text>
             {urgency === opt.value && (
-              <Ionicons name='checkmark' size={16} color={opt.textColor} />
+              <Ionicons name='checkmark' size={16} color={me.brand} />
             )}
           </TouchableOpacity>
         ))}

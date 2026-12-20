@@ -17,20 +17,33 @@ export const WhenPanel: React.FC<Props> = ({ selectedUrgency, onSelect }) => (
         <TouchableOpacity
           key={opt.value}
           accessibilityRole='radio'
-          accessibilityLabel={opt.label}
           accessibilityState={{ checked: selectedUrgency === opt.value }}
           style={[
             styles.urgencyChip,
-            { backgroundColor: opt.color },
+            {
+              backgroundColor: me.bg,
+              borderWidth: 1,
+              borderColor: me.line,
+              minHeight: 48,
+            },
             selectedUrgency === opt.value && styles.urgencyChipActive,
           ]}
-          onPress={() => onSelect(opt.value)}
+          accessibilityLabel={opt.label}
+            onPress={() => onSelect(opt.value)}
         >
-          <Text style={[styles.urgencyText, { color: opt.textColor }]}>
+          <Text
+            style={[
+              styles.urgencyText,
+              {
+                flexShrink: 1,
+                color: selectedUrgency === opt.value ? me.brand2 : me.ink2,
+              },
+            ]}
+          >
             {opt.label}
           </Text>
           {selectedUrgency === opt.value && (
-            <Ionicons name='checkmark' size={16} color={opt.textColor} />
+            <Ionicons name='checkmark' size={16} color={me.brand} />
           )}
         </TouchableOpacity>
       ))}
@@ -50,15 +63,13 @@ const styles = StyleSheet.create({
   urgencyChip: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 10,
-    minHeight: 52,
-    justifyContent: 'center',
+    paddingHorizontal: 12,
     paddingVertical: 14,
     borderRadius: 12,
     gap: 8,
     minWidth: '46%',
     flex: 1,
   },
-  urgencyChipActive: { borderWidth: 2, borderColor: 'rgba(0,0,0,0.1)' },
-  urgencyText: { flexShrink: 1, fontSize: 15, fontWeight: '600' },
+  urgencyChipActive: { backgroundColor: me.brandSoft, borderColor: me.brand },
+  urgencyText: { fontSize: 15, fontWeight: '600' },
 });

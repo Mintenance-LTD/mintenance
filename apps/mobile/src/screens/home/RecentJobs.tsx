@@ -13,12 +13,14 @@ import { OptimizedImage } from '../../components/optimized/OptimizedImage';
 import { Skeleton } from '../../components/skeletons/Skeleton';
 import { getStatusBadge } from '../../theme';
 import { me } from '../../design-system/mint-editorial';
-import { normalizePhotoUrls } from '../../utils/photoUrls';
+import { firstPhotoUrls } from '../../utils/photoUrls';
 
 interface RecentJob {
   id: string;
   title: string;
   status?: string;
+  workspaceStatus?: { disputed?: boolean };
+  photoUrls?: string[];
   archived_at?: string | null;
   category?: string;
   budget?: number;
@@ -119,8 +121,12 @@ export const RecentJobs: React.FC<RecentJobsProps> = ({
 
       {displayJobs.length > 0 ? (
         displayJobs.map((job) => {
-          const statusBadge = getStatusBadge(job.status || 'posted');
-          const photos = normalizePhotoUrls(job.photos || job.images);
+          const disputed =
+            job.workspaceStatus?.disputed === true || job.status === 'disputed';
+          const statusBadge = disputed
+            ? { label: 'Disputed', bg: me.warnBg, text: me.warnFg }
+            : getStatusBadge(job.status || 'posted');
+          const photos = firstPhotoUrls(job.photos, job.images, job.photoUrls);
           const hasPhoto = photos.length > 0;
           const categoryIcon =
             CATEGORY_ICONS[job.category?.toLowerCase() ?? ''] ??
@@ -140,7 +146,7 @@ export const RecentJobs: React.FC<RecentJobsProps> = ({
               style={styles.listing}
               onPress={() => onJobPress?.(job.id)}
               accessibilityRole='button'
-              accessibilityLabel={`${job.title}, ${formatStatus(job.status || 'posted')}`}
+              accessibilityLabel={`${job.title}, ${disputed ? 'Disputed' : formatStatus(job.status || 'posted')}`}
               activeOpacity={0.95}
             >
               {/* Image */}
@@ -148,6 +154,20 @@ export const RecentJobs: React.FC<RecentJobsProps> = ({
                 {hasPhoto ? (
                   <OptimizedImage
                     source={{ uri: photos[0] ?? '' }}
+                    errorComponent={
+                      <View
+                        style={[
+                          styles.placeholderHero,
+                          { backgroundColor: catColors.bg },
+                        ]}
+                      >
+                        <Ionicons
+                          name='image-outline'
+                          color={me.ink2}
+                          size={32}
+                        />
+                      </View>
+                    }
                     style={styles.heroImage}
                     contentFit='cover'
                     cachePolicy='memory-disk'

@@ -123,16 +123,6 @@ export const QuickJobModal: React.FC<QuickJobModalProps> = ({
         'Job type',
     },
   ] as const;
-  const hint = isError
-    ? 'Retry loading your properties to continue.'
-    : !selectedProperty
-      ? 'Choose a property to get started.'
-      : !address
-        ? 'Choose a property with an address.'
-        : !selectedCategory
-          ? 'Choose a job type under What.'
-          : 'You can review the details before posting.';
-
   return (
     <Modal
       visible={visible}
@@ -140,72 +130,76 @@ export const QuickJobModal: React.FC<QuickJobModalProps> = ({
       animationType='slide'
       onRequestClose={onClose}
     >
-      <View style={[styles.overlay, { paddingTop: insets.top + 12 }]}>
+      <View style={styles.overlay}>
         <Pressable
-          accessible={false}
           style={StyleSheet.absoluteFill}
           onPress={onClose}
+          accessibilityElementsHidden
+          importantForAccessibility='no-hide-descendants'
         />
-        <View
-          style={[styles.sheet, { paddingBottom: Math.max(insets.bottom, 12) }]}
-          accessibilityViewIsModal
-        >
-          <View style={styles.header}>
-            <Text style={styles.title} accessibilityRole='header'>
-              What maintenance do you need?
-            </Text>
-            <TouchableOpacity
-              onPress={onClose}
-              accessibilityRole='button'
-              accessibilityLabel='Close job setup'
-              style={styles.close}
-            >
-              <Ionicons name='close' size={23} color={me.ink} />
-            </TouchableOpacity>
-          </View>
-          <View style={styles.tabs}>
-            {tabs.map((tab) => {
-              const selected = activeSegment === tab.key;
-              return (
-                <TouchableOpacity
-                  key={tab.key}
-                  style={[styles.tab, selected && styles.activeTab]}
-                  accessibilityRole='tab'
-                  accessibilityState={{ selected }}
-                  accessibilityLabel={`${tab.label}, ${tab.value}`}
-                  onPress={() => step(tab.key)}
-                >
-                  <Text style={styles.tabLabel}>{tab.label}</Text>
-                  <Text style={styles.value} numberOfLines={1}>
-                    {tab.value}
-                  </Text>
-                </TouchableOpacity>
-              );
-            })}
-          </View>
+        <View style={styles.sheet} accessibilityViewIsModal>
           <ScrollView
             ref={scroll}
-            style={styles.panel}
-            contentContainerStyle={styles.body}
+            automaticallyAdjustKeyboardInsets
+            contentContainerStyle={{ padding: 18 }}
+            showsVerticalScrollIndicator={false}
           >
+            <View style={styles.heading}>
+              <Text style={styles.title} accessibilityRole='header'>
+                Post a quick job
+              </Text>
+              <TouchableOpacity
+                accessibilityLabel='Close job setup'
+                accessibilityRole='button'
+                style={styles.close}
+                onPress={onClose}
+              >
+                <Ionicons name='close' size={22} color={me.ink} />
+              </TouchableOpacity>
+            </View>
+            <View style={styles.steps}>
+              {tabs.map(({ key, label, value }) => {
+                const active = key === activeSegment;
+                return (
+                  <TouchableOpacity
+                    key={key}
+                    accessibilityRole='tab'
+                    accessibilityState={{ selected: active }}
+                    accessibilityLabel={label + ", " + value}
+                    onPress={() => step(key)}
+                    style={[styles.step, active && styles.current]}
+                  >
+                    <Text style={[styles.label, active && styles.light]}>
+                      {label}
+                    </Text>
+                    <Text
+                      style={[styles.value, active && styles.light]}
+                      numberOfLines={1}
+                    >
+                      {value}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
             {activeSegment === 'where' &&
               (isLoading ? (
-                <View style={styles.notice}>
+                <View style={{ paddingVertical: 20 }}>
                   <ActivityIndicator color={me.brand2} />
-                  <Text style={styles.hint}>Loading properties…</Text>
+                  <Text style={styles.label}>Loading properties…</Text>
                 </View>
               ) : isError ? (
-                <View style={styles.notice}>
-                  <Text style={styles.hint} accessibilityRole='alert'>
+                <View style={{ paddingVertical: 20 }}>
+                  <Text style={styles.label} accessibilityRole='alert'>
                     Couldn’t load your properties.
                   </Text>
                   <TouchableOpacity
                     disabled={isFetching}
-                    style={styles.link}
+                    style={{ minHeight: 44, justifyContent: "center" }}
                     accessibilityRole='button'
                     onPress={() => void refetch()}
                   >
-                    <Text style={styles.tabLabel}>
+                    <Text style={styles.label}>
                       {isFetching ? 'Retrying…' : 'Retry'}
                     </Text>
                   </TouchableOpacity>
@@ -237,33 +231,34 @@ export const QuickJobModal: React.FC<QuickJobModalProps> = ({
               />
             )}
           </ScrollView>
-          <Text style={styles.hint} accessibilityLiveRegion='polite'>
-            {hint}
-          </Text>
-          <View style={styles.footer}>
+          {selectedProperty && !address && (
+            <Text accessibilityRole="alert" style={styles.label}>Add an address to this property before continuing.</Text>
+          )}
+          <View
+            style={[styles.footer, { paddingBottom: Math.max(16, insets.bottom) }]}
+          >
             <TouchableOpacity
-              onPress={reset}
               accessibilityRole='button'
-              style={styles.link}
+              style={{ paddingVertical: 14 }}
+              onPress={reset}
             >
-              <Text style={styles.tabLabel}>Clear all</Text>
+              <Text style={styles.label}>Clear all</Text>
             </TouchableOpacity>
             <TouchableOpacity
-              onPress={proceed}
-              disabled={!ready}
-              accessibilityState={{ disabled: !ready }}
               accessibilityRole='button'
               accessibilityLabel='Continue to job details'
-              accessibilityHint={hint}
-              style={[styles.next, ready && styles.enabled]}
+              accessibilityState={{ disabled: !ready }}
+              disabled={!ready}
+              style={[styles.next, !ready && { backgroundColor: me.bg2 }]}
+              onPress={proceed}
             >
-              <Text style={[styles.nextText, ready && styles.enabledText]}>
+              <Text style={[styles.label, ready && styles.light]}>
                 Continue
               </Text>
               <Ionicons
                 name='arrow-forward'
-                size={20}
-                color={ready ? me.onBrand : me.ink2}
+                size={19}
+                color={ready ? me.surface : me.ink2}
               />
             </TouchableOpacity>
           </View>
@@ -275,81 +270,71 @@ export const QuickJobModal: React.FC<QuickJobModalProps> = ({
 const styles = StyleSheet.create({
   overlay: {
     flex: 1,
-    backgroundColor: 'rgba(15,32,26,0.46)',
+    backgroundColor: 'rgba(5,30,27,0.48)',
     justifyContent: 'flex-end',
   },
   sheet: {
-    height: '88%',
-    maxHeight: 740,
-    backgroundColor: me.bg,
-    paddingHorizontal: 18,
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
+    maxHeight: '90%',
+    backgroundColor: me.surface,
+    borderTopLeftRadius: 26,
+    borderTopRightRadius: 26,
+    overflow: 'hidden',
   },
-  header: {
+  heading: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
-    paddingVertical: 16,
+    gap: 12,
+    marginBottom: 14,
   },
   title: {
-    flex: 1,
-    color: me.ink,
     fontFamily: me.font.display,
-    fontSize: 22,
-    letterSpacing: me.displayTracking,
+    fontSize: 23,
+    letterSpacing: -0.6,
+    color: me.ink,
+    flex: 1,
   },
   close: {
-    backgroundColor: me.surface,
     width: 44,
     height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: me.bg2,
     borderRadius: 22,
-    alignItems: 'center',
-    justifyContent: 'center',
   },
-  tabs: { flexDirection: 'row', gap: 6 },
-  tab: {
+  steps: {
+    backgroundColor: me.bg2,
+    padding: 4,
+    borderRadius: 16,
+    flexDirection: 'row',
+  },
+  step: {
     flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 3,
     paddingVertical: 10,
-    paddingHorizontal: 4,
-    borderWidth: 1,
-    borderColor: me.line,
-    borderRadius: 12,
-    backgroundColor: me.surface,
-  },
-  activeTab: { backgroundColor: me.brandSoft, borderColor: me.brand2 },
-  tabLabel: { color: me.brand2, fontWeight: '700', fontSize: 14 },
-  value: { color: me.ink2, fontSize: 12, maxWidth: '100%' },
-  panel: { flex: 1 },
-  body: { paddingBottom: 16 },
-  notice: { alignItems: 'center', paddingTop: 36, gap: 10 },
-  hint: {
-    color: me.ink2,
-    fontSize: 13,
-    paddingVertical: 8,
-    textAlign: 'center',
-  },
-  footer: {
-    flexDirection: 'row',
-    gap: 20,
+    paddingHorizontal: 6,
     alignItems: 'center',
-    justifyContent: 'space-between',
+    borderRadius: 13,
+    gap: 4,
   },
-  link: { minHeight: 48, justifyContent: 'center', paddingHorizontal: 6 },
+  current: { backgroundColor: me.forest },
+  label: { fontSize: 15, color: me.ink, fontWeight: '600' },
+  value: { fontSize: 12, color: me.ink2, maxWidth: '100%' },
+  light: { color: me.surface },
+  footer: {
+    borderTopWidth: 1,
+    borderTopColor: me.line2,
+    flexDirection: 'row',
+    padding: 16,
+    alignItems: 'center',
+    gap: 24,
+  },
   next: {
+    backgroundColor: me.brand,
+    borderRadius: 15,
     flex: 1,
     flexDirection: 'row',
+    gap: 10,
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 8,
     minHeight: 50,
-    backgroundColor: me.line,
-    borderRadius: 14,
   },
-  nextText: { fontSize: 16, fontWeight: '700', color: me.ink2 },
-  enabled: { backgroundColor: me.brand2 },
-  enabledText: { color: me.onBrand },
 });

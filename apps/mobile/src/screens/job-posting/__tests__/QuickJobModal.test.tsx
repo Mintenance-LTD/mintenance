@@ -21,7 +21,7 @@ jest.mock('../../../contexts/AuthContext', () => ({
 }));
 jest.mock('../../../utils/mobileApiClient', () => ({ mobileApiClient: {} }));
 jest.mock('../../../services/JobService', () => ({
-  JobService: { createJob: jest.fn() },
+  JobService: { createJob: jest.fn(async () => ({ id: 'new-job' })) },
 }));
 jest.mock('@expo/vector-icons', () => ({ Ionicons: 'Icon' }));
 jest.mock('react-native-safe-area-context', () => ({
@@ -94,7 +94,7 @@ it('keeps the chosen timing in the submitted text without padding or changing th
     propertyId: property.id,
     propertyAddress: property.address,
   });
-  expect(result).toEqual({ ok: true });
+  expect(result).toEqual({ ok: true, jobId: 'new-job' });
   expect(JobService.createJob).toHaveBeenCalledWith(
     expect.objectContaining({
       description: expect.stringMatching(

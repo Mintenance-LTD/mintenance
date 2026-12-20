@@ -17,6 +17,7 @@ import {
   contractorVisitWindow,
   pastContractorVisitMessage,
 } from '@mintenance/shared';
+import { JobService } from '../../services/JobService';
 import { firstPhotoUrls } from '../../utils/photoUrls';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
@@ -50,14 +51,38 @@ export const JobCard: React.FC<JobCardProps> = ({
   // array shouldn't fool the `hasPhotos` check into rendering an
   // ImageCarousel with empty `uri`s (which 404 or hang without
   // triggering expo-image's onError, leaving a gray void).
-  const photos = firstPhotoUrls(item.photos, item.images);
+  const extra = item as { photoUrls?: unknown; photo_urls?: unknown };
+  const sourcePhotos = firstPhotoUrls(
+    item.photos,
+    item.images,
+    extra.photoUrls,
+    extra.photo_urls
+  );
+  const sourceKey = JSON.stringify([item.id, sourcePhotos]);
+  const [refreshed, setRefreshed] = React.useState<{
+    key: string;
+    urls: string[];
+  }>();
+  const photos = refreshed?.key === sourceKey ? refreshed.urls : sourcePhotos;
+  const refreshPhotos = async () => {
+    const fresh = await JobService.getJobById(item.id);
+    if (fresh?.id === item.id)
+      setRefreshed({
+        key: sourceKey,
+        urls: firstPhotoUrls(
+          fresh.photos,
+          (fresh as { images?: unknown }).images
+        ),
+      });
+  };
   const hasPhotos = photos.length > 0;
 
   const rawLocation = displayAddress(
     typeof item.location === 'string' ? item.location : item.city || ''
   );
-  const locationStr =
-    item.city || rawLocation.split(',').slice(-2, -1)[0]?.trim() || rawLocation;
+  const locationStr = item.city
+    ? displayAddress(item.city)
+    : rawLocation.split(',').slice(-2, -1)[0]?.trim() || rawLocation;
 
   const urgency = item.urgency || item.priority || 'medium';
   const isUrgent = urgency === 'high' || urgency === 'emergency';
@@ -109,6 +134,22 @@ export const JobCard: React.FC<JobCardProps> = ({
   const contractorName = (item as unknown as Record<string, unknown>)
     .contractor_name as string | undefined;
 
+  const categoryTag = (
+    <View
+      style={[styles.categoryTag, { backgroundColor: catColor?.bg ?? me.bg2 }]}
+    >
+      <Ionicons
+        name={categoryIcon}
+        size={12}
+        color={catColor?.icon ?? me.ink2}
+      />
+      <Text
+        style={[styles.categoryTagText, { color: catColor?.text ?? me.ink2 }]}
+      >
+        {categoryLabel}
+      </Text>
+    </View>
+  );
   return (
     <TouchableOpacity
       style={styles.jobCard}
@@ -118,6 +159,8 @@ export const JobCard: React.FC<JobCardProps> = ({
       accessibilityLabel={[
         item.title,
         item.propertyLabel || locationStr,
+        item.archived_at ? 'Archived' : statusStyle?.label,
+        isUrgent && 'Urgent',
         disputed && disputeMessage,
         showContractorContext && contractorJobReference(item.id),
         showContractorContext && !disputed && !confirmVisit && action?.label,
@@ -129,11 +172,13 @@ export const JobCard: React.FC<JobCardProps> = ({
         .join(', ')}
       accessibilityHint='Double tap to view job details'
     >
-      {/* Photo hero or category placeholder */}
-      {hasPhotos ? (
+      {hasPhotos && (
         <View style={styles.heroSection}>
           <ImageCarousel
+            key={sourceKey}
+            onRetryPhotos={refreshPhotos}
             images={photos}
+            fallbackIcon={categoryIcon}
             height={140}
             width={SCREEN_WIDTH - 32}
             showDots={photos.length > 1}
@@ -150,131 +195,67 @@ export const JobCard: React.FC<JobCardProps> = ({
             }
           />
         </View>
-      ) : (
-        <View
-          style={[
-            styles.placeholderHero,
-            {
-              backgroundColor:
-                catKey === 'plumbing'
-                  ? '#164960'
-                  : catKey === 'painting'
-                    ? '#664456'
-                    : '#135a4a',
-              overflow: 'hidden',
-            },
-          ]}
-        >
-          <View
-            accessible={false}
-            style={{
-              position: 'absolute',
-              right: 27,
-              top: 18,
-              width: 150,
-              height: 150,
-              borderRadius: 75,
-              borderWidth: 1,
-              borderColor: 'rgba(210,250,227,.22)',
-            }}
-          />
-          <View
-            style={{
-              position: 'absolute',
-              right: 70,
-              top: 21,
-              width: 58,
-              height: 58,
-              borderRadius: 29,
-              backgroundColor: me.brandSoft,
-              alignItems: 'center',
-              justifyContent: 'center',
-            }}
-          >
-            <Ionicons name={categoryIcon} size={29} color={me.brand} />
-          </View>
-          {!isUrgent && (
-            <Text
-              numberOfLines={1}
-              style={{
-                color: me.onBrand,
-                position: 'absolute',
-                bottom: 14,
-                left: 16,
-                right: 144,
-                fontWeight: '700',
-                fontSize: 16,
-                textTransform: 'capitalize',
-              }}
+      )}
+
+      <View style={[styles.cardHeader, hasPhotos && styles.photoHeader]}>
+        <View style={styles.headerBadges}>
+          {!hasPhotos && categoryTag}
+
+          {statusStyle && (
+            <View
+              style={[styles.statusBadge, { backgroundColor: statusStyle.bg }]}
             >
-              {categoryLabel}
-            </Text>
+              <Ionicons
+                name={statusStyle.icon}
+                size={11}
+                color={statusStyle.text}
+              />
+              <Text
+                style={[styles.statusBadgeText, { color: statusStyle.text }]}
+              >
+                {item.archived_at ? 'Archived' : statusStyle.label}
+              </Text>
+            </View>
           )}
-          {isUrgent && (
-            <View style={styles.placeholderUrgent}>
+
+          {!hasPhotos && isUrgent && (
+            <View style={styles.urgentTag}>
               <Ionicons name='flame' size={11} color={me.onBrand} />
               <Text style={styles.urgentTagText}>Urgent</Text>
             </View>
           )}
         </View>
-      )}
-
-      {/* Save button overlay */}
-      <TouchableOpacity
-        style={styles.saveButton}
-        onPress={(e) => {
-          e.stopPropagation?.();
-          onSave();
-        }}
-        hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-        accessibilityRole='button'
-        accessibilityState={{ selected: saved }}
-        accessibilityLabel={saved ? 'Remove from saved' : 'Save job'}
-      >
-        <Ionicons
-          name={saved ? 'heart' : 'heart-outline'}
-          size={20}
-          color={saved ? me.errFg : me.brand}
-        />
-      </TouchableOpacity>
-
-      {/* Status badge -- homeowner only */}
-      {statusStyle && (
-        <View style={[styles.statusBadge, { backgroundColor: statusStyle.bg }]}>
+        <TouchableOpacity
+          style={styles.saveButton}
+          onPress={(e) => {
+            e.stopPropagation?.();
+            onSave();
+          }}
+          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+          accessibilityRole='button'
+          accessibilityState={{ selected: saved }}
+          accessibilityLabel={saved ? 'Remove from saved' : 'Save job'}
+        >
           <Ionicons
-            name={statusStyle.icon}
-            size={11}
-            color={statusStyle.text}
+            name={saved ? 'heart' : 'heart-outline'}
+            size={20}
+            color={saved ? me.errFg : me.ink2}
           />
-          <Text style={[styles.statusBadgeText, { color: statusStyle.text }]}>
-            {item.archived_at ? 'Archived' : statusStyle.label}
-          </Text>
-        </View>
-      )}
-
+        </TouchableOpacity>
+      </View>
       {/* Card content -- TITLE FIRST (budget removed 2026-05-22) */}
-      <View style={styles.cardContent}>
+      <View style={[styles.cardContent, !hasPhotos && { paddingTop: 8 }]}>
         {/* Title */}
         <Text style={styles.jobTitle} numberOfLines={2}>
           {item.title}
         </Text>
         {disputed && (
-          <Text
-            style={{ color: me.warnFg, fontWeight: '700', marginBottom: 12 }}
-          >
+          <Text style={{ color: me.warnFg, fontWeight: '700' }}>
             {disputeMessage}
           </Text>
         )}
         {showContractorContext && (
-          <View
-            style={{
-              gap: 6,
-              backgroundColor: visit?.passed ? me.warnBg : me.bg2,
-              padding: 12,
-              borderRadius: 14,
-              marginBottom: 12,
-            }}
-          >
+          <View style={{ gap: 4 }}>
             <Text style={styles.metaText}>
               {contractorJobReference(item.id)}
               {visit
@@ -284,22 +265,9 @@ export const JobCard: React.FC<JobCardProps> = ({
                   : ''}
             </Text>
             {action && !disputed && !confirmVisit && (
-              <View
-                style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}
-              >
-                <Ionicons
-                  name={
-                    action.kind === 'photos'
-                      ? 'camera-outline'
-                      : 'arrow-forward-circle-outline'
-                  }
-                  size={18}
-                  color={me.brand}
-                />
-                <Text style={{ color: me.ink, fontWeight: '700', flex: 1 }}>
-                  {action.label}
-                </Text>
-              </View>
+              <Text style={{ color: me.ink, fontWeight: '600' }}>
+                {action.label}
+              </Text>
             )}
             {missedVisit && (
               <Text style={{ color: me.warnFg, fontSize: 14, lineHeight: 20 }}>
@@ -318,7 +286,7 @@ export const JobCard: React.FC<JobCardProps> = ({
             <View style={styles.metaItem}>
               <Ionicons name='home-outline' size={13} color={me.ink2} />
               <Text style={styles.metaText} numberOfLines={1}>
-                {item.propertyLabel}
+                {displayAddress(item.propertyLabel)}
               </Text>
             </View>
           ) : locationStr ? (
@@ -327,56 +295,38 @@ export const JobCard: React.FC<JobCardProps> = ({
               <Text style={styles.metaText}>{locationStr}</Text>
             </View>
           ) : null}
-          <View style={styles.metaItem}>
+          <View style={[styles.metaItem, { flexShrink: 0 }]}>
             <Ionicons name='time-outline' size={13} color={me.ink2} />
             <Text style={styles.metaText}>{timeLabel}</Text>
           </View>
         </View>
 
         {/* Tags row: category + bid pressure */}
-        <View style={styles.tagsRow}>
-          {(hasPhotos || isUrgent) && (
-            <View
-              style={[
-                styles.categoryTag,
-                { backgroundColor: catColor?.bg ?? '#F5F5F5' },
-              ]}
-            >
-              {hasPhotos && (
-                <Ionicons
-                  name={categoryIcon}
-                  size={12}
-                  color={catColor?.text ?? '#616161'}
-                />
-              )}
-              <Text
-                style={[
-                  styles.categoryTagText,
-                  { color: catColor?.text ?? '#616161' },
-                ]}
-              >
-                {categoryLabel}
-              </Text>
-            </View>
-          )}
-          {!!bidCount && bidCount > 0 && (
-            <View style={styles.bidBadge}>
-              <Ionicons name='people-outline' size={12} color={me.accent} />
-              <Text style={styles.bidBadgeText}>
-                {bidCount} {bidCount === 1 ? 'bid' : 'bids'}
-              </Text>
-            </View>
-          )}
-          {item.status === 'posted' && daysAgo === 0 && (
-            <View style={styles.newBadge}>
-              <Text style={styles.newBadgeText}>New</Text>
-            </View>
-          )}
-        </View>
+        {(hasPhotos ||
+          !!bidCount ||
+          (item.status === 'posted' && daysAgo === 0)) && (
+          <View style={styles.tagsRow}>
+            {hasPhotos && categoryTag}
+            {!!bidCount && bidCount > 0 && (
+              <View style={styles.bidBadge}>
+                <Ionicons name='people-outline' size={12} color={me.warnFg} />
+                <Text style={styles.bidBadgeText}>
+                  {bidCount} {bidCount === 1 ? 'bid' : 'bids'}
+                </Text>
+              </View>
+            )}
+            {item.status === 'posted' && daysAgo === 0 && (
+              <View style={styles.newBadge}>
+                <Text style={styles.newBadgeText}>New</Text>
+              </View>
+            )}
+          </View>
+        )}
 
         {/* Homeowner: Progress dots for assigned/in-progress jobs */}
         {!isContractor &&
           !disputed &&
+          !item.archived_at &&
           (item.status === 'assigned' || item.status === 'in_progress') && (
             <View style={styles.progressSection}>
               <ProgressDots status={item.status} />

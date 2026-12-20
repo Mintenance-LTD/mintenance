@@ -3,6 +3,8 @@
  * Shows status steps: Posted -> Bids -> Assigned -> Contract -> Payment -> In Progress -> Completed -> Review -> Paid
  */
 import React from 'react';
+import { useAuth } from '../../contexts/AuthContext';
+import { useJobBids, useMyBidForJob } from '../../hooks/useJobs';
 import {
   getJobTimelineStep,
   getJobTimelineMilestones,
@@ -87,8 +89,40 @@ export const JobTimelineScreen: React.FC<Props> = ({ route, navigation }) => {
   const { jobId } = route.params;
   const viewModel = useJobDetailsViewModel(jobId);
 
-  if (viewModel.jobLoading) {
-    return <LoadingSpinner message='Loading timeline...' />;
+  const { user } = useAuth();
+  const owner =
+    !!user?.id &&
+    (viewModel.job?.homeowner_id === user.id ||
+      viewModel.job?.payer_user_id === user.id);
+  const contractor = !!user?.id && user.role === 'contractor' && !owner;
+  const ownerBids = useJobBids(jobId, { enabled: owner });
+  const personalBid = useMyBidForJob(jobId, { enabled: contractor });
+  const hasBids =
+    !!viewModel.job?.bids?.length ||
+    (owner && Array.isArray(ownerBids.data) && ownerBids.data.length > 0) ||
+    (contractor && !!personalBid.data);
+  const disputed =
+    viewModel.escrowStatus === 'disputed' ||
+    viewModel.contractorWorkflow?.contractorAction?.kind === 'dispute' ||
+    String(viewModel.job?.status) === 'disputed';
+  if (
+    viewModel.jobLoading ||
+    (!viewModel.jobError &&
+      viewModel.job &&
+      (viewModel.detailsLoading ||
+        (owner && ownerBids.isLoading) ||
+        (contractor && personalBid.isLoading)))
+  ) {
+    return (
+      <SafeAreaView style={styles.container}>
+        <ScreenHeader
+          title='Job Timeline'
+          showBack
+          onBack={() => navigation.goBack()}
+        />
+        <LoadingSpinner message='Loading timeline...' />
+      </SafeAreaView>
+    );
   }
 
   if (viewModel.jobError || !viewModel.job) {
@@ -109,32 +143,24 @@ export const JobTimelineScreen: React.FC<Props> = ({ route, navigation }) => {
   const released = ['released', 'completed'].includes(
     viewModel.escrowStatus ?? ''
   );
-  const currentStepIndex = getJobTimelineStep(
-    viewModel.job.status,
-    approved,
-    viewModel.escrowStatus,
-    viewModel.contractStatus
-  );
+  const currentStepIndex = disputed
+    ? 4
+    : getJobTimelineStep(
+        viewModel.job.status,
+        approved,
+        viewModel.escrowStatus,
+        viewModel.contractStatus
+      );
 
   const milestones = getJobTimelineMilestones(
     viewModel.job.status,
     approved,
     viewModel.escrowStatus,
     viewModel.contractStatus,
-    (viewModel.job.bids?.length ?? 0) > 0
+    hasBids
   );
 
-  const getStepColor = (index: number) => {
-    if (index < currentStepIndex) return me.brand;
-    if (index === currentStepIndex) return me.ink;
-    return me.ink3;
-  };
-
-  const getStepOpacity = (index: number) => {
-    if (milestones[index]) return 1;
-    return 0.4;
-  };
-
+  if (disputed) milestones[4] = true; // Active review, never a successful release.
   return (
     <SafeAreaView style={styles.container}>
       <ScreenHeader
@@ -148,30 +174,35 @@ export const JobTimelineScreen: React.FC<Props> = ({ route, navigation }) => {
           <Text style={styles.jobTitle}>{viewModel.job.title}</Text>
           <View style={styles.statusBadge}>
             <Text style={styles.statusText}>
-              {viewModel.job.status.replace('_', ' ').toUpperCase()}
+              {disputed
+                ? 'DISPUTE UNDER REVIEW · PAYMENT PAUSED'
+                : viewModel.job.status.replace('_', ' ').toUpperCase()}
             </Text>
           </View>
         </View>
 
         <View style={styles.timeline}>
           {LIFECYCLE_STEPS.map((step, index) => (
-            <View
-              key={step.key}
-              style={[styles.timelineStep, { opacity: getStepOpacity(index) }]}
-            >
+            <View key={step.key} style={styles.timelineStep}>
               <View style={styles.stepIndicator}>
                 <View
                   style={[
                     styles.stepCircle,
                     {
                       backgroundColor: milestones[index]
-                        ? getStepColor(index)
-                        : me.line,
+                        ? index === currentStepIndex
+                          ? me.forest
+                          : me.brand
+                        : me.bg2,
                     },
                   ]}
                 >
                   <Ionicons
-                    name={milestones[index] ? 'checkmark' : step.icon}
+                    name={
+                      milestones[index] && index !== currentStepIndex
+                        ? 'checkmark'
+                        : step.icon
+                    }
                     size={16}
                     color={milestones[index] ? me.onBrand : me.ink3}
                   />
@@ -190,21 +221,50 @@ export const JobTimelineScreen: React.FC<Props> = ({ route, navigation }) => {
                   />
                 )}
               </View>
-              <View style={styles.stepContent}>
+              <View
+                style={[
+                  styles.stepContent,
+                  index === currentStepIndex &&
+                    milestones[index] && {
+                      backgroundColor: me.brandSoft,
+                      borderRadius: 14,
+                      padding: 10,
+                      marginBottom: 12,
+                    },
+                ]}
+              >
                 <Text
                   style={[
                     styles.stepLabel,
                     index === currentStepIndex && styles.currentStepLabel,
                   ]}
                 >
-                  {step.label}
+                  {disputed && step.key === 'payment'
+                    ? 'Payment under review'
+                    : step.label}
                 </Text>
                 <Text style={styles.stepDescription}>
-                  {step.key === 'review' && milestones[index]
-                    ? 'Work approved by homeowner'
-                    : step.key === 'paid' && !released
-                      ? 'Awaiting escrow release; bank payout follows separately'
-                      : step.description}
+                  {disputed && step.key === 'payment'
+                    ? 'Payment disputed · Release paused during review'
+                    : disputed && step.key === 'in_progress'
+                      ? 'Work status recorded separately from the payment review'
+                      : step.key === 'bids' && hasBids
+                        ? 'Bid recorded'
+                        : step.key === 'bids' &&
+                            index > 0 &&
+                            currentStepIndex > 1
+                          ? 'Bid history unavailable'
+                          : step.key === 'payment' &&
+                              !milestones[index] &&
+                              index < currentStepIndex
+                            ? 'Payment history unavailable'
+                            : !milestones[index] && index < currentStepIndex
+                              ? 'No confirmation recorded'
+                              : step.key === 'review' && milestones[index]
+                                ? 'Work approved by homeowner'
+                                : step.key === 'paid' && !released
+                                  ? 'Awaiting escrow release; bank payout follows separately'
+                                  : step.description}
                 </Text>
               </View>
             </View>
@@ -218,23 +278,23 @@ export const JobTimelineScreen: React.FC<Props> = ({ route, navigation }) => {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: me.bg2,
+    backgroundColor: me.bg,
   },
   scrollContent: {
     padding: 16,
   },
   jobInfo: {
-    backgroundColor: me.surface,
+    backgroundColor: me.forest,
     borderRadius: 16,
     padding: 16,
     marginBottom: 20,
     ...me.shadow.card,
   },
   jobTitle: {
-    fontSize: 18,
-    fontWeight: '700',
-    color: me.ink,
-    marginBottom: 8,
+    fontFamily: me.font.display,
+    fontSize: 19,
+    color: me.surface,
+    marginBottom: 12,
   },
   statusBadge: {
     alignSelf: 'flex-start',
@@ -250,11 +310,13 @@ const styles = StyleSheet.create({
     letterSpacing: 0.5,
   },
   timeline: {
-    paddingLeft: 8,
+    backgroundColor: me.surface,
+    padding: 16,
+    borderRadius: 18,
   },
   timelineStep: {
     flexDirection: 'row',
-    minHeight: 72,
+    minHeight: 65,
   },
   stepIndicator: {
     alignItems: 'center',

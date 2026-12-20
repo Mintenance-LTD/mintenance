@@ -208,7 +208,7 @@ describe('useExploreMapViewModel — fetch success / mapping / sorting', () => {
     expect(result.current.jobs[0].id).toBe('good');
   });
 
-  it('jitters pins that share identical coordinates', async () => {
+  it('preserves shared coordinates for grouped map pins', async () => {
     mockGet.mockResolvedValue({
       jobs: [
         makeRow({ id: 'a', latitude: 51.55, longitude: -0.1 }),
@@ -222,8 +222,7 @@ describe('useExploreMapViewModel — fetch success / mapping / sorting', () => {
     const coords = result.current.jobs.map(
       (j) => `${j.latitude},${j.longitude}`
     );
-    // After jittering, the 3 pins should no longer all be identical
-    expect(new Set(coords).size).toBeGreaterThan(1);
+    expect(new Set(coords).size).toBe(1);
   });
 
   it('handles a response missing the jobs array (response.jobs ?? [])', async () => {
@@ -398,6 +397,18 @@ describe('useExploreMapViewModel — search & category selectors', () => {
     expect(
       result.current.jobs.every((j) => j.category.toLowerCase() === 'plumbing')
     ).toBe(true);
+  });
+
+  it('does not mistake a small camera adjustment for a new search area', async () => {
+    const { result } = renderHook(() => useExploreMapViewModel());
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    act(() =>
+      result.current.handleRegionChange({
+        ...result.current.region,
+        latitude: result.current.region.latitude + 0.0001,
+      })
+    );
+    expect(result.current.hasPanned).toBe(false);
   });
 
   it('logs when the filter button is pressed', async () => {
@@ -665,4 +676,40 @@ describe('useExploreMapViewModel — centerOnUser', () => {
       expect.any(Error)
     );
   });
+});
+
+it('keeps the latest search when an earlier network response arrives late', async () => {
+  const { result } = renderHook(() => useExploreMapViewModel());
+  await waitFor(() => expect(result.current.loading).toBe(false));
+  let resolveOld!: (v: unknown) => void;
+  mockGet.mockReturnValueOnce(
+    new Promise((resolve) => {
+      resolveOld = resolve;
+    })
+  );
+  act(() => {
+    result.current.refreshJobs();
+  });
+  mockGet.mockResolvedValueOnce({ jobs: [makeRow({ id: 'new' })] });
+  await act(async () => {
+    result.current.searchInRegion();
+  });
+  await act(async () => {
+    resolveOld({ jobs: [makeRow({ id: 'old' })] });
+  });
+  expect(result.current.jobs.map((job) => job.id)).toEqual(['new']);
+});
+it('uses a saved radius smaller than discovery default across a refresh', async () => {
+  const { result } = renderHook(() => useExploreMapViewModel());
+  await waitFor(() => expect(result.current.loading).toBe(false));
+  act(() =>
+    result.current.searchInRegion({
+      ...result.current.region,
+      coverageRadiusKm: 8,
+    })
+  );
+  await waitFor(() => expect(result.current.loading).toBe(false));
+  act(() => result.current.refreshJobs());
+  await waitFor(() => expect(result.current.loading).toBe(false));
+  expect(mockGet.mock.calls.at(-1)?.[0]).toContain('radiusKm=8');
 });

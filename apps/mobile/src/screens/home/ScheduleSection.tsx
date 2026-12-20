@@ -40,7 +40,7 @@ export const ScheduleSection: React.FC<ScheduleSectionProps> = ({
     <View style={styles.section}>
       <View style={styles.sectionHeader}>
         <Text style={styles.sectionTitle} accessibilityRole='header'>
-          Today&apos;s schedule
+          Today&apos;s Schedule
         </Text>
         <TouchableOpacity
           onPress={onViewAllPress}
@@ -48,18 +48,15 @@ export const ScheduleSection: React.FC<ScheduleSectionProps> = ({
           accessibilityLabel='View full schedule'
           hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
         >
-          <Text style={styles.viewAllLink}>Calendar</Text>
+          <Text style={styles.viewAllLink}>View All</Text>
         </TouchableOpacity>
       </View>
 
       {!hasContent ? (
         <View style={styles.emptyState}>
-          <View style={styles.emptyIconWrap}>
-            <Ionicons name='calendar-outline' size={32} color={me.ink3} />
-          </View>
-          <Text style={styles.emptyTitle}>Nothing scheduled today</Text>
+          <Text style={styles.emptyTitle}>No visits scheduled</Text>
           <Text style={styles.emptySubtitle}>
-            Your scheduled jobs will appear here.
+            Check the map for work near you.
           </Text>
           {onFindJobsPress && (
             <TouchableOpacity
@@ -69,7 +66,8 @@ export const ScheduleSection: React.FC<ScheduleSectionProps> = ({
               accessibilityLabel='Find new jobs'
               activeOpacity={0.8}
             >
-              <Text style={styles.findJobsButtonText}>Find jobs</Text>
+              <Ionicons name='map-outline' color={me.mint} size={19} />
+              <Text style={styles.findJobsButtonText}>Find jobs nearby</Text>
             </TouchableOpacity>
           )}
         </View>
@@ -98,21 +96,15 @@ export const ScheduleSection: React.FC<ScheduleSectionProps> = ({
                   <Text style={styles.scheduleTitle} numberOfLines={2}>
                     {job.title}
                   </Text>
-                  <View style={styles.timeRow}>
-                    {job.time && (
-                      <>
-                        <Ionicons
-                          name='time-outline'
-                          size={16}
-                          color={me.ink2}
-                        />
-                        <Text style={styles.timeText}>{job.time}</Text>
-                      </>
-                    )}
-                    <View style={styles.statusChip}>
-                      <Text style={styles.statusText}>{job.status}</Text>
+                  {job.time && (
+                    <View style={styles.timeRow}>
+                      <Ionicons name='time-outline' size={13} color={me.ink2} />
+                      <Text style={styles.timeText}>{job.time}</Text>
                     </View>
-                  </View>
+                  )}
+                </View>
+                <View style={styles.statusChip}>
+                  <Text style={styles.statusText}>{job.status}</Text>
                 </View>
               </View>
             </TouchableOpacity>
@@ -135,7 +127,7 @@ export const ScheduleSection: React.FC<ScheduleSectionProps> = ({
                     size={18}
                     color={me.brand}
                   />
-                  <Text style={styles.completedTitle} numberOfLines={1}>
+                  <Text style={styles.completedTitle} numberOfLines={2}>
                     {job.title}
                   </Text>
                   <Ionicons name='chevron-forward' size={14} color={me.ink3} />
@@ -151,7 +143,7 @@ export const ScheduleSection: React.FC<ScheduleSectionProps> = ({
 
 const styles = StyleSheet.create({
   section: {
-    marginBottom: 32,
+    marginBottom: 16,
   },
   sectionHeader: {
     flexDirection: 'row',
@@ -169,13 +161,13 @@ const styles = StyleSheet.create({
   },
   viewAllLink: {
     fontSize: 14,
-    color: me.brand2,
+    color: me.brand,
     fontWeight: '600',
   },
   emptyState: {
     backgroundColor: me.surface,
     borderRadius: me.radius.card,
-    padding: 40,
+    padding: 20,
     alignItems: 'center',
     borderWidth: 1,
     borderColor: me.line,
@@ -205,8 +197,13 @@ const styles = StyleSheet.create({
     maxWidth: 260,
   },
   findJobsButton: {
-    marginTop: 24,
-    backgroundColor: me.brandSoft,
+    marginTop: 14,
+    backgroundColor: me.forest,
+    flexDirection: 'row',
+    gap: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+    alignSelf: 'stretch',
     paddingHorizontal: 28,
     paddingVertical: 14,
     borderRadius: me.radius.btn,
@@ -214,7 +211,7 @@ const styles = StyleSheet.create({
   findJobsButtonText: {
     fontSize: 15,
     fontWeight: '700',
-    color: me.brand2,
+    color: me.surface,
   },
   timeline: {
     paddingLeft: 4,

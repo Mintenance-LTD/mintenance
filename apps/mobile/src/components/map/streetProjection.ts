@@ -74,3 +74,19 @@ export function visibleTiles(c: Camera, f: Frame) {
   }
   return result;
 }
+
+// The discovery map extends behind the floating search bar and controls.
+// Centre the selected pin between them while keeping the full tile canvas.
+export function discoveryFrame(frame: Frame) {
+  const top = 124 + 48; // search, trade chips and pin height
+  const bottom = 94; // location and coverage controls
+  const usable = Math.max(24, frame.height - top - bottom);
+  return {
+    fitFrame: {
+      width: Math.max(48, frame.width - 90),
+      // Fit results already adds a 1.8x vertical margin around the pins.
+      height: Math.min(frame.height, usable * 1.6),
+    },
+    offsetY: (top - bottom) / 2,
+  };
+}

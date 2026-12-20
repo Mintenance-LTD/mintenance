@@ -49,12 +49,16 @@ interface JobDetailsAggregate {
 }
 
 interface JobDetailsState {
-  contractorWorkflow?: Pick<JobDetailsAggregate, 'contractorAction' | 'scheduledStartDate' | 'scheduledEndDate'>;
+  contractorWorkflow?: Pick<
+    JobDetailsAggregate,
+    'contractorAction' | 'scheduledStartDate' | 'scheduledEndDate'
+  >;
   aiAnalysis: AIAnalysis | null;
   aiError: string | null;
   aiLoading: boolean;
   job: Job | undefined;
   jobLoading: boolean;
+  detailsLoading: boolean;
   jobError: unknown;
   contractStatus: string | null;
   contractHomeownerSigned: boolean;
@@ -92,7 +96,11 @@ export const useJobDetailsViewModel = (jobId: string): JobDetailsViewModel => {
   const [contractorStartRestriction, setContractorStartRestriction] = useState<
     string | null
   >(null);
-  const [workflow, setWorkflow] = useState<{ jobId: string; value: JobDetailsState['contractorWorkflow'] }>();
+  const [resolvedJob, setResolvedJob] = useState<string>();
+  const [workflow, setWorkflow] = useState<{
+    jobId: string;
+    value: JobDetailsState['contractorWorkflow'];
+  }>();
   const [hasReviewed, setHasReviewed] = useState(false);
   const [beforePhotoCount, setBeforePhotoCount] = useState(0);
   const [afterPhotoCount, setAfterPhotoCount] = useState(0);
@@ -156,7 +164,9 @@ export const useJobDetailsViewModel = (jobId: string): JobDetailsViewModel => {
           `/api/jobs/${job.id}/details`
         );
 
-        if (cancelled || !aggregate) return;
+        if (cancelled) return;
+        setResolvedJob(job.id);
+        if (!aggregate) return;
 
         setContractStatus(aggregate.contractStatus ?? null);
         setContractHomeownerSigned(!!aggregate.contractHomeownerSigned);
@@ -165,11 +175,14 @@ export const useJobDetailsViewModel = (jobId: string): JobDetailsViewModel => {
         setContractorStartRestriction(
           aggregate.contractorStartRestriction ?? null
         );
-        setWorkflow({ jobId: job.id, value: {
-          contractorAction: aggregate.contractorAction,
-          scheduledStartDate: aggregate.scheduledStartDate,
-          scheduledEndDate: aggregate.scheduledEndDate,
-        }});
+        setWorkflow({
+          jobId: job.id,
+          value: {
+            contractorAction: aggregate.contractorAction,
+            scheduledStartDate: aggregate.scheduledStartDate,
+            scheduledEndDate: aggregate.scheduledEndDate,
+          },
+        });
         setHasReviewed(!!aggregate.hasReviewed);
         setBeforePhotoCount(aggregate.beforePhotoCount ?? 0);
         setAfterPhotoCount(aggregate.afterPhotoCount ?? 0);
@@ -234,6 +247,7 @@ export const useJobDetailsViewModel = (jobId: string): JobDetailsViewModel => {
         }
       } catch (error) {
         if (!cancelled) {
+          setResolvedJob(job.id);
           logger.warn('Job details aggregate unavailable', { error });
         }
       } finally {
@@ -257,13 +271,15 @@ export const useJobDetailsViewModel = (jobId: string): JobDetailsViewModel => {
     aiLoading,
     job,
     jobLoading,
+    detailsLoading: !!job?.id && !!user && job.id !== resolvedJob,
     jobError,
     contractStatus,
     contractHomeownerSigned,
     escrowStatus,
     contractorEscrowId,
     contractorStartRestriction,
-    contractorWorkflow: workflow?.jobId === job?.id ? workflow?.value : undefined,
+    contractorWorkflow:
+      workflow?.jobId === job?.id ? workflow?.value : undefined,
     hasReviewed,
     beforePhotoCount,
     afterPhotoCount,

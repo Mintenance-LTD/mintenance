@@ -20,6 +20,7 @@ type JobDetailsScreenNavigationProp = NativeStackNavigationProp<
 >;
 
 export interface CTAContext {
+  visitPassed?: boolean;
   job: Job & {
     bids?: { length: number }[];
     completion_confirmed_by_homeowner?: boolean;
@@ -47,6 +48,7 @@ export interface CTAContext {
   // session has no path to start the job, which is the root cause of
   // the 6-assigned-but-0-in_progress live state.
   beforePhotoCount: number;
+  afterPhotoCount?: number;
   // Dual-key check: bids come from both camelCase (Bid type) and snake_case (raw Supabase) formats
   bidsArray: {
     id: string;
@@ -62,6 +64,7 @@ export interface CTAContext {
  * Contractor CTAs are checked first, then homeowner CTAs.
  */
 export function getPriorityCTA({
+  visitPassed,
   job,
   isOwner,
   isPayer = false,
@@ -76,15 +79,33 @@ export function getPriorityCTA({
   contractorAction,
   hasReviewed,
   beforePhotoCount,
+  afterPhotoCount,
   bidsArray,
 }: CTAContext): React.ReactElement | null {
   const canManageJob = isOwner || isPayer;
-  const isAssignedContractor = isContractor && job.contractor_id === userId;
+  const isAssignedContractor =
+    isContractor && !!userId && job.contractor_id === userId;
 
-  if (isAssignedContractor && job.status === 'assigned' && contractorAction?.kind === 'blocked') {
-    return <StickyBottomCTA buttonText={contractorAction.label} secondaryText={contractorAction.detail} onPress={() => undefined} disabled />;
+  if (
+    isAssignedContractor &&
+    job.status === 'assigned' &&
+    contractorAction?.kind === 'blocked'
+  ) {
+    return (
+      <StickyBottomCTA
+        buttonText={contractorAction.label}
+        secondaryText={contractorAction.detail}
+        onPress={() => undefined}
+        disabled
+      />
+    );
   }
-  if (isAssignedContractor && job.status === 'assigned' && (contractorAction?.kind === 'dispute' || escrowStatus === 'disputed')) return null;
+  if (
+    isAssignedContractor &&
+    ['assigned', 'in_progress'].includes(job.status) &&
+    (contractorAction?.kind === 'dispute' || escrowStatus === 'disputed')
+  )
+    return null;
 
   if (isContractor && job.status === 'posted') {
     // Check if this contractor already has a bid on this job
@@ -260,10 +281,16 @@ export function getPriorityCTA({
     // finishes or the homeowner re-opens the screen (forcing a refetch
     // after audit-53 P1's confirm-intent call), this transitions to
     // 'held' and CTA 4 fires.
-    const isSettling = (contractorAction?.label ?? (escrowStatus === 'pending' ? 'Payment settling' : '')) === 'Payment settling';
+    const isSettling =
+      (contractorAction?.label ??
+        (escrowStatus === 'pending' ? 'Payment settling' : '')) ===
+      'Payment settling';
     return (
       <StickyBottomCTA
-        buttonText={contractorAction?.label ?? (isSettling ? 'Payment Settling' : 'Waiting for Payment')}
+        buttonText={
+          contractorAction?.label ??
+          (isSettling ? 'Payment Settling' : 'Waiting for Payment')
+        }
         onPress={() => navigation.navigate('ContractView', { jobId: job.id })}
         secondaryText={
           isSettling
@@ -292,7 +319,8 @@ export function getPriorityCTA({
     isAssignedContractor &&
     job.status === 'assigned' &&
     contractStatus === 'accepted' &&
-    (contractorAction?.kind === 'start' || contractorAction?.kind === 'photos' ||
+    (contractorAction?.kind === 'start' ||
+      contractorAction?.kind === 'photos' ||
       (contractorAction === undefined && escrowStatus === 'held'))
   ) {
     if (contractorStartRestriction) {
@@ -305,6 +333,29 @@ export function getPriorityCTA({
       );
     }
 
+    if (
+      visitPassed &&
+      contractorAction?.kind !== 'start' &&
+      beforePhotoCount === 0
+    ) {
+      return (
+        <StickyBottomCTA
+          buttonText='Review visit time'
+          onPress={() =>
+            navigation.navigate('JobWorkWindow', { jobId: job.id })
+          }
+          secondaryText='Confirm access before visiting or agree a new date.'
+          secondaryAction={{
+            label: 'On site? Upload before photos',
+            onPress: () =>
+              navigation.navigate('PhotoUpload', {
+                jobId: job.id,
+                photoType: 'before',
+              }),
+          }}
+        />
+      );
+    }
     if (
       contractorAction?.kind === 'start' ||
       (beforePhotoCount > 0 && contractorAction === undefined)
@@ -337,6 +388,7 @@ export function getPriorityCTA({
   if (isAssignedContractor && job.status === 'in_progress') {
     return (
       <CompleteWorkCTA
+        afterPhotoCount={afterPhotoCount}
         jobId={job.id}
         onUpload={() =>
           navigation.navigate('PhotoUpload', {

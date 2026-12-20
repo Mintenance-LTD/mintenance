@@ -279,7 +279,7 @@ export function visibleControls(xml: string) {
     'Enable',
     'Allow',
     'QuickJob',
-    'What maintenance do you need?',
+    'Post a quick job',
     'Forgot your password',
     'Dismiss suggestion',
     'ActivityIndicator',
@@ -327,7 +327,7 @@ const tabs = {
   Profile: ['Profile tab', () => by.id('profile-scroll')],
   Business: ['Business tools tab', () => by.id('business-scroll')],
   Find: ['Find jobs', () => by.label('Open filters')],
-  Add: ['Post a job', () => by.text('What maintenance do you need?')],
+  Add: ['Post a job', () => by.text('Post a quick job')],
 } as const;
 
 // React Native Android appends accessibilityValue to the label when a

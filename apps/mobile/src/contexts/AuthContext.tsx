@@ -1,3 +1,5 @@
+import { ActivityIndicator, Modal, Text, View } from 'react-native';
+import { me } from '../design-system/mint-editorial';
 import { BiometricService } from '../services/BiometricService';
 import React, {
   createContext,
@@ -138,10 +140,15 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     [dispatch, biometricAuth]
   );
 
-  const signOut = useCallback(
-    () => performSignOut(user, dispatch),
-    [user, dispatch]
-  );
+  const [signingOut, setSigningOut] = useState(false);
+  const signOut = useCallback(async () => {
+    setSigningOut(true);
+    try {
+      await performSignOut(user, dispatch);
+    } finally {
+      setSigningOut(false);
+    }
+  }, [user, dispatch]);
 
   const updateProfile = useCallback(
     async (userData: Partial<User>) => {
@@ -223,5 +230,44 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     ]
   );
 
-  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+  return (
+    <AuthContext.Provider value={value}>
+      {children}
+      {signingOut && (
+        <Modal
+          visible={signingOut}
+          transparent
+          animationType='fade'
+          onRequestClose={() => {}}
+        >
+          <View
+            accessibilityViewIsModal
+            style={{
+              flex: 1,
+              alignItems: 'center',
+              justifyContent: 'center',
+              backgroundColor: 'rgba(5,35,30,0.64)',
+            }}
+          >
+            <View
+              style={{
+                padding: 24,
+                backgroundColor: me.surface,
+                borderRadius: 20,
+                gap: 12,
+              }}
+            >
+              <ActivityIndicator size='large' color={me.brand2} />
+              <Text
+                accessibilityLiveRegion='polite'
+                style={{ fontWeight: '700', fontSize: 17, color: me.ink }}
+              >
+                Signing out…
+              </Text>
+            </View>
+          </View>
+        </Modal>
+      )}
+    </AuthContext.Provider>
+  );
 };

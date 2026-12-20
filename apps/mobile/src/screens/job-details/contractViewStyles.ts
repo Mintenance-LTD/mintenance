@@ -61,8 +61,8 @@ export const styles = StyleSheet.create({
     backgroundColor: me.bg,
   },
   backButton: {
-    width: 40,
-    height: 40,
+    width: 44,
+    height: 44,
     borderRadius: 20,
     backgroundColor: me.bg2,
     alignItems: 'center',
@@ -160,7 +160,7 @@ export const styles = StyleSheet.create({
   },
   amountRow: {
     flexWrap: 'wrap',
-    gap: 10,
+    gap: 12,
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
@@ -180,18 +180,18 @@ export const styles = StyleSheet.create({
     color: me.brand,
   },
   amountCard: {
-    backgroundColor: me.surface,
+    backgroundColor: me.forest,
     borderRadius: 18,
     paddingVertical: 22,
     paddingHorizontal: 20,
-    marginBottom: 20,
+    marginBottom: 14,
     borderWidth: 1,
     borderColor: me.line2,
     ...me.shadow.card,
   },
   amountLabel: {
     fontSize: 12,
-    color: me.ink2,
+    color: me.mint,
     fontWeight: '700',
     textTransform: 'uppercase',
     letterSpacing: 1.4,
@@ -201,8 +201,9 @@ export const styles = StyleSheet.create({
   // Finance / Escrow / Payouts hero cards.
   amountValue: {
     fontFamily: me.font.display,
-    fontSize: 36,
-    color: me.ink,
+    fontSize: 34,
+    color: me.surface,
+    fontVariant: ['tabular-nums'],
     letterSpacing: me.displayTracking,
   },
   draftBanner: {

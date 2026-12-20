@@ -69,7 +69,7 @@ export const ProfileHeader: React.FC<ProfileHeaderProps> = ({
     : null;
 
   return (
-    <View style={[styles.hero, { paddingTop: topInset + 24 }]}>
+    <View style={[styles.hero, { paddingTop: topInset + 14 }]}>
       <View style={styles.avatarRing}>
         {avatarUri ? (
           <Image
@@ -89,7 +89,7 @@ export const ProfileHeader: React.FC<ProfileHeaderProps> = ({
         )}
       </View>
 
-      <Text style={styles.displayName} numberOfLines={1}>
+      <Text style={styles.displayName} numberOfLines={2}>
         {displayName}
       </Text>
 
@@ -134,7 +134,10 @@ const styles = StyleSheet.create({
     paddingBottom: 24,
     paddingHorizontal: 24,
     alignItems: 'center',
-    backgroundColor: me.bg,
+    backgroundColor: me.forest,
+    borderBottomLeftRadius: 26,
+    borderBottomRightRadius: 26,
+    marginBottom: 18,
   },
   avatarRing: {
     width: 96,
@@ -178,23 +181,24 @@ const styles = StyleSheet.create({
   },
   displayName: {
     fontFamily: me.font.display,
-    fontSize: 26,
+    fontSize: 25,
     lineHeight: 30,
-    color: me.ink,
+    color: me.surface,
     textAlign: 'center',
-    marginBottom: 4,
-    letterSpacing: me.displayTracking,
+    letterSpacing: -0.65,
+    marginBottom: 5,
   },
   subtitle: {
     fontSize: 13,
-    color: me.ink2,
+    color: me.mint,
     fontWeight: '500',
     marginBottom: 4,
   },
   emailText: {
-    fontSize: 12,
-    color: me.ink3,
-    marginBottom: 12,
+    color: me.brandSoft,
+    fontSize: 14,
+    marginBottom: 14,
+    maxWidth: '100%',
   },
   chipRow: {
     flexDirection: 'row',
@@ -205,13 +209,11 @@ const styles = StyleSheet.create({
   chip: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
+    gap: 6,
     backgroundColor: me.surface,
-    borderWidth: 1,
-    borderColor: me.line,
-    borderRadius: 20,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
+    borderRadius: 16,
+    paddingHorizontal: 11,
+    paddingVertical: 6,
   },
   chipText: {
     fontSize: 12,

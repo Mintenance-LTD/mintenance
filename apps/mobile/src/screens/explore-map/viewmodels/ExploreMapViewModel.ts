@@ -25,11 +25,12 @@ import {
 // keeps working.
 export type { JobMapItem, DiscoverRow } from './discoverRowMapper';
 
-interface MapRegion {
+export interface MapRegion {
   latitude: number;
   longitude: number;
   latitudeDelta: number;
   longitudeDelta: number;
+  coverageRadiusKm?: number;
 }
 
 interface JobsMapViewModel {
@@ -62,16 +63,20 @@ interface JobsMapViewModel {
   handleJobSelect: (job: JobMapItem | null) => void;
   handleCategorySelect: (category: string | null) => void;
   handleFilterPress: () => void;
+  locationError: string | null;
+  locating: boolean;
   centerOnUser: () => void;
   refreshJobs: () => void;
-  searchInRegion: () => void;
+  searchInRegion: (target?: MapRegion) => void;
 }
 
 const useJobsMapViewModel = (): JobsMapViewModel => {
   const { user } = useAuth();
   const isMounted = useRef(true);
   // Track initial region load so we don't fire hasPanned on mount
-  const initialLoadDone = useRef(false);
+  const request = useRef(0);
+  const [locationError, setLocationError] = useState<string | null>(null);
+  const [locating, setLocating] = useState(false);
 
   const [region, setRegion] = useState<MapRegion>({
     latitude: 51.5074,
@@ -87,6 +92,7 @@ const useJobsMapViewModel = (): JobsMapViewModel => {
   // Keep a ref so fetchJobs can read latest region without re-creating the callback
   const regionRef = useRef(region);
   regionRef.current = region;
+  const searched = useRef<MapRegion | null>(null);
 
   const [jobs, setJobs] = useState<JobMapItem[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
@@ -141,6 +147,10 @@ const useJobsMapViewModel = (): JobsMapViewModel => {
               lng !== null &&
               Number.isFinite(lat) &&
               Number.isFinite(lng) &&
+              Math.abs(lat) <= 90 &&
+              Math.abs(lng) <= 180 &&
+              String(rawLat).trim() &&
+              String(rawLng).trim() &&
               isMounted.current
             ) {
               const coords = { latitude: lat, longitude: lng };
@@ -162,7 +172,6 @@ const useJobsMapViewModel = (): JobsMapViewModel => {
         if (!isMounted.current) return;
 
         if (status === 'granted') {
-          setLocationGranted(true);
           const loc = await Location.getCurrentPositionAsync({
             accuracy: Location.Accuracy.Balanced,
             timeInterval: 10000,
@@ -172,6 +181,7 @@ const useJobsMapViewModel = (): JobsMapViewModel => {
             latitude: loc.coords.latitude,
             longitude: loc.coords.longitude,
           };
+          setLocationGranted(true);
           setUserLocation(coords);
           setRegion((prev) => ({
             ...prev,
@@ -189,6 +199,7 @@ const useJobsMapViewModel = (): JobsMapViewModel => {
     })();
     return () => {
       isMounted.current = false;
+      request.current++;
     };
     // Mount-once location initialiser: it resolves the starting region from
     // profile coords/GPS and latches `regionResolved`. Adding `user?.id`
@@ -199,129 +210,126 @@ const useJobsMapViewModel = (): JobsMapViewModel => {
   }, []);
 
   // Fetch jobs — uses regionRef so we don't re-create on every pan
-  const fetchJobs = useCallback(async () => {
-    if (!isMounted.current) return;
-    setLoading(true);
-    try {
-      // /api/jobs/discover does the posted+unassigned+geo-filter query
-      // server-side and excludes jobs this contractor has bid on, so the
-      // mobile screen no longer hits jobs/bids tables directly. The
-      // text-search refinement still happens client-side via the
-      // `filteredJobs` selector — too complex to push to a single ILIKE.
-      //
-      // Audit follow-up (2026-04-29): pass the current map region so
-      // the server filters by distance (PostGIS-backed since the
-      // 2026-07-17 cutover) instead of "newest 50 anywhere".
-      const currentRegion = regionRef.current;
-      const params = new URLSearchParams({ limit: '50' });
-      if (selectedCategory) params.set('category', selectedCategory);
-      if (
-        currentRegion &&
-        Number.isFinite(currentRegion.latitude) &&
-        Number.isFinite(currentRegion.longitude)
-      ) {
-        params.set('latitude', String(currentRegion.latitude));
-        params.set('longitude', String(currentRegion.longitude));
-        // Zoom-aware radius — see radiusKmForRegion in ../constants.
-        const radiusKm = radiusKmForRegion(currentRegion);
-        params.set('radiusKm', String(radiusKm));
-        setSearchRadiusKm(radiusKm);
-      }
-
-      let response: { jobs: DiscoverRow[]; code?: string };
+  const fetchJobs = useCallback(
+    async (target?: MapRegion) => {
+      if (!isMounted.current || !regionResolved) return;
+      const id = ++request.current;
+      setLoading(true);
       try {
-        response = await mobileApiClient.get<{
-          jobs: DiscoverRow[];
-          code?: string;
-        }>(`/api/jobs/discover?${params.toString()}`);
+        // /api/jobs/discover does the posted+unassigned+geo-filter query
+        // server-side and excludes jobs this contractor has bid on, so the
+        // mobile screen no longer hits jobs/bids tables directly. The
+        // text-search refinement still happens client-side via the
+        // `filteredJobs` selector — too complex to push to a single ILIKE.
+        //
+        // Audit follow-up (2026-04-29): pass the current map region so
+        // the server filters by distance (PostGIS-backed since the
+        // 2026-07-17 cutover) instead of "newest 50 anywhere".
+        const currentRegion = target ?? searched.current ?? regionRef.current;
+        searched.current = currentRegion;
+        const params = new URLSearchParams({ limit: '50' });
+        if (selectedCategory) params.set('category', selectedCategory);
+        if (
+          currentRegion &&
+          Number.isFinite(currentRegion.latitude) &&
+          Number.isFinite(currentRegion.longitude)
+        ) {
+          params.set('latitude', String(currentRegion.latitude));
+          params.set('longitude', String(currentRegion.longitude));
+          // Zoom-aware radius — see radiusKmForRegion in ../constants.
+          const radiusKm =
+            currentRegion.coverageRadiusKm ?? radiusKmForRegion(currentRegion);
+          params.set('radiusKm', String(radiusKm));
+          setSearchRadiusKm(radiusKm);
+        }
+
+        let response: { jobs: DiscoverRow[]; code?: string };
+        try {
+          response = await mobileApiClient.get<{
+            jobs: DiscoverRow[];
+            code?: string;
+          }>(`/api/jobs/discover?${params.toString()}`);
+        } catch (err) {
+          // 2026-05-26 audit-58 P2: previously logged + returned silently,
+          // leaving `jobs` whatever stale set was on the map from the
+          // last successful fetch. Contractors couldn't tell whether
+          // the empty/stale view was real or a network/API failure.
+          // Clear the list, raise an errorMessage the screen renders
+          // as a retry banner, and stop the loading spinner so the
+          // user gets out of the indeterminate state.
+          if (id !== request.current) return;
+          setVerificationRequired(false);
+          logger.error('Error fetching jobs for map', err);
+          const apiErr = err as { statusCode?: number; status?: number };
+          const code = apiErr?.statusCode ?? apiErr?.status;
+          const msg =
+            code === 401 || code === 403
+              ? 'You are signed out or do not have access to job discovery.'
+              : 'Could not load nearby jobs. Tap to retry.';
+          if (isMounted.current) {
+            setJobs([]);
+            setErrorMessage(msg);
+            setLoading(false);
+          }
+          return;
+        }
+        // Successful fetch — clear any stale error banner.
+        if (id !== request.current) return;
+        if (isMounted.current) setErrorMessage(null);
+
+        // 2026-05-27 audit-72 P1: /api/jobs/discover returns
+        // { jobs: [], code: 'CONTRACTOR_NOT_VERIFIED' } when the
+        // contractor's verification_status isn't 'verified' and they
+        // aren't admin_verified. Previously we read jobs ?? [] and
+        // silently rendered an empty marketplace — indistinguishable
+        // from "no jobs in your area". Surface the gate distinctly so
+        // the screen can render a verification-blocked banner with a
+        // CTA back to the verification flow.
+        if (response.code === 'CONTRACTOR_NOT_VERIFIED') {
+          if (isMounted.current) {
+            setVerificationRequired(true);
+            setJobs([]);
+          }
+          return;
+        }
+        if (isMounted.current) setVerificationRequired(false);
+
+        const data = response.jobs ?? [];
+
+        const refLat = userLocation?.latitude ?? currentRegion.latitude;
+        const refLng = userLocation?.longitude ?? currentRegion.longitude;
+
+        const mapped = mapDiscoverRows(data, refLat, refLng);
+
+        // Keep the original coordinates. Overlapping pins are grouped in the view.
+        setSelectedJob(
+          (previous) => mapped.find((job) => job.id === previous?.id) ?? null
+        );
+        if (isMounted.current) {
+          setJobs(mapped);
+        }
       } catch (err) {
-        // 2026-05-26 audit-58 P2: previously logged + returned silently,
-        // leaving `jobs` whatever stale set was on the map from the
-        // last successful fetch. Contractors couldn't tell whether
-        // the empty/stale view was real or a network/API failure.
-        // Clear the list, raise an errorMessage the screen renders
-        // as a retry banner, and stop the loading spinner so the
-        // user gets out of the indeterminate state.
-        logger.error('Error fetching jobs for map', err);
-        const apiErr = err as { statusCode?: number; status?: number };
-        const code = apiErr?.statusCode ?? apiErr?.status;
-        const msg =
-          code === 401 || code === 403
-            ? 'You are signed out or do not have access to job discovery.'
-            : 'Could not load nearby jobs. Tap to retry.';
-        if (isMounted.current) {
+        // Outer catch covers everything outside the inner mobileApiClient
+        // try/catch above (geo math, mapping). Audit-58 P2: also surface
+        // these so post-fetch crashes don't manifest as a silently empty
+        // map.
+        logger.error('Failed to fetch jobs for map', err);
+        if (isMounted.current && request.current === id) {
           setJobs([]);
-          setErrorMessage(msg);
-          setLoading(false);
+          setErrorMessage('Could not load nearby jobs. Tap to retry.');
         }
-        return;
+      } finally {
+        if (isMounted.current && request.current === id) setLoading(false);
       }
-      // Successful fetch — clear any stale error banner.
-      if (isMounted.current) setErrorMessage(null);
-
-      // 2026-05-27 audit-72 P1: /api/jobs/discover returns
-      // { jobs: [], code: 'CONTRACTOR_NOT_VERIFIED' } when the
-      // contractor's verification_status isn't 'verified' and they
-      // aren't admin_verified. Previously we read jobs ?? [] and
-      // silently rendered an empty marketplace — indistinguishable
-      // from "no jobs in your area". Surface the gate distinctly so
-      // the screen can render a verification-blocked banner with a
-      // CTA back to the verification flow.
-      if (response.code === 'CONTRACTOR_NOT_VERIFIED') {
-        if (isMounted.current) {
-          setVerificationRequired(true);
-          setJobs([]);
-          initialLoadDone.current = true;
-        }
-        return;
-      }
-      if (isMounted.current) setVerificationRequired(false);
-
-      const data = response.jobs ?? [];
-
-      const refLat = userLocation?.latitude ?? regionRef.current.latitude;
-      const refLng = userLocation?.longitude ?? regionRef.current.longitude;
-
-      const mapped = mapDiscoverRows(data, refLat, refLng);
-
-      // Jitter overlapping pins at the same coordinates
-      const seen = new Map<string, number>();
-      for (const job of mapped) {
-        const key = `${job.latitude.toFixed(5)},${job.longitude.toFixed(5)}`;
-        const count = seen.get(key) || 0;
-        if (count > 0) {
-          const angle = (count * 2 * Math.PI) / 6; // spread in a circle
-          const offset = 0.0002; // ~20m
-          job.latitude += offset * Math.cos(angle);
-          job.longitude += offset * Math.sin(angle);
-        }
-        seen.set(key, count + 1);
-      }
-
-      if (isMounted.current) {
-        setJobs(mapped);
-        initialLoadDone.current = true;
-      }
-    } catch (err) {
-      // Outer catch covers everything outside the inner mobileApiClient
-      // try/catch above (geo math, mapping). Audit-58 P2: also surface
-      // these so post-fetch crashes don't manifest as a silently empty
-      // map.
-      logger.error('Failed to fetch jobs for map', err);
-      if (isMounted.current) {
-        setJobs([]);
-        setErrorMessage('Could not load nearby jobs. Tap to retry.');
-      }
-    } finally {
-      if (isMounted.current) setLoading(false);
-    }
-    // `user?.id` is deliberate even though the body reads it only via the
-    // API client's auth headers: a change of signed-in user must re-run the
-    // fetch, because the server excludes the CALLER's bid jobs and now scores
-    // matches against the CALLER's skills/city. Dropping it (as the lint rule
-    // suggests) would leave one contractor looking at another's feed.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [userLocation, user?.id, selectedCategory]);
+      // `user?.id` is deliberate even though the body reads it only via the
+      // API client's auth headers: a change of signed-in user must re-run the
+      // fetch, because the server excludes the CALLER's bid jobs and now scores
+      // matches against the CALLER's skills/city. Dropping it (as the lint rule
+      // suggests) would leave one contractor looking at another's feed.
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    },
+    [userLocation, regionResolved, selectedCategory, user?.id]
+  );
 
   useEffect(() => {
     // Wait for the real region so the first query uses the user's area.
@@ -330,14 +338,24 @@ const useJobsMapViewModel = (): JobsMapViewModel => {
 
   // Region change: set hasPanned only after initial load is done
   const handleRegionChange = useCallback((newRegion: MapRegion) => {
+    regionRef.current = newRegion;
     setRegion(newRegion);
-    if (initialLoadDone.current) {
-      setHasPanned(true);
+    const last = searched.current;
+    if (last) {
+      setHasPanned(
+        Math.abs(newRegion.latitude - last.latitude) >
+          last.latitudeDelta * 0.08 ||
+          Math.abs(newRegion.longitude - last.longitude) >
+            last.longitudeDelta * 0.08 ||
+          Math.abs(newRegion.latitudeDelta - last.latitudeDelta) >
+            last.latitudeDelta * 0.1 ||
+          radiusKmForRegion(newRegion) !== radiusKmForRegion(last)
+      );
     }
   }, []);
-
   const handleSearch = useCallback((query: string) => {
     setSearchQuery(query);
+    setSelectedJob(null);
   }, []);
 
   const handleJobSelect = useCallback((job: JobMapItem | null) => {
@@ -346,6 +364,7 @@ const useJobsMapViewModel = (): JobsMapViewModel => {
 
   const handleCategorySelect = useCallback((category: string | null) => {
     setSelectedCategory(category);
+    setSelectedJob(null);
   }, []);
 
   const handleFilterPress = useCallback(() => {
@@ -353,6 +372,9 @@ const useJobsMapViewModel = (): JobsMapViewModel => {
   }, []);
 
   const centerOnUser = useCallback(async () => {
+    if (locating) return;
+    setLocating(true);
+    setLocationError(null);
     try {
       const { status: existing } =
         await Location.getForegroundPermissionsAsync();
@@ -362,7 +384,6 @@ const useJobsMapViewModel = (): JobsMapViewModel => {
         finalStatus = status;
       }
       if (finalStatus === 'granted') {
-        setLocationGranted(true);
         const loc = await Location.getCurrentPositionAsync({
           accuracy: Location.Accuracy.Balanced,
           timeInterval: 10000,
@@ -371,36 +392,47 @@ const useJobsMapViewModel = (): JobsMapViewModel => {
           latitude: loc.coords.latitude,
           longitude: loc.coords.longitude,
         };
+        if (!isMounted.current) return;
+        setLocationGranted(true);
+        searched.current = null;
         setUserLocation(coords);
-        setRegion((prev) => ({
-          ...prev,
-          latitude: coords.latitude,
-          longitude: coords.longitude,
-        }));
+        setSelectedJob(null);
+        setRegion({ ...coords, latitudeDelta: 0.15, longitudeDelta: 0.15 });
         setHasPanned(false);
+      } else {
+        setLocationError(
+          'Location is off. Allow access in phone settings or move the map.'
+        );
       }
     } catch (err) {
       logger.warn('Could not get current location', err);
+      setLocationError('Location unavailable. Move the map or try again.');
+    } finally {
+      setLocating(false);
     }
-  }, []);
-
-  // Search in the currently visible map region
-  const searchInRegion = useCallback(() => {
-    setHasPanned(false);
-    fetchJobs();
-  }, [fetchJobs]);
-
-  // Filter jobs by search query and category
+  }, [locating]);
+  const searchInRegion = useCallback(
+    (target?: MapRegion) => {
+      const next = target ?? regionRef.current;
+      setLocationError(null);
+      setSelectedJob(null);
+      setHasPanned(false);
+      setRegion(next);
+      regionRef.current = next;
+      void fetchJobs(next);
+    },
+    [fetchJobs]
+  );
   const filteredJobs = jobs.filter((j) => {
     if (
       selectedCategory &&
       (j.category ?? '').toLowerCase() !== selectedCategory.toLowerCase()
     )
       return false;
-    if (searchQuery) {
-      const q = searchQuery.toLowerCase();
+    if (searchQuery.trim()) {
+      const q = searchQuery.trim().toLowerCase();
       return (
-        j.title.toLowerCase().includes(q) ||
+        (j.title ?? '').toLowerCase().includes(q) ||
         (j.category ?? '').toLowerCase().includes(q)
       );
     }
@@ -427,8 +459,10 @@ const useJobsMapViewModel = (): JobsMapViewModel => {
     handleJobSelect,
     handleCategorySelect,
     handleFilterPress,
+    locationError,
+    locating,
     centerOnUser,
-    refreshJobs: fetchJobs,
+    refreshJobs: () => void fetchJobs(),
     searchInRegion,
   };
 };

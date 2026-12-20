@@ -51,7 +51,12 @@ export function ThemedAlertHost() {
     if (notice?.options?.cancelable) finish();
   };
   const error = /error|failed|unable/i.test(notice?.title ?? '');
-  const warning = /required|invalid|missing|warning/i.test(notice?.title ?? '');
+  const destructive = notice?.buttons?.some(
+    (button) => button.style === 'destructive'
+  );
+  const warning =
+    destructive ||
+    /required|invalid|missing|warning/i.test(notice?.title ?? '');
   const tone = error ? me.errFg : warning ? me.warnFg : me.brand2;
   const buttons = notice?.buttons?.length ? notice.buttons : [{ text: 'OK' }];
   return (
@@ -80,8 +85,12 @@ export function ThemedAlertHost() {
                 error
                   ? 'alert-circle-outline'
                   : warning
-                    ? 'information-circle-outline'
-                    : 'checkmark-circle-outline'
+                    ? 'warning-outline'
+                    : /success|sent|saved|posted|completed|updated|added/i.test(
+                          notice?.title ?? ''
+                        )
+                      ? 'checkmark-circle-outline'
+                      : 'information-circle-outline'
               }
               size={30}
               color={tone}

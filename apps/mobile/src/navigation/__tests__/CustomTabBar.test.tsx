@@ -49,6 +49,8 @@ it.each([0, 1])(
       },
     } as unknown as BottomTabBarProps;
     const screen = render(<CustomTabBar {...props} />);
+    const bar = screen.getByTestId('primary-tab-bar');
+    expect(Object.assign({}, ...bar.props.style).backgroundColor).toBe('#FFFFFF');
     fireEvent.press(screen.getByLabelText('Jobs tab'));
     expect(dispatch).toHaveBeenCalledWith({
       type: 'POP_TO',

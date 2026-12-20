@@ -11,14 +11,12 @@ import { me } from '../../design-system/mint-editorial';
 import {
   SortMode,
   FilterStatus,
-  SORT_TABS,
   HOMEOWNER_TABS,
   CONTRACTOR_TABS,
 } from './types';
 
 interface JobsFilterTabsProps {
   isContractor: boolean;
-  canSortByDistance?: boolean;
   sortMode: SortMode;
   selectedFilter: FilterStatus;
   filterCounts: Record<FilterStatus, number>;
@@ -28,11 +26,8 @@ interface JobsFilterTabsProps {
 
 export const JobsFilterTabs: React.FC<JobsFilterTabsProps> = ({
   isContractor,
-  canSortByDistance = false,
-  sortMode,
   selectedFilter,
   filterCounts,
-  onSortModeChange,
   onFilterChange,
 }) => {
   return (
@@ -87,41 +82,6 @@ export const JobsFilterTabs: React.FC<JobsFilterTabsProps> = ({
                       </Text>
                     </View>
                   )}
-                </TouchableOpacity>
-              );
-            })}
-          </ScrollView>
-          {/* Sort tabs — compact second row */}
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={[styles.scrollRow, { marginTop: 6 }]}
-          >
-            {SORT_TABS.map((tab) => {
-              if (tab.key === 'nearest' && !canSortByDistance) return null;
-              const active = sortMode === tab.key;
-              return (
-                <TouchableOpacity
-                  key={tab.key}
-                  style={[styles.sortTab, active && styles.sortTabActive]}
-                  onPress={() => onSortModeChange(tab.key)}
-                  accessibilityRole='button'
-                  accessibilityState={{ selected: active }}
-                >
-                  <Ionicons
-                    name={tab.icon}
-                    size={13}
-                    color={active ? me.onBrand : me.ink2}
-                    style={{ marginRight: 3 }}
-                  />
-                  <Text
-                    style={[
-                      styles.sortTabText,
-                      active && styles.sortTabTextActive,
-                    ]}
-                  >
-                    {tab.label}
-                  </Text>
                 </TouchableOpacity>
               );
             })}

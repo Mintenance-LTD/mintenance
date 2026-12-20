@@ -1,4 +1,11 @@
-import { fit, bounds, project, move, visibleTiles } from '../streetProjection';
+import {
+  fit,
+  bounds,
+  project,
+  move,
+  visibleTiles,
+  discoveryFrame,
+} from '../streetProjection';
 const frame = { width: 390, height: 473 };
 const region = {
   latitude: 52.806,
@@ -43,3 +50,20 @@ it('loads only tiles intersecting the screen and wraps the date line', () => {
     ).toBe(true);
   }
 });
+
+it.each([320, 390, 490, 710])(
+  'fits job pins between the search field and map controls at height %s',
+  (height) => {
+    const frame = { width: 360, height };
+    const { fitFrame, offsetY } = discoveryFrame(frame);
+    const camera = move(fit(region, fitFrame), 0, offsetY);
+    const dy = region.latitudeDelta / 3.6;
+    expect(
+      project({ ...region, latitude: region.latitude + dy }, camera, frame)
+        .top - 48
+    ).toBeGreaterThan(124);
+    expect(
+      project({ ...region, latitude: region.latitude - dy }, camera, frame).top
+    ).toBeLessThan(height - 94);
+  }
+);

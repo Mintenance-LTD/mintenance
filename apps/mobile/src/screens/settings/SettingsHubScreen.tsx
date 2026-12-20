@@ -85,7 +85,7 @@ export const SettingsHubScreen: React.FC = () => {
     </View>
   );
 
-  const securityItems: SettingsRow[] = [
+  const preferences: SettingsRow[] = [
     // Audit step 9 (2026-04-29): collapsed two notification entry
     // points into one. The legacy "Push & Email Settings" route
     // (`NotificationSettings`, backed by
@@ -111,6 +111,8 @@ export const SettingsHubScreen: React.FC = () => {
       iconBg: me.brandSoft,
       onPress: () => navigation.navigate('AccessibilitySettings'),
     },
+  ];
+  const securityItems: SettingsRow[] = [
     {
       label: 'MFA Security',
       icon: 'shield-checkmark-outline',
@@ -125,6 +127,8 @@ export const SettingsHubScreen: React.FC = () => {
       iconBg: me.brandSoft,
       onPress: () => navigation.navigate('BiometricSettings'),
     },
+  ];
+  const payments: SettingsRow[] = [
     {
       label: 'Payment Methods',
       icon: 'card-outline',
@@ -212,11 +216,8 @@ export const SettingsHubScreen: React.FC = () => {
         >
           <Ionicons name='arrow-back' size={20} color={me.ink} />
         </TouchableOpacity>
-        <Text style={styles.heroEyebrow}>Account</Text>
+
         <Text style={styles.heroTitle}>Settings</Text>
-        <Text style={styles.heroSubtitle}>
-          Account, security &amp; preferences
-        </Text>
       </View>
 
       <ScrollView
@@ -224,10 +225,12 @@ export const SettingsHubScreen: React.FC = () => {
         style={styles.scrollView}
         contentContainerStyle={styles.content}
       >
-        {renderSection('Account & Security', securityItems)}
+        {renderSection('Preferences', preferences)}
+        {renderSection('Sign-in & security', securityItems)}
+        {renderSection('Payments', payments)}
         {renderSection('Privacy', privacyItems)}
         {renderSection('Legal', legalItems)}
-        {renderSection('Danger Zone', dangerItems)}
+        {renderSection('Account management', dangerItems)}
       </ScrollView>
     </View>
   );

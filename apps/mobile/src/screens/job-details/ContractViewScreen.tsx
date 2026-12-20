@@ -534,7 +534,15 @@ export const ContractViewScreen: React.FC<Props> = ({ route, navigation }) => {
               onPress={() => void reviewLegacy()}
               style={{ padding: 14 }}
             >
-              <Text>Record cancellation choices</Text>
+              <Text
+                style={{
+                  color: me.brand2,
+                  fontWeight: '600',
+                  paddingVertical: 14,
+                }}
+              >
+                Record cancellation choices
+              </Text>
             </TouchableOpacity>
           </View>
         )}
@@ -553,7 +561,7 @@ export const ContractViewScreen: React.FC<Props> = ({ route, navigation }) => {
         {!isPreview &&
           userRole === 'homeowner' &&
           contract.status !== 'draft' && (
-            <CustomerCancellation contractId={contract.id} />
+            <CustomerCancellation key={contract.id} contractId={contract.id} />
           )}
 
         {quoteItems.length > 0 && (

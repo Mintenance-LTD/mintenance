@@ -158,12 +158,7 @@ describe('Contractor Tab Navigation', () => {
         .withTimeout(10000);
       const title = element(by.id('discover-heading'));
       await waitFor(title).toBeVisible().withTimeout(15000);
-      try {
-        await expect(title).toHaveText('Find work on the map');
-      } catch {
-        // The list is the intentional fallback when MapKit is unavailable.
-        await expect(title).toHaveText('Discover jobs');
-      }
+      await expect(element(by.label('Search jobs or trades'))).toBeVisible();
       await expect(element(by.label('Open filters'))).toBeVisible();
       await navigateToTab('Home');
     } finally {

@@ -22,7 +22,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import type { ModalStackParamList } from '../../navigation/types';
-import { useNavigation, useRoute } from '@react-navigation/native';
+import { StackActions, useNavigation, useRoute } from '@react-navigation/native';
 import { useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '../../contexts/AuthContext';
 import { useUnsavedChanges } from '../../hooks/useUnsavedChanges';
@@ -32,6 +32,7 @@ import { queryKeys } from '../../lib/queryClient';
 import { styles } from './quick-job-post/theme/styles';
 import {
   urgencyToCanonical,
+  normalizeJobCategory,
   type RepairTemplate,
   type QuickJobRouteParams,
 } from './quick-job-post/theme/templates';
@@ -57,12 +58,12 @@ export const QuickJobPostScreen: React.FC = () => {
   const { user } = useAuth();
   const queryClient = useQueryClient();
 
-  const params = route.params as QuickJobRouteParams | undefined;
+  const params = route.params as (QuickJobRouteParams & { postedId?: string }) | undefined;
   const initialCategory = params?.category ?? '';
 
   // Pre-fill from QuickJobModal selections (WHERE/WHEN/WHAT)
   const categoryLabel = initialCategory
-    ? initialCategory.charAt(0).toUpperCase() + initialCategory.slice(1)
+    ? initialCategory === 'hvac' ? 'HVAC' : initialCategory.charAt(0).toUpperCase() + initialCategory.slice(1)
     : '';
   const initialTitle = categoryLabel ? `${categoryLabel} issue` : '';
   const [title, setTitle] = useState(initialTitle);
@@ -84,6 +85,18 @@ export const QuickJobPostScreen: React.FC = () => {
       category !== initialCategory
   );
 
+  const openCreatedJob = useCallback((jobId: string) => {
+    navigation.getParent()?.dispatch(StackActions.popTo('Main', {
+      screen: 'JobsTab',
+      params: { screen: 'JobDetails', params: { jobId, justPosted: true } },
+    }));
+  }, [navigation]);
+  React.useEffect(() => {
+    if (params?.postedId) {
+      allowExit();
+      openCreatedJob(params.postedId);
+    }
+  }, [params?.postedId, openCreatedJob, allowExit]);
   const handleTemplateSelect = useCallback(
     (template: RepairTemplate) => {
       const apply = () => {
@@ -149,19 +162,13 @@ export const QuickJobPostScreen: React.FC = () => {
     // on return without a manual pull-to-refresh.
     queryClient.invalidateQueries({ queryKey: queryKeys.jobs.all });
     queryClient.invalidateQueries({ queryKey: ['homeownerJobs', user.id] });
+    queryClient.invalidateQueries({ queryKey: ['property-jobs'] });
     allowExit();
-
     Alert.alert(
-      'Job Posted!',
-      'You can follow progress and review bids in Jobs.',
-      [
-        {
-          text: 'OK',
-          onPress: () => {
-            navigation.goBack();
-          },
-        },
-      ]
+      'Job posted',
+      title,
+      [{ text: 'View job', onPress: () => openCreatedJob(result.jobId) }],
+      { cancelable: false }
     );
   };
 
@@ -176,7 +183,9 @@ export const QuickJobPostScreen: React.FC = () => {
         keyboardShouldPersistTaps='handled'
       >
         <Text style={styles.subtitle}>
-          Check the details or choose a template to get started.
+          {initialCategory
+            ? 'Check the job details before posting.'
+            : 'Choose a common repair or describe the work below.'}
         </Text>
 
         <PhoneVerificationBanner />
@@ -193,6 +202,7 @@ export const QuickJobPostScreen: React.FC = () => {
         />
 
         <RepairTemplateGrid
+          initialCategory={initialCategory}
           selectedTemplate={selectedTemplate}
           onSelect={handleTemplateSelect}
         />
@@ -219,9 +229,16 @@ export const QuickJobPostScreen: React.FC = () => {
           accessibilityRole='button'
           style={styles.moreOptionsLink}
           onPress={() => {
-            navigation.replace('ServiceRequest', {
+            navigation.push('ServiceRequest', {
               propertyId: params?.propertyId,
               priority: urgencyToCanonical(urgency),
+              draft: {
+                category: category ? normalizeJobCategory(category) : '',
+                title,
+                description,
+                roomIds,
+                timing: urgency,
+              },
             });
           }}
         >

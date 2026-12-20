@@ -724,7 +724,7 @@ describe('HomeownerDashboard', () => {
       fireEvent.press(getByTestId('recent-job-press'));
       expect(mockNavigate).toHaveBeenCalledWith('JobsTab', {
         screen: 'JobDetails',
-        params: { jobId: 'job-99' },
+        params: { jobId: 'job-99', returnToTab: 'HomeTab' },
       });
     });
   });

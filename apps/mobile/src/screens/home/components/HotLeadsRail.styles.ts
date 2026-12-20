@@ -11,13 +11,14 @@ export const styles = StyleSheet.create({
     marginBottom: 8,
   },
   eyebrow: {
-    fontSize: 12,
-    color: me.ink2,
+    flexShrink: 1,
+    fontSize: 13,
+    color: me.ink3,
     textTransform: 'uppercase',
     letterSpacing: 0.9,
     fontWeight: '700',
   },
-  seeAll: { fontSize: 12, color: me.brand2, fontWeight: '600' },
+  seeAll: { fontSize: 13, color: me.brand, fontWeight: '600' },
 
   row: {
     flexDirection: 'row',
@@ -40,7 +41,7 @@ export const styles = StyleSheet.create({
   leftRailHot: { backgroundColor: me.brand },
   rowBody: { flex: 1, gap: 2 },
   rowTitle: { fontSize: 14, fontWeight: '600', color: me.ink },
-  rowSubtitle: { fontSize: 12, color: me.ink2 },
+  rowSubtitle: { fontSize: 13, color: me.ink3 },
 
   pill: {
     paddingHorizontal: 8,
@@ -49,9 +50,9 @@ export const styles = StyleSheet.create({
     minWidth: 38,
     alignItems: 'center',
   },
-  pillHot: { backgroundColor: me.brandSoft },
+  pillHot: { backgroundColor: me.brand },
   pillCool: { backgroundColor: me.bg3 },
-  pillText: { fontSize: 12, fontWeight: '700' },
-  pillTextHot: { color: me.brand2 },
-  pillTextCool: { color: me.ink2 },
+  pillText: { fontSize: 11, fontWeight: '700' },
+  pillTextHot: { color: me.onBrand },
+  pillTextCool: { color: me.ink3 },
 });

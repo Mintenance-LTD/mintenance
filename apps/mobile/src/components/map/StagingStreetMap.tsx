@@ -23,6 +23,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { me } from '../../design-system/mint-editorial';
 import {
   fit,
+  discoveryFrame,
   project,
   visibleTiles,
   bounds,
@@ -94,14 +95,18 @@ export const StagingStreetMap = forwardRef<StreetHandle, Props>(
     const [failed, setFailed] = useState(false);
     const [attempt, retry] = useState(0);
     const frameReady = frame.width > 0 && frame.height > 0;
+    const { fitFrame, offsetY } = onMove
+      ? discoveryFrame(frame)
+      : { fitFrame: frame, offsetY: 0 };
     const camera =
-      manual && 'size' in manual ? manual : fit(manual ?? region, frame);
+      manual && 'size' in manual ? manual : fit(manual ?? region, fitFrame);
+    const rendered = offsetY ? move(camera, 0, offsetY) : camera;
     const current = useRef(camera);
     current.current = camera;
     const last = useRef<ReturnType<typeof touch>>(null);
     const finish = () => {
       last.current = null;
-      onMove?.(bounds(current.current, frame));
+      onMove?.(bounds(current.current, fitFrame));
     };
     // Keep programmatic bounds until layout has measured the available map.
     useImperativeHandle(ref, () => ({ focus: setManual }), []);
@@ -135,13 +140,13 @@ export const StagingStreetMap = forwardRef<StreetHandle, Props>(
         }),
       [frame, onMove]
     );
-    const pos = (p: Point) => project(p, camera, frame);
+    const pos = (p: Point) => project(p, rendered, frame);
     const zoom = (factor: number) => {
       const next = move(camera, 0, 0, factor);
       setManual(next);
-      onMove?.(bounds(next, frame));
+      onMove?.(bounds(next, fitFrame));
     };
-    const r = bounds(camera, frame);
+    const r = bounds(camera, fitFrame);
     return (
       <View
         testID='staging-street-map'
@@ -158,7 +163,7 @@ export const StagingStreetMap = forwardRef<StreetHandle, Props>(
         {frameReady && (
           <>
             <View pointerEvents='none' style={StyleSheet.absoluteFill}>
-              {visibleTiles(camera, frame).map(({ key, ...rect }) => (
+              {visibleTiles(rendered, frame).map(({ key, ...rect }) => (
                 <Image
                   key={key + '-' + attempt}
                   style={[s.abs, rect]}
@@ -227,12 +232,12 @@ export const StagingStreetMap = forwardRef<StreetHandle, Props>(
                     { marginLeft: -17, marginTop: -33 },
                   ]}
                 >
-                  <Ionicons name='location' size={34} color={me.ink} />
+                  <Ionicons name='location' size={34} color={me.forest} />
                 </View>
               )}
             </View>
             {children?.(pos, r, frame)}
-            {onMove && frame.height > 185 && (
+            {onMove && frame.height > 330 && (
               <View style={s.zoom}>
                 {[2, 0.5].map((k) => (
                   <Pressable
@@ -245,7 +250,7 @@ export const StagingStreetMap = forwardRef<StreetHandle, Props>(
                     <Ionicons
                       name={k > 1 ? 'add' : 'remove'}
                       size={23}
-                      color={me.ink}
+                      color={me.forest}
                     />
                   </Pressable>
                 ))}
@@ -258,7 +263,7 @@ export const StagingStreetMap = forwardRef<StreetHandle, Props>(
                   setFailed(false);
                   retry((v) => v + 1);
                 }}
-                style={onMove ? [s.retry, { bottom: 72 }] : s.retry}
+                style={s.retry}
               >
                 <Text style={s.label}>Retry tiles</Text>
               </Pressable>
@@ -268,7 +273,7 @@ export const StagingStreetMap = forwardRef<StreetHandle, Props>(
                 void Linking.openURL('https://www.openstreetmap.org/copyright')
               }
               accessibilityRole='link'
-              style={onMove ? [s.credit, s.mapCredit] : s.credit}
+              style={s.credit}
             >
               <Text style={s.label}>© OpenStreetMap contributors</Text>
             </Pressable>
@@ -296,7 +301,7 @@ const s = StyleSheet.create({
   zoom: {
     position: 'absolute',
     right: 12,
-    top: 12,
+    top: 136,
     backgroundColor: me.surface,
     borderRadius: 23,
     elevation: 4,
@@ -308,7 +313,7 @@ const s = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  label: { color: me.ink, fontWeight: '600', fontSize: 11 },
+  label: { color: me.forest, fontWeight: '600', fontSize: 11 },
   credit: {
     position: 'absolute',
     bottom: 6,
@@ -319,7 +324,6 @@ const s = StyleSheet.create({
     paddingVertical: 4,
     zIndex: 20,
   },
-  mapCredit: { left: 6, right: undefined, top: 6, bottom: undefined },
   retry: {
     position: 'absolute',
     bottom: 6,

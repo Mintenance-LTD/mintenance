@@ -1,9 +1,10 @@
 import React from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import type { Frame, Point } from '../../../components/map/streetProjection';
 import { me } from '../../../design-system/mint-editorial';
-import { CATEGORY_MARKERS, styles } from '../styles';
+import { urgent, budget } from '../results';
+import { CATEGORY_MARKERS, styles as s } from '../styles';
 import type { JobMapItem } from '../viewmodels/discoverRowMapper';
 
 interface Props {
@@ -51,8 +52,7 @@ export function StagingJobPins({
         if (!job) return null;
         const active = first === activeIndex;
         const cluster = indexes.length > 1;
-        const amount = job.budget_max ?? job.budget_min ?? job.budget;
-        const urgent = job.urgency === 'emergency' || job.urgency === 'urgent';
+        const amount = budget(job);
         const price =
           amount && amount > 0
             ? '\u00a3' + Number(amount.toFixed(2)).toLocaleString('en-GB')
@@ -74,11 +74,12 @@ export function StagingJobPins({
               )
             }
             style={[
-              s.wrap,
+              s.pinWrap,
+              { position: 'absolute', width: 90 },
               { left: left - 45, top: top - 48, zIndex: active ? 10 : 3 },
             ]}
           >
-            <View style={[s.pin, active && s.active]}>
+            <View style={[s.pin, active && s.activePin]}>
               <Ionicons
                 name={
                   cluster
@@ -88,50 +89,25 @@ export function StagingJobPins({
                       ]?.icon ?? 'construct')
                 }
                 size={16}
-                color={active ? me.brandSoft : me.brand2}
+                color={active ? me.mint : me.brand}
               />
               <Text
                 numberOfLines={1}
                 maxFontSizeMultiplier={1.1}
-                style={[s.text, active && { color: me.onBrand }]}
+                style={[
+                  s.text,
+                  { fontSize: 13, flexShrink: 1 },
+                  active && s.light,
+                ]}
               >
                 {cluster ? indexes.length : price}
               </Text>
-              {urgent && <View style={styles.urgentDot} />}
+              {urgent(job) && <View style={s.pinUrgency} />}
             </View>
-            <View style={[styles.markerArrow, { borderTopColor: me.ink }]} />
+            <View style={s.point} />
           </Pressable>
         );
       })}
     </>
   );
 }
-const s = StyleSheet.create({
-  wrap: {
-    position: 'absolute',
-    width: 90,
-    height: 48,
-    alignItems: 'center',
-    justifyContent: 'flex-end',
-  },
-  pin: {
-    paddingHorizontal: 9,
-    minHeight: 36,
-    borderRadius: 24,
-    borderColor: me.ink,
-    borderWidth: 1.5,
-    backgroundColor: me.surface,
-    flexDirection: 'row',
-    gap: 4,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  active: {
-    backgroundColor: me.ink,
-    borderColor: me.surface,
-    borderWidth: 2.5,
-    minHeight: 42,
-    ...me.shadow.card,
-  },
-  text: { flexShrink: 1, fontSize: 13, fontWeight: '700', color: me.ink },
-});

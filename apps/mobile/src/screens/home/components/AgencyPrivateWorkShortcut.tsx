@@ -14,6 +14,20 @@ export function AgencyPrivateWorkShortcut({
   viewer: AgencyPrivateWorkViewer;
 }) {
   const navigation = useNavigation<NavigationProp<RootTabParamList>>();
+  if (viewer === 'contractor')
+    return (
+      <View style={{ marginBottom: 16 }}>
+        <InboxButton
+          label='Open direct agency work'
+          onPress={() =>
+            navigation.navigate('ProfileTab', {
+              screen: 'AgencyPrivateWork',
+              params: { viewer },
+            })
+          }
+        />
+      </View>
+    );
   return (
     <View style={[styles.panel, { alignSelf: 'stretch', marginVertical: 8 }]}>
       <Text accessibilityRole='header' style={styles.heading}>

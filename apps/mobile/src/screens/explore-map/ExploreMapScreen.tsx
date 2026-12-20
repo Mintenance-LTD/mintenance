@@ -1,1476 +1,1137 @@
-/**
- * ExploreMapScreen - Job Discovery Map for Contractors
- *
- * Full-bleed map with floating search bar, category pills,
- * price-tag markers, and budget-first preview card.
- */
-
-import React, { useRef, useEffect, useCallback, useState } from 'react';
+import React, { useRef, useState, useCallback, useEffect } from 'react';
 import {
-  formatCurrency,
-  formatCurrencyRange,
-} from '../../utils/formatCurrency';
-import {
-  ActivityIndicator,
   View,
   Text,
-  StyleSheet,
-  ScrollView,
-  TouchableOpacity,
+  TextInput,
   Pressable,
-  Animated,
-  Easing,
-  Image,
-  StatusBar,
   FlatList,
+  ScrollView,
+  ActivityIndicator,
+  Keyboard,
+  PanResponder,
+  StyleSheet,
   Platform,
+  StatusBar,
+  useWindowDimensions,
 } from 'react-native';
-import type { NativeSyntheticEvent, NativeScrollEvent } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import MapView, { Marker, Circle, PROVIDER_GOOGLE } from 'react-native-maps';
 import { useNavigation, useFocusEffect } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import type { JobsStackParamList } from '../../navigation/types';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Ionicons } from '@expo/vector-icons';
+import { formatMilesFromKm } from '@mintenance/shared';
+import { me } from '../../design-system/mint-editorial';
 import { goToTab } from '../../navigation/hooks';
-import MapView, { Circle, Marker, PROVIDER_GOOGLE } from 'react-native-maps';
+import type { JobsStackParamList } from '../../navigation/types';
+import { shouldRenderNativeMap } from '../../utils/mapAvailability';
+import {
+  useExploreMapViewModel,
+  type JobMapItem,
+  type MapRegion,
+} from './viewmodels/ExploreMapViewModel';
+import { useCoverageAreas, type CoverageArea } from './useCoverageAreas';
+import { OpportunityCard } from './components/OpportunityCard';
+import { DiscoveryFilters, defaults } from './components/DiscoveryFilters';
+import { StagingJobPins } from './components/StagingJobPins';
 import {
   StagingStreetMap,
   stagingStreets,
   type StreetHandle,
 } from '../../components/map/StagingStreetMap';
-import type { Bounds } from '../../components/map/streetProjection';
-import { StagingJobPins } from './components/StagingJobPins';
-import { DiscoveryFilters } from './components/DiscoveryFilters';
-import { useCoverageAreas } from './useCoverageAreas';
-import { Ionicons } from '@expo/vector-icons';
-// `Circle` is already taken by react-native-maps' map overlay — alias the SVG
-// one so the match ring and the coverage circles can coexist.
-import Svg, { Circle as SvgCircle } from 'react-native-svg';
+
+import { orderJobs, budget, pinGroups, urgent, coverageFor } from './results';
 import {
-  useExploreMapViewModel,
-  type JobMapItem,
-} from './viewmodels/ExploreMapViewModel';
-import { formatMilesFromKm } from '@mintenance/shared';
-import { me } from '../../design-system/mint-editorial';
-import { styles, CARD_WIDTH, CATEGORY_MARKERS, CATEGORIES } from './styles';
+  styles as s,
+  CATEGORIES,
+  CATEGORY_MARKERS,
+  daylightMap,
+} from './styles';
 import { DEFAULT_MATCH_RADIUS_KM } from './constants';
-import { shouldRenderNativeMap as shouldRenderNativeMapUtil } from '../../utils/mapAvailability';
 
-// Force Google Maps only on Android (iOS uses Apple Maps, no key needed).
-const MAP_PROVIDER = Platform.OS === 'android' ? PROVIDER_GOOGLE : undefined;
-
-// The search radius stated in the empty state, in the UI's unit (miles),
-// derived from the km constant the query actually uses.
-
-// 2026-05-27 audit-77 P2: empty-state pill that floats above the
-// carousel zone when there are zero discoverable jobs in the
-// current radius. Live data shows 4 posted/unassigned jobs total
-// but 2 sit ~142km outside the 25km London default; without a
-// guidance state the contractor sees a blank map + "0 jobs" pill
-// and doesn't know whether to zoom out, change category, or move
-// the area. Kept local — the styles are specific to this overlay.
-const emptyStateStyles = StyleSheet.create({
-  wrapper: {
-    position: 'absolute',
-    left: 16,
-    right: 16,
-    alignItems: 'center',
-  },
-  card: {
-    backgroundColor: me.surface,
-    borderRadius: 24,
-    paddingHorizontal: 18,
-    paddingVertical: 16,
-    maxWidth: 420,
-    width: '100%',
-    ...me.shadow.pop,
-  },
-  iconWrap: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: me.brandSoft,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 8,
-  },
-  title: {
-    fontSize: 15,
-    fontWeight: '700',
-    color: me.ink,
-    marginBottom: 4,
-  },
-  body: {
-    fontSize: 13,
-    lineHeight: 18,
-    color: me.ink2,
-    marginBottom: 10,
-  },
-  ctaRow: {
-    flexDirection: 'row',
-    gap: 8,
-    flexWrap: 'wrap',
-  },
-  ctaButton: {
-    minHeight: 44,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    backgroundColor: me.brand,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 10,
-  },
-  ctaButtonSecondary: {
-    minHeight: 44,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    backgroundColor: me.bg2,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: me.line,
-  },
-  ctaText: {
-    color: me.onBrand,
-    fontSize: 12,
-    fontWeight: '700',
-  },
-  ctaTextSecondary: {
-    color: me.ink,
-    fontSize: 12,
-    fontWeight: '700',
-  },
-});
-
-// 2026-05-27 audit-72 P1: full-screen verification-blocked card for
-// pending contractors who hit /api/jobs/discover before admin approval.
-// Styles kept local — this is a one-off layout that shouldn't leak
-// into the shared explore-map sheet.
-const verificationBlockedStyles = StyleSheet.create({
-  wrapper: {
-    ...StyleSheet.absoluteFillObject,
-    backgroundColor: me.bg2,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 32,
-    zIndex: 20,
-  },
-  card: {
-    backgroundColor: me.surface,
-    borderRadius: 18,
-    padding: 24,
-    width: '100%',
-    maxWidth: 360,
-    alignItems: 'center',
-    ...me.shadow.pop,
-  },
-  iconWrap: {
-    width: 56,
-    height: 56,
-    borderRadius: 28,
-    backgroundColor: me.brandSoft,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 12,
-  },
-  title: {
-    fontSize: 18,
-    fontWeight: '700',
-    color: me.ink,
-    textAlign: 'center',
-    marginBottom: 6,
-  },
-  body: {
-    fontSize: 14,
-    lineHeight: 20,
-    color: me.ink2,
-    textAlign: 'center',
-    marginBottom: 18,
-  },
-  cta: {
-    backgroundColor: me.brand,
-    borderRadius: 12,
-    paddingVertical: 12,
-    paddingHorizontal: 18,
-    alignSelf: 'stretch',
-    alignItems: 'center',
-  },
-  ctaText: {
-    color: me.onBrand,
-    fontSize: 14,
-    fontWeight: '700',
-  },
-});
-
-// 2026-05-24 audit-26 P2: "Search this area" pill styles kept local
-// to this file so we don't disturb the wider explore-map style export.
-const searchAreaStyles = StyleSheet.create({
-  wrapper: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    alignItems: 'center',
-  },
-  pill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    backgroundColor: me.ink,
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: 999,
-    ...me.shadow.card,
-  },
-  label: {
-    color: me.onBrand,
-    fontSize: 13,
-    fontWeight: '600',
-  },
-});
-
-// 2026-05-26 audit-58 P2: retry banner styled as a tappable error pill.
-// Sits at the same vertical zone as the "Search this area" pill but
-// uses the error palette so it doesn't read as a normal control.
-const errorBannerStyles = StyleSheet.create({
-  wrapper: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    alignItems: 'center',
-    paddingHorizontal: 16,
-  },
-  pill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    backgroundColor: me.errBg,
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: 999,
-    maxWidth: '90%',
-    ...me.shadow.card,
-  },
-  label: {
-    color: me.errFg,
-    fontSize: 13,
-    fontWeight: '600',
-    flexShrink: 1,
-  },
-});
-
-// Loading dots animation
-const LoadingDots: React.FC = () => {
-  const dot1 = useRef(new Animated.Value(0.3)).current;
-  const dot2 = useRef(new Animated.Value(0.3)).current;
-  const dot3 = useRef(new Animated.Value(0.3)).current;
-
-  useEffect(() => {
-    const animate = (dot: Animated.Value, delay: number) =>
-      Animated.loop(
-        Animated.sequence([
-          Animated.delay(delay),
-          Animated.timing(dot, {
-            toValue: 1,
-            duration: 300,
-            easing: Easing.ease,
-            useNativeDriver: true,
-          }),
-          Animated.timing(dot, {
-            toValue: 0.3,
-            duration: 300,
-            easing: Easing.ease,
-            useNativeDriver: true,
-          }),
-        ])
-      );
-    animate(dot1, 0).start();
-    animate(dot2, 150).start();
-    animate(dot3, 300).start();
-  }, [dot1, dot2, dot3]);
-
-  return (
-    <View style={styles.loadingDots}>
-      {[dot1, dot2, dot3].map((dot, i) => (
-        <Animated.View key={i} style={[styles.dot, { opacity: dot }]} />
-      ))}
-    </View>
-  );
-};
-
-// ── Helpers ──────────────────────────────────────────────────────────────────
-// 2026-05-27 audit-72 P3: previously `new Date('').getTime()` returned
-// NaN and propagated through the math as "NaNd ago" on the job card.
-// The API type allows created_at: string | null, the mapper converts
-// null to '', and homeowner posts before the DB column had a NOT NULL
-// default may still surface this way. Fall back to a friendly label
-// for any empty/invalid value.
-function timeAgo(dateStr: string | null | undefined): string {
-  if (!dateStr) return 'Recently posted';
-  const parsed = new Date(dateStr).getTime();
-  if (!Number.isFinite(parsed)) return 'Recently posted';
-  const diff = Date.now() - parsed;
-  if (diff < 0) return 'Recently posted';
-  const mins = Math.floor(diff / 60000);
-  if (mins < 60) return `${mins}m ago`;
-  const hours = Math.floor(mins / 60);
-  if (hours < 24) return `${hours}h ago`;
-  const days = Math.floor(hours / 24);
-  // 2026-07-20 redesign: a raw "123d ago" read as "dead job" and actively
-  // discouraged bids on listings that are still open. Past STALE_AFTER_DAYS
-  // we state the thing that actually matters to a contractor — it's still
-  // open — instead of an alarming day count. Recent jobs keep the precise
-  // age, which is genuinely useful.
-  if (days > STALE_AFTER_DAYS) return 'Still open';
-  return `${days}d ago`;
+const zoneName = (area: CoverageArea) =>
+  area.name || (area.isPrimary ? 'Primary area' : 'Service area');
+function areaRegion(area: CoverageArea): MapRegion {
+  const span = Math.max(0.05, (area.radiusKm * 2.35) / 111.32);
+  return {
+    latitude: area.centerLatitude,
+    longitude: area.centerLongitude,
+    latitudeDelta: span,
+    longitudeDelta:
+      span / Math.max(0.2, Math.cos((area.centerLatitude * Math.PI) / 180)),
+  };
 }
-
-/** Beyond this age the exact day count stops being useful and starts hurting. */
-const STALE_AFTER_DAYS = 30;
-
-/** Max jobs before the page-dot row degrades to a "N of M" counter. */
-const DOT_LIMIT = 10;
-
-// Urgency → left stripe colour, mirroring the web DiscoverJobCard so both
-// platforms encode severity in form, not just words. Unknown/absent urgency
-// gets no stripe rather than a misleading one.
-const URGENCY_STRIPE: Record<string, string> = {
-  emergency: me.errFg,
-  urgent: me.errFg,
-  high: me.errFg,
-  medium: me.warnFg,
-  low: me.okFg,
-};
-
-/**
- * Compact match ring — the mobile counterpart of the web DiscoverJobCard's
- * MatchRing, using the same ≥80 / ≥60 colour thresholds so a given score
- * reads identically on both platforms.
- */
-const MatchRing: React.FC<{ score: number }> = ({ score }) => {
-  const size = 34;
-  const r = 13;
-  const circ = 2 * Math.PI * r;
-  const fill = (Math.min(Math.max(score, 0), 100) / 100) * circ;
-  const color = score >= 80 ? me.okFg : score >= 60 ? me.warnFg : me.ink4;
-  return (
-    <View
-      style={styles.matchRing}
-      accessibilityLabel={`${score} percent match`}
-    >
-      <Svg width={size} height={size}>
-        <SvgCircle
-          cx={size / 2}
-          cy={size / 2}
-          r={r}
-          stroke={me.line2}
-          strokeWidth={3}
-          fill='none'
-        />
-        <SvgCircle
-          cx={size / 2}
-          cy={size / 2}
-          r={r}
-          stroke={color}
-          strokeWidth={3}
-          fill='none'
-          strokeDasharray={`${fill} ${circ - fill}`}
-          strokeLinecap='round'
-          transform={`rotate(-90 ${size / 2} ${size / 2})`}
-        />
-      </Svg>
-      <Text style={[styles.matchRingText, { color }]}>{score}</Text>
-    </View>
-  );
-};
-
-// ── Carousel Card ────────────────────────────────────────────────────────────
-// 2026-07-20 redesign (user-approved mockup): photo-first card — posting
-// photo on top with the budget on a dark scrim, urgency badge, "1/N"
-// photo chip — and the WHOLE card body opens the job detail (previously
-// only the small Details button did; tapping the body just re-selected
-// the already-selected job, a near no-op that read as broken). Quick
-// Bid / Details remain as inner buttons that stop propagation.
-const CarouselCard: React.FC<{
-  job: JobMapItem;
-  isSelected: boolean;
-  onPress: () => void;
-  onBid: () => void;
-  onDetails: () => void;
-}> = ({ job, isSelected, onPress, onBid, onDetails }) => {
-  const [brokenPhoto, setBrokenPhoto] = useState<string | null>(null);
-  const amt = job.budget_max ?? job.budget_min ?? job.budget;
-  const budgetText =
-    job.budget_min && job.budget_max && job.budget_max !== job.budget_min
-      ? formatCurrencyRange(job.budget_min, job.budget_max)
-      : amt
-        ? formatCurrency(amt)
-        : 'Budget to discuss';
-  // Null-safe toLowerCase: a job row with category=NULL would crash the
-  // whole map (TypeError propagates up FlatList into MapView) — which
-  // is one candidate cause of the user-reported "every time I click
-  // Find Jobs the app crashes".
-  const catKey = (job.category ?? 'general').toLowerCase();
-  const catMarker = CATEGORY_MARKERS[catKey] ??
-    CATEGORY_MARKERS.general ?? { icon: 'construct' as const, bg: '#6B7280' };
-  // Stripe last in the style array so it survives the selected state's
-  // all-sides borderColor.
-  const stripe = URGENCY_STRIPE[(job.urgency ?? '').toLowerCase()];
-  const isUrgent = job.urgency === 'emergency' || job.urgency === 'urgent';
-
-  return (
-    <Pressable
-      style={[
-        styles.carouselCard,
-        isSelected && styles.carouselCardSelected,
-        stripe ? { borderLeftWidth: 4, borderLeftColor: stripe } : null,
-      ]}
-      onPress={onPress}
-      accessibilityRole='button'
-      accessibilityLabel={`Open details for ${job.title}`}
-    >
-      <View>
-        {job.photoUrl && brokenPhoto !== job.photoUrl ? (
-          <Image
-            source={{ uri: job.photoUrl }}
-            onError={() => setBrokenPhoto(job.photoUrl ?? null)}
-            style={styles.carouselPhoto}
-            resizeMode='cover'
-          />
-        ) : (
-          // Photo-less jobs keep the same header height with the
-          // category icon on its tinted colour, so cards don't jump
-          // between two layouts as the contractor swipes.
-          <View
-            style={[
-              styles.carouselPhotoPlaceholder,
-              { backgroundColor: '#104d43', overflow: 'hidden' },
-            ]}
-          >
-            {[0, 1, 2, 3].map((n) => (
-              <View
-                key={n}
-                style={{
-                  position: 'absolute',
-                  width: 120 + n * 36,
-                  height: 120 + n * 36,
-                  borderRadius: 60 + n * 18,
-                  right: 3 - n * 18,
-                  top: -23 - n * 18,
-                  borderWidth: 1,
-                  borderColor: '#487e70',
-                }}
-              />
-            ))}
-            <View
-              style={{
-                position: 'absolute',
-                top: 12,
-                right: 38,
-                width: 50,
-                height: 50,
-                alignItems: 'center',
-                justifyContent: 'center',
-                borderRadius: 25,
-                backgroundColor: '#D5F4DA',
-              }}
-            >
-              <Ionicons name={catMarker.icon} size={26} color='#105849' />
-            </View>
-            <Text
-              numberOfLines={1}
-              style={{
-                position: 'absolute',
-                top: 24,
-                left: 16,
-                right: 108,
-                fontSize: 18,
-                fontWeight: '700',
-                textTransform: 'capitalize',
-                color: me.onBrand,
-              }}
-            >
-              {catKey.replace(/_/g, ' ')}
-            </Text>
-          </View>
-        )}
-        {job.photoUrl && brokenPhoto !== job.photoUrl && job.photoCount > 1 && (
-          <View style={styles.carouselPhotoCountChip}>
-            <Ionicons name='images' size={10} color={me.ink} />
-            <Text style={styles.carouselPhotoCountText}>
-              1/{job.photoCount}
-            </Text>
-          </View>
-        )}
-        <View style={styles.carouselPhotoScrim}>
-          <Text style={styles.carouselScrimBudget}>{budgetText}</Text>
-          {isUrgent && (
-            <View
-              style={[
-                styles.carouselUrgencyBadge,
-                { backgroundColor: me.errFg },
-              ]}
-            >
-              <Text style={styles.carouselUrgencyBadgeText}>Urgent</Text>
-            </View>
-          )}
-        </View>
-      </View>
-      <View style={styles.carouselBody}>
-        <View style={styles.carouselCardHeader}>
-          <Text style={styles.carouselTitle} numberOfLines={1}>
-            {job.title}
-          </Text>
-          {job.matchScore != null && <MatchRing score={job.matchScore} />}
-        </View>
-        <View style={styles.carouselMetaRow}>
-          <Text style={styles.carouselMeta}>
-            {/* job.distance is km (as stored/queried); the UI speaks miles. */}
-            {formatMilesFromKm(job.distance)} · {timeAgo(job.created_at)}
-          </Text>
-          {job.hasAiAssessment && (
-            <View style={styles.carouselAiPill}>
-              <Ionicons name='sparkles' size={10} color={me.infoFg} />
-              <Text style={styles.carouselAiText}>AI</Text>
-            </View>
-          )}
-        </View>
-        <View style={styles.carouselActions}>
-          <TouchableOpacity
-            style={styles.carouselBidBtn}
-            accessibilityRole='button'
-            onPress={(e) => {
-              e.stopPropagation();
-              onBid();
-            }}
-            activeOpacity={0.7}
-          >
-            <Ionicons name='flash' size={13} color={me.onBrand} />
-            <Text style={styles.carouselBidText}>Quick Bid</Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={styles.carouselDetailsBtn}
-            accessibilityRole='button'
-            onPress={(e) => {
-              e.stopPropagation();
-              onDetails();
-            }}
-            activeOpacity={0.7}
-          >
-            <Text style={styles.carouselDetailsText}>Details</Text>
-            <Ionicons name='arrow-forward' size={12} color={me.ink} />
-          </TouchableOpacity>
-        </View>
-      </View>
-    </Pressable>
-  );
-};
-
-interface ExploreMapScreenProps {
-  returnToDiscovery?: boolean;
-  onBackToList?: () => void;
-}
-
-export const ExploreMapScreen: React.FC<ExploreMapScreenProps> = ({
+export function ExploreMapScreen({
   onBackToList,
   returnToDiscovery = false,
-}) => {
-  const insets = useSafeAreaInsets();
-  const viewModel = useExploreMapViewModel();
-  const [filtersOpen, setFiltersOpen] = useState(false);
-  const [listRequested, setListRequested] = useState(false);
-  const [headerHeight, setHeaderHeight] = useState(insets.top + 120);
-  const [carouselHeight, setCarouselHeight] = useState(236);
-  const [emptyCardHeight, setEmptyCardHeight] = useState(224);
-  const resultsReady =
-    viewModel.regionResolved &&
-    !viewModel.loading &&
-    !viewModel.verificationRequired &&
-    !viewModel.errorMessage;
-  const showEmptyCard = resultsReady && viewModel.jobs.length === 0;
-  const controlsBottom =
-    insets.bottom +
-    (viewModel.jobs.length > 0
-      ? carouselHeight + 24
-      : showEmptyCard
-        ? emptyCardHeight + 40
-        : 24);
+}: {
+  returnToDiscovery?: boolean;
+  onBackToList?: () => void;
+}) {
+  const vm = useExploreMapViewModel();
   const navigation =
     useNavigation<NativeStackNavigationProp<JobsStackParamList>>();
-  const mapRef = useRef<MapView>(null);
-  const carouselRef = useRef<FlatList<JobMapItem>>(null);
-  // 2026-05-27 audit-79 P2: read both the JS env var AND the
-  // build-time `extra.androidGoogleMapsConfigured` flag so the JS
-  // guard agrees with the native AndroidManifest (an EAS build
-  // configured with only the non-public GOOGLE_MAPS_API_KEY secret
-  // had a valid Maps key in the manifest but the runtime fell back
-  // to "Map unavailable").
-  const mapEnabled = stagingStreets || shouldRenderNativeMapUtil();
+  const insets = useSafeAreaInsets();
+  const { width, height, fontScale, scale = 1 } = useWindowDimensions();
+  // Google Maps snapshots custom markers before layout on some Android devices.
+  // Keep this first bitmap inside its 100 physical pixel fallback canvas.
+  const pinSide = Math.min(38, Math.floor(98 / scale));
+  const firstFrame = useRef(true);
+  const mapEnabled = stagingStreets || shouldRenderNativeMap();
   const streets = useRef<StreetHandle>(null);
-  const focusMap = useCallback(
-    (region: Bounds) => {
-      mapRef.current?.animateToRegion(region, 300);
-      if (streets.current) {
-        streets.current.focus(region);
-        viewModel.handleRegionChange(region);
-      }
-    },
-    [viewModel.handleRegionChange]
+  const areas = useCoverageAreas(mapEnabled);
+  const map = useRef<MapView>(null);
+  const carousel = useRef<FlatList<JobMapItem>>(null);
+  const [collapsed, setCollapsed] = useState(false);
+  // Choose the initial presentation once. A keyboard resize must not
+  // reparent the focused search field or take the user out of the map.
+  const [list, setList] = useState(
+    !mapEnabled || height < 540 || fontScale > 1.5
   );
-  // A new GPS fix supersedes a manual pan, even at the same coordinates.
-  const previousLocation = useRef(viewModel.userLocation);
+  const [filters, setFilters] = useState(defaults);
+  const [filterOpen, setFilterOpen] = useState(false);
+  const [frame, setFrame] = useState({ width, height: height * 0.6 });
+  const [viewport, setViewport] = useState<MapRegion | null>(null);
+  const cameraTarget = useRef<MapRegion | null>(null);
+  const [zoneId, setZoneId] = useState<string | null>(null);
+  const zone = areas.findIndex((a) => a.id === zoneId);
+  const selectedArea = areas[zone];
+  const [tilesReady, setTilesReady] = useState(false);
+  const [slowMap, setSlowMap] = useState(false);
+  const showList = list || !mapEnabled;
+  const blocked = vm.verificationRequired && !vm.loading;
+  const resultsReady =
+    vm.regionResolved &&
+    !vm.loading &&
+    !vm.verificationRequired &&
+    !vm.errorMessage;
   useEffect(() => {
-    if (
-      viewModel.userLocation &&
-      previousLocation.current !== viewModel.userLocation
-    ) {
-      streets.current?.focus({
-        ...viewModel.region,
-        ...viewModel.userLocation,
-      });
-    }
-    previousLocation.current = viewModel.userLocation;
-  }, [viewModel.userLocation, viewModel.region]);
-  const listMode = listRequested || !mapEnabled;
-
-  // 2026-07-17: draw the contractor's configured coverage on the map
-  // and, when neither saved profile coords nor GPS resolved a
-  // viewport, fall back to their primary service area instead of the
-  // generic London default. Decorative + best-effort.
-  const coverageAreas = useCoverageAreas(mapEnabled);
-  const coverageViewportApplied = useRef(false);
-  useEffect(() => {
-    const primary = coverageAreas[0];
-    if (
-      coverageViewportApplied.current ||
-      viewModel.userLocation !== null ||
-      !primary ||
-      !viewModel.regionResolved
-    ) {
+    if (showList || blocked || !vm.regionResolved) {
+      setTilesReady(false);
+      setSlowMap(false);
       return;
     }
-    coverageViewportApplied.current = true;
-    focusMap({
-      latitude: primary.centerLatitude,
-      longitude: primary.centerLongitude,
-      // Frame the whole coverage circle: delta ≈ diameter in degrees
-      // with ~30% margin.
-      latitudeDelta: Math.max((primary.radiusKm * 2.6) / 111.32, 0.05),
-      longitudeDelta: Math.max((primary.radiusKm * 2.6) / 111.32, 0.05),
-    });
-  }, [
-    coverageAreas,
-    viewModel.userLocation,
-    viewModel.regionResolved,
-    focusMap,
-  ]);
+    if (tilesReady) return;
+    const timeout = setTimeout(() => setSlowMap(true), 10000);
+    return () => clearTimeout(timeout);
+  }, [showList, blocked, vm.regionResolved, tilesReady]);
 
-  // 2026-05-24 audit-38 P2: refetch jobs every time the map regains
-  // focus. Previously, after a contractor submitted a bid from
-  // BidSubmissionScreen and tapped goBack, the map's local state
-  // still showed the just-bid job — /api/jobs/discover already
-  // excludes own-bid jobs server-side, so a fresh fetch resolves
-  // it cleanly. This also covers the cases of returning from
-  // JobDetails after acceptance/cancellation, navigating away to
-  // another tab and back, etc.
-  //
-  // 2026-05-26 audit-49 P0: the dep array was [viewModel] — the view
-  // model object is a fresh reference on every render (the hook
-  // returns a new object literal). refreshJobs toggles `loading`
-  // which re-renders, which produces a new viewModel reference,
-  // which fires useFocusEffect again. That hammered /api/jobs/discover
-  // in a tight loop and produced the "Find a Job crashed" reports.
-  // Depend on the stable callback instead — refreshJobs is memoized
-  // inside the view model. Stash it in a ref so the effect closure
-  // doesn't recapture each render.
-  const refreshJobsRef = useRef(viewModel.refreshJobs);
-  refreshJobsRef.current = viewModel.refreshJobs;
+  const drag = React.useMemo(
+    () =>
+      PanResponder.create({
+        onMoveShouldSetPanResponder: (_, g) =>
+          Math.abs(g.dy) > 9 && Math.abs(g.dy) > Math.abs(g.dx),
+        onPanResponderRelease: (_, g) => {
+          if (g.dy > 24) setCollapsed(true);
+          if (g.dy < -24) setCollapsed(false);
+        },
+      }),
+    []
+  );
+  const availableJobs = selectedArea
+    ? vm.jobs.filter((job) => coverageFor(job, [selectedArea]))
+    : vm.jobs;
+  const jobs = orderJobs(
+    availableJobs,
+    filters.order,
+    filters.urgent,
+    filters.priced
+  );
+  const active = Math.max(
+    0,
+    jobs.findIndex((j) => j.id === vm.selectedJob?.id)
+  );
+  const current = jobs[active];
+  const grouped = stagingStreets
+    ? []
+    : pinGroups(
+        jobs,
+        viewport ?? vm.region,
+        frame.width,
+        frame.height,
+        current?.id
+      );
+  const filterCount =
+    Number(filters.urgent) +
+    Number(filters.priced) +
+    Number(filters.order !== 'Nearest');
+  const count =
+    selectedArea || filters.priced || filters.urgent
+      ? jobs.length
+      : vm.jobCount;
+
+  const trade = CATEGORIES.find((c) => c.id === vm.selectedCategory)?.name;
+  const label = vm.selectedCategory && trade ? trade : 'All trades';
+  const source = vm.userLocation
+    ? vm.locationGranted
+      ? 'From your location'
+      : 'From your base'
+    : 'From search centre';
+  const refresh = useRef(vm.refreshJobs);
+  refresh.current = vm.refreshJobs;
   useFocusEffect(
     useCallback(() => {
-      refreshJobsRef.current();
+      refresh.current();
     }, [])
   );
-
-  const handleCarouselScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
-    const index = Math.round(e.nativeEvent.contentOffset.x / (CARD_WIDTH + 12));
-    const job = viewModel.jobs[index];
-    if (job && job.id !== viewModel.selectedJob?.id) {
-      viewModel.handleJobSelect(job);
-      // Finiteness guard: lat/lng arrive from a NUMERIC column and have
-      // historically come back as strings — passing one of those to
-      // animateToRegion crashes the native MapView module on Android.
-      if (Number.isFinite(job.latitude) && Number.isFinite(job.longitude)) {
-        focusMap({
-          latitude: job.latitude,
-          longitude: job.longitude,
-          latitudeDelta: 0.02,
-          longitudeDelta: 0.02,
-        });
-      }
+  const showRegion = useCallback((next: MapRegion) => {
+    cameraTarget.current = next;
+    setViewport(next);
+    map.current?.animateToRegion(next, 300);
+    streets.current?.focus(next);
+  }, []);
+  useEffect(() => {
+    if (
+      !firstFrame.current ||
+      !tilesReady ||
+      vm.loading ||
+      showList ||
+      !vm.regionResolved ||
+      !current
+    )
+      return;
+    firstFrame.current = false;
+    if (stagingStreets && jobs.length > 1 && !vm.hasPanned && !selectedArea) {
+      fitResults();
+      return;
+    }
+    if (vm.hasPanned || selectedArea || jobs.length !== 1 || !vm.userLocation)
+      return;
+    const dy = Math.abs(current.latitude - vm.userLocation.latitude);
+    const dx = Math.abs(current.longitude - vm.userLocation.longitude);
+    const span = Math.max(0.022, dy * 2.8, dx * 2.8);
+    if (!Number.isFinite(span) || span >= vm.region.latitudeDelta) return;
+    showRegion({
+      latitude: (current.latitude + vm.userLocation.latitude) / 2,
+      longitude: (current.longitude + vm.userLocation.longitude) / 2,
+      latitudeDelta: span,
+      longitudeDelta: span,
+    });
+  }, [
+    tilesReady,
+    vm.loading,
+    vm.regionResolved,
+    vm.hasPanned,
+    vm.userLocation,
+    vm.region.latitudeDelta,
+    showList,
+    current,
+    selectedArea,
+    jobs.length,
+    showRegion,
+  ]);
+  const fitResults = () => {
+    const valid = jobs.filter(
+      (j) => Number.isFinite(j.latitude) && Number.isFinite(j.longitude)
+    );
+    if (!valid.length) return;
+    const lats = valid.map((j) => j.latitude),
+      lngs = valid.map((j) => j.longitude);
+    const north = Math.max(...lats),
+      south = Math.min(...lats),
+      east = Math.max(...lngs),
+      west = Math.min(...lngs);
+    showRegion({
+      latitude: (north + south) / 2,
+      longitude: (east + west) / 2,
+      latitudeDelta: Math.max(0.022, (north - south) * 1.8),
+      longitudeDelta: Math.max(0.022, (east - west) * 1.65),
+    });
+  };
+  const showArea = (index: number) => {
+    const area = areas[index];
+    if (!area) return;
+    setZoneId(area.id);
+    setCollapsed(false);
+    const next = areaRegion(area);
+    showRegion(next);
+    vm.searchInRegion({ ...next, coverageRadiusKm: area.radiusKm });
+  };
+  const leaveCoverage = () => {
+    setZoneId(null);
+    const origin =
+      vm.userLocation ??
+      (selectedArea && {
+        latitude: selectedArea.centerLatitude,
+        longitude: selectedArea.centerLongitude,
+      });
+    const next = {
+      latitude: origin?.latitude ?? vm.region.latitude,
+      longitude: origin?.longitude ?? vm.region.longitude,
+      latitudeDelta: 0.15,
+      longitudeDelta: 0.15,
+    };
+    showRegion(next);
+    vm.searchInRegion(next);
+  };
+  // Refresh a saved zone after edits. Do not retain a stale radius if the
+  // contractor disables a zone on the service areas screen.
+  useEffect(() => {
+    if (!zoneId) return;
+    if (!selectedArea) leaveCoverage();
+    else if (
+      vm.searchRadiusKm !== selectedArea.radiusKm ||
+      vm.region.latitude !== selectedArea.centerLatitude ||
+      vm.region.longitude !== selectedArea.centerLongitude
+    )
+      showArea(zone);
+  }, [areas]);
+  const applied = useRef(false);
+  useEffect(() => {
+    if (
+      vm.regionResolved &&
+      !vm.userLocation &&
+      areas.length &&
+      !applied.current &&
+      !vm.hasPanned
+    ) {
+      applied.current = true;
+      showArea(0);
+    }
+  }, [areas, vm.regionResolved, vm.userLocation]);
+  useEffect(() => {
+    if (vm.locationGranted && vm.userLocation) {
+      setZoneId(null);
+      showRegion(vm.region);
+    }
+  }, [vm.userLocation, vm.locationGranted, showRegion]);
+  useEffect(() => {
+    if (!list && current)
+      carousel.current?.scrollToOffset({
+        offset: active * width,
+        animated: false,
+      });
+  }, [list, active, width, current?.id]);
+  const select = (job: JobMapItem, zoom = false) => {
+    firstFrame.current = false;
+    setCollapsed(false);
+    vm.handleJobSelect(job);
+    if (Number.isFinite(job.latitude) && Number.isFinite(job.longitude)) {
+      const prev = viewport ?? vm.region;
+      showRegion({
+        latitude: job.latitude,
+        longitude: job.longitude,
+        latitudeDelta: zoom
+          ? Math.max(0.003, prev.latitudeDelta / 2)
+          : prev.latitudeDelta,
+        longitudeDelta: zoom
+          ? Math.max(0.003, prev.longitudeDelta / 2)
+          : prev.longitudeDelta,
+      });
     }
   };
-
-  // 2026-05-23 audit: ExploreMapScreen is mounted in two places —
-  // (a) as a JobsStack screen reached from the Jobs tab, and
-  // (b) inline inside the contractor AddTab via AddActionScreen.
-  // The previous `navigation.navigate('JobDetails'/'BidSubmission')`
-  // calls only resolved in case (a). From the AddTab context they
-  // were no-ops (the route names don't exist on the tab navigator),
-  // so contractors using "Find Jobs" couldn't open Details or
-  // Quick Bid. goToTab() traverses parents to find JobsTab, then
-  // pushes the nested screen — works from both mount sites.
-  const handleViewDetails = (jobId: string) => {
-    viewModel.handleJobSelect(null);
+  const openJob = (job: JobMapItem, screen: 'JobDetails' | 'BidSubmission') => {
+    vm.handleJobSelect(returnToDiscovery ? job : null);
     goToTab(navigation, 'JobsTab', {
-      screen: 'JobDetails',
-      params: { jobId, ...(returnToDiscovery ? { returnToDiscovery } : {}) },
+      screen,
+      params: {
+        jobId: job.id,
+        ...(returnToDiscovery ? { returnToDiscovery } : {}),
+      },
     });
   };
-
-  const handleBidNow = (jobId: string) => {
-    viewModel.handleJobSelect(null);
-    goToTab(navigation, 'JobsTab', {
-      screen: 'BidSubmission',
-      params: { jobId, ...(returnToDiscovery ? { returnToDiscovery } : {}) },
-    });
+  const card = (job: JobMapItem) => {
+    const area = coverageFor(job, areas);
+    return (
+      <OpportunityCard
+        job={job}
+        distanceOrigin={source}
+        coverage={area ? zoneName(area) : areas.length ? null : undefined}
+        onDetails={() => openJob(job, 'JobDetails')}
+        onBid={() => openJob(job, 'BidSubmission')}
+        onShow={
+          list && mapEnabled
+            ? () => {
+                select(job);
+                setList(false);
+              }
+            : undefined
+        }
+      />
+    );
   };
+  const reset = () => {
+    setFilters(defaults);
+    vm.handleSearch('');
+    vm.handleCategorySelect(null);
+  };
+  const busy = vm.loading;
 
-  const categorySubtitle = viewModel.selectedCategory
-    ? viewModel.selectedCategory.charAt(0).toUpperCase() +
-      viewModel.selectedCategory.slice(1)
-    : 'All trades';
-
-  // Index the page indicator highlights. No selection yet = first card
-  // (the carousel rests at offset 0). findIndex can return -1 briefly
-  // after a refetch replaces the array — clamp so the indicator never
-  // vanishes mid-swap.
-  const activeJobIndex = Math.max(
-    0,
-    viewModel.selectedJob
-      ? viewModel.jobs.findIndex((j) => j.id === viewModel.selectedJob?.id)
-      : 0
-  );
-
-  return (
-    <View style={styles.container}>
-      <StatusBar barStyle='dark-content' />
-
-      {/* FULL-BLEED MAP — fills entire screen */}
-      {!listMode ? (
-        viewModel.regionResolved && stagingStreets ? (
-          <View
-            style={[
-              StyleSheet.absoluteFill,
-              { top: headerHeight, bottom: controlsBottom - 16 },
-            ]}
+  const hasResults = !!current && !blocked && !vm.errorMessage;
+  const header = (
+    <View
+      testID={resultsReady ? 'discovery-results-ready' : undefined}
+      accessibilityElementsHidden={vm.verificationRequired}
+      importantForAccessibility={
+        vm.verificationRequired ? 'no-hide-descendants' : 'auto'
+      }
+      style={[!showList && s.header, { paddingTop: 8 }]}
+      pointerEvents='box-none'
+    >
+      <View style={s.search}>
+        {onBackToList || navigation.canGoBack() ? (
+          <Pressable
+            style={s.icon}
+            accessibilityRole='button'
+            accessibilityLabel={onBackToList ? 'Back to list' : 'Go back'}
+            onPress={onBackToList ?? (() => navigation.goBack())}
           >
+            <Ionicons name='arrow-back' color={me.ink} size={22} />
+          </Pressable>
+        ) : (
+          <View style={s.icon}>
+            <Ionicons name='search' color={me.ink} size={21} />
+          </View>
+        )}
+        <TextInput
+          style={s.searchInput}
+          value={vm.searchQuery}
+          placeholder='Search jobs or trades'
+          placeholderTextColor={me.ink2}
+          onChangeText={(text) => {
+            setCollapsed(false);
+            vm.handleSearch(text);
+          }}
+          autoCorrect={false}
+          returnKeyType='search'
+          accessibilityLabel='Search jobs or trades'
+        />
+        {!!vm.searchQuery && (
+          <Pressable
+            accessibilityRole='button'
+            accessibilityLabel='Clear search'
+            style={s.icon}
+            onPress={() => vm.handleSearch('')}
+          >
+            <Ionicons name='close-circle' size={20} color={me.ink2} />
+          </Pressable>
+        )}
+        <Pressable
+          accessibilityRole='button'
+          accessibilityLabel='Open filters'
+          disabled={!resultsReady}
+          style={[s.icon, filterCount ? s.dark : { backgroundColor: me.bg2 }]}
+          onPress={() => {
+            Keyboard.dismiss();
+            setCollapsed(false);
+            vm.handleFilterPress();
+            setFilterOpen(true);
+          }}
+        >
+          <Ionicons
+            name='options-outline'
+            color={filterCount ? me.mint : me.ink}
+            size={22}
+          />
+        </Pressable>
+      </View>
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        keyboardShouldPersistTaps='handled'
+        contentContainerStyle={s.chips}
+      >
+        {showList && (
+          <Pressable
+            style={s.chip}
+            accessibilityRole='button'
+            accessibilityLabel='Find jobs near my location'
+            disabled={vm.locating}
+            onPress={vm.centerOnUser}
+          >
+            {vm.locating ? (
+              <ActivityIndicator color={me.brand} />
+            ) : (
+              <Ionicons name='navigate' size={16} color={me.brand} />
+            )}
+            <Text style={s.text}>Near me</Text>
+          </Pressable>
+        )}
+        {CATEGORIES.map((cat) => {
+          const picked = cat.id === vm.selectedCategory;
+          return (
+            <Pressable
+              key={cat.name}
+              style={[s.chip, picked && s.dark]}
+              hitSlop={2}
+              onPress={() => {
+                setCollapsed(false);
+                vm.handleCategorySelect(cat.id);
+              }}
+              accessibilityRole='button'
+              accessibilityState={{ selected: picked }}
+            >
+              <Ionicons
+                name={cat.icon}
+                size={16}
+                color={picked ? me.mint : me.brand}
+              />
+              <Text style={[s.text, picked && s.light]}>{cat.name}</Text>
+            </Pressable>
+          );
+        })}
+      </ScrollView>
+    </View>
+  );
+  if (blocked)
+    return (
+      <ScrollView
+        contentContainerStyle={[
+          s.center,
+          { flexGrow: 1, justifyContent: 'center', backgroundColor: me.bg },
+        ]}
+      >
+        <Ionicons name='shield-checkmark' size={50} color={me.brand} />
+        <Text style={s.title}>Finish verification to start bidding</Text>
+        <Text style={s.text}>
+          Check your verification status to see what’s needed before you can
+          view jobs and bid.
+        </Text>
+        <Pressable
+          style={[s.action, s.dark]}
+          accessibilityRole='button'
+          accessibilityLabel='Continue verification'
+          onPress={() =>
+            goToTab(navigation, 'ProfileTab', { screen: 'VerificationStatus' })
+          }
+        >
+          <Text style={[s.text, s.light]}>Continue verification</Text>
+        </Pressable>
+      </ScrollView>
+    );
+  return (
+    <View style={[s.root, { paddingTop: insets.top }]}>
+      <StatusBar barStyle='dark-content' />
+      {!showList ? (
+        <View
+          style={s.map}
+          testID='map-stage'
+          onLayout={(e) => setFrame(e.nativeEvent.layout)}
+        >
+          {vm.regionResolved && stagingStreets ? (
             <StagingStreetMap
               ref={streets}
-              region={viewModel.region}
-              base={viewModel.userLocation}
-              gps={viewModel.locationGranted}
-              zones={coverageAreas}
-              onMove={viewModel.handleRegionChange}
+              region={viewport ?? vm.region}
+              base={vm.userLocation}
+              gps={vm.locationGranted}
+              zones={areas}
+              selectedZone={zoneId}
+              onReady={() => setTilesReady(true)}
+              onMove={(next) => {
+                firstFrame.current = false;
+                setViewport(next);
+                vm.handleRegionChange(next);
+              }}
             >
-              {(position, visible, frame) => (
+              {(position, _bounds, size) => (
                 <StagingJobPins
-                  jobs={viewModel.jobs}
-                  activeIndex={activeJobIndex}
+                  jobs={jobs}
+                  activeIndex={active}
                   position={position}
-                  frame={frame}
+                  frame={size}
                   onSelect={(index, cluster) => {
-                    const job = viewModel.jobs[index];
-                    if (!job) return;
-                    viewModel.handleJobSelect(job);
-                    carouselRef.current?.scrollToOffset({
-                      offset: index * (CARD_WIDTH + 12),
-                      animated: true,
-                    });
-                    if (cluster) {
-                      const region = {
-                        latitude: job.latitude,
-                        longitude: job.longitude,
-                        latitudeDelta: Math.max(
-                          visible.latitudeDelta / 3,
-                          0.003
-                        ),
-                        longitudeDelta: Math.max(
-                          visible.longitudeDelta / 3,
-                          0.003
-                        ),
-                      };
-                      focusMap(region);
-                    }
+                    const job = jobs[index];
+                    if (job) select(job, cluster);
                   }}
                 />
               )}
             </StagingStreetMap>
-          </View>
-        ) : viewModel.regionResolved ? (
-          <MapView
-            ref={mapRef}
-            provider={MAP_PROVIDER}
-            style={StyleSheet.absoluteFill}
-            region={viewModel.region}
-            onRegionChangeComplete={viewModel.handleRegionChange}
-            onPress={() => viewModel.handleJobSelect(null)}
-            showsUserLocation={viewModel.locationGranted}
-            showsMyLocationButton={false}
-            userInterfaceStyle='light'
-            showsPointsOfInterest={false}
-          >
-            {/* Coverage overlay — the contractor's active service
-                areas (matches the notify-audience gating radius:
-                max_distance_km over radius_km). */}
-            {coverageAreas.map((area) => (
-              <Circle
-                key={area.id}
-                center={{
-                  latitude: area.centerLatitude,
-                  longitude: area.centerLongitude,
-                }}
-                radius={area.radiusKm * 1000}
-                strokeColor={me.brand}
-                strokeWidth={1}
-                fillColor={`${me.brand}14`}
-                zIndex={1}
-              />
-            ))}
-
-            {/* Contractor location pin */}
-            {viewModel.userLocation && (
-              <Marker
-                coordinate={viewModel.userLocation}
-                anchor={{ x: 0.5, y: 0.5 }}
-                zIndex={100}
-              >
-                <View style={styles.userMarker}>
-                  <View style={styles.userMarkerInner}>
-                    <Ionicons name='person' size={14} color='#FFFFFF' />
-                  </View>
-                  <Text style={styles.userMarkerLabel}>You</Text>
-                </View>
-              </Marker>
-            )}
-
-            {viewModel.jobs.map((job) => {
-              // Defensive guards — any of these can crash react-native-maps
-              // mid-render: null category → TypeError on toLowerCase(),
-              // NaN/undefined lat-lng → native Marker throws on coord parse.
-              // Skipping an invalid row is preferable to crashing the whole
-              // Find Jobs tab.
-              const lat =
-                typeof job.latitude === 'number' &&
-                Number.isFinite(job.latitude)
-                  ? job.latitude
-                  : null;
-              const lng =
-                typeof job.longitude === 'number' &&
-                Number.isFinite(job.longitude)
-                  ? job.longitude
-                  : null;
-              if (lat === null || lng === null) return null;
-              const isSelected = viewModel.selectedJob?.id === job.id;
-              const catKey = (job.category ?? 'general').toLowerCase();
-              const cat = CATEGORY_MARKERS[catKey] ??
-                CATEGORY_MARKERS.general ?? {
-                  icon: 'construct' as const,
-                  bg: '#6B7280',
-                };
-              // 2026-05-23 audit-14: live DB stores 'emergency' as the
-              // top-tier urgency (per the `jobs.urgency` CHECK constraint
-              // — same set used by the tenant-report fix in audit-13).
-              // The legacy 'urgent' string is gone from the data model.
-              // Accepting either keeps any in-flight legacy rows working
-              // while ensuring real emergency jobs get the pulse ring.
-              const isUrgent =
-                job.urgency === 'emergency' || job.urgency === 'urgent';
-
-              return (
-                <Marker
-                  key={job.id}
-                  coordinate={{ latitude: lat, longitude: lng }}
-                  onPress={() => {
-                    viewModel.handleJobSelect(job);
-                    const index = viewModel.jobs.findIndex(
-                      (j) => j.id === job.id
-                    );
-                    // 2026-05-26 audit-49 P1: scrollToIndex without
-                    // getItemLayout can throw when the target card hasn't
-                    // been measured yet. Wrap in try/catch and fall back
-                    // to scrollToOffset, which doesn't need layout info.
-                    // CARD_WIDTH + 12 mirrors the snapToInterval used on
-                    // the carousel FlatList, so the offset lands the
-                    // selected card in the same position.
-                    if (index >= 0 && carouselRef.current) {
-                      try {
-                        carouselRef.current.scrollToIndex({
-                          index,
-                          animated: true,
-                        });
-                      } catch {
-                        carouselRef.current.scrollToOffset({
-                          offset: index * (CARD_WIDTH + 12),
-                          animated: true,
-                        });
-                      }
-                    }
+          ) : vm.regionResolved ? (
+            <MapView
+              ref={map}
+              style={StyleSheet.absoluteFill}
+              provider={Platform.OS === 'android' ? PROVIDER_GOOGLE : undefined}
+              initialRegion={viewport ?? vm.region}
+              onMapLoaded={() => setTilesReady(true)}
+              onMapReady={() => {
+                if (Platform.OS !== 'android') setTilesReady(true);
+              }}
+              customMapStyle={daylightMap}
+              userInterfaceStyle='light'
+              showsPointsOfInterest={false}
+              showsBuildings={false}
+              showsUserLocation={vm.locationGranted}
+              showsMyLocationButton={false}
+              toolbarEnabled={false}
+              moveOnMarkerPress={false}
+              rotateEnabled={false}
+              pitchEnabled={false}
+              mapPadding={{
+                top: 110,
+                right: 0,
+                bottom: 12,
+                left: 0,
+              }}
+              onPanDrag={() => {
+                firstFrame.current = false;
+                cameraTarget.current = null;
+                Keyboard.dismiss();
+              }}
+              onRegionChangeComplete={(next, details) => {
+                setViewport(next);
+                const target = cameraTarget.current;
+                cameraTarget.current = null;
+                if (
+                  details?.isGesture === false ||
+                  (!details?.isGesture &&
+                    target &&
+                    Math.abs(next.latitude - target.latitude) <
+                      next.latitudeDelta * 0.03 &&
+                    Math.abs(next.longitude - target.longitude) <
+                      next.longitudeDelta * 0.03)
+                )
+                  return;
+                vm.handleRegionChange(next);
+              }}
+              onPress={() => Keyboard.dismiss()}
+            >
+              {areas.map((a) => (
+                <Circle
+                  key={a.id}
+                  center={{
+                    latitude: a.centerLatitude,
+                    longitude: a.centerLongitude,
                   }}
-                  anchor={{ x: 0.5, y: 1 }}
+                  radius={a.radiusKm * 1000}
+                  strokeWidth={a.id === zoneId ? 2.5 : 1.5}
+                  strokeColor={a.id === zoneId ? me.brand2 : me.brand}
+                  fillColor={
+                    a.id === zoneId
+                      ? 'rgba(24,151,108,0.12)'
+                      : 'rgba(24,151,108,0.04)'
+                  }
+                />
+              ))}
+              {vm.userLocation && !vm.locationGranted && (
+                <Marker
+                  coordinate={vm.userLocation}
+                  anchor={{ x: 0.5, y: 0 }}
+                  accessibilityLabel='Saved base'
                 >
-                  <View style={styles.markerWrapper}>
-                    {/* Outer ring when selected */}
-                    <View
-                      style={[
-                        styles.markerPin,
-                        { backgroundColor: isSelected ? '#FFFFFF' : cat.bg },
-                        isSelected && { borderColor: cat.bg, borderWidth: 3 },
-                      ]}
-                    >
-                      <Ionicons
-                        name={cat.icon}
-                        size={isSelected ? 18 : 16}
-                        color={isSelected ? cat.bg : me.onBrand}
-                      />
-                    </View>
-                    {/* Arrow */}
-                    <View
-                      style={[
-                        styles.markerArrow,
-                        { borderTopColor: isSelected ? '#FFFFFF' : cat.bg },
-                      ]}
-                    />
-                    {/* Urgent pulse dot */}
-                    {isUrgent && <View style={styles.urgentDot} />}
+                  <View collapsable={false} style={s.base}>
+                    <Ionicons name='home' size={12} color={me.surface} />
                   </View>
                 </Marker>
-              );
-            })}
-          </MapView>
-        ) : (
-          // Resolving the contractor's region (saved coords / GPS). Show a
-          // spinner instead of the London default flashing underneath.
-          <View style={styles.mapUnavailable} pointerEvents='none'>
-            <ActivityIndicator size='large' color={me.brand} />
-            <Text style={styles.mapUnavailableTitle}>
-              Finding jobs near you…
-            </Text>
-          </View>
-        )
-      ) : (
-        <View
-          style={[
-            StyleSheet.absoluteFill,
-            { backgroundColor: me.bg, paddingTop: headerHeight },
-          ]}
-        >
-          {!mapEnabled && (
-            <Text style={{ padding: 10, color: me.ink2, textAlign: 'center' }}>
-              Map unavailable
-            </Text>
-          )}
-          {viewModel.jobs.length > 0 && (
-            <FlatList
-              testID='discover-list'
-              data={viewModel.jobs}
-              keyExtractor={(job) => job.id}
-              contentContainerStyle={{
-                padding: 16,
-                paddingBottom: insets.bottom + 28,
-                gap: 18,
-                alignItems: 'center',
-              }}
-              renderItem={({ item }) => (
-                <CarouselCard
-                  job={item}
-                  isSelected={false}
-                  onPress={() => handleViewDetails(item.id)}
-                  onBid={() => handleBidNow(item.id)}
-                  onDetails={() => handleViewDetails(item.id)}
-                />
               )}
-            />
-          )}
-        </View>
-      )}
-
-      {/* ── FLOATING TOP BAR ─────────────────────────────────────────────── */}
-      <View
-        testID={resultsReady ? 'discovery-results-ready' : undefined}
-        accessibilityElementsHidden={viewModel.verificationRequired}
-        importantForAccessibility={
-          viewModel.verificationRequired ? 'no-hide-descendants' : 'auto'
-        }
-        onLayout={(e) => setHeaderHeight(e.nativeEvent.layout.height)}
-        style={[styles.topBar, { paddingTop: insets.top + 8 }]}
-      >
-        {/* Back + Search pill row. The back arrow only renders when it
-            can actually do something — as the contractor centre-tab
-            ROOT (AppNavigator AddTab) there is no onBackToList and
-            nothing to pop, so the arrow was permanently dead
-            (2026-07-31 back-button audit P1-3). */}
-        <View style={styles.searchRow}>
-          {(onBackToList || navigation.canGoBack()) && (
-            <TouchableOpacity
-              style={styles.backButton}
-              onPress={onBackToList || (() => navigation.goBack())}
-              accessibilityRole='button'
-              accessibilityLabel='Back to list'
-              hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
-            >
-              <Ionicons name='arrow-back' size={20} color={me.ink} />
-            </TouchableOpacity>
-          )}
-          <View style={styles.searchPill}>
-            <Ionicons name='compass-outline' size={22} color={me.brand} />
-            <View style={styles.searchTextWrap}>
-              <Text
-                testID='discover-heading'
-                style={styles.searchTitle}
-                numberOfLines={1}
-              >
-                {listMode ? 'Discover jobs' : 'Find work on the map'}
-              </Text>
-              <Text style={styles.searchSubtitle} numberOfLines={1}>
-                {viewModel.searchQuery || categorySubtitle} ·{' '}
-                {viewModel.jobCount} job
-                {viewModel.jobCount !== 1 ? 's' : ''}
-              </Text>
-            </View>
-            <TouchableOpacity
-              style={[
-                styles.filterBtn,
-                viewModel.searchQuery ? { backgroundColor: me.brand } : null,
-              ]}
-              onPress={() => {
-                viewModel.handleFilterPress();
-                setFiltersOpen(true);
-              }}
-              accessibilityRole='button'
-              accessibilityLabel='Open filters'
-            >
-              <Ionicons
-                name='options-outline'
-                size={20}
-                color={viewModel.searchQuery ? me.onBrand : me.ink}
-              />
-            </TouchableOpacity>
-          </View>
-          {mapEnabled && (
-            <TouchableOpacity
-              style={styles.backButton}
-              onPress={() => setListRequested((v) => !v)}
-              accessibilityRole='button'
-              accessibilityLabel={listMode ? 'Show job map' : 'Show job list'}
-            >
-              <Ionicons
-                name={listMode ? 'map-outline' : 'list-outline'}
-                size={23}
-                color={me.brand}
-              />
-            </TouchableOpacity>
-          )}
-        </View>
-
-        {/* Category pills — horizontal scroll */}
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.categoryScroll}
-          style={styles.categoryRow}
-        >
-          {listMode && (
-            <TouchableOpacity
-              accessibilityRole='button'
-              accessibilityLabel='Find jobs near my location'
-              style={emptyStateStyles.ctaButtonSecondary}
-              onPress={viewModel.centerOnUser}
-            >
-              <Ionicons name='navigate' size={16} color={me.brand} />
-              <Text style={emptyStateStyles.ctaTextSecondary}>Near me</Text>
-            </TouchableOpacity>
-          )}
-          {!listMode && coverageAreas[0] && (
-            <TouchableOpacity
-              accessibilityRole='button'
-              accessibilityLabel='Show saved service area on map'
-              style={emptyStateStyles.ctaButtonSecondary}
-              onPress={() => {
-                const area = coverageAreas[0];
-                if (!area) return;
-                const region = {
-                  latitude: area.centerLatitude,
-                  longitude: area.centerLongitude,
-                  latitudeDelta: Math.max((area.radiusKm * 2.6) / 111.32, 0.05),
-                  longitudeDelta: Math.max(
-                    (area.radiusKm * 2.6) / 111.32,
-                    0.05
-                  ),
-                };
-                if (!stagingStreets) viewModel.handleRegionChange(region);
-                focusMap(region);
-              }}
-            >
-              <Ionicons name='business-outline' size={16} color={me.brand} />
-              <Text style={emptyStateStyles.ctaTextSecondary}>My coverage</Text>
-            </TouchableOpacity>
-          )}
-          {CATEGORIES.map((cat) => {
-            const isActive = viewModel.selectedCategory === cat.id;
-            return (
-              <TouchableOpacity
-                key={cat.id ?? 'all'}
-                style={[
-                  styles.categoryPill,
-                  isActive && styles.categoryPillActive,
-                ]}
-                onPress={() => viewModel.handleCategorySelect(cat.id)}
-                accessibilityRole='button'
-                accessibilityState={{ selected: isActive }}
-              >
-                <Ionicons
-                  name={cat.icon}
-                  size={14}
-                  color={isActive ? me.onBrand : me.ink2}
-                />
-                <Text
-                  style={[
-                    styles.categoryPillText,
-                    isActive && styles.categoryPillTextActive,
-                  ]}
-                >
-                  {cat.name}
-                </Text>
-              </TouchableOpacity>
-            );
-          })}
-        </ScrollView>
-      </View>
-
-      {filtersOpen && !viewModel.verificationRequired && (
-        <DiscoveryFilters
-          query={viewModel.searchQuery}
-          category={viewModel.selectedCategory}
-          onClose={() => setFiltersOpen(false)}
-          onApply={(q, cat) => {
-            viewModel.handleSearch(q);
-            viewModel.handleCategorySelect(cat);
-            viewModel.handleJobSelect(null);
-            carouselRef.current?.scrollToOffset({ offset: 0, animated: false });
-            setFiltersOpen(false);
-          }}
-        />
-      )}
-      {/* ── MAP OVERLAYS ─────────────────────────────────────────────────── */}
-
-      {/* Loading dots */}
-      {viewModel.loading && (
-        <View style={styles.loadingOverlay}>
-          <LoadingDots />
-        </View>
-      )}
-
-      {/* 2026-05-27 audit-72 P1: pending contractor sees the
-          verification-blocked card instead of an empty marketplace.
-          The viewModel sets this flag when /api/jobs/discover returns
-          { jobs: [], code: 'CONTRACTOR_NOT_VERIFIED' }. CTA deep-links
-          to ProfileTab → VerificationStatus where the next step in
-          the verification flow lives. */}
-      {viewModel.verificationRequired && !viewModel.loading && (
-        <View style={verificationBlockedStyles.wrapper}>
-          <View style={verificationBlockedStyles.card}>
-            <View style={verificationBlockedStyles.iconWrap}>
-              <Ionicons name='shield-checkmark' size={28} color={me.brand} />
-            </View>
-            <Text style={verificationBlockedStyles.title}>
-              Finish verification to start bidding
-            </Text>
-            <Text style={verificationBlockedStyles.body}>
-              We&apos;re reviewing your credentials. Once your account is
-              verified, you&apos;ll see jobs near you here and can place bids.
-            </Text>
-            <TouchableOpacity
-              style={verificationBlockedStyles.cta}
-              onPress={() =>
-                goToTab(navigation, 'ProfileTab', {
-                  screen: 'VerificationStatus',
-                })
-              }
-              accessibilityRole='button'
-              accessibilityLabel='Continue verification'
-              activeOpacity={0.85}
-            >
-              <Text style={verificationBlockedStyles.ctaText}>
-                Continue verification
-              </Text>
-            </TouchableOpacity>
-          </View>
-        </View>
-      )}
-
-      {/* 2026-05-26 audit-58 P2: surface real /api/jobs/discover failures
-          instead of showing the same empty state as "no jobs in this
-          area". Tapping the banner re-fires the query. */}
-      {viewModel.errorMessage && !viewModel.loading && (
-        <View
-          style={[errorBannerStyles.wrapper, { bottom: insets.bottom + 68 }]}
-          pointerEvents='box-none'
-        >
-          <TouchableOpacity
-            style={errorBannerStyles.pill}
-            onPress={viewModel.refreshJobs}
-            accessibilityRole='button'
-            accessibilityLabel='Retry loading jobs'
-            activeOpacity={0.8}
-          >
-            <Ionicons name='alert-circle' size={14} color={me.errFg} />
-            <Text style={errorBannerStyles.label}>
-              {viewModel.errorMessage}
-            </Text>
-          </TouchableOpacity>
-        </View>
-      )}
-
-      {/* 2026-05-24 audit-26 P2: "Search this area" button. The
-          viewModel already tracks `hasPanned` (true once the
-          contractor has dragged the map away from the auto-loaded
-          region) and exposes `searchInRegion()` which re-queries the
-          job list using the current region centre + a derived radius.
-          Without a visible control nothing actually invoked it, so
-          panning the map silently kept showing stale-area results.
-          Anchored above the carousel + bottom pills so it never
-          overlaps. */}
-      {!listMode && viewModel.hasPanned && !viewModel.loading && (
-        <View
-          style={[
-            searchAreaStyles.wrapper,
-            {
-              // 260 (pills) + pill height + gap — the photo header made
-              // the card ~50px taller than the old text-only layout.
-              bottom: controlsBottom + 52,
-            },
-          ]}
-          pointerEvents='box-none'
-        >
-          <TouchableOpacity
-            style={searchAreaStyles.pill}
-            onPress={viewModel.searchInRegion}
-            accessibilityRole='button'
-            accessibilityLabel='Search this area'
-            activeOpacity={0.8}
-          >
-            <Ionicons name='refresh' size={14} color={me.onBrand} />
-            <Text style={searchAreaStyles.label}>Search this area</Text>
-          </TouchableOpacity>
-        </View>
-      )}
-
-      {!listMode && (
-        <>
-          {/* Job count pill — bottom left (raised above carousel) */}
-          <View
-            style={[
-              styles.jobCountPill,
-              {
-                bottom: controlsBottom,
-              },
-            ]}
-          >
-            <Text style={styles.jobCountText}>
-              {viewModel.jobCount} job{viewModel.jobCount !== 1 ? 's' : ''}
-            </Text>
-          </View>
-
-          {/* My location button (raised above carousel) */}
-          <TouchableOpacity
-            style={[
-              styles.locationButton,
-              {
-                bottom: controlsBottom,
-              },
-            ]}
-            accessibilityRole='button'
-            accessibilityLabel='Center on my location'
-            onPress={viewModel.centerOnUser}
-          >
-            <Ionicons name='navigate' size={20} color={me.brand} />
-          </TouchableOpacity>
-        </>
-      )}
-      {/* 2026-05-27 audit-77 P2: empty-state guidance card. Renders
-          only when we have a successful zero-result fetch — not for
-          loading, verification-blocked, or API-error states (those
-          have their own overlays). Live data has 4 posted jobs but
-          2 are 142km outside the 25km default radius — without this
-          card the contractor saw a blank map + "0 jobs" pill and
-          had to guess whether to zoom out / change category / move
-          the area. CTAs surface the three actionable next steps. */}
-      {!viewModel.loading &&
-        !viewModel.verificationRequired &&
-        !viewModel.errorMessage &&
-        viewModel.jobs.length === 0 && (
-          <View
-            testID='map-empty-card'
-            onLayout={(event) =>
-              setEmptyCardHeight(event.nativeEvent.layout.height)
-            }
-            style={[emptyStateStyles.wrapper, { bottom: insets.bottom + 24 }]}
-            pointerEvents='box-none'
-          >
-            <View style={emptyStateStyles.card}>
-              <Text style={emptyStateStyles.title}>
-                {viewModel.searchQuery
-                  ? 'No matching jobs'
-                  : 'No jobs in this area'}
-              </Text>
-              {!!viewModel.searchQuery && (
-                <TouchableOpacity
-                  onPress={() => viewModel.handleSearch('')}
-                  accessibilityRole='button'
-                  style={emptyStateStyles.ctaButtonSecondary}
-                >
-                  <Text style={emptyStateStyles.ctaTextSecondary}>
-                    Clear search
-                  </Text>
-                </TouchableOpacity>
-              )}
-              {/* 2026-05-27 audit-88 P2: be honest about the search
-                  radius. Without this, a contractor outside the visible
-                  radius reads "No jobs in this area" as "the app is
-                  broken" — when really we just stopped looking. Pan the
-                  map to widen the search.
-                  2026-07-20: the radius is stated in miles (the UI unit)
-                  and derived from DEFAULT_MATCH_RADIUS_KM rather than
-                  hardcoded, so the copy can't drift from the query. */}
-              <Text style={emptyStateStyles.body}>
-                {listMode
-                  ? 'Try another trade or clear your search.'
-                  : viewModel.selectedCategory
-                    ? `No matches within ~${formatMilesFromKm(viewModel.searchRadiusKm ?? DEFAULT_MATCH_RADIUS_KM)}. Clear the trade filter or move the map.`
-                    : `No matches within ~${formatMilesFromKm(viewModel.searchRadiusKm ?? DEFAULT_MATCH_RADIUS_KM)}. Move the map to search another area.`}
-              </Text>
-              <View style={emptyStateStyles.ctaRow}>
-                {viewModel.selectedCategory ? (
-                  <TouchableOpacity
-                    style={emptyStateStyles.ctaButton}
-                    onPress={() => viewModel.handleCategorySelect(null)}
-                    accessibilityRole='button'
-                    accessibilityLabel='Clear category filter'
-                    activeOpacity={0.85}
+              {grouped.map((group) => {
+                const job = group[0];
+                if (!job) return null;
+                const picked = current?.id === job.id;
+                const cat =
+                  CATEGORY_MARKERS[(job.category ?? 'general').toLowerCase()];
+                const cost = budget(job);
+                const display =
+                  group.length > 1
+                    ? group.length + ' jobs'
+                    : cost > 0
+                      ? '£' + Number(cost.toFixed(2)).toLocaleString('en-GB')
+                      : picked
+                        ? (job.category || 'General').replace(/_/g, ' ')
+                        : null;
+                return (
+                  <Marker
+                    key={
+                      Platform.OS === 'android'
+                        ? `${job.id}-${group.length}-${picked}-${urgent(job)}`
+                        : job.id
+                    }
+                    style={
+                      Platform.OS === 'android'
+                        ? { width: pinSide, height: pinSide }
+                        : undefined
+                    }
+                    coordinate={{
+                      latitude: job.latitude,
+                      longitude: job.longitude,
+                    }}
+                    anchor={{ x: 0.5, y: 1 }}
+                    zIndex={picked ? 10 : 3}
+                    accessibilityLabel={
+                      group.length > 1
+                        ? 'Explore ' + group.length + ' nearby jobs'
+                        : 'Select ' + job.title
+                    }
+                    onPress={() => {
+                      const members = jobs.filter((item) =>
+                        group.includes(item)
+                      );
+                      const next = picked
+                        ? (members[
+                            (members.indexOf(job) + 1) % members.length
+                          ] ?? job)
+                        : job;
+                      select(next, group.length > 1);
+                    }}
                   >
-                    <Ionicons
-                      name='close-circle'
-                      size={14}
-                      color={me.onBrand}
-                    />
-                    <Text style={emptyStateStyles.ctaText}>Clear category</Text>
-                  </TouchableOpacity>
-                ) : null}
-                <TouchableOpacity
-                  style={emptyStateStyles.ctaButtonSecondary}
-                  onPress={viewModel.refreshJobs}
-                  accessibilityRole='button'
-                  accessibilityLabel='Search this area again'
-                  activeOpacity={0.85}
-                >
-                  <Ionicons name='refresh' size={14} color={me.ink} />
-                  <Text style={emptyStateStyles.ctaTextSecondary}>
-                    Search again
-                  </Text>
-                </TouchableOpacity>
-              </View>
+                    {Platform.OS === 'android' ? (
+                      <View
+                        testID={'android-job-pin-' + job.id}
+                        collapsable={false}
+                        style={{
+                          width: pinSide,
+                          height: pinSide,
+                          alignItems: 'center',
+                        }}
+                      >
+                        <View
+                          style={[
+                            s.roundPin,
+                            { width: pinSide - 6, height: pinSide - 6 },
+                            picked && s.roundPicked,
+                          ]}
+                        >
+                          {group.length > 1 ? (
+                            <Text
+                              allowFontScaling={false}
+                              style={{
+                                color: picked ? me.mint : me.forest,
+                                fontSize: Math.min(13, pinSide * 0.31),
+                                fontWeight: '800',
+                              }}
+                            >
+                              {group.length > 99 ? '99+' : group.length}
+                            </Text>
+                          ) : (
+                            <Ionicons
+                              name={cat?.icon ?? 'construct'}
+                              size={Math.floor(pinSide * 0.46)}
+                              color={picked ? me.mint : me.brand}
+                            />
+                          )}
+                        </View>
+                        <View style={s.point} />
+                        {urgent(job) && <View style={s.pinUrgency} />}
+                      </View>
+                    ) : (
+                      <View style={s.pinWrap}>
+                        <View style={[s.pin, picked && s.activePin]}>
+                          <Ionicons
+                            name={
+                              group.length > 1
+                                ? 'layers'
+                                : (cat?.icon ?? 'construct')
+                            }
+                            size={17}
+                            color={picked ? me.mint : me.brand}
+                          />
+                          {display && (
+                            <Text
+                              numberOfLines={1}
+                              maxFontSizeMultiplier={1.35}
+                              style={[
+                                s.text,
+                                { maxWidth: 104, textTransform: 'capitalize' },
+                                picked && s.light,
+                              ]}
+                            >
+                              {display}
+                            </Text>
+                          )}
+                          {urgent(job) && (
+                            <View
+                              style={[
+                                s.dot,
+                                {
+                                  backgroundColor: '#ef6949',
+                                  width: 8,
+                                  height: 8,
+                                },
+                              ]}
+                            />
+                          )}
+                        </View>
+                        <View style={s.point} />
+                      </View>
+                    )}
+                  </Marker>
+                );
+              })}
+            </MapView>
+          ) : (
+            <View style={s.status}>
+              <ActivityIndicator color={me.brand} />
+              <Text style={s.text}>Finding jobs near you…</Text>
             </View>
+          )}
+          {vm.regionResolved && !tilesReady && (
+            <View
+              style={[StyleSheet.absoluteFill, s.mapCover]}
+              testID='map-loading'
+            >
+              <View style={s.mapSymbol}>
+                <Ionicons name='map' size={27} color={me.mint} />
+              </View>
+              <Text style={s.text} accessibilityLiveRegion='polite'>
+                {slowMap
+                  ? 'Map is taking longer than usual'
+                  : 'Loading the map…'}
+              </Text>
+              {slowMap && (
+                <Pressable
+                  onPress={() => setList(true)}
+                  style={[s.action, s.dark]}
+                  accessibilityRole='button'
+                >
+                  <Text style={[s.text, s.light]}>Browse jobs in list</Text>
+                </Pressable>
+              )}
+            </View>
+          )}
+          {header}
+          <View style={s.controls} pointerEvents='box-none'>
+            {vm.hasPanned && !busy ? (
+              <Pressable
+                accessibilityLabel='Search this area'
+                accessibilityRole='button'
+                onPress={() => {
+                  setZoneId(null);
+                  setCollapsed(false);
+                  vm.searchInRegion(viewport ?? vm.region);
+                }}
+                style={[
+                  s.float,
+                  s.dark,
+                  { paddingHorizontal: 12, flexShrink: 1 },
+                ]}
+              >
+                <Ionicons name='search' size={17} color={me.mint} />
+                <Text style={[s.text, s.light]}>Search this area</Text>
+              </Pressable>
+            ) : areas.length ? (
+              <Pressable
+                accessibilityRole='button'
+                accessibilityLabel={
+                  zone >= 0
+                    ? areas.length === 1
+                      ? 'Leave coverage search'
+                      : 'Next saved area'
+                    : 'Show saved service area on map'
+                }
+                style={[s.float, { paddingHorizontal: 12, flexShrink: 1 }]}
+                onPress={() =>
+                  zone >= 0 && areas.length === 1
+                    ? leaveCoverage()
+                    : showArea((zone + 1) % areas.length)
+                }
+              >
+                <Ionicons name='business-outline' size={17} color={me.brand} />
+                <Text style={s.text}>
+                  {zone < 0
+                    ? 'My coverage'
+                    : areas.length === 1
+                      ? 'All nearby'
+                      : 'Next area'}
+                  {areas.length > 1 && zone >= 0
+                    ? ' ' + (zone + 1) + '/' + areas.length
+                    : ''}
+                </Text>
+              </Pressable>
+            ) : (
+              <View />
+            )}
+            <View style={s.row}>
+              {!!jobs.length && (
+                <Pressable
+                  style={s.float}
+                  accessibilityRole='button'
+                  accessibilityLabel='Fit jobs on map'
+                  onPress={fitResults}
+                >
+                  <Ionicons name='scan-outline' color={me.forest} size={21} />
+                </Pressable>
+              )}
+              <Pressable
+                style={s.float}
+                accessibilityRole='button'
+                accessibilityLabel='Center on my location'
+                disabled={vm.locating}
+                onPress={vm.centerOnUser}
+              >
+                {vm.locating ? (
+                  <ActivityIndicator color={me.brand} />
+                ) : (
+                  <Ionicons name='locate' size={23} color={me.forest} />
+                )}
+              </Pressable>
+            </View>
+          </View>
+        </View>
+      ) : (
+        header
+      )}
+      <View
+        testID='results-tray'
+        style={[
+          s.tray,
+          showList ? { flex: 1 } : { maxHeight: '55%', marginTop: -4 },
+        ]}
+      >
+        {!mapEnabled && (
+          <Text style={[s.caption, { paddingLeft: 18, paddingTop: 10 }]}>
+            Map unavailable
+          </Text>
+        )}
+        {!!vm.locationError && (
+          <Text
+            accessibilityRole='alert'
+            style={[s.caption, { padding: 12, color: me.warnFg }]}
+          >
+            {vm.locationError}
+          </Text>
+        )}
+        {selectedArea && (
+          <View style={s.zoneBar}>
+            <Ionicons name='radio-outline' size={19} color={me.brand2} />
+            <Text
+              style={[s.text, { color: me.brand2, flex: 1 }]}
+              numberOfLines={2}
+            >
+              {zoneName(selectedArea)} · Within{' '}
+              {formatMilesFromKm(selectedArea.radiusKm)}
+            </Text>
+            <Pressable
+              style={s.icon}
+              accessibilityRole='button'
+              accessibilityLabel='Remove coverage limit'
+              onPress={leaveCoverage}
+            >
+              <Ionicons name='close-circle' size={21} color={me.brand2} />
+            </Pressable>
           </View>
         )}
-
-      {/* Horizontal job card carousel */}
-      {!listMode && viewModel.jobs.length > 0 && (
         <View
-          onLayout={(event) =>
-            setCarouselHeight(event.nativeEvent.layout.height)
-          }
-          style={[styles.carouselContainer, { bottom: insets.bottom + 12 }]}
+          style={s.trayHead}
+          {...(!showList && hasResults ? drag.panHandlers : {})}
         >
-          <FlatList
-            ref={carouselRef}
-            data={viewModel.jobs}
-            horizontal
-            pagingEnabled={false}
-            snapToInterval={CARD_WIDTH + 12}
-            decelerationRate='fast'
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.carouselContent}
-            keyExtractor={(item) => item.id}
-            onMomentumScrollEnd={handleCarouselScroll}
-            // 2026-05-26 audit-49 P1: explicit failure handler for
-            // scrollToIndex. Without this, tapping a marker for a card
-            // that hasn't been measured yet (off-screen, just appeared
-            // after a refetch) throws and crashes Find Jobs. Card width
-            // is fixed at CARD_WIDTH + 12 gap, so we can compute the
-            // offset directly and recover. setTimeout 0 + a retry of
-            // scrollToIndex is the RN-recommended escape hatch.
-            onScrollToIndexFailed={(info) => {
-              const offset = info.index * (CARD_WIDTH + 12);
-              carouselRef.current?.scrollToOffset({ offset, animated: true });
-              setTimeout(() => {
-                try {
-                  carouselRef.current?.scrollToIndex({
-                    index: info.index,
-                    animated: true,
-                  });
-                } catch {
-                  // Already scrolled via offset — no-op.
-                }
-              }, 100);
-            }}
-            // CARD_WIDTH + 12 mirrors snapToInterval; declaring it as
-            // getItemLayout lets RN skip the measurement pass and the
-            // crash window above narrows dramatically.
-            getItemLayout={(_data, index) => ({
-              length: CARD_WIDTH + 12,
-              offset: (CARD_WIDTH + 12) * index,
-              index,
-            })}
-            renderItem={({ item }) => (
-              <CarouselCard
-                job={item}
-                isSelected={viewModel.selectedJob?.id === item.id}
-                // 2026-07-20 redesign: the whole card is the doorway to the
-                // job detail (previously card-body tap only re-selected the
-                // job — a no-op after the marker tap already had). This also
-                // unifies the native-map and map-unavailable code paths,
-                // which used to diverge here.
-                onPress={() => handleViewDetails(item.id)}
-                onBid={() => handleBidNow(item.id)}
-                onDetails={() => handleViewDetails(item.id)}
+          {!showList && hasResults && (
+            <View style={s.grip} pointerEvents='none' />
+          )}
+          <Pressable
+            style={{ flex: 1, gap: 2, minHeight: 44, justifyContent: 'center' }}
+            accessibilityLiveRegion='polite'
+            disabled={!hasResults || showList}
+            accessibilityRole={hasResults && !showList ? 'button' : undefined}
+            accessibilityHint={
+              hasResults && !showList
+                ? 'Expand or collapse the job preview'
+                : undefined
+            }
+            accessibilityState={
+              hasResults && !showList ? { expanded: !collapsed } : undefined
+            }
+            onPress={() => setCollapsed(!collapsed)}
+          >
+            <Text style={s.title} testID='discover-heading'>
+              {busy
+                ? 'Searching…'
+                : vm.errorMessage
+                  ? 'Jobs unavailable'
+                  : label + ' · ' + count + (count === 1 ? ' job' : ' jobs')}
+            </Text>
+            <Text style={s.caption}>
+              {vm.regionResolved
+                ? filters.order +
+                  (selectedArea
+                    ? ''
+                    : ' · ' +
+                      formatMilesFromKm(
+                        vm.searchRadiusKm ?? DEFAULT_MATCH_RADIUS_KM
+                      ) +
+                      ' radius')
+                : 'Finding your area…'}
+              {filterCount ? ' · Filtered' : ''}
+            </Text>
+          </Pressable>
+          {hasResults && !showList && (
+            <Pressable
+              style={s.icon}
+              accessibilityRole='button'
+              accessibilityLabel={collapsed ? 'Show job preview' : 'Expand map'}
+              onPress={() => setCollapsed(!collapsed)}
+            >
+              <Ionicons
+                name={collapsed ? 'chevron-up' : 'chevron-down'}
+                size={20}
+                color={me.ink2}
               />
-            )}
-          />
-          {/* Swipe-for-more indicator: dots while they're readable, a
-              compact "N of M" counter beyond that. Driven by the same
-              selected-job state the marker/carousel sync maintains. */}
-          {viewModel.jobs.length > 1 && (
-            <View style={styles.carouselDots} testID='carousel-dots'>
-              {viewModel.jobs.length <= DOT_LIMIT ? (
-                viewModel.jobs.map((j, i) => (
-                  <View
-                    key={j.id}
-                    style={[
-                      styles.carouselDot,
-                      i === activeJobIndex && styles.carouselDotActive,
-                    ]}
-                  />
-                ))
-              ) : (
-                <Text style={styles.carouselDotsLabel}>
-                  {activeJobIndex + 1} of {viewModel.jobs.length}
-                </Text>
-              )}
-            </View>
+            </Pressable>
+          )}
+          {busy && vm.regionResolved && (showList || tilesReady) && (
+            <ActivityIndicator color={me.brand} />
+          )}
+          {mapEnabled && (
+            <Pressable
+              accessibilityRole='button'
+              style={s.action}
+              accessibilityLabel={list ? 'Show job map' : 'Show job list'}
+              onPress={() => {
+                Keyboard.dismiss();
+                setCollapsed(false);
+                setList(!list);
+              }}
+            >
+              <Ionicons
+                name={list ? 'map-outline' : 'list'}
+                color={me.forest}
+                size={18}
+              />
+              <Text style={s.text}>{list ? 'Map' : 'List'}</Text>
+            </Pressable>
           )}
         </View>
+        {hasResults && collapsed && !showList ? null : hasResults ? (
+          showList ? (
+            <FlatList
+              key='list'
+              testID='discover-list'
+              data={jobs}
+              extraData={source + zoneId + areas.length}
+              keyboardShouldPersistTaps='handled'
+              keyExtractor={(j) => j.id}
+              renderItem={({ item }) => (
+                <View style={{ paddingBottom: 16 }}>{card(item)}</View>
+              )}
+            />
+          ) : (
+            <ScrollView bounces={false} keyboardShouldPersistTaps='handled'>
+              <FlatList
+                extraData={source + zoneId + areas.length}
+                key={'cards-' + width}
+                ref={carousel}
+                horizontal
+                pagingEnabled
+                showsHorizontalScrollIndicator={false}
+                data={jobs}
+                initialScrollIndex={active}
+                keyExtractor={(j) => j.id}
+                getItemLayout={(_, i) => ({
+                  length: width,
+                  offset: i * width,
+                  index: i,
+                })}
+                onScrollToIndexFailed={({ index }) =>
+                  carousel.current?.scrollToOffset({
+                    offset: index * width,
+                    animated: false,
+                  })
+                }
+                onMomentumScrollEnd={(e) => {
+                  const next =
+                    jobs[Math.round(e.nativeEvent.contentOffset.x / width)];
+                  if (next && next.id !== current.id) select(next);
+                }}
+                renderItem={({ item }) => (
+                  <View style={{ width }}>{card(item)}</View>
+                )}
+              />
+              {jobs.length > 1 && (
+                <View
+                  testID='carousel-dots'
+                  style={s.dots}
+                  accessibilityLabel={
+                    'Job ' + (active + 1) + ' of ' + jobs.length
+                  }
+                >
+                  {jobs.length > 10 ? (
+                    <Text style={s.caption}>
+                      {active + 1} of {jobs.length}
+                    </Text>
+                  ) : (
+                    jobs.map((j, i) => (
+                      <View
+                        key={j.id}
+                        style={[
+                          s.dot,
+                          i === active && {
+                            width: 20,
+                            backgroundColor: me.brand,
+                          },
+                        ]}
+                      />
+                    ))
+                  )}
+                </View>
+              )}
+            </ScrollView>
+          )
+        ) : !busy ? (
+          <ScrollView contentContainerStyle={s.center}>
+            {vm.errorMessage ? (
+              <>
+                <Text style={s.text}>{vm.errorMessage}</Text>
+                <Pressable
+                  accessibilityLabel='Retry loading jobs'
+                  accessibilityRole='button'
+                  style={[s.action, s.dark]}
+                  onPress={vm.refreshJobs}
+                >
+                  <Text style={[s.text, s.light]}>Try again</Text>
+                </Pressable>
+              </>
+            ) : (
+              <View testID='map-empty-card' style={{ gap: 10 }}>
+                <Text style={s.title}>
+                  {vm.searchQuery || filterCount
+                    ? 'No matching jobs'
+                    : 'No jobs in this area'}
+                </Text>
+                <Text style={s.caption}>
+                  {vm.searchQuery || filterCount
+                    ? 'Try a different search or reset your filters.'
+                    : 'No matches within ~' +
+                      formatMilesFromKm(
+                        vm.searchRadiusKm ?? DEFAULT_MATCH_RADIUS_KM
+                      ) +
+                      '. ' +
+                      (vm.selectedCategory
+                        ? 'Clear the trade filter or move the map.'
+                        : showList
+                          ? 'Try again later.'
+                          : 'Move the map to search another area.')}
+                </Text>
+                <View style={[s.row, { flexWrap: 'wrap' }]}>
+                  {(!!vm.selectedCategory ||
+                    !!filterCount ||
+                    !!vm.searchQuery) && (
+                    <Pressable
+                      accessibilityLabel='Clear category filter'
+                      accessibilityRole='button'
+                      style={[s.action, s.dark]}
+                      onPress={reset}
+                    >
+                      <Text style={[s.text, s.light]}>Clear filters</Text>
+                    </Pressable>
+                  )}
+                  <Pressable
+                    accessibilityLabel='Search this area again'
+                    accessibilityRole='button'
+                    style={s.action}
+                    onPress={vm.refreshJobs}
+                  >
+                    <Text style={s.text}>Search again</Text>
+                  </Pressable>
+                </View>
+              </View>
+            )}
+          </ScrollView>
+        ) : null}
+      </View>
+      {filterOpen && resultsReady && (
+        <DiscoveryFilters
+          query={vm.searchQuery}
+          category={vm.selectedCategory}
+          jobs={availableJobs}
+          value={filters}
+          onApply={(query, category, filters) => {
+            setFilters(filters);
+            vm.handleSearch(query);
+            vm.handleCategorySelect(category);
+            setCollapsed(false);
+            setFilterOpen(false);
+            carousel.current?.scrollToOffset({ offset: 0, animated: false });
+          }}
+          onClose={() => setFilterOpen(false)}
+        />
       )}
     </View>
   );
-};
+}

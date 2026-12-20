@@ -7,6 +7,7 @@ import {
   Linking,
   Platform,
 } from 'react-native';
+import { daylightMap } from '../../explore-map/styles';
 import MapView, { Marker, Polyline } from 'react-native-maps';
 import { Ionicons } from '@expo/vector-icons';
 import { me } from '../../../design-system/mint-editorial';
@@ -245,12 +246,19 @@ export const JobLocationMap: React.FC<Props> = ({
           <MapView
             style={styles.map}
             region={region}
+            userInterfaceStyle='light'
+            showsPointsOfInterest={false}
+            customMapStyle={daylightMap}
+            toolbarEnabled={false}
             scrollEnabled={false}
             zoomEnabled={false}
             pitchEnabled={false}
             rotateEnabled={false}
           >
-            <Marker coordinate={{ latitude: lat, longitude: lng }} />
+            <Marker
+              coordinate={{ latitude: lat, longitude: lng }}
+              pinColor={me.brand}
+            />
             {contractor && (
               <>
                 <Polyline

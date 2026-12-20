@@ -306,15 +306,14 @@ describe('BidSubmissionScreen', () => {
     await waitFor(() => expect(getByText('Job not found')).toBeTruthy());
   });
 
-  it('alerts on job load error', async () => {
-    mockGetJobById.mockRejectedValue(new Error('boom'));
-    renderScreen();
-    await waitFor(() =>
-      expect(Alert.alert).toHaveBeenCalledWith(
-        'Error',
-        'Failed to load job details'
-      )
-    );
+  it('offers a retry on a failed job request', async () => {
+    mockGetJobById
+      .mockRejectedValueOnce(new Error('boom'))
+      .mockResolvedValueOnce(null);
+    const screen = renderScreen();
+    fireEvent.press(await screen.findByText('Try Again'));
+    expect(await screen.findByText('Job not found')).toBeTruthy();
+    expect(screen.getByText('Go back')).toBeTruthy();
   });
 
   // --- Loaded form render ----------------------------------------------------
@@ -364,6 +363,26 @@ describe('BidSubmissionScreen', () => {
     });
     expect(utils.getByText('-£30.00')).toBeTruthy();
     expect(utils.getByText('£220.00')).toBeTruthy();
+  });
+
+  it('uses the same amount for a quick bid, minimum fee and submission', async () => {
+    const utils = renderScreen();
+    const field = await utils.findByLabelText('Bid amount in pounds');
+    fireEvent.changeText(field, '4.5.0');
+    expect(utils.getByText(/up to two decimal/)).toBeTruthy();
+    fireEvent.changeText(field, '4,50');
+    expect(utils.getByText(/Add 50 more characters/)).toBeTruthy();
+    expect(utils.getByText('£4.50')).toBeTruthy();
+    expect(utils.getByText('-£0.50')).toBeTruthy();
+    expect(utils.getByText('£4.00')).toBeTruthy();
+    await fillValidQuickBid(utils);
+    fireEvent.changeText(field, '4.50');
+    fireEvent.press(utils.getByLabelText('Submit bid'));
+    await waitFor(() =>
+      expect(mockSubmitBid).toHaveBeenCalledWith(
+        expect.objectContaining({ amount: 4.5 })
+      )
+    );
   });
 
   it('does not submit a partial price or fractional duration and retains the quick total across modes', async () => {
@@ -492,6 +511,41 @@ describe('BidSubmissionScreen', () => {
   });
 
   // --- Detailed mode ---------------------------------------------------------
+
+  it('keeps VAT and materials on the submitted itemised quote', async () => {
+    const ui = renderScreen();
+    await ui.findByText('Detailed Quote');
+    await fillValidQuickBid(ui);
+    fireEvent.press(ui.getByText('Detailed Quote'));
+    fireEvent.press(ui.getByTestId('add-line-item'));
+    fireEvent.changeText(ui.getByLabelText('Item description'), 'Pipe');
+    fireEvent.changeText(ui.getByLabelText('Quantity'), '2');
+    fireEvent.changeText(ui.getByLabelText('Unit price (£)'), '1,30');
+    fireEvent.press(ui.getByText('Materials'));
+    expect(ui.getByText(/Line total.*2.60/)).toBeTruthy();
+    fireEvent.press(ui.getByText('Save item'));
+    expect(ui.getByText('£2.62')).toBeTruthy();
+    fireEvent.press(ui.getByLabelText('Submit bid'));
+    await waitFor(() =>
+      expect(mockSubmitBid).toHaveBeenCalledWith(
+        expect.objectContaining({
+          amount: 3.12,
+          subtotal: 2.6,
+          taxRate: 20,
+          taxAmount: 0.52,
+          totalAmount: 3.12,
+          lineItems: [
+            expect.objectContaining({
+              type: 'material',
+              unitPrice: 1.3,
+              total: 2.6,
+              quantity: 2,
+            }),
+          ],
+        })
+      )
+    );
+  });
 
   it('switches to detailed mode and submits a quote with line items', async () => {
     const utils = renderScreen();
