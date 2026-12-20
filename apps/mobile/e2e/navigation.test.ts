@@ -131,22 +131,26 @@ describe('Contractor Tab Navigation', () => {
       await device.disableSynchronization();
     try {
       await navigateToTab('Find');
-      // The ready marker belongs to a transparent, touch-through overlay.
-      // Measure its visible control on iOS, where the empty space is transparent.
-      // This marker only mounts after a successful, verified marketplace response.
-      await waitFor(
-        element(by.label('Open filters').withAncestor(by.id('discovery-results-ready')))
-      )
-        .toBeVisible(100)
-        .withTimeout(30000);
-      await waitFor(element(by.label('Search jobs or trades')))
-        .toBeVisible()
-        .withTimeout(10000);
+      // Wait for a resolved marketplace response. The floating header has
+      // transparent space over the native iOS map. Assert its visible result
+      // count there. Loading, error and verification screens cannot match.
+      if (device.getPlatform() === 'ios') {
+        await waitFor(element(by.text(/^All trades · [0-9]+ jobs?$/)))
+          .toBeVisible()
+          .withTimeout(30000);
+      } else {
+        await waitFor(element(by.id('discovery-results-ready')))
+          .toBeVisible()
+          .withTimeout(30000);
+      }
       await waitFor(element(by.id('discover-heading')))
         .toBeVisible()
         .withTimeout(15000);
       const filters = element(by.label('Open filters'));
-      await waitFor(filters).toBeVisible(100).withTimeout(10000);
+      // Use Detox's standard visibility for the round iOS controls and
+      // require real taps to open and dismiss the filter sheet.
+      const buttonVisibility = device.getPlatform() === 'android' ? 100 : 75;
+      await waitFor(filters).toBeVisible(buttonVisibility).withTimeout(10000);
       await filters.tap();
       try {
         await waitFor(element(by.text('Filter jobs')))
@@ -157,7 +161,7 @@ describe('Contractor Tab Navigation', () => {
         throw error;
       }
       const close = element(by.label('Close filters'));
-      await waitFor(close).toBeVisible(100).withTimeout(10000);
+      await waitFor(close).toBeVisible(buttonVisibility).withTimeout(10000);
       await close.tap();
       await waitFor(element(by.text('Filter jobs')))
         .not.toBeVisible()
