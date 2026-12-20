@@ -168,7 +168,11 @@ describe('Contractor Tab Navigation', () => {
         .withTimeout(10000);
       const title = element(by.id('discover-heading'));
       await waitFor(title).toBeVisible().withTimeout(15000);
-      await expect(element(by.label('Search jobs or trades'))).toBeVisible();
+      // UIKit exposes the search field and its placeholder with the same label.
+      const search = element(by.label('Search jobs or trades'));
+      await waitFor(device.getPlatform() === 'ios' ? search.atIndex(0) : search)
+        .toBeVisible()
+        .withTimeout(10000);
       await expect(element(by.label('Open filters'))).toBeVisible();
       await navigateToTab('Home');
     } finally {
