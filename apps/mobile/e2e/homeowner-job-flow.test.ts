@@ -1,6 +1,6 @@
 import { expect } from 'detox';
 import { freshInstall } from './fresh-install';
-import { dashboardHeading, expectAssignedJob, loginAsHomeowner, navigateToTab } from './helpers';
+import { dashboardHeading, expectAssignedJob, expectConversationList, loginAsHomeowner, navigateToTab } from './helpers';
 
 describe('Homeowner Job Flow', () => {
   beforeAll(async () => {
@@ -19,7 +19,7 @@ describe('Homeowner Job Flow', () => {
 
   it('opens the conversation list', async () => {
     await navigateToTab('Messages');
-    await waitFor(element(by.text(/^(Conversations|CONVERSATIONS)$/))).toBeVisible().withTimeout(10000);
+    await expectConversationList();
   });
 
   it('shows the homeowner profile', async () => {

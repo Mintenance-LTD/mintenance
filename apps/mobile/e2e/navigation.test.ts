@@ -131,11 +131,17 @@ describe('Contractor Tab Navigation', () => {
       await device.disableSynchronization();
     try {
       await navigateToTab('Find');
-      // A mounted header can still be covered by the verification gate.
-      // Require a resolved marketplace response before testing the sheet.
-      await waitFor(element(by.id('discovery-results-ready')))
-        .toBeVisible()
+      // The ready marker belongs to a transparent, touch-through overlay.
+      // Measure its visible control on iOS, where the empty space is transparent.
+      // This marker only mounts after a successful, verified marketplace response.
+      await waitFor(
+        element(by.label('Open filters').withAncestor(by.id('discovery-results-ready')))
+      )
+        .toBeVisible(100)
         .withTimeout(30000);
+      await waitFor(element(by.label('Search jobs or trades')))
+        .toBeVisible()
+        .withTimeout(10000);
       await waitFor(element(by.id('discover-heading')))
         .toBeVisible()
         .withTimeout(15000);

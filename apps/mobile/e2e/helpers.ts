@@ -367,6 +367,20 @@ export async function navigateToTab(tab: keyof typeof tabs) {
   await waitFor(element(destination())).toBeVisible().withTimeout(15000);
 }
 
+export async function expectConversationList() {
+  // The restored inbox uses filters in place of the old Conversations heading.
+  await settleIosTransition();
+  const recent = element(by.text('Recent'));
+  const older = element(by.text('Older'));
+  await waitFor(recent).toBeVisible().withTimeout(10000);
+  await waitFor(older).toBeVisible().withTimeout(10000);
+  await older.tap();
+  const history = element(by.text('Conversations inactive for 90 days appear here. Nothing is deleted.'));
+  await waitFor(history).toBeVisible().withTimeout(10000);
+  await recent.tap();
+  await waitFor(history).not.toExist().withTimeout(10000);
+}
+
 export async function expectAssignedJob(fixture: Fixture = 'standard') {
   // Match the accessible card with its location, never its title child.
   const job = element(
