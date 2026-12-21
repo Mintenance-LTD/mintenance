@@ -12,6 +12,7 @@ import { logger } from '../../utils/logger';
  */
 export interface CoverageArea {
   id: string;
+  name?: string;
   centerLatitude: number;
   centerLongitude: number;
   radiusKm: number;
@@ -20,6 +21,7 @@ export interface CoverageArea {
 
 interface ServiceAreaRow {
   id?: string;
+  area_name?: string | null;
   center_latitude?: number | string | null;
   center_longitude?: number | string | null;
   radius_km?: number | string | null;
@@ -43,11 +45,20 @@ export function mapCoverageAreas(rows: ServiceAreaRow[]): CoverageArea[] {
     // Coverage radius mirrors the matching RPC's precedence:
     // max_distance_km wins over radius_km when both are set.
     const radius = toNum(row.max_distance_km) ?? toNum(row.radius_km);
-    if (lat === null || lng === null || radius === null || radius <= 0) {
+    if (
+      lat === null ||
+      lng === null ||
+      Math.abs(lat) > 90 ||
+      Math.abs(lng) > 180 ||
+      radius === null ||
+      radius <= 0 ||
+      radius > 500
+    ) {
       continue;
     }
     areas.push({
       id: row.id,
+      ...(row.area_name?.trim() ? { name: row.area_name.trim() } : {}),
       centerLatitude: lat,
       centerLongitude: lng,
       radiusKm: radius,

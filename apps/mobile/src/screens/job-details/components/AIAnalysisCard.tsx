@@ -91,6 +91,7 @@ interface AssessmentData {
 }
 
 interface BuildingAssessmentCardProps {
+  isHomeowner?: boolean;
   aiAnalysis:
     | (AIAnalysis & {
         assessmentData?: Record<string, unknown>;
@@ -109,6 +110,7 @@ interface BuildingAssessmentCardProps {
 }
 
 export const AIAnalysisCard: React.FC<BuildingAssessmentCardProps> = ({
+  isHomeowner,
   aiAnalysis,
   aiLoading,
   aiError,
@@ -119,8 +121,28 @@ export const AIAnalysisCard: React.FC<BuildingAssessmentCardProps> = ({
 
   if (isAssessmentUnassessable(aiAnalysis?.assessmentData))
     return (
-      <View>
-        <Text accessibilityRole='alert'>{INSUFFICIENT_EVIDENCE_MESSAGE}</Text>
+      <View
+        style={{
+          backgroundColor: me.warnBg,
+          padding: 16,
+          borderRadius: 16,
+          gap: 8,
+        }}
+      >
+        <Text style={{ fontWeight: '700', fontSize: 16, color: me.warnFg }}>
+          Photo assessment incomplete
+        </Text>
+        <Text
+          accessibilityRole='alert'
+          style={{ color: me.ink, lineHeight: 21 }}
+        >
+          {INSUFFICIENT_EVIDENCE_MESSAGE}
+        </Text>
+        <Text style={{ fontWeight: '600', color: me.ink, lineHeight: 20 }}>
+          {isHomeowner
+            ? 'Take a wide view and a close-up. Share the new photos with your contractor in Messages.'
+            : 'Ask the homeowner for clearer photos in Messages before relying on this assessment.'}
+        </Text>
       </View>
     );
 

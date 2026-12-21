@@ -7,8 +7,7 @@
 // custom properties expressed as a plain TS object so mobile screens can be
 // restyled to the same design language.
 //
-// Keep the values in this file in lock-step with `mint-editorial.css`. The
-// web file is the source of truth; if a token changes there, mirror it here.
+// Mobile variants use darker actions and labels on small, bright screens.
 //
 // FONTS: 2026-07-17 — mirrors the web cutover in
 // `apps/web/styles/mint-editorial.css` --me-font-display: the editorial
@@ -32,21 +31,23 @@ const SHADOW_CAST = '#1F2A24';
 
 export const me = {
   // ---- surfaces ----
-  bg: '#F3F7F4', // mint-tinted near-white
-  bg2: '#E9F1EB', // sidebar / sunken
-  bg3: '#DEE9E0', // hover
+  bg: '#F6F8F7', // mint-tinted near-white
+  bg2: '#EFF4F2', // sidebar / sunken
+  bg3: '#DFEAE6', // hover
   surface: '#FFFFFF',
-  ink: '#1A2520', // near-black, slightly warm
-  ink2: '#4A5751',
-  ink3: '#768079',
-  ink4: '#A6AEA8',
-  line: '#D8E2DA',
+  ink: '#102E29', // near-black, slightly warm
+  ink2: '#405D57',
+  ink3: '#5B706B',
+  ink4: '#70837E',
+  line: '#D8E4E0',
   line2: '#E6ECE7',
 
   // ---- brand ----
-  brand: '#3F8C7A',
-  brand2: '#2F6F5F',
-  brandSoft: '#DCEAE5',
+  brand: '#087566',
+  brand2: '#09594F',
+  brandSoft: '#DBF3EB',
+  forest: '#073B35',
+  mint: '#ACF2D6',
   accent: '#E26B4F', // sparingly
   warm: '#C49A4D', // ratings
   onBrand: '#FFFFFF',
@@ -63,9 +64,9 @@ export const me = {
 
   // ---- shape ----
   radius: {
-    card: 14,
-    input: 10,
-    btn: 10,
+    card: 18,
+    input: 13,
+    btn: 14,
     pill: 9999,
   },
 

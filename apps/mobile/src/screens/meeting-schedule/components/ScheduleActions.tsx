@@ -18,6 +18,7 @@ import {
 import { me } from '../../../design-system/mint-editorial';
 
 interface ScheduleActionsProps {
+  rescheduling?: boolean;
   loading: boolean;
   onSchedule: () => void;
   onCancel: () => void;
@@ -26,6 +27,7 @@ interface ScheduleActionsProps {
 export const ScheduleActions: React.FC<ScheduleActionsProps> = ({
   loading,
   onSchedule,
+  rescheduling,
   onCancel,
 }) => {
   return (
@@ -57,14 +59,18 @@ export const ScheduleActions: React.FC<ScheduleActionsProps> = ({
           disabled={loading}
           accessibilityRole='button'
           accessibilityLabel={
-            loading ? 'Scheduling meeting' : 'Schedule meeting'
+            loading
+              ? 'Scheduling meeting'
+              : rescheduling
+                ? 'Save new time'
+                : 'Schedule meeting'
           }
         >
           {loading ? (
             <ActivityIndicator size='small' color={me.onBrand} />
           ) : (
             <Text style={[styles.scheduleButtonText, { color: me.onBrand }]}>
-              Schedule Meeting
+              {rescheduling ? 'Save new time' : 'Schedule Meeting'}
             </Text>
           )}
         </TouchableOpacity>

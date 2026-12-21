@@ -15,6 +15,7 @@ import {
   StyleSheet,
   TouchableOpacity,
   Alert,
+  Linking,
   Platform,
   Switch,
   ActivityIndicator,
@@ -27,10 +28,12 @@ import { Ionicons } from '@expo/vector-icons';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { ScreenHeader } from '../../components/shared';
 import { mobileApiClient } from '../../utils/mobileApiClient';
+import { supabase } from '../../config/supabase';
 import { useAuth } from '../../contexts/AuthContext';
 import { me } from '../../design-system/mint-editorial';
 
 interface MFAStatus {
+  readOnly?: boolean;
   enabled: boolean;
   method: string | null;
   enrolledAt: string | null;
@@ -57,17 +60,47 @@ export const MFASecurityScreen: React.FC = () => {
     data: mfaStatus,
     isLoading,
     isError,
+    isFetching,
     refetch,
   } = useQuery<MFAStatus>({
     queryKey: ['mfa-status', user?.id],
+    retry: false,
+    refetchOnMount: 'always',
     queryFn: async () => {
-      const response = await mobileApiClient.get<{
-        success: boolean;
-        data: MFAStatus;
-      }>('/api/auth/mfa/status');
-      if (!response.success || typeof response.data?.enabled !== 'boolean')
-        throw new Error('Unable to load MFA status');
-      return response.data;
+      try {
+        const response = await mobileApiClient.get<{
+          success: boolean;
+          data: MFAStatus;
+        }>('/api/auth/mfa/status');
+        if (
+          response?.success !== true ||
+          typeof response.data?.enabled !== 'boolean'
+        )
+          throw new Error('Unable to load MFA status');
+        return { ...response.data, readOnly: false };
+      } catch (error) {
+        // If recovery/device counts are unavailable, the signed-in user may
+        // still see their own profile flag. Never use it to authorise changes.
+        const code = (error as { statusCode?: number })?.statusCode;
+        if (!user?.id || !code || code < 500 || code > 599) throw error;
+        const { data, error: profileError } = await supabase
+          .from('profiles')
+          .select('id,mfa_enabled')
+          .eq('id', user.id)
+          .maybeSingle();
+        if (
+          profileError ||
+          data?.id !== user.id ||
+          typeof data.mfa_enabled !== 'boolean'
+        )
+          throw error;
+        return {
+          enabled: data.mfa_enabled,
+          method: null,
+          enrolledAt: null,
+          readOnly: true,
+        };
+      }
     },
     enabled: !!user?.id,
   });
@@ -115,6 +148,7 @@ export const MFASecurityScreen: React.FC = () => {
   });
 
   const handleToggle = () => {
+    if (!mfaStatus || mfaStatus.readOnly || isError) return;
     if (mfaStatus?.enabled) {
       setConfirmDisable(true);
     } else {
@@ -156,23 +190,82 @@ export const MFASecurityScreen: React.FC = () => {
         style={styles.scrollView}
         contentContainerStyle={styles.content}
       >
-        {isLoading ? (
+        {isLoading || !user?.id ? (
           <ActivityIndicator
             size='large'
             color={me.ink}
             style={{ marginTop: 40 }}
           />
-        ) : isError ? (
-          <View style={styles.card}>
+        ) : isError || !mfaStatus || mfaStatus.readOnly ? (
+          <View style={[styles.card, { padding: 20, gap: 14 }]}>
+            <Ionicons name='shield-outline' color={me.brand} size={32} />
+            <Text
+              accessibilityRole='alert'
+              style={{
+                fontFamily: me.font.display,
+                fontSize: 19,
+                color: me.ink,
+              }}
+            >
+              {mfaStatus?.readOnly && !isError
+                ? mfaStatus.enabled
+                  ? 'Two-factor authentication is on'
+                  : 'Two-factor authentication is off'
+                : 'Unable to load your security settings.'}
+            </Text>
             <Text style={styles.bodyText}>
-              Unable to load your security settings.
+              {mfaStatus?.readOnly && !isError
+                ? 'Your account status is read-only while security settings are unavailable.'
+                : 'Try again or open your security settings on the Mintenance website.'}
             </Text>
             <TouchableOpacity
               accessibilityRole='button'
+              disabled={isFetching}
+              accessibilityLabel='Try again'
               onPress={() => void refetch()}
-              style={styles.row}
+              style={{
+                minHeight: 48,
+                borderRadius: 14,
+                backgroundColor: me.forest,
+                flexDirection: 'row',
+                gap: 8,
+                justifyContent: 'center',
+                alignItems: 'center',
+              }}
             >
-              <Text>Try again</Text>
+              {isFetching ? (
+                <ActivityIndicator color={me.mint} />
+              ) : (
+                <Ionicons name='refresh' color={me.mint} size={18} />
+              )}
+              <Text style={{ color: me.surface, fontWeight: '700' }}>
+                Try again
+              </Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              accessibilityRole='link'
+              style={{
+                minHeight: 48,
+                justifyContent: 'center',
+                alignItems: 'center',
+              }}
+              onPress={() =>
+                void Linking.openURL(
+                  (
+                    process.env.EXPO_PUBLIC_API_URL ||
+                    'https://www.mintenance.co.uk'
+                  ).replace(/\/$/, '') + '/settings/security/mfa'
+                ).catch(() =>
+                  Alert.alert(
+                    'Unable to open Mintenance',
+                    'Open Mintenance in a browser and go to your security settings.'
+                  )
+                )
+              }
+            >
+              <Text style={{ fontWeight: '700', color: me.brand }}>
+                Open security settings on web
+              </Text>
             </TouchableOpacity>
           </View>
         ) : (

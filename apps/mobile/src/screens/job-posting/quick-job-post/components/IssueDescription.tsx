@@ -3,6 +3,7 @@ import { View, Text, TextInput } from 'react-native';
 import { me } from '../../../../design-system/mint-editorial';
 import { styles } from '../theme/styles';
 
+/** Keep prefilled details editable before posting. */
 export function IssueDescription({
   title,
   setTitle,
@@ -16,26 +17,26 @@ export function IssueDescription({
 }) {
   return (
     <View style={styles.section}>
-      <Text style={styles.sectionTitle}>Job details</Text>
+      <Text style={styles.sectionTitle}>Describe Your Issue</Text>
+
       <Text style={styles.inputLabel}>What needs fixing?</Text>
       <TextInput
         style={styles.input}
-        accessibilityLabel='Job title'
-        maxLength={200}
-        value={title}
+        maxLength={200} value={title}
         onChangeText={setTitle}
-        placeholder='e.g., Leaking kitchen tap'
-        placeholderTextColor={me.ink2}
+        accessibilityLabel='Job title'
+        placeholder='e.g. Leaking kitchen tap'
+        placeholderTextColor={me.ink3}
       />
+
       <Text style={styles.inputLabel}>Brief description (optional)</Text>
       <TextInput
         style={[styles.input, styles.textArea]}
-        accessibilityLabel='Job description'
-        maxLength={4800}
-        value={description}
+        maxLength={4800} value={description}
         onChangeText={setDescription}
-        placeholder='Where is the issue and when did it start?'
-        placeholderTextColor={me.ink2}
+        accessibilityLabel='Job description'
+        placeholder='Add any helpful details…'
+        placeholderTextColor={me.ink3}
         multiline
         numberOfLines={3}
         textAlignVertical='top'

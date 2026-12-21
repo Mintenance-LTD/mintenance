@@ -47,7 +47,7 @@ export const styles = StyleSheet.create({
   // Mint hero card — the "currently tracking" deck card. We don't yet
   // have a live timer, so this surfaces this-week billable instead.
   heroCard: {
-    backgroundColor: me.brand,
+    backgroundColor: me.forest,
     borderRadius: 20,
     marginHorizontal: 20,
     paddingHorizontal: 22,

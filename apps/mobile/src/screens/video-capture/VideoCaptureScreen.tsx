@@ -10,9 +10,22 @@
  * Uses expo-camera for cross-platform camera access
  */
 import React, { useState, useRef, useEffect, useMemo } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, Alert, Dimensions, Modal } from 'react-native';
+import {
+  View,
+  Text,
+  StyleSheet,
+  TouchableOpacity,
+  Alert,
+  Dimensions,
+  Modal,
+  Linking,
+} from 'react-native';
 import { styles } from './videoCaptureStyles';
-import { CameraView, useCameraPermissions, useMicrophonePermissions } from 'expo-camera';
+import {
+  CameraView,
+  useCameraPermissions,
+  useMicrophonePermissions,
+} from 'expo-camera';
 import { useIsFocused } from '@react-navigation/native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Icon from 'react-native-vector-icons/MaterialIcons';
@@ -136,9 +149,20 @@ export const VideoCaptureScreen: React.FC<Props> = ({ navigation, route }) => {
     return () => cancelAnimation(recordingPulse);
   }, [isFocused, isRecording, recordingPulse]);
 
+  const needsSettings = [cameraPermission, micPermission].some(
+    (p) => p && !p.granted && !p.canAskAgain
+  );
   const requestPermissions = async () => {
-    await requestCameraPermission();
-    await requestMicPermission();
+    try {
+      if (needsSettings) return await Linking.openSettings();
+      if (!cameraPermission?.granted) await requestCameraPermission();
+      if (!micPermission?.granted) await requestMicPermission();
+    } catch {
+      Alert.alert(
+        'Camera and microphone',
+        'Check access in your phone settings and try again.'
+      );
+    }
   };
 
   const startRecording = async () => {
@@ -339,14 +363,29 @@ export const VideoCaptureScreen: React.FC<Props> = ({ navigation, route }) => {
         <View style={styles.permissionContainer}>
           <Icon name='videocam-off' size={64} color={me.ink3} />
           <Text style={styles.permissionText}>
-            {t('permissions.camera.title')}
+            {t(
+              'walkthrough.cameraAndMic',
+              'Allow camera and microphone access to record your walkthrough.'
+            )}
           </Text>
           <TouchableOpacity
             style={styles.permissionButton}
+            accessibilityRole='button'
             onPress={requestPermissions}
           >
             <Text style={styles.permissionButtonText}>
-              {t('permissions.grantButton', 'Grant Permission')}
+              {needsSettings
+                ? t('walkthrough.openSettings', 'Open settings')
+                : t('permissions.grantButton', 'Grant Permission')}
+            </Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            accessibilityRole='button'
+            onPress={() => (navigation as { goBack: () => void }).goBack()}
+            style={{ padding: 16 }}
+          >
+            <Text style={{ color: me.brand, fontWeight: '600', fontSize: 16 }}>
+              {t('common.cancel', 'Cancel')}
             </Text>
           </TouchableOpacity>
         </View>

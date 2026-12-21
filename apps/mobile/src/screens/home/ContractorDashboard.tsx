@@ -18,6 +18,7 @@ import {
   RefreshControl,
   Image,
   Modal,
+  AppState,
   StatusBar,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -45,7 +46,7 @@ import { NotificationService } from '../../services/NotificationService';
 import { me } from '../../design-system/mint-editorial';
 import { goToTab } from '../../navigation/hooks';
 
-const appIcon = require('../../../assets/icon.png');
+const appIcon = require('../../../assets/logo-mark.png');
 
 function getTimeGreeting(): string {
   const hour = new Date().getHours();
@@ -105,7 +106,28 @@ export const ContractorDashboard: React.FC = () => {
   } = useContractorJobActions(
     user?.role === 'contractor' ? user.id : undefined
   );
-  const next = contractorStats?.nextAppointment;
+  const [now, setNow] = useState(() => Date.now());
+  React.useEffect(() => {
+    const updateTime = () => setNow(Date.now());
+    const timer = setInterval(updateTime, 60_000);
+    const listener = AppState.addEventListener('change', (state) => {
+      if (state === 'active') updateTime();
+    });
+    return () => {
+      clearInterval(timer);
+      listener.remove();
+    };
+  }, []);
+  const next = contractorStats?.todaysJobs?.some(
+    (job) => job.startsAt !== undefined
+  )
+    ? contractorStats.todaysJobs.find(
+        (job) =>
+          job.status !== 'in_progress' &&
+          job.startsAt !== undefined &&
+          job.startsAt >= now
+      )
+    : contractorStats?.nextAppointment;
   const disputedJobs =
     activeContractorJobs?.filter(
       (job) => job.contractor_action?.kind === 'dispute'
@@ -143,7 +165,10 @@ export const ContractorDashboard: React.FC = () => {
   };
 
   const openJobDetails = (jobId: string) => {
-    navigation.navigate('JobsTab', { screen: 'JobDetails', params: { jobId } });
+    navigation.navigate('JobsTab', {
+      screen: 'JobDetails',
+      params: { jobId, returnToTab: 'HomeTab' },
+    });
   };
 
   const userInitials = [user?.first_name, user?.last_name]
@@ -159,7 +184,7 @@ export const ContractorDashboard: React.FC = () => {
   const menuItems: HeaderMenuItem[] = [
     {
       label: 'Browse Jobs',
-      subtitle: 'Find new opportunities',
+      subtitle: 'View your jobs and bids',
       icon: 'search',
       iconColor: me.brand,
       iconBg: me.brandSoft,
@@ -247,7 +272,7 @@ export const ContractorDashboard: React.FC = () => {
   }
 
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, { paddingTop: insets.top }]}>
       {/* Editorial v2: light status-bar content now that the hero is
           no longer a dark gradient. */}
       <StatusBar
@@ -268,7 +293,7 @@ export const ContractorDashboard: React.FC = () => {
         }
       >
         {/* Slim top bar — no gradient, paper background. */}
-        <View style={[styles.topBar, { paddingTop: insets.top + 8 }]}>
+        <View style={[styles.topBar, { paddingTop: 8 }]}>
           <View style={styles.brandRow}>
             <Image source={appIcon} style={styles.brandIcon} />
             <Text style={styles.brandText}>Mintenance</Text>
@@ -321,8 +346,8 @@ export const ContractorDashboard: React.FC = () => {
               accessibilityRole='header'
               numberOfLines={2}
             >
-              {getTimeGreeting()},{' '}
-              {user?.company_name || user?.first_name || businessName}
+              {getTimeGreeting()}
+              {user?.first_name?.trim() ? ', ' + user.first_name.trim() : ''}
             </Text>
           </View>
         </FadeIn>
@@ -331,13 +356,14 @@ export const ContractorDashboard: React.FC = () => {
         {actionsError && (
           <DashboardRetry section='job actions' onRetry={refetchActions} />
         )}
-        <TodayRow stats={contractorStats} />
+        <TodayRow
+          stats={contractorStats}
+          onSchedule={openMeetingSchedule}
+          onJobs={openJobsList}
+        />
 
         {/* Content below hero */}
         <View style={styles.content}>
-          {user?.role === 'contractor' && (
-            <AgencyPrivateWorkShortcut viewer='contractor' />
-          )}
           <FadeIn duration={400}>
             <NextUpCard
               key={next?.jobId}
@@ -361,6 +387,65 @@ export const ContractorDashboard: React.FC = () => {
             />
           </FadeIn>
 
+          {disputedJobs.map((job) => (
+            <TouchableOpacity
+              key={job.id}
+              accessibilityRole='button'
+              style={{
+                padding: 16,
+                gap: 5,
+                marginBottom: 18,
+                borderRadius: 16,
+                backgroundColor: me.warnBg,
+              }}
+              onPress={() =>
+                job.contractor_action?.escrowId
+                  ? navigation.navigate('JobsTab', {
+                      screen: 'DisputeDetails',
+                      params: {
+                        escrowId: job.contractor_action.escrowId,
+                        returnToTab: 'HomeTab',
+                      },
+                    })
+                  : openJobDetails(job.id)
+              }
+            >
+              <Text style={{ fontWeight: '700', color: me.ink }}>
+                {job.title}
+              </Text>
+              <Text style={{ color: me.warnFg }}>
+                Dispute under review · payment paused
+              </Text>
+              <Text
+                style={{ color: me.forest, fontWeight: '700', marginTop: 4 }}
+              >
+                {job.contractor_action?.escrowId ? 'View dispute' : 'View job'}
+              </Text>
+            </TouchableOpacity>
+          ))}
+          <SlideIn direction='up' distance={20} duration={400} delay={80}>
+            <ScheduleSection
+              stats={contractorStats}
+              upcomingJobs={(contractorStats?.todaysJobs || []).map((job) => ({
+                id: job.jobId,
+                title: `${job.type} — ${job.client}`,
+                time: job.time,
+                status:
+                  job.status === 'in_progress'
+                    ? 'In progress'
+                    : job.startsAt !== undefined && job.startsAt < now
+                      ? 'Earlier today'
+                      : 'Upcoming',
+              }))}
+              onViewAllPress={openMeetingSchedule}
+              onJobDetailsPress={openJobDetails}
+              onFindJobsPress={openFindJobs}
+            />
+          </SlideIn>
+
+          {user?.role === 'contractor' && (
+            <AgencyPrivateWorkShortcut viewer='contractor' />
+          )}
           <FadeIn duration={400} delay={120}>
             <HotLeadsRail
               contractorId={user?.id}
@@ -381,47 +466,6 @@ export const ContractorDashboard: React.FC = () => {
           <FadeIn duration={400} delay={250}>
             <ContractorBadgesCard />
           </FadeIn>
-
-          {disputedJobs.map((job) => (
-            <TouchableOpacity
-              key={job.id}
-              accessibilityRole='button'
-              style={{ padding: 16, borderRadius: 12, backgroundColor: me.bg2 }}
-              onPress={() =>
-                job.contractor_action?.escrowId
-                  ? navigation.navigate('JobsTab', {
-                      screen: 'DisputeDetails',
-                      params: { escrowId: job.contractor_action.escrowId },
-                    })
-                  : openJobDetails(job.id)
-              }
-            >
-              <Text style={{ fontWeight: '700', color: me.ink }}>
-                {job.title}
-              </Text>
-              <Text style={{ color: me.warnFg }}>
-                Dispute under review · payment paused
-              </Text>
-              <Text style={{ color: me.brand }}>
-                {job.contractor_action?.escrowId ? 'View dispute' : 'View job'}
-              </Text>
-            </TouchableOpacity>
-          ))}
-          <SlideIn direction='up' distance={20} duration={400} delay={300}>
-            <ScheduleSection
-              stats={contractorStats}
-              upcomingJobs={(contractorStats?.todaysJobs || []).map((job) => ({
-                id: job.jobId,
-                title: `${job.type} — ${job.client}`,
-                time: job.time,
-                status:
-                  job.status === 'in_progress' ? 'In progress' : 'Scheduled',
-              }))}
-              onViewAllPress={openMeetingSchedule}
-              onJobDetailsPress={openJobDetails}
-              onFindJobsPress={openFindJobs}
-            />
-          </SlideIn>
 
           <TouchableOpacity
             onPress={() => setShowTools((value) => !value)}

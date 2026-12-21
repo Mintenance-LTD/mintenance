@@ -74,7 +74,35 @@ function getJobsRequest<T>(url: string, signal?: AbortSignal) {
     : mobileApiClient.get<T>(url);
 }
 
+// The tabs, counts and search share one complete, participant-scoped list.
+// Follow opaque server cursors and preserve order if a row moves between pages.
+async function participantJobs(
+  params: Record<string, string>,
+  signal?: AbortSignal
+): Promise<Job[]> {
+  const seen = new Set<string>();
+  const byId = new Map<string, Job>();
+  let cursor: string | undefined;
+  do {
+    const response: JobsListResponse = await getJobsRequest<JobsListResponse>(
+      buildJobsUrl({ ...params, limit: 50, cursor }),
+      signal
+    );
+    for (const job of unwrapJobs(response))
+      if (!byId.has(job.id)) byId.set(job.id, job);
+    cursor = response?.nextCursor || undefined;
+    if (cursor && seen.has(cursor))
+      throw new Error('Could not load the complete job list. Please retry.');
+    if (cursor) seen.add(cursor);
+  } while (cursor);
+  return [...byId.values()];
+}
+
 export class JobSearchService {
+  static getPropertyJobs(propertyId: string, signal?: AbortSignal) {
+    return participantJobs({ propertyId }, signal);
+  }
+
   /**
    * Returns the homeowner's own jobs. The API auto-scopes by
    * `auth.uid()` so the supplied id is informational; we still pass
@@ -84,9 +112,10 @@ export class JobSearchService {
     homeownerId: string,
     signal?: AbortSignal
   ): Promise<Job[]> {
-    const url = buildJobsUrl({ homeowner_id: homeownerId });
-    const response = await getJobsRequest<JobsListResponse>(url, signal);
-    return unwrapJobs(response);
+    return participantJobs(
+      { homeowner_id: homeownerId, workspace: '1' },
+      signal
+    );
   }
 
   static async getUserJobs(
@@ -95,9 +124,7 @@ export class JobSearchService {
   ): Promise<Job[]> {
     // Same shape as getJobsByHomeowner — preserved for API
     // compatibility with screens that pre-date the role split.
-    const url = buildJobsUrl({ homeowner_id: userId });
-    const response = await getJobsRequest<JobsListResponse>(url, signal);
-    return unwrapJobs(response);
+    return participantJobs({ homeowner_id: userId, workspace: '1' }, signal);
   }
 
   /**
@@ -162,9 +189,10 @@ export class JobSearchService {
     _role: 'homeowner' | 'contractor',
     signal?: AbortSignal
   ): Promise<Job[]> {
-    const url = buildJobsUrl({});
-    const response = await getJobsRequest<JobsListResponse>(url, signal);
-    return unwrapJobs(response);
+    return participantJobs(
+      _role === 'homeowner' ? { workspace: '1' } : {},
+      signal
+    );
   }
 
   /**
@@ -238,7 +266,10 @@ export class JobSearchService {
     return unwrapJobs(response);
   }
 
-  static async getJob(jobId: string, signal?: AbortSignal): Promise<Job | null> {
+  static async getJob(
+    jobId: string,
+    signal?: AbortSignal
+  ): Promise<Job | null> {
     return signal
       ? JobCRUDService.getJobById(jobId, signal)
       : JobCRUDService.getJobById(jobId);

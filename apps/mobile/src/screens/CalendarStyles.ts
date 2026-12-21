@@ -58,17 +58,32 @@ export const styles = StyleSheet.create({
     color: me.ink,
     letterSpacing: me.displayTracking,
   },
+  controls: { flexDirection: 'row', alignItems: 'center', marginTop: 12 },
+  arrow: {
+    height: 44,
+    width: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: me.brandSoft,
+    borderRadius: 14,
+  },
   sub: {
-    fontSize: 14,
-    color: me.ink3,
-    marginTop: 4,
+    fontSize: 16,
+    fontFamily: me.font.display,
+    color: me.ink,
+    flex: 1,
+    textAlign: 'center',
   },
   // Week strip — paper background, no full-bleed.
   weekRow: {
+    marginHorizontal: 12,
+    backgroundColor: me.surface,
+    paddingVertical: 10,
+    borderRadius: 18,
     flexDirection: 'row',
     justifyContent: 'space-between',
-    paddingHorizontal: 14,
-    marginBottom: 22,
+    paddingHorizontal: 6,
+    marginBottom: 20,
   },
   dayCol: {
     flex: 1,
@@ -92,9 +107,7 @@ export const styles = StyleSheet.create({
     justifyContent: 'center',
     backgroundColor: 'transparent',
   },
-  dayNumberChipSelected: {
-    backgroundColor: me.ink,
-  },
+  dayNumberChipSelected: { backgroundColor: me.brand },
   dayNumberChipToday: {
     borderWidth: 1,
     borderColor: me.brand,
@@ -236,6 +249,8 @@ export const styles = StyleSheet.create({
     fontWeight: '700',
   },
   browseButton: {
+    minHeight: 46,
+    justifyContent: 'center',
     marginTop: 18,
     paddingHorizontal: 18,
     paddingVertical: 10,

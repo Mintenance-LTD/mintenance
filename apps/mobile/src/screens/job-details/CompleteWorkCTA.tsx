@@ -7,9 +7,11 @@ import { mobileApiClient } from '../../utils/mobileApiClient';
 import { queryKeys } from '../../lib/queryClient';
 
 export function CompleteWorkCTA({
+  afterPhotoCount,
   jobId,
   onUpload,
 }: {
+  afterPhotoCount?: number;
   jobId: string;
   onUpload: () => void;
 }) {
@@ -82,7 +84,10 @@ export function CompleteWorkCTA({
       loading={loading}
       onPress={reviewCompletion}
       secondaryAction={{ label: 'Upload after photos', onPress: onUpload }}
-      secondaryText='At least three accepted after photos are required; rework needs fresh evidence.'
+      secondaryText={
+        (afterPhotoCount != null ? afterPhotoCount + ' uploaded. ' : '') +
+        'You need 3 accepted after photos. Add fresh photos for rework.'
+      }
     />
   );
 }

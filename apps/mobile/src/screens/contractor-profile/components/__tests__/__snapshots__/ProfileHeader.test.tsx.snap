@@ -5,7 +5,7 @@ exports[`ProfileHeader Component Snapshot Stability renders consistently with di
   style={
     [
       {
-        "backgroundColor": "#F3F7F4",
+        "backgroundColor": "#F6F8F7",
         "paddingBottom": 16,
         "paddingHorizontal": 20,
       },
@@ -28,7 +28,7 @@ exports[`ProfileHeader Component Snapshot Stability renders consistently with di
       style={
         {
           "alignItems": "center",
-          "backgroundColor": "#E9F1EB",
+          "backgroundColor": "#EFF4F2",
           "borderRadius": 20,
           "height": 40,
           "justifyContent": "center",
@@ -57,7 +57,7 @@ exports[`ProfileHeader Component Snapshot Stability renders consistently with di
         {
           "alignItems": "center",
           "backgroundColor": "#FFFFFF",
-          "borderColor": "#DCEAE5",
+          "borderColor": "#DBF3EB",
           "borderRadius": 48,
           "borderWidth": 2,
           "height": 96,
@@ -71,7 +71,7 @@ exports[`ProfileHeader Component Snapshot Stability renders consistently with di
         style={
           {
             "alignItems": "center",
-            "backgroundColor": "#E9F1EB",
+            "backgroundColor": "#EFF4F2",
             "borderRadius": 44,
             "height": 88,
             "justifyContent": "center",
@@ -80,7 +80,7 @@ exports[`ProfileHeader Component Snapshot Stability renders consistently with di
         }
       >
         <View
-          accessibilityLabel="Icon: person, size: 36, color: #768079"
+          accessibilityLabel="Icon: person, size: 36, color: #5B706B"
           testID="ionicon-person"
         />
       </View>
@@ -89,7 +89,7 @@ exports[`ProfileHeader Component Snapshot Stability renders consistently with di
       numberOfLines={1}
       style={
         {
-          "color": "#1A2520",
+          "color": "#102E29",
           "fontFamily": "Inter-SemiBold",
           "fontSize": 26,
           "letterSpacing": -0.56,
@@ -104,7 +104,7 @@ exports[`ProfileHeader Component Snapshot Stability renders consistently with di
     <Text
       style={
         {
-          "color": "#4A5751",
+          "color": "#405D57",
           "fontSize": 13,
           "fontWeight": "500",
           "marginBottom": 4,
@@ -124,13 +124,13 @@ exports[`ProfileHeader Component Snapshot Stability renders consistently with di
       }
     >
       <View
-        accessibilityLabel="Icon: location-outline, size: 13, color: #768079"
+        accessibilityLabel="Icon: location-outline, size: 13, color: #5B706B"
         testID="ionicon-location-outline"
       />
       <Text
         style={
           {
-            "color": "#768079",
+            "color": "#5B706B",
             "fontSize": 12,
           }
         }
@@ -159,7 +159,7 @@ exports[`ProfileHeader Component Snapshot Stability renders consistently with ed
   style={
     [
       {
-        "backgroundColor": "#F3F7F4",
+        "backgroundColor": "#F6F8F7",
         "paddingBottom": 16,
         "paddingHorizontal": 20,
       },
@@ -182,7 +182,7 @@ exports[`ProfileHeader Component Snapshot Stability renders consistently with ed
       style={
         {
           "alignItems": "center",
-          "backgroundColor": "#E9F1EB",
+          "backgroundColor": "#EFF4F2",
           "borderRadius": 20,
           "height": 40,
           "justifyContent": "center",
@@ -211,7 +211,7 @@ exports[`ProfileHeader Component Snapshot Stability renders consistently with ed
         {
           "alignItems": "center",
           "backgroundColor": "#FFFFFF",
-          "borderColor": "#DCEAE5",
+          "borderColor": "#DBF3EB",
           "borderRadius": 48,
           "borderWidth": 2,
           "height": 96,
@@ -225,7 +225,7 @@ exports[`ProfileHeader Component Snapshot Stability renders consistently with ed
         style={
           {
             "alignItems": "center",
-            "backgroundColor": "#E9F1EB",
+            "backgroundColor": "#EFF4F2",
             "borderRadius": 44,
             "height": 88,
             "justifyContent": "center",
@@ -234,7 +234,7 @@ exports[`ProfileHeader Component Snapshot Stability renders consistently with ed
         }
       >
         <View
-          accessibilityLabel="Icon: person, size: 36, color: #768079"
+          accessibilityLabel="Icon: person, size: 36, color: #5B706B"
           testID="ionicon-person"
         />
       </View>
@@ -243,7 +243,7 @@ exports[`ProfileHeader Component Snapshot Stability renders consistently with ed
       numberOfLines={1}
       style={
         {
-          "color": "#1A2520",
+          "color": "#102E29",
           "fontFamily": "Inter-SemiBold",
           "fontSize": 26,
           "letterSpacing": -0.56,
@@ -258,7 +258,7 @@ exports[`ProfileHeader Component Snapshot Stability renders consistently with ed
     <Text
       style={
         {
-          "color": "#4A5751",
+          "color": "#405D57",
           "fontSize": 13,
           "fontWeight": "500",
           "marginBottom": 4,
@@ -278,13 +278,13 @@ exports[`ProfileHeader Component Snapshot Stability renders consistently with ed
       }
     >
       <View
-        accessibilityLabel="Icon: location-outline, size: 13, color: #768079"
+        accessibilityLabel="Icon: location-outline, size: 13, color: #5B706B"
         testID="ionicon-location-outline"
       />
       <Text
         style={
           {
-            "color": "#768079",
+            "color": "#5B706B",
             "fontSize": 12,
           }
         }
@@ -313,7 +313,7 @@ exports[`ProfileHeader Component Snapshot Stability renders consistently without
   style={
     [
       {
-        "backgroundColor": "#F3F7F4",
+        "backgroundColor": "#F6F8F7",
         "paddingBottom": 16,
         "paddingHorizontal": 20,
       },
@@ -336,7 +336,7 @@ exports[`ProfileHeader Component Snapshot Stability renders consistently without
       style={
         {
           "alignItems": "center",
-          "backgroundColor": "#E9F1EB",
+          "backgroundColor": "#EFF4F2",
           "borderRadius": 20,
           "height": 40,
           "justifyContent": "center",
@@ -365,7 +365,7 @@ exports[`ProfileHeader Component Snapshot Stability renders consistently without
         {
           "alignItems": "center",
           "backgroundColor": "#FFFFFF",
-          "borderColor": "#DCEAE5",
+          "borderColor": "#DBF3EB",
           "borderRadius": 48,
           "borderWidth": 2,
           "height": 96,
@@ -379,7 +379,7 @@ exports[`ProfileHeader Component Snapshot Stability renders consistently without
         style={
           {
             "alignItems": "center",
-            "backgroundColor": "#E9F1EB",
+            "backgroundColor": "#EFF4F2",
             "borderRadius": 44,
             "height": 88,
             "justifyContent": "center",
@@ -388,7 +388,7 @@ exports[`ProfileHeader Component Snapshot Stability renders consistently without
         }
       >
         <View
-          accessibilityLabel="Icon: person, size: 36, color: #768079"
+          accessibilityLabel="Icon: person, size: 36, color: #5B706B"
           testID="ionicon-person"
         />
       </View>
@@ -397,7 +397,7 @@ exports[`ProfileHeader Component Snapshot Stability renders consistently without
       numberOfLines={1}
       style={
         {
-          "color": "#1A2520",
+          "color": "#102E29",
           "fontFamily": "Inter-SemiBold",
           "fontSize": 26,
           "letterSpacing": -0.56,
@@ -412,7 +412,7 @@ exports[`ProfileHeader Component Snapshot Stability renders consistently without
     <Text
       style={
         {
-          "color": "#4A5751",
+          "color": "#405D57",
           "fontSize": 13,
           "fontWeight": "500",
           "marginBottom": 4,
@@ -432,13 +432,13 @@ exports[`ProfileHeader Component Snapshot Stability renders consistently without
       }
     >
       <View
-        accessibilityLabel="Icon: location-outline, size: 13, color: #768079"
+        accessibilityLabel="Icon: location-outline, size: 13, color: #5B706B"
         testID="ionicon-location-outline"
       />
       <Text
         style={
           {
-            "color": "#768079",
+            "color": "#5B706B",
             "fontSize": 12,
           }
         }

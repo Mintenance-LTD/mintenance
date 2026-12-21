@@ -68,7 +68,7 @@ export function QuoteAmendmentPreparationScreen({
       } catch (err) {
         if (request === generation.current)
           setError(
-            err instanceof Error
+            err instanceof Error && !(err instanceof TypeError)
               ? err.message
               : 'Could not load quote history. Try again.'
           );

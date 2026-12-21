@@ -77,7 +77,7 @@ export const PaymentMethodsScreen: React.FC<PaymentMethodsScreenProps> = ({
         showsVerticalScrollIndicator={false}
         refreshControl={
           <RefreshControl
-            refreshing={vm.loading}
+            refreshing={vm.loading && vm.savedCards.length > 0}
             onRefresh={vm.refresh}
             tintColor={me.brand}
             colors={[me.brand]}
@@ -98,7 +98,7 @@ export const PaymentMethodsScreen: React.FC<PaymentMethodsScreenProps> = ({
         </View>
 
         {vm.saving && (
-          <Text accessibilityRole='alert'>Saving your default card�</Text>
+          <Text accessibilityRole='alert'>Saving your default card…</Text>
         )}
         {/* Saved Cards */}
         <Text style={styles.sectionTitle}>Your Cards</Text>

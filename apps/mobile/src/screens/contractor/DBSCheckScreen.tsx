@@ -160,12 +160,11 @@ export const DBSCheckScreen: React.FC = () => {
           <Ionicons name='shield-checkmark' size={24} color={me.brand} />
           <View style={styles.infoBannerContent}>
             <Text style={styles.infoBannerTitle}>
-              Build Trust with Homeowners
+              Choose a check for your work
             </Text>
             <Text style={styles.infoBannerText}>
-              A verified DBS check shows homeowners you are safe and
-              trustworthy. Contractors with DBS checks get up to 40% more job
-              enquiries.
+              If a client or agency needs a DBS check, confirm which level they
+              require before starting.
             </Text>
           </View>
         </View>
@@ -234,9 +233,9 @@ export const DBSCheckScreen: React.FC = () => {
                   styles.typeCard,
                   selectedType === type.value && styles.typeCardSelected,
                 ]}
-                onPress={() => setSelectedType(type.value)}
                 accessibilityRole='radio'
-                accessibilityState={{ selected: selectedType === type.value }}
+                accessibilityState={{ checked: selectedType === type.value }}
+                onPress={() => setSelectedType(type.value)}
               >
                 <View style={styles.typeCardHeader}>
                   <Ionicons

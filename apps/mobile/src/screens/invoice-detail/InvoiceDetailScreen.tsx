@@ -49,7 +49,7 @@ export const InvoiceDetailScreen: React.FC<InvoiceDetailScreenProps> = ({
   const pendingAction = useRef<typeof scope | null>(null);
 
   const [result, setResult] = useState<{
-    scope: typeof scope; invoice: Invoice | null; loading: boolean;
+    scope: typeof scope; invoice: Invoice | null; loading: boolean; failed?: boolean;
   }>({ scope, invoice: null, loading: !!accountId });
   // Hide the previous account/invoice immediately, before effects run.
   const invoice = result.scope === scope ? result.invoice : null;
@@ -76,7 +76,7 @@ export const InvoiceDetailScreen: React.FC<InvoiceDetailScreenProps> = ({
       }).catch(() => {
         if (active) {
           toastRef.current.error('Failed to load invoice');
-          setResult({ scope, invoice: null, loading: false });
+          setResult({ scope, invoice: null, loading: false, failed: true });
         }
       });
     }
@@ -146,8 +146,15 @@ export const InvoiceDetailScreen: React.FC<InvoiceDetailScreenProps> = ({
         <View style={styles.emptyIconWrap}>
           <Ionicons name='document-outline' size={32} color={me.ink3} />
         </View>
-        <Text style={styles.emptyText}>Invoice not found</Text>
-        <TouchableOpacity onPress={() => navigation.goBack()}>
+        <Text style={styles.emptyText}>
+          {result.scope === scope && result.failed ? 'Could not load invoice' : 'Invoice not found'}
+        </Text>
+        {result.scope === scope && result.failed && (
+          <TouchableOpacity accessibilityRole='button' style={{ padding: 14 }} onPress={() => setRefresh(value => value + 1)}>
+            <Text style={{ color: me.brand, fontWeight: '700' }}>Try again</Text>
+          </TouchableOpacity>
+        )}
+        <TouchableOpacity accessibilityRole='button' style={{ padding: 14 }} onPress={() => navigation.goBack()}>
           <Text style={styles.backLink}>Go back</Text>
         </TouchableOpacity>
       </View>

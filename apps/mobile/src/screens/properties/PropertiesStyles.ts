@@ -60,14 +60,15 @@ export const styles = StyleSheet.create({
     marginBottom: 6,
   },
   headline: {
+    flexShrink: 1,
     fontFamily: me.font.display,
-    fontSize: 28,
+    fontSize: 25,
     lineHeight: 32,
     color: me.ink,
     letterSpacing: me.displayTracking,
   },
   addButtonTop: {
-    minWidth: 80,
+    minWidth: 68,
     minHeight: 44,
     paddingHorizontal: 14,
     flexDirection: 'row',
@@ -184,6 +185,7 @@ export const styles = StyleSheet.create({
     fontWeight: '600',
   },
   sortRow: {
+    flexWrap: 'wrap',
     flexDirection: 'row',
     gap: 8,
     paddingHorizontal: 16,

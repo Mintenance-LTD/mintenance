@@ -38,7 +38,6 @@ export const ChatHeader: React.FC<ChatHeaderProps> = ({
   jobTitle,
   userId,
   onGoBack,
-  onScheduleCall,
   onStartVideoCall,
   onPrepareContract,
   onShareDocument,
@@ -74,7 +73,7 @@ export const ChatHeader: React.FC<ChatHeaderProps> = ({
     {
       label: 'View Job Details',
       icon: 'briefcase-outline' as const,
-      onPress: onViewJobDetails,
+      onPress: jobTitle ? undefined : onViewJobDetails,
     },
   ].filter((item) => item.onPress);
 
@@ -90,22 +89,22 @@ export const ChatHeader: React.FC<ChatHeaderProps> = ({
         <Ionicons name='arrow-back' size={20} color={me.ink} />
       </TouchableOpacity>
 
-      {/* Avatar with presence dot */}
+      {/* Avatar */}
       <View style={styles.avatarWrap}>
         <View style={styles.avatar}>
           <Text style={styles.avatarText}>{initials}</Text>
         </View>
-        <View style={styles.presenceDot} />
       </View>
 
       {/* Name + job context pill */}
       <View style={styles.headerInfo}>
-        <Text style={styles.headerTitle} numberOfLines={1}>
+        <Text style={styles.headerTitle} numberOfLines={2}>
           {otherUserName}
         </Text>
-        {jobTitle ? (
+        {jobTitle && onViewJobDetails ? (
           <TouchableOpacity
             style={styles.jobPill}
+            hitSlop={{ top: 6, bottom: 8 }}
             onPress={onViewJobDetails}
             accessibilityRole='button'
             accessibilityLabel={`View job: ${jobTitle}`}
@@ -122,19 +121,6 @@ export const ChatHeader: React.FC<ChatHeaderProps> = ({
       {/* Action buttons */}
       <View style={styles.headerActions}>
         <TouchableOpacity
-          style={styles.actionCircle}
-          onPress={onScheduleCall}
-          disabled={isInCall}
-          accessibilityRole='button'
-          accessibilityLabel='Schedule a call'
-        >
-          <Ionicons
-            name='calendar-outline'
-            size={18}
-            color={isInCall ? me.ink4 : me.ink2}
-          />
-        </TouchableOpacity>
-        <TouchableOpacity
           style={[styles.actionCircle, !isInCall && styles.videoActionCircle]}
           onPress={onStartVideoCall}
           disabled={isInCall}
@@ -147,14 +133,16 @@ export const ChatHeader: React.FC<ChatHeaderProps> = ({
             color={isInCall ? me.ink4 : me.brand}
           />
         </TouchableOpacity>
-        <TouchableOpacity
-          style={styles.actionCircle}
-          onPress={() => setShowMenu(true)}
-          accessibilityRole='button'
-          accessibilityLabel='More options'
-        >
-          <Ionicons name='ellipsis-horizontal' size={18} color={me.ink2} />
-        </TouchableOpacity>
+        {menuItems.length > 0 && (
+          <TouchableOpacity
+            style={styles.actionCircle}
+            onPress={() => setShowMenu(true)}
+            accessibilityRole='button'
+            accessibilityLabel='More options'
+          >
+            <Ionicons name='ellipsis-horizontal' size={18} color={me.ink2} />
+          </TouchableOpacity>
+        )}
       </View>
 
       {/* Dropdown menu */}
@@ -233,17 +221,7 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: me.brand,
   },
-  presenceDot: {
-    position: 'absolute',
-    bottom: 1,
-    right: 1,
-    width: 12,
-    height: 12,
-    borderRadius: 6,
-    backgroundColor: me.brand,
-    borderWidth: 2,
-    borderColor: me.surface,
-  },
+
   headerInfo: {
     flex: 1,
     marginRight: 8,
@@ -269,7 +247,7 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontWeight: '600',
     color: me.brand,
-    maxWidth: 140,
+    flexShrink: 1,
   },
   headerActions: {
     flexDirection: 'row',
@@ -277,9 +255,9 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   actionCircle: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
     backgroundColor: me.bg2,
     alignItems: 'center',
     justifyContent: 'center',

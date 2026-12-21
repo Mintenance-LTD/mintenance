@@ -36,11 +36,7 @@ interface StatusResponse {
   isFailed?: boolean;
   canRetry?: boolean;
   processingStatus?:
-    | 'pending'
-    | 'processing'
-    | 'ready'
-    | 'failed'
-    | 'insufficient_evidence';
+    'pending' | 'processing' | 'ready' | 'failed' | 'insufficient_evidence';
   requiresRecapture?: boolean;
   message?: string;
   assessment: {
@@ -58,7 +54,7 @@ interface Props {
     goBack: () => void;
     navigate?: (
       name: 'PortfolioInbox',
-      params: { ticketId: string; orgId: string }
+      params?: { ticketId: string; orgId: string }
     ) => void;
   };
   route: {
@@ -263,6 +259,7 @@ export const AssessmentDetailScreen: React.FC<Props> = ({
               key={user.id + ':' + propertyId + ':' + assessmentId}
               propertyId={propertyId}
               assessmentId={assessmentId}
+              openWorkspace={() => navigation.navigate?.('PortfolioInbox')}
               openTicket={(ticket) =>
                 navigation.navigate?.('PortfolioInbox', {
                   ticketId: ticket.id,

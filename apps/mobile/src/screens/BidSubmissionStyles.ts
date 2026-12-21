@@ -79,7 +79,7 @@ export const styles = StyleSheet.create({
     borderRadius: 12,
     alignItems: 'center',
   },
-  modeBtnActive: { backgroundColor: me.brand },
+  modeBtnActive: { backgroundColor: me.ink },
   modeBtnText: {
     fontSize: 14,
     fontWeight: '600',
@@ -152,7 +152,7 @@ export const styles = StyleSheet.create({
   },
   // Earnings
   earningsCard: {
-    backgroundColor: me.brandSoft,
+    backgroundColor: me.bg2,
     borderRadius: 16,
     padding: 14,
     marginBottom: 16,
@@ -247,13 +247,15 @@ export const styles = StyleSheet.create({
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: me.line,
   },
+  row: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 12 },
+  timingField: { flexGrow: 1, flexBasis: 132 },
   submitButton: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
-    backgroundColor: me.brand,
-    borderRadius: 14,
+    backgroundColor: me.ink,
+    borderRadius: 28,
     paddingVertical: 16,
   },
   submitButtonDisabled: { backgroundColor: me.ink2 },

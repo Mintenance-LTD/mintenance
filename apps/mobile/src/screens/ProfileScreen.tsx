@@ -1,6 +1,15 @@
 import { useMintDialog } from '../components/shared/useMintDialog';
 import React, { useMemo, useState, useEffect } from 'react';
-import { View, StyleSheet, ScrollView, Linking, StatusBar } from 'react-native';
+import {
+  View,
+  Text,
+  Pressable,
+  ActivityIndicator,
+  StyleSheet,
+  ScrollView,
+  Linking,
+  StatusBar,
+} from 'react-native';
 import { FadeIn, SlideIn } from '../components/animations/primitives';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
@@ -25,7 +34,12 @@ const ProfileScreen: React.FC = () => {
   const { alert, dialog } = useMintDialog();
   const navigation = useNavigation<{ navigate: (screen: string) => void }>();
   const { user, signOut } = useAuth();
-  const { userStats } = useProfileStats(user);
+  const {
+    userStats,
+    loading: statsLoading,
+    failed: statsFailed,
+    retry: retryStats,
+  } = useProfileStats(user);
   const verification = useContractorVerification(user);
   const [unreadNotifications, setUnreadNotifications] = useState(0);
 
@@ -34,13 +48,28 @@ const ProfileScreen: React.FC = () => {
     NotificationService.getUnreadCount(user.id).then(setUnreadNotifications);
   }, [user?.id]);
 
+  const [signingOut, setSigningOut] = useState(false);
+  const confirmSignOut = async () => {
+    if (signingOut) return;
+    setSigningOut(true);
+    try {
+      await signOut();
+    } catch {
+      alert('Could not sign out', 'Check your connection and try again.', [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Try again', onPress: () => void confirmSignOut() },
+      ]);
+    } finally {
+      setSigningOut(false);
+    }
+  };
   const handleSignOut = () => {
     alert(
       'Sign Out',
       'Signing out removes your saved biometric sign-in on this device. Use your password to sign in again; you can re-enable biometrics in Account & Security.',
       [
         { text: 'Cancel', style: 'cancel' },
-        { text: 'Sign Out', style: 'destructive', onPress: signOut },
+        { text: 'Sign Out', style: 'destructive', onPress: confirmSignOut },
       ]
     );
   };
@@ -246,7 +275,9 @@ const ProfileScreen: React.FC = () => {
         backgroundColor='transparent'
         barStyle='light-content'
       />
+      <View style={{ height: insets.top, backgroundColor: me.forest }} />
       {dialog}
+
       <ResponsiveContainer
         maxWidth={{ mobile: undefined, tablet: 768, desktop: 1200 }}
         padding={{ mobile: 0, tablet: 16, desktop: 24 }}
@@ -261,37 +292,63 @@ const ProfileScreen: React.FC = () => {
             <ProfileHeader
               user={user}
               joinDate={userStats.joinDate}
-              topInset={insets.top}
+              topInset={0}
             />
           </FadeIn>
 
-          <SlideIn direction='up' distance={15} duration={400} delay={150}>
-            <ProfileCompleteness
-              user={user}
-              completedJobs={userStats.completedJobs}
-            />
-          </SlideIn>
+          {statsLoading ? (
+            <View
+              style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: 12,
+                padding: 24,
+              }}
+            >
+              <ActivityIndicator color={me.brand} />
+              <Text style={{ color: me.ink2 }}>Loading your activity…</Text>
+            </View>
+          ) : statsFailed ? (
+            <Pressable
+              accessibilityRole='button'
+              onPress={retryStats}
+              style={{ padding: 20 }}
+            >
+              <Text style={{ color: me.brand, fontWeight: '700' }}>
+                Couldn’t load activity. Tap to retry
+              </Text>
+            </Pressable>
+          ) : (
+            <>
+              <SlideIn direction='up' distance={15} duration={400} delay={150}>
+                <ProfileCompleteness
+                  user={user}
+                  completedJobs={userStats.completedJobs}
+                />
+              </SlideIn>
 
-          {user?.role === 'homeowner' && (
-            <HomeownerStats
-              totalJobs={userStats.totalJobs}
-              completedJobs={userStats.completedJobs}
-              activeJobs={userStats.activeJobs}
-            />
+              {user?.role === 'homeowner' && (
+                <HomeownerStats
+                  totalJobs={userStats.totalJobs}
+                  completedJobs={userStats.completedJobs}
+                  activeJobs={userStats.activeJobs}
+                />
+              )}
+
+              {user?.role === 'contractor' && (
+                <ContractorPerformance
+                  rating={userStats.rating}
+                  activeJobs={userStats.activeJobs}
+                  completedJobs={userStats.completedJobs}
+                  identityVerified={verification.identityVerified}
+                  licenseVerified={verification.licenseVerified}
+                  paymentMethodLinked={verification.paymentMethodLinked}
+                  phoneVerified={verification.phoneVerified}
+                />
+              )}
+            </>
           )}
-
-          {user?.role === 'contractor' && (
-            <ContractorPerformance
-              rating={userStats.rating}
-              responseTime={userStats.responseTime}
-              completedJobs={userStats.completedJobs}
-              identityVerified={verification.identityVerified}
-              licenseVerified={verification.licenseVerified}
-              paymentMethodLinked={verification.paymentMethodLinked}
-              phoneVerified={verification.phoneVerified}
-            />
-          )}
-
           <FadeIn duration={400} delay={300}>
             <ProfileMenuSection title='Account' items={accountMenuItems} />
 
@@ -375,6 +432,7 @@ const ProfileScreen: React.FC = () => {
               variant='secondary'
               title='Sign Out'
               onPress={handleSignOut}
+              disabled={signingOut}
               accessibilityLabel='Sign out of your account'
               accessibilityHint='Double tap to sign out'
               fullWidth

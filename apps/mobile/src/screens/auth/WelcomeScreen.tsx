@@ -60,7 +60,7 @@ const ROLE_TILES: readonly RoleTile[] = [
     id: 'contractor',
     icon: 'construct-outline',
     title: 'I’m a tradesperson',
-    subtitle: 'Find local jobs, get paid fast, build reviews.',
+    subtitle: 'Find local jobs, send bids and manage work.',
     accessibilityLabel: 'Continue as a tradesperson',
   },
 ];
@@ -86,6 +86,14 @@ export const WelcomeScreen: React.FC = () => {
         bounces={false}
       >
         <View style={styles.brandRow}>
+          <TouchableOpacity
+            accessibilityRole='button'
+            accessibilityLabel='Go back'
+            onPress={() => navigation.goBack()}
+            style={styles.back}
+          >
+            <Ionicons name='arrow-back' size={22} color={me.ink} />
+          </TouchableOpacity>
           <View style={styles.brandMark}>
             <Image
               source={require('../../../assets/logo-mark.png')}
@@ -97,15 +105,11 @@ export const WelcomeScreen: React.FC = () => {
         </View>
 
         <Text style={styles.title} accessibilityRole='header'>
-          Trusted trades{'\n'}in your pocket.
+          How will you use{'\n'}Mintenance?
         </Text>
         <Text style={styles.subtitle}>
-          Post a job, compare real bids, and fund escrow before work starts.
-          Release payment after approving the work.
+          Choose the role that fits what you want to do.
         </Text>
-
-        <Text style={styles.eyebrow}>How will you use Mintenance?</Text>
-        <Text style={styles.subSmall}>Pick the option that fits you best.</Text>
 
         <View style={styles.tiles}>
           {ROLE_TILES.map((tile) => {
@@ -188,7 +192,18 @@ const styles = StyleSheet.create({
     paddingTop: 12,
     paddingBottom: 16,
   },
+  back: {
+    width: 44,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: me.brandSoft,
+    borderRadius: 22,
+  },
   brandRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
     marginBottom: 24,
   },
   brandMark: {
@@ -206,8 +221,8 @@ const styles = StyleSheet.create({
   },
   title: {
     fontFamily: me.font.display,
-    fontSize: 40,
-    lineHeight: 44,
+    fontSize: 33,
+    lineHeight: 39,
     color: me.ink,
     marginBottom: 12,
     letterSpacing: me.displayTracking,
@@ -217,18 +232,6 @@ const styles = StyleSheet.create({
     color: me.ink2,
     lineHeight: 22,
     marginBottom: 28,
-  },
-  eyebrow: {
-    fontFamily: me.font.display,
-    fontSize: 22,
-    color: me.ink,
-    marginBottom: 4,
-    letterSpacing: me.displayTracking,
-  },
-  subSmall: {
-    fontSize: 13,
-    color: me.ink2,
-    marginBottom: 16,
   },
   tiles: {
     gap: 10,

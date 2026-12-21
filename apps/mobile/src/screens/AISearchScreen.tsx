@@ -169,7 +169,7 @@ export const AISearchScreen: React.FC = () => {
         <Text style={styles.eyebrow}>Search</Text>
         <Text style={styles.headline}>Find a contractor</Text>
         <Text style={styles.sub}>
-          Search contractors by name or keyword. For jobs, use Find Jobs.
+          Find a contractor by name or trade.
         </Text>
       </View>
 

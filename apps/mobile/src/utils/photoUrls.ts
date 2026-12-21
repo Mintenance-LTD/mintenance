@@ -12,7 +12,7 @@
  * accepting them while this shared helper did not — some gallery /
  * detail-screen code paths were silently dropping signed URLs.
  *
- * Strings are kept as-is (already a URL). Empty / whitespace strings
+ * Whitespace, duplicate URLs and web-only fallback images
  * are filtered out so a malformed row doesn't render a broken
  * `<Image source={{ uri: '' }} />`.
  */
@@ -32,7 +32,7 @@ type PhotoLike =
 export function normalizePhotoUrls(input: unknown): string[] {
   if (!Array.isArray(input)) return [];
 
-  return input
+  const urls = input
     .map((item: PhotoLike) => {
       if (typeof item === 'string') return item;
       if (!item || typeof item !== 'object') return null;
@@ -47,9 +47,15 @@ export function normalizePhotoUrls(input: unknown): string[] {
         item.public_url;
       return typeof candidate === 'string' ? candidate : null;
     })
+    .map((url) => url?.trim() ?? '')
     .filter(
-      (url): url is string => typeof url === 'string' && url.trim().length > 0
+      (url) =>
+        url &&
+        !/^(?:https?:\/\/[^/]+)?\/?placeholder-property\.svg(?:[?#]|$)/i.test(
+          url
+        )
     );
+  return [...new Set(urls)];
 }
 
 /** Prefer the first nonempty image field; legacy photos: [] must not hide images. */

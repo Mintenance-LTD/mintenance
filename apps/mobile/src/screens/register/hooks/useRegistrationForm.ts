@@ -1,7 +1,10 @@
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useRef } from 'react';
 import { CUSTOMER_TERMS_VERSION } from '@mintenance/shared';
 import { useAuth } from '../../../contexts/AuthContext';
-import { getPasswordStrengthBreakdown } from '../../../services/auth/validators';
+import {
+  getPasswordStrengthBreakdown,
+  newPasswordEncodingError,
+} from '../../../services/auth/validators';
 
 interface RegistrationFormState {
   firstName: string;
@@ -75,7 +78,7 @@ function validateField(
       if (!rules.hasLowercase) return 'Must include a lowercase letter';
       if (!rules.hasNumber) return 'Must include a number';
       if (!rules.hasSpecial) return 'Must include one of @$!%*?&';
-      return undefined;
+      return newPasswordEncodingError(value);
     }
     case 'confirmPassword':
       if (value !== form.password) return 'Passwords do not match';
@@ -129,6 +132,7 @@ export function useRegistrationForm(options: UseRegistrationFormOptions = {}) {
   const [showPrivacyModal, setShowPrivacyModal] = useState(false);
   const [currentStep, setCurrentStep] = useState<WizardStep>(1);
   const { signUp, loading } = useAuth();
+  const submitting = useRef(false);
 
   const resetFeedback = useCallback(() => {
     if (submissionError) setSubmissionError(null);
@@ -231,6 +235,9 @@ export function useRegistrationForm(options: UseRegistrationFormOptions = {}) {
       }
     }
 
+    // A second simultaneous approval for this email would cancel the first.
+    if (submitting.current) return;
+    submitting.current = true;
     try {
       const trimmedPhone = form.phoneNumber.trim();
       const payload = {
@@ -277,8 +284,23 @@ export function useRegistrationForm(options: UseRegistrationFormOptions = {}) {
     } catch (error: unknown) {
       const message =
         error instanceof Error ? error.message : 'Registration failed';
+      if (
+        /data breach|sequential characters|avoid sequences|less common password|72 UTF-8/i.test(
+          message
+        )
+      ) {
+        setForm((previous) => ({
+          ...previous,
+          password: '',
+          confirmPassword: '',
+          passwordVisible: false,
+        }));
+        setCurrentStep(1);
+      }
       setSubmissionError(message);
       setSubmissionSuccess(null);
+    } finally {
+      submitting.current = false;
     }
   };
 

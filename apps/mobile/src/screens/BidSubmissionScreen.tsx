@@ -18,7 +18,8 @@ import { mobileApiClient } from '../utils/mobileApiClient';
 import { useAuth } from '../contexts/AuthContext';
 import { Job } from '@mintenance/types';
 import { JobsStackParamList } from '../navigation/types';
-import { goBackSafe } from '../navigation/hooks';
+import { ErrorView } from '../components/shared/ErrorView';
+import { goBackSafe, goToTab } from '../navigation/hooks';
 import { logger } from '../utils/logger';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -70,8 +71,7 @@ const BidSubmissionScreen: React.FC<Props> = ({ route, navigation }) => {
   // error state. Render an inline error card + back CTA instead of
   // crashing into the JS exception boundary.
   const params = route.params as
-    | { jobId?: string; existingBidId?: string }
-    | undefined;
+    { jobId?: string; existingBidId?: string } | undefined;
   const jobId = params?.jobId;
   const existingBidId = params?.existingBidId;
   const insets = useSafeAreaInsets();
@@ -97,6 +97,7 @@ const BidSubmissionScreen: React.FC<Props> = ({ route, navigation }) => {
 
   // UI state
   const [loading, setLoading] = useState(true);
+  const submittingRef = React.useRef(false);
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [bidRecord, setBidRecord] =
@@ -197,26 +198,47 @@ const BidSubmissionScreen: React.FC<Props> = ({ route, navigation }) => {
     lineItems.length > 0
   );
   const allowExit = useUnsavedChanges(isDirty);
-
+  const fromMap = route?.params?.returnToDiscovery === true;
+  // Register after the draft guard. A cancelled discard stays in the editor.
   useEffect(() => {
-    // audit-73 P3: skip the load if jobId is missing — the missing-
-    // jobId early-return below renders the controlled error state.
+    if (!fromMap) return;
+    return navigation.addListener('beforeRemove', (event) => {
+      if (
+        event.defaultPrevented ||
+        !['POP', 'GO_BACK', 'POP_TO', 'POP_TO_TOP'].includes(
+          event.data.action.type
+        )
+      )
+        return;
+      goToTab(navigation, 'AddTab');
+    });
+  }, [navigation, fromMap, isDirty]);
+
+  const [retry, setRetry] = useState(0);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
     if (!jobId) {
       setLoading(false);
       return;
     }
-    loadJob(jobId);
-  }, [jobId]);
-
-  const loadJob = async (id: string) => {
-    try {
-      setJob(await JobService.getJobById(id));
-    } catch {
-      Alert.alert('Error', 'Failed to load job details');
-    } finally {
-      setLoading(false);
-    }
-  };
+    let active = true;
+    setLoading(true);
+    setFailed(false);
+    setJob(null);
+    void JobService.getJobById(jobId)
+      .then((value) => {
+        if (active) setJob(value);
+      })
+      .catch(() => {
+        if (active) setFailed(true);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [jobId, retry]);
 
   // 2026-05-24 audit-26 P2: when the screen is opened in "edit" mode
   // (route.params.existingBidId is set — JobDetailsCTA passes this
@@ -283,8 +305,9 @@ const BidSubmissionScreen: React.FC<Props> = ({ route, navigation }) => {
 
   // Quick bids already contain the full customer price. Only detailed
   // quotes add VAT to their pre-tax line items.
-  const quickPrice = /^(?:\d+(?:\.\d{0,2})?|\.\d{1,2})$/.test(amount.trim())
-    ? Number(amount)
+  const entered = amount.trim().replace(',', '.');
+  const quickPrice = /^(?:\d+(?:\.\d{0,2})?|\.\d{1,2})$/.test(entered)
+    ? Number(entered)
     : 0;
   const pennies =
     mode === 'detailed'
@@ -372,6 +395,7 @@ const BidSubmissionScreen: React.FC<Props> = ({ route, navigation }) => {
   };
 
   const handleSubmit = async () => {
+    if (submittingRef.current) return;
     setFormError(null);
     if (!user || user.role !== 'contractor') {
       setFormError('Only contractors can submit bids');
@@ -405,6 +429,7 @@ const BidSubmissionScreen: React.FC<Props> = ({ route, navigation }) => {
       return;
     }
 
+    submittingRef.current = true;
     setSubmitting(true);
     try {
       // 2026-05-24 audit-26 P2: when existingBidId is set, route through
@@ -496,6 +521,7 @@ const BidSubmissionScreen: React.FC<Props> = ({ route, navigation }) => {
         error instanceof Error ? error.message : 'Failed to submit bid'
       );
     } finally {
+      submittingRef.current = false;
       setSubmitting(false);
     }
   };
@@ -536,12 +562,31 @@ const BidSubmissionScreen: React.FC<Props> = ({ route, navigation }) => {
     );
   }
 
+  if (!loading && !job)
+    return (
+      <ErrorView
+        message={failed ? 'Failed to load job details' : 'Job not found'}
+        onBack={() => goBackSafe(navigation, 'JobsList')}
+        onRetry={() => setRetry((n) => n + 1)}
+      />
+    );
   if (loading || !job) {
     return (
-      <View style={styles.loadingContainer}>
-        <Text style={{ color: me.ink2 }}>
-          {loading ? 'Loading...' : 'Job not found'}
-        </Text>
+      <View style={[styles.loadingContainer, { backgroundColor: me.bg2 }]}>
+        <TouchableOpacity
+          accessibilityLabel='Go back'
+          accessibilityRole='button'
+          style={{
+            position: 'absolute',
+            left: 12,
+            top: insets.top + 4,
+            padding: 14,
+          }}
+          onPress={() => goBackSafe(navigation, 'JobsList')}
+        >
+          <Ionicons name='arrow-back' size={22} color={me.ink} />
+        </TouchableOpacity>
+        <Text style={{ color: me.ink2 }}>Loading...</Text>
       </View>
     );
   }
@@ -573,7 +618,12 @@ const BidSubmissionScreen: React.FC<Props> = ({ route, navigation }) => {
         <TouchableOpacity
           accessibilityRole='button'
           style={{ padding: 14 }}
-          onPress={() => navigation.replace('JobDetails', { jobId })}
+          onPress={() =>
+            navigation.replace('JobDetails', {
+              jobId,
+              ...(fromMap ? { returnToDiscovery: true } : {}),
+            })
+          }
         >
           <Text style={{ color: me.brand, fontWeight: '700' }}>View job</Text>
         </TouchableOpacity>
@@ -710,7 +760,7 @@ const BidSubmissionScreen: React.FC<Props> = ({ route, navigation }) => {
           {/* QUICK MODE: amount field */}
           {mode === 'quick' && (
             <View style={styles.formCard}>
-              <Text style={styles.sectionLabel}>Your price</Text>
+              <Text style={styles.sectionLabel}>Pricing</Text>
               <View style={styles.fieldGroup}>
                 <Text style={styles.label}>Your Bid Amount *</Text>
                 <View style={styles.currencyRow}>
@@ -720,9 +770,10 @@ const BidSubmissionScreen: React.FC<Props> = ({ route, navigation }) => {
                   <TextInput
                     style={styles.currencyInput}
                     value={amount}
-                    onChangeText={(value) =>
-                      setAmount(value.replace(/^(?:£\s*)/, ''))
-                    }
+                    onChangeText={(value) => {
+                      setFormError(null);
+                      setAmount(value.replace(/^(?:£\s*)/, ''));
+                    }}
                     placeholder='e.g. 250'
                     placeholderTextColor={me.ink3}
                     keyboardType='decimal-pad'
@@ -817,7 +868,7 @@ const BidSubmissionScreen: React.FC<Props> = ({ route, navigation }) => {
                 <Text style={styles.earningsLabel}>
                   Platform fee ({feePercentLabel})
                 </Text>
-                <Text style={styles.earningsValue}>
+                <Text style={[styles.earningsValue, { color: me.errFg }]}>
                   -£{platformFee.toFixed(2)}
                 </Text>
               </View>
@@ -840,13 +891,20 @@ const BidSubmissionScreen: React.FC<Props> = ({ route, navigation }) => {
 
           {/* Common fields: proposal, duration, start date */}
           <View style={styles.formCard}>
-            <Text style={styles.sectionLabel}>Scope and timing</Text>
+            <Text style={styles.sectionLabel}>Your proposal</Text>
+            <Text style={{ color: me.ink2, lineHeight: 20, marginBottom: 12 }}>
+              Tell the homeowner what you’ll do, what’s included and when you
+              can finish.
+            </Text>
             <View style={styles.fieldGroup}>
               <Text style={styles.label}>Proposal Description *</Text>
               <TextInput
                 style={[styles.input, styles.textArea]}
                 value={description}
-                onChangeText={setDescription}
+                onChangeText={(v) => {
+                  setDescription(v);
+                  setFormError(null);
+                }}
                 placeholder='Describe your approach, materials and any exclusions.'
                 placeholderTextColor={me.ink3}
                 multiline
@@ -866,27 +924,42 @@ const BidSubmissionScreen: React.FC<Props> = ({ route, navigation }) => {
                 </Text>
               </View>
             </View>
-            <View style={styles.fieldGroup}>
-              <Text style={styles.label}>Duration (days) *</Text>
-              <TextInput
-                style={styles.input}
-                value={estimatedDuration}
-                onChangeText={setEstimatedDuration}
-                placeholder='e.g. 3'
-                placeholderTextColor={me.ink3}
-                keyboardType='number-pad'
-                accessibilityLabel='Estimated duration in days'
-              />
-              <Text style={styles.hint}>Enter 1 for a same-day job.</Text>
+            <View style={styles.row}>
+              <View style={[styles.fieldGroup, styles.timingField]}>
+                <Text style={styles.label}>Duration (days) *</Text>
+                <TextInput
+                  style={styles.input}
+                  value={estimatedDuration}
+                  onChangeText={(v) => {
+                    setEstimatedDuration(v);
+                    setFormError(null);
+                  }}
+                  placeholder='e.g. 3'
+                  placeholderTextColor={me.ink3}
+                  keyboardType='number-pad'
+                  accessibilityLabel='Estimated duration in days'
+                />
+              </View>
+              <View style={[styles.fieldGroup, styles.timingField]}>
+                <Text style={styles.label}>Start Date *</Text>
+                <DatePicker
+                  label='Start date'
+                  hideLabel
+                  value={proposedStartDate}
+                  onChange={(v) => {
+                    setProposedStartDate(v);
+                    setFormError(null);
+                  }}
+                  minimumDate={new Date()}
+                />
+              </View>
             </View>
-            <Text style={styles.label}>Start Date *</Text>
-            <DatePicker
-              label='Start date'
-              hideLabel
-              value={proposedStartDate}
-              onChange={setProposedStartDate}
-              minimumDate={new Date()}
-            />
+          </View>
+
+          <View style={styles.formCard}>
+            <Text style={styles.label}>
+              For work completed the same day, enter 1 day.
+            </Text>
           </View>
           {/* Terms (detailed mode) */}
           {mode === 'detailed' && (
@@ -918,7 +991,7 @@ const BidSubmissionScreen: React.FC<Props> = ({ route, navigation }) => {
           </Text>
         )}
         {!atBidLimit && !formError && (
-          <Text style={styles.footerHint}>
+          <Text accessibilityLiveRegion='polite' style={styles.footerHint}>
             {nextField ?? `Homeowner total · £${bidAmount.toFixed(2)}`}
           </Text>
         )}

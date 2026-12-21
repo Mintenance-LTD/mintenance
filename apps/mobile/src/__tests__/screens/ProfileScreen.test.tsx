@@ -163,7 +163,6 @@ describe('ProfileScreen', () => {
     const { getByText } = render(<ProfileScreen />);
 
     expect(getByText('John Doe')).toBeTruthy();
-    // getByText also rejects duplicate role labels in the profile header.
     expect(getByText('Homeowner')).toBeTruthy();
     expect(getByText('test@example.com')).toBeTruthy();
     expect(getByText('Account')).toBeTruthy();
@@ -276,15 +275,16 @@ describe('ProfileScreen', () => {
       new Error('Service error')
     );
 
-    const { getAllByText, getByText } = render(<ProfileScreen />);
-
-    // Should still render the profile without crashing
-    expect(getByText('John Doe')).toBeTruthy();
-
-    // Stats should show default values when error occurs
-    await waitFor(() => {
-      expect(getAllByText('0').length).toBeGreaterThanOrEqual(1);
-    });
+    const view = render(<ProfileScreen />);
+    expect(view.getByText('John Doe')).toBeTruthy();
+    expect(view.getByText('Loading your activity…')).toBeTruthy();
+    await view.findByText(/Couldn’t load activity/);
+    expect(view.queryByText('0')).toBeNull();
+    mockJobService.getJobsByHomeowner.mockResolvedValueOnce([]);
+    fireEvent.press(view.getByText(/Couldn’t load activity/));
+    await waitFor(() =>
+      expect(view.getAllByText('0').length).toBeGreaterThan(0)
+    );
   });
 
   it('should handle user without stats', () => {

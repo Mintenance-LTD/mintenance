@@ -31,6 +31,17 @@ beforeEach(() => {
   jest.clearAllMocks();
   jest.spyOn(Alert, 'alert').mockImplementation(() => {});
 });
+it('keeps the chosen quick reminder selected when the purpose changes', async () => {
+  const screen = render(<VideoCallScheduler {...props} />);
+  const checked = (label: string) =>
+    screen.getByLabelText(label).props.accessibilityState.checked;
+  expect(checked('In 30 minutes')).toBe(true);
+  fireEvent.press(screen.getByLabelText('In 15 minutes'));
+  fireEvent.press(screen.getByText('Project Update'));
+  await waitFor(() => expect(checked('In 15 minutes')).toBe(true));
+  expect(checked('In 30 minutes')).toBe(false);
+});
+
 it('schedules an ordinary phone call through the authenticated API', async () => {
   post.mockResolvedValue({ id: 'saved' });
   const screen = render(<VideoCallScheduler {...props} />);

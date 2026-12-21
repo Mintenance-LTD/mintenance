@@ -72,8 +72,10 @@ const ResetPasswordScreen: React.FC<Props> = ({ navigation, route }) => {
     return true;
   };
 
+  const submitting = React.useRef(false);
   const handleResetPassword = async () => {
-    if (!validateForm()) return;
+    if (submitting.current || !validateForm()) return;
+    submitting.current = true;
 
     setErrorMessage(null);
     setLoading(true);
@@ -94,11 +96,16 @@ const ResetPasswordScreen: React.FC<Props> = ({ navigation, route }) => {
       );
       // The server revoked this session. Drop the local copy before sign-in.
       try {
-        await supabase.auth.signOut({ scope: 'local' });
+        const current = await supabase.auth.getSession();
+        if (current.data.session?.access_token === session.access_token) {
+          await supabase.auth.signOut({ scope: 'local' });
+        }
       } catch {
         logger.warn('Could not clear the revoked local session');
       }
 
+      setPassword('');
+      setConfirmPassword('');
       setSuccess(true);
       logger.info('Password reset successfully');
     } catch (error) {
@@ -109,6 +116,7 @@ const ResetPasswordScreen: React.FC<Props> = ({ navigation, route }) => {
           : 'Failed to reset password. Please try again.'
       );
     } finally {
+      submitting.current = false;
       setLoading(false);
     }
   };

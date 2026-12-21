@@ -25,23 +25,45 @@ export const MessagingLoading: React.FC = () => (
 
 interface MessagingErrorProps {
   onRetry: () => void;
+  onBack?: () => void;
+  description?: string;
 }
 
-export const MessagingError: React.FC<MessagingErrorProps> = ({ onRetry }) => (
+export const MessagingError: React.FC<MessagingErrorProps> = ({
+  onRetry,
+  onBack,
+  description,
+}) => (
   <View style={styles.loadingContainer}>
     <View style={styles.errorIconWrap}>
       <Ionicons name='warning-outline' size={28} color={me.errFg} />
     </View>
     <Text style={styles.errorTitle}>Failed to load messages</Text>
-    <Text style={styles.errorDesc}>Check your connection and try again.</Text>
-    <TouchableOpacity style={styles.retryButton} onPress={onRetry}>
+    <Text style={styles.errorDesc}>
+      {description ?? 'Check your connection and try again.'}
+    </Text>
+    <TouchableOpacity
+      accessibilityRole='button'
+      style={styles.retryButton}
+      onPress={onRetry}
+    >
       <Text style={styles.retryText}>Retry</Text>
     </TouchableOpacity>
+    {onBack && (
+      <TouchableOpacity
+        accessibilityRole='button'
+        style={{ padding: 16 }}
+        onPress={onBack}
+      >
+        <Text style={styles.quickPillText}>Back to messages</Text>
+      </TouchableOpacity>
+    )}
   </View>
 );
 
 interface MessagingEmptyProps {
   jobTitle?: string;
+  contractor?: boolean;
   onQuickMessage?: (text: string) => void;
 }
 
@@ -53,6 +75,7 @@ const QUICK_STARTERS = [
 
 export const MessagingEmpty: React.FC<MessagingEmptyProps> = ({
   jobTitle,
+  contractor,
   onQuickMessage,
 }) => (
   <View style={styles.emptyContainer}>
@@ -68,7 +91,16 @@ export const MessagingEmpty: React.FC<MessagingEmptyProps> = ({
 
     {onQuickMessage && (
       <View style={styles.quickActions}>
-        {QUICK_STARTERS.map((starter) => (
+        {(contractor
+          ? [
+              ...QUICK_STARTERS.slice(0, 2),
+              {
+                text: 'Can we arrange a visit?',
+                icon: 'calendar-outline' as const,
+              },
+            ]
+          : QUICK_STARTERS
+        ).map((starter) => (
           <TouchableOpacity
             key={starter.text}
             style={styles.quickPill}
@@ -112,6 +144,8 @@ const styles = StyleSheet.create({
     color: me.ink,
   },
   errorDesc: {
+    textAlign: 'center',
+    paddingHorizontal: 20,
     fontSize: 14,
     color: me.ink2,
     marginTop: 4,

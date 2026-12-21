@@ -133,7 +133,7 @@ export function ContractStartChoices({
         Cancellation period ends: {formatted} UK time.
       </Text>
       {state === 'loading' && (
-        <Text accessibilityLiveRegion='polite'>
+        <Text style={styles.text} accessibilityLiveRegion='polite'>
           Checking recorded start choices…
         </Text>
       )}

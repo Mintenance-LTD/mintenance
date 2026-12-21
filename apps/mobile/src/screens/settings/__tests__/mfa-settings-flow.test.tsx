@@ -4,6 +4,18 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { TrackedQueryClient as QueryClient } from '../../../__tests__/setup/TrackedQueryClient';
 import { MFASecurityScreen } from '../MFASecurityScreen';
 
+const mockRead = jest.fn();
+jest.mock('../../../config/supabase', () => ({
+  supabase: {
+    from: () => ({
+      select: () => ({
+        eq: (_field: string, id: string) => ({
+          maybeSingle: () => mockRead(id),
+        }),
+      }),
+    }),
+  },
+}));
 const mockGet = jest.fn();
 const mockPost = jest.fn();
 jest.mock('../../../utils/mobileApiClient', () => ({
@@ -72,6 +84,26 @@ it('does not expose an enabled/disabled toggle after a failed status read', asyn
   mockGet.mockResolvedValue({ success: true, data: { enabled: true } });
   fireEvent.press(view.getByText('Try again'));
   await view.findByText('Enabled');
+  view.unmount();
+});
+it('can show the signed-in account status read-only after a server error', async () => {
+  mockGet.mockRejectedValueOnce({ statusCode: 503 });
+  mockRead.mockResolvedValueOnce({
+    data: { id: 'synthetic-account', mfa_enabled: true },
+  });
+  const view = screen();
+  await view.findByText('Two-factor authentication is on');
+  expect(mockRead).toHaveBeenCalledWith('synthetic-account');
+  expect(view.queryByLabelText('Two-factor authentication')).toBeNull();
+  expect(mockPost).not.toHaveBeenCalled();
+  view.unmount();
+});
+it('does not use the profile after access is denied', async () => {
+  mockGet.mockRejectedValueOnce({ statusCode: 403 });
+  const view = screen();
+  await view.findByText('Unable to load your security settings.');
+  expect(mockRead).not.toHaveBeenCalled();
+  expect(view.queryByLabelText('Two-factor authentication')).toBeNull();
   view.unmount();
 });
 it('requires password confirmation and sends it to disable', async () => {

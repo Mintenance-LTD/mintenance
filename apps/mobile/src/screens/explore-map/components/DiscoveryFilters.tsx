@@ -13,20 +13,72 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { me } from '../../../design-system/mint-editorial';
-import { CATEGORIES } from '../styles';
+import { CATEGORIES, styles as mapStyles } from '../styles';
+import type { JobMapItem } from '../viewmodels/discoverRowMapper';
+import { orders, orderJobs, type Order } from '../results';
+
+export const defaults = {
+  order: 'Nearest' as Order,
+  urgent: false,
+  priced: false,
+};
+type Filters = typeof defaults;
 
 interface Props {
+  jobs: JobMapItem[];
+  value: Filters;
   query: string;
   category: string | null;
   onClose: () => void;
-  onApply: (query: string, category: string | null) => void;
+  onApply: (query: string, category: string | null, filters: Filters) => void;
 }
 
-export function DiscoveryFilters({ query, category, onClose, onApply }: Props) {
+export function DiscoveryFilters({
+  query,
+  category,
+  onClose,
+  onApply,
+  jobs,
+  value: initial,
+}: Props) {
+  const [value, change] = useState(initial);
+  const count = orderJobs(jobs, value.order, value.urgent, value.priced).length;
   const [text, setText] = useState(query);
   const [trade, setTrade] = useState(category);
   const insets = useSafeAreaInsets();
-  const apply = () => onApply(text.trim(), trade);
+  const apply = () => onApply(text.trim(), trade, value);
+  const choice = (
+    label: string,
+    checked: boolean,
+    press: () => void,
+    radio = false
+  ) => (
+    <Pressable
+      key={label}
+      onPress={press}
+      style={mapStyles.choice}
+      accessibilityRole={radio ? 'radio' : 'checkbox'}
+      accessibilityState={{ checked }}
+    >
+      <Text style={[mapStyles.text, checked && { color: me.brand }]}>
+        {label}
+      </Text>
+      <Ionicons
+        size={23}
+        color={checked ? me.brand : me.ink3}
+        name={
+          radio
+            ? checked
+              ? 'radio-button-on'
+              : 'radio-button-off'
+            : checked
+              ? 'checkbox'
+              : 'square-outline'
+        }
+      />
+    </Pressable>
+  );
+
   return (
     <Modal visible animationType='slide' transparent onRequestClose={onClose}>
       <KeyboardAvoidingView
@@ -69,7 +121,12 @@ export function DiscoveryFilters({ query, category, onClose, onApply }: Props) {
               clearButtonMode='while-editing'
             />
             <Text style={s.label}>Trade</Text>
-            <View style={s.trades}>
+            <ScrollView
+              horizontal
+              keyboardShouldPersistTaps='handled'
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={s.trades}
+            >
               {CATEGORIES.map((item) => (
                 <Pressable
                   key={item.id ?? 'all'}
@@ -88,13 +145,32 @@ export function DiscoveryFilters({ query, category, onClose, onApply }: Props) {
                   </Text>
                 </Pressable>
               ))}
-            </View>
+            </ScrollView>
+            <Text style={mapStyles.caption}>Sort available jobs by</Text>
+            {orders.map((order) =>
+              choice(
+                order,
+                order === value.order,
+                () => change({ ...value, order }),
+                true
+              )
+            )}
+            <Text style={[mapStyles.caption, { marginTop: 20 }]}>
+              Show only
+            </Text>
+            {choice('Urgent jobs', value.urgent, () =>
+              change({ ...value, urgent: !value.urgent })
+            )}
+            {choice('Budget provided', value.priced, () =>
+              change({ ...value, priced: !value.priced })
+            )}
           </ScrollView>
           <View style={s.row}>
             <Pressable
               accessibilityRole='button'
               style={s.chip}
               onPress={() => {
+                change(defaults);
                 setTrade(null);
                 setText('');
               }}
@@ -106,7 +182,11 @@ export function DiscoveryFilters({ query, category, onClose, onApply }: Props) {
               style={[s.chip, s.active, s.submit]}
               onPress={apply}
             >
-              <Text style={[s.chipText, s.white]}>Show jobs</Text>
+              <Text style={[s.chipText, s.white]}>
+                {text.trim() !== query.trim() || trade !== category
+                  ? 'Show jobs'
+                  : 'Show ' + count + (count === 1 ? ' job' : ' jobs')}
+              </Text>
               <Ionicons name='arrow-forward' size={18} color={me.onBrand} />
             </Pressable>
           </View>
@@ -153,7 +233,7 @@ const s = StyleSheet.create({
     marginBottom: 18,
   },
   label: { fontWeight: '700', color: me.ink, fontSize: 15, marginBottom: 10 },
-  trades: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingBottom: 8 },
+  trades: { flexDirection: 'row', gap: 8, paddingBottom: 18 },
   chip: {
     minHeight: 46,
     paddingHorizontal: 14,
@@ -165,7 +245,7 @@ const s = StyleSheet.create({
     borderRadius: 13,
   },
   chipText: { fontWeight: '600', color: me.ink, fontSize: 15 },
-  active: { backgroundColor: me.brand },
+  active: { backgroundColor: me.forest },
   white: { color: me.onBrand },
   submit: { flex: 1 },
 });

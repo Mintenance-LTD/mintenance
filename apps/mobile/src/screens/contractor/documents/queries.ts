@@ -25,12 +25,13 @@ export function useDocumentsQuery(args: {
       const allDocs: Document[] = [];
       const idCol = isContractor ? 'contractor_id' : 'homeowner_id';
 
-      const { data: contracts } = await supabase
+      const { data: contracts, error: contractError } = await supabase
         .from('contracts')
         .select('id, title, status, amount, created_at, job_id')
         .eq(idCol, userId)
         .neq('status', 'draft')
         .order('created_at', { ascending: false });
+      if (contractError) throw contractError;
       (contracts || []).forEach((c: Record<string, unknown>) => {
         const status = c.status as string;
         const statusLabel =
@@ -92,11 +93,12 @@ export function useDocumentsQuery(args: {
         // null for both. Canonical columns (verified live + locked
         // in by migration 20260502000000_contractor_certifications_canonical)
         // are `name` and `issuer`.
-        const { data: certs } = await supabase
+        const { data: certs, error: certError } = await supabase
           .from('contractor_certifications')
           .select('id, name, issuer, issue_date, expiry_date, document_url')
           .eq('contractor_id', userId)
           .order('issue_date', { ascending: false });
+        if (certError) throw certError;
         (certs || []).forEach((c: Record<string, unknown>) => {
           const name = (c.name as string) || 'Certification';
           const issuer = (c.issuer as string) || '';

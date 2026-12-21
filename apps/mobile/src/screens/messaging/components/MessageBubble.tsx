@@ -93,8 +93,22 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
         {dateSep}
         <View style={styles.systemContainer}>
           <View style={styles.systemBubble}>
-            <Ionicons name='information-circle' size={14} color={me.brand} />
-            <Text style={styles.systemText}>{item.messageText}</Text>
+            <Ionicons
+              name={
+                item.messageText?.includes('New contract submitted:')
+                  ? 'document-text-outline'
+                  : 'information-circle'
+              }
+              size={20}
+              color={me.brand}
+            />
+            <Text style={styles.systemText}>
+              {item.messageText?.replace(
+                /^(?:📋\s*)?New contract submitted: £(\d+(?:\.\d{1,2})?)(?=\s|$)/,
+                (_, amount: string) =>
+                  `New contract submitted · £${Number(amount).toFixed(2)}`
+              )}
+            </Text>
           </View>
         </View>
       </>
@@ -157,7 +171,7 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
                   style={[
                     styles.documentLabel,
                     isFromCurrentUser
-                      ? { color: 'rgba(255,255,255,0.6)' }
+                      ? { color: 'rgba(255,255,255,0.92)' }
                       : { color: me.ink3 },
                   ]}
                 >
@@ -339,6 +353,8 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
   },
   systemBubble: {
+    borderWidth: 1,
+    borderColor: me.line,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
@@ -348,6 +364,7 @@ const styles = StyleSheet.create({
     borderRadius: 12,
   },
   systemText: {
+    lineHeight: 20,
     fontSize: 13,
     color: me.brand2,
     fontWeight: '500',
@@ -428,7 +445,7 @@ const styles = StyleSheet.create({
     fontSize: 11,
   },
   currentUserTime: {
-    color: 'rgba(255,255,255,0.6)',
+    color: 'rgba(255,255,255,0.92)',
   },
   otherUserTime: {
     color: me.ink3,

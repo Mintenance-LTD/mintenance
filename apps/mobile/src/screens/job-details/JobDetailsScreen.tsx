@@ -1,3 +1,4 @@
+import { goToTab } from '../../navigation/hooks';
 import { displayAddress } from '../../utils/displayAddress';
 import {
   contractorVisitWindow,
@@ -16,6 +17,7 @@ import {
   Share,
   Alert,
   BackHandler,
+  StatusBar,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
@@ -46,6 +48,7 @@ import {
   type PropertyContact,
 } from './components/JobAccessCard';
 import { JobTitleSection } from './components/JobTitleSection';
+import { JobDetailsList } from './components/JobDetailsList';
 import { JobBidsList, type BidListItem } from './components/JobBidsList';
 import { RecommendedContractorsSection } from './components/RecommendedContractorsSection';
 import { JobQuickActions } from './components/JobQuickActions';
@@ -54,7 +57,7 @@ import { WithdrawBidButton } from './components/WithdrawBidButton';
 import { TipsReceivedSection } from './components/TipsReceivedSection';
 import { useAuth } from '../../contexts/AuthContext';
 import type { JobsStackParamList } from '../../navigation/types';
-import { normalizePhotoUrls } from '../../utils/photoUrls';
+import { firstPhotoUrls } from '../../utils/photoUrls';
 import { me } from '../../design-system/mint-editorial';
 import { getPriorityCTA, type CTAContext } from './JobDetailsCTA';
 import { styles } from './jobDetailsStyles';
@@ -91,25 +94,46 @@ interface Props {
  * preserved; only the orchestration + state remain here.
  */
 export const JobDetailsScreen: React.FC<Props> = ({ route, navigation }) => {
+  const discovery = route?.params?.returnToDiscovery === true;
+  const origin = route?.params?.returnToTab;
+  const backLabel = discovery
+    ? 'Back to Find Jobs'
+    : origin
+      ? 'Go back'
+      : 'Back to jobs';
+  const leaveJob = useCallback(() => {
+    if (route?.params?.justPosted)
+      navigation.popTo('JobsList', { postedId: route.params.jobId });
+    else navigation.popTo('JobsList');
+    if (discovery) goToTab(navigation, 'AddTab');
+    else if (origin) goToTab(navigation, origin);
+  }, [
+    origin,
+    discovery,
+    navigation,
+    route?.params?.justPosted,
+    route?.params?.jobId,
+  ]);
   useFocusEffect(
     useCallback(() => {
       const subscription = BackHandler.addEventListener(
         'hardwareBackPress',
         () => {
-          navigation.popTo('JobsList');
+          leaveJob();
           return true;
         }
       );
       return () => subscription.remove();
-    }, [navigation])
+    }, [leaveJob])
   );
 
   const pendingScreen = (content: React.ReactNode) => (
-    <View style={{ flex: 1, paddingTop: insets.top }}>
+    <View style={{ flex: 1, paddingTop: insets.top, backgroundColor: me.bg }}>
+      <StatusBar barStyle='dark-content' />
       <TouchableOpacity
         accessibilityRole='button'
-        accessibilityLabel='Back to jobs'
-        onPress={() => navigation.popTo('JobsList')}
+        accessibilityLabel={backLabel}
+        onPress={() => leaveJob()}
         style={{
           padding: 16,
           flexDirection: 'row',
@@ -117,8 +141,10 @@ export const JobDetailsScreen: React.FC<Props> = ({ route, navigation }) => {
           gap: 8,
         }}
       >
-        <Ionicons name='arrow-back' size={24} />
-        <Text>Back to jobs</Text>
+        <Ionicons name='arrow-back' size={24} color={me.forest} />
+        <Text style={{ color: me.forest, fontSize: 16, fontWeight: '700' }}>
+          {backLabel}
+        </Text>
       </TouchableOpacity>
       {content}
     </View>
@@ -190,11 +216,21 @@ export const JobDetailsScreen: React.FC<Props> = ({ route, navigation }) => {
 
   const job = viewModel.job;
   const isContractor = user?.role === 'contractor';
-  const isOwner = user?.id === job?.homeowner_id;
+  const isOwner = isJobOwner;
+  const isAssignedContractor =
+    isContractor && !!user?.id && job?.contractor_id === user.id;
   const contractorAction = viewModel.contractorWorkflow?.contractorAction;
+  const dates = job as
+    { scheduledStartDate?: string; scheduledEndDate?: string } | undefined;
+  const disputed =
+    (canManageJob || isAssignedContractor) &&
+    (contractorAction?.kind === 'dispute' ||
+      viewModel.escrowStatus === 'disputed' ||
+      String(job?.status) === 'disputed');
   const visit = contractorVisitWindow(
-    viewModel.contractorWorkflow?.scheduledStartDate,
-    viewModel.contractorWorkflow?.scheduledEndDate
+    viewModel.contractorWorkflow?.scheduledStartDate ??
+      dates?.scheduledStartDate,
+    viewModel.contractorWorkflow?.scheduledEndDate ?? dates?.scheduledEndDate
   );
 
   // Check current funding even for in-progress jobs: an old status alone
@@ -203,6 +239,7 @@ export const JobDetailsScreen: React.FC<Props> = ({ route, navigation }) => {
   const canShowContractorTravel =
     ['assigned', 'in_progress'].includes(job?.status ?? '') &&
     contractAccepted &&
+    !disputed &&
     viewModel.escrowStatus === 'held';
 
   // Live contractor position for the homeowner's "on the way" banner + map.
@@ -307,7 +344,7 @@ export const JobDetailsScreen: React.FC<Props> = ({ route, navigation }) => {
     return (
       <ErrorView
         message='Missing job reference. The link you opened did not include a job id.'
-        onRetry={() => navigation.popTo('JobsList')}
+        onBack={() => leaveJob()}
       />
     );
   }
@@ -330,18 +367,13 @@ export const JobDetailsScreen: React.FC<Props> = ({ route, navigation }) => {
     );
   }
   if (!job) {
-    return (
-      <ErrorView
-        message='Job not found'
-        onRetry={() => navigation.popTo('JobsList')}
-      />
-    );
+    return <ErrorView message='Job not found' onBack={() => leaveJob()} />;
   }
 
   // Normalize the mixed photo shapes the API returns. Job rows can
   // carry photos either as plain URL strings or as `{file_url|...}`
   // objects depending on which read path served them.
-  const photos = normalizePhotoUrls(job.photos ?? job.images);
+  const photos = firstPhotoUrls(job.photos, job.images);
   const hasPhotos = photos.length > 0;
   const locationStr = displayAddress(
     typeof job.location === 'string' ? job.location : job.city || ''
@@ -375,7 +407,13 @@ export const JobDetailsScreen: React.FC<Props> = ({ route, navigation }) => {
   const showLocationTracking = canShowContractorTravel;
 
   return (
-    <View style={styles.container}>
+    <View
+      style={[
+        styles.container,
+        { paddingTop: insets.top, backgroundColor: me.bg },
+      ]}
+    >
+      <StatusBar barStyle='dark-content' />
       <ScrollView
         style={styles.scrollView}
         showsVerticalScrollIndicator={false}
@@ -384,29 +422,21 @@ export const JobDetailsScreen: React.FC<Props> = ({ route, navigation }) => {
         {hasPhotos ? (
           <ImageCarousel
             images={photos}
+            fallbackIcon={categoryIcon}
             height={IMAGE_CAROUSEL_HEIGHT}
             width={SCREEN_WIDTH}
             showDots
             gradientOverlay
           />
         ) : (
-          <View
-            style={[
-              styles.placeholderHero,
-              {
-                height: insets.top + 100,
-                paddingTop: insets.top,
-                backgroundColor: '#145947',
-              },
-            ]}
-          >
-            <Ionicons name={categoryIcon} size={38} color={me.onBrand} />
+          <View style={styles.placeholderHero}>
+            <Ionicons name={categoryIcon} size={64} color={me.ink3} />
           </View>
         )}
 
         <TouchableOpacity
-          style={[styles.backButton, { top: insets.top + 8 }]}
-          onPress={() => navigation.popTo('JobsList')}
+          style={[styles.backButton, { top: 8 }]}
+          onPress={() => leaveJob()}
           accessibilityRole='button'
           accessibilityLabel='Go back'
         >
@@ -414,7 +444,7 @@ export const JobDetailsScreen: React.FC<Props> = ({ route, navigation }) => {
         </TouchableOpacity>
 
         <TouchableOpacity
-          style={[styles.shareButton, { top: insets.top + 8 }]}
+          style={[styles.shareButton, { top: 8 }]}
           onPress={() => {
             Share.share({
               message: `${job.title} - Check out this job on Mintenance: https://mintenance.com/jobs/${job.id}`,
@@ -426,155 +456,213 @@ export const JobDetailsScreen: React.FC<Props> = ({ route, navigation }) => {
           <Ionicons name='share-outline' size={22} color={me.onBrand} />
         </TouchableOpacity>
 
-        <JobLifecycleStepper
-          jobStatus={job.status}
-          contractStatus={viewModel.contractStatus}
-        />
+        {(disputed ||
+          (job.status === 'assigned' &&
+            visit?.passed &&
+            (canManageJob || isAssignedContractor))) && (
+          <View
+            style={{
+              gap: 8,
+              padding: 16,
+              marginHorizontal: 18,
+              marginVertical: 10,
+              borderRadius: 16,
+              backgroundColor: me.warnBg,
+            }}
+          >
+            {!disputed && visit?.passed && (
+              <Text style={{ color: me.warnFg, fontWeight: '600' }}>
+                Visit window passed · {visit.label}.{' '}
+                {isContractor
+                  ? pastContractorVisitMessage(contractorAction ?? undefined)
+                  : 'Confirm access or agree a new date before the visit.'}
+              </Text>
+            )}
+            {disputed && (
+              <>
+                <Text
+                  style={{
+                    fontWeight: '700',
+                    color: me.warnFg,
+                    fontSize: 16,
+                  }}
+                >
+                  {CONTRACTOR_DISPUTE_TITLE} · Payment paused
+                </Text>
+                <Text style={{ color: me.ink2, lineHeight: 20 }}>
+                  {contractorAction?.detail ?? CONTRACTOR_DISPUTE_NEXT_STEP}
+                </Text>
+                <TouchableOpacity
+                  accessibilityRole='button'
+                  onPress={() =>
+                    navigation.navigate(
+                      'DisputeDetails',
+                      contractorAction?.escrowId
+                        ? { escrowId: contractorAction.escrowId }
+                        : { jobId: job.id }
+                    )
+                  }
+                >
+                  <Text
+                    style={{
+                      color: me.brand2,
+                      paddingVertical: 12,
+                      fontWeight: '600',
+                    }}
+                  >
+                    View dispute
+                  </Text>
+                </TouchableOpacity>
+              </>
+            )}
+          </View>
+        )}
 
+        {!disputed && (
+          <JobLifecycleStepper
+            jobStatus={job.status}
+            contractStatus={viewModel.contractStatus}
+          />
+        )}
         <JobTitleSection
           title={job.title}
-          category={job.category}
           urgency={urgency}
           locationStr={locationStr}
-          daysAgo={Number.isFinite(daysAgo) ? Math.max(0, daysAgo) : 0}
+          daysAgo={daysAgo}
         />
-        {isContractor &&
-          job.contractor_id === user?.id &&
-          ((job.status === 'assigned' && visit?.passed) ||
-            contractorAction?.kind === 'dispute' ||
-            viewModel.escrowStatus === 'disputed') && (
-            <View style={[styles.actionCard, { backgroundColor: me.warnBg }]}>
-              {job.status === 'assigned' && visit?.passed && (
-                <Text style={[styles.actionNote, { color: me.warnFg }]}>
-                  Visit window passed · {visit.label}.{' '}
-                  {pastContractorVisitMessage(contractorAction ?? undefined)}
-                </Text>
-              )}
-              {(contractorAction?.kind === 'dispute' ||
-                viewModel.escrowStatus === 'disputed') && (
-                <>
-                  <Text style={{ fontWeight: '700' }}>
-                    {CONTRACTOR_DISPUTE_TITLE} · Payment paused
-                  </Text>
-                  <Text>
-                    {contractorAction?.detail ?? CONTRACTOR_DISPUTE_NEXT_STEP}
-                  </Text>
-                  <TouchableOpacity
-                    accessibilityRole='button'
-                    onPress={() =>
-                      navigation.navigate(
-                        'DisputeDetails',
-                        contractorAction?.escrowId
-                          ? { escrowId: contractorAction.escrowId }
-                          : { jobId: job.id }
-                      )
-                    }
+
+        {!!user?.id &&
+          (canManageJob || isAssignedContractor) &&
+          viewModel.contractStatus === 'accepted' &&
+          ['assigned', 'in_progress'].includes(job.status) && (
+            <View style={styles.sectionPadded}>
+              <TouchableOpacity
+                accessibilityRole='button'
+                onPress={() =>
+                  navigation.navigate('JobWorkWindow', { jobId: job.id })
+                }
+              >
+                <View
+                  style={{
+                    flexDirection: 'row',
+                    gap: 10,
+                    alignItems: 'center',
+                    padding: 14,
+                    borderRadius: 14,
+                    backgroundColor: me.brandSoft,
+                  }}
+                >
+                  <Ionicons
+                    name='calendar-outline'
+                    size={21}
+                    color={me.brand2}
+                  />
+                  <Text
+                    style={{
+                      flex: 1,
+                      fontSize: 15,
+                      fontWeight: '600',
+                      color: me.brand2,
+                    }}
                   >
-                    <Text
-                      style={{
-                        textDecorationLine: 'underline',
-                        fontWeight: '600',
-                      }}
+                    {visit
+                      ? (visit.passed ? 'Previous visit · ' : '') + visit.label
+                      : 'View schedule and work dates'}
+                  </Text>
+                  <Ionicons
+                    name='chevron-forward'
+                    size={18}
+                    color={me.brand2}
+                  />
+                </View>
+              </TouchableOpacity>
+            </View>
+          )}
+        {isAssignedContractor && (
+          <View style={styles.sectionPadded}>
+            {job.status === 'assigned' &&
+              viewModel.contractStatus === 'accepted' && (
+                <>
+                  <Text style={styles.sectionLabel}>Start checklist</Text>
+                  <Text>
+                    {viewModel.escrowStatus === 'held'
+                      ? 'Customer payment secured'
+                      : viewModel.escrowStatus === 'pending'
+                        ? 'Payment is settling'
+                        : !viewModel.escrowStatus
+                          ? 'Waiting for homeowner payment'
+                          : 'Check the payment status before starting'}
+                  </Text>
+                  {!!viewModel.contractorStartRestriction && (
+                    <Text>{viewModel.contractorStartRestriction}</Text>
+                  )}
+                  <Text>
+                    {viewModel.beforePhotoCount
+                      ? 'Before photos uploaded'
+                      : 'Upload at least one before photo on site'}
+                  </Text>
+                  {visit?.passed && (
+                    <TouchableOpacity
+                      accessibilityRole='button'
+                      onPress={() =>
+                        navigation.dispatch(
+                          CommonActions.navigate('RescheduleBooking', {
+                            bookingId: job.id,
+                          })
+                        )
+                      }
                     >
-                      View dispute
-                    </Text>
-                  </TouchableOpacity>
+                      <Text
+                        style={{
+                          color: me.brand2,
+                          fontWeight: '700',
+                          paddingVertical: 14,
+                        }}
+                      >
+                        Propose a new visit time
+                      </Text>
+                    </TouchableOpacity>
+                  )}
                 </>
               )}
-            </View>
-          )}
-        {!!user?.id &&
-          (canManageJob || job.contractor_id === user.id) &&
-          contractAccepted &&
-          ['assigned', 'in_progress'].includes(job.status) && (
-            <TouchableOpacity
-              accessibilityRole='button'
-              style={styles.actionLink}
-              onPress={() =>
-                navigation.navigate('JobWorkWindow', { jobId: job.id })
-              }
-            >
-              <Ionicons name='calendar-outline' size={20} color={me.brand} />
-              <View style={{ flex: 1, gap: 4 }}>
-                <Text style={styles.actionTitle}>Current work window</Text>
-                <Text style={styles.actionNote}>
-                  {visit ? visit.label : 'Review dates and proposals'}
-                </Text>
-              </View>
-              <Ionicons name='chevron-forward' size={19} color={me.brand} />
-            </TouchableOpacity>
-          )}
-        {!!user?.id &&
-          job.contractor_id === user.id &&
-          job.status === 'assigned' &&
-          contractAccepted && (
-            <View style={styles.actionCard}>
-              <Text accessibilityRole='header' style={styles.actionTitle}>
-                Start checklist
-              </Text>
-              <View style={styles.actionRow}>
-                <Ionicons
-                  name={
-                    viewModel.escrowStatus === 'held'
-                      ? 'checkmark-circle'
-                      : 'time-outline'
-                  }
-                  size={21}
-                  color={me.brand}
-                />
-                <Text style={styles.actionNote}>
-                  {viewModel.escrowStatus === 'held'
-                    ? 'Customer payment secured'
-                    : viewModel.escrowStatus === 'pending'
-                      ? 'Payment is settling'
-                      : !viewModel.escrowStatus
-                        ? 'Waiting for homeowner payment'
-                        : 'Check the payment status before starting'}
-                </Text>
-              </View>
-              <View style={styles.actionRow}>
-                <Ionicons
-                  name={
-                    viewModel.beforePhotoCount
-                      ? 'checkmark-circle'
-                      : 'camera-outline'
-                  }
-                  size={21}
-                  color={me.brand}
-                />
-                <Text style={styles.actionNote}>
-                  {viewModel.beforePhotoCount
-                    ? 'Before photos uploaded'
-                    : 'Upload at least one before photo on site'}
-                </Text>
-              </View>
-              {!!viewModel.contractorStartRestriction && (
-                <Text style={styles.actionNote}>
-                  {viewModel.contractorStartRestriction}
-                </Text>
-              )}
-            </View>
-          )}
-        {!!user?.id &&
-          job.contractor_id === user.id &&
-          !!viewModel.contractorEscrowId && (
-            <TouchableOpacity
-              accessibilityRole='button'
-              style={styles.actionLink}
-              onPress={() => {
-                if (viewModel.contractorEscrowId)
-                  navigation.navigate('ContractorPaymentDetails', {
-                    escrowId: viewModel.contractorEscrowId,
-                  });
-              }}
-            >
-              <Ionicons name='wallet-outline' size={20} color={me.brand} />
-              <Text style={[styles.actionTitle, { flex: 1 }]}>
-                View payment record
-              </Text>
-              <Ionicons name='chevron-forward' size={19} color={me.brand} />
-            </TouchableOpacity>
-          )}
+            {viewModel.contractorEscrowId && (
+              <TouchableOpacity
+                accessibilityRole='button'
+                onPress={() => {
+                  if (viewModel.contractorEscrowId)
+                    navigation.navigate('ContractorPaymentDetails', {
+                      escrowId: viewModel.contractorEscrowId,
+                    });
+                }}
+              >
+                <View
+                  style={{
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    gap: 10,
+                    borderRadius: 14,
+                    minHeight: 52,
+                    paddingHorizontal: 14,
+                    backgroundColor: me.bg2,
+                  }}
+                >
+                  <Ionicons name='receipt-outline' size={20} color={me.brand} />
+                  <Text
+                    style={{
+                      flex: 1,
+                      fontSize: 15,
+                      fontWeight: '600',
+                      color: me.ink,
+                    }}
+                  >
+                    View payment record
+                  </Text>
+                  <Ionicons name='chevron-forward' size={18} color={me.brand} />
+                </View>
+              </TouchableOpacity>
+            )}
+          </View>
+        )}
 
         {showLiveHero && jobLat != null && jobLng != null && (
           <View style={styles.sectionPadded}>
@@ -622,9 +710,19 @@ export const JobDetailsScreen: React.FC<Props> = ({ route, navigation }) => {
           </View>
         )}
 
-        <View style={styles.actionCard}>
-          <Text style={styles.actionTitle} accessibilityRole='header'>
-            Job brief
+        <View style={styles.divider} />
+
+        <JobDetailsList
+          category={job.category}
+          urgency={urgency}
+          status={job.status}
+        />
+
+        <View style={styles.divider} />
+
+        <View style={styles.sectionPadded}>
+          <Text style={styles.sectionLabel} accessibilityRole='header'>
+            Description
           </Text>
           <Text style={styles.description}>
             {job.description || 'No further description provided.'}
@@ -660,6 +758,7 @@ export const JobDetailsScreen: React.FC<Props> = ({ route, navigation }) => {
             </View>
           )}
         </View>
+
         {!showLiveHero && jobLat != null && jobLng != null ? (
           <>
             <View style={styles.divider} />
@@ -682,7 +781,7 @@ export const JobDetailsScreen: React.FC<Props> = ({ route, navigation }) => {
             the job detail (their property page owns the edit).
             2026-05-24 audit-30 P1: also pass propertyContacts so the
             "& contacts" half of the card actually renders. */}
-        {isContractor && user?.id === job.contractor_id
+        {isAssignedContractor
           ? (() => {
               const enriched = job as unknown as {
                 propertyAccess?: PropertyAccess | null;
@@ -730,6 +829,7 @@ export const JobDetailsScreen: React.FC<Props> = ({ route, navigation }) => {
             <View style={styles.divider} />
             <View style={styles.sectionPadded}>
               <AIAnalysisCard
+                isHomeowner={canManageJob}
                 aiAnalysis={viewModel.aiAnalysis}
                 aiLoading={viewModel.aiLoading}
                 aiError={viewModel.aiError}
@@ -772,23 +872,21 @@ export const JobDetailsScreen: React.FC<Props> = ({ route, navigation }) => {
           </>
         )}
 
-        {isContractor &&
-          job.contractor_id === user?.id &&
-          showLocationTracking && (
-            <>
-              <View style={styles.divider} />
-              <View style={styles.sectionPadded}>
-                <ContractorLocationSection
-                  jobId={job.id}
-                  destination={
-                    job.latitude != null && job.longitude != null
-                      ? { latitude: job.latitude, longitude: job.longitude }
-                      : undefined
-                  }
-                />
-              </View>
-            </>
-          )}
+        {isAssignedContractor && showLocationTracking && (
+          <>
+            <View style={styles.divider} />
+            <View style={styles.sectionPadded}>
+              <ContractorLocationSection
+                jobId={job.id}
+                destination={
+                  job.latitude != null && job.longitude != null
+                    ? { latitude: job.latitude, longitude: job.longitude }
+                    : undefined
+                }
+              />
+            </View>
+          </>
+        )}
 
         {isOwner && showLocationTracking && job.contractor_id && (
           <>
@@ -799,52 +897,62 @@ export const JobDetailsScreen: React.FC<Props> = ({ route, navigation }) => {
           </>
         )}
 
-        {isContractor &&
-          job.contractor_id === user?.id &&
-          showLocationTracking && (
-            <>
-              <View style={styles.divider} />
-              <View style={styles.sectionPadded}>
-                <LogExpenseRow
-                  onPress={() => {
-                    // Expenses lives under ProfileTab → ProfileStack →
-                    // Expenses. Cross-stack navigate through the parent
-                    // tab navigator.
-                    const parent = navigation.getParent?.() as
-                      | { navigate: (name: string, params?: unknown) => void }
-                      | undefined;
-                    parent?.navigate('ProfileTab', {
-                      initial: false,
-                      screen: 'Expenses',
-                      params: { jobId: job.id, jobTitle: job.title },
-                    });
-                  }}
-                />
-              </View>
-            </>
-          )}
+        {isAssignedContractor && showLocationTracking && (
+          <>
+            <View style={styles.divider} />
+            <View style={styles.sectionPadded}>
+              <LogExpenseRow
+                onPress={() => {
+                  // Expenses lives under ProfileTab → ProfileStack →
+                  // Expenses. Cross-stack navigate through the parent
+                  // tab navigator.
+                  const parent = navigation.getParent?.() as
+                    | { navigate: (name: string, params?: unknown) => void }
+                    | undefined;
+                  parent?.navigate('ProfileTab', {
+                    initial: false,
+                    screen: 'Expenses',
+                    params: { jobId: job.id, jobTitle: job.title },
+                  });
+                }}
+              />
+            </View>
+          </>
+        )}
 
         <View style={styles.divider} />
 
-        {(isOwner ||
-          job.payer_user_id === user?.id ||
-          job.contractor_id === user?.id) && (
+        {(canManageJob || isAssignedContractor) && (
           <TouchableOpacity
             accessibilityRole='button'
             onPress={() =>
               navigation.navigate('QuoteAmendments', { jobId: job.id })
             }
-            style={{ minHeight: 48, padding: 16 }}
+            style={{
+              minHeight: 52,
+              paddingHorizontal: 16,
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: 10,
+            }}
           >
-            <Text style={{ color: me.ink, fontSize: 16, fontWeight: '600' }}>
+            <Ionicons name='create-outline' size={20} color={me.ink2} />
+            <Text
+              style={{
+                flex: 1,
+                color: me.ink,
+                fontSize: 15,
+                fontWeight: '600',
+              }}
+            >
               Quote amendments
             </Text>
+            <Ionicons name='chevron-forward' size={17} color={me.ink3} />
           </TouchableOpacity>
         )}
         <JobQuickActions
           onReschedulePress={
-            (canManageJob || job.contractor_id === user?.id) &&
-            job.status === 'assigned'
+            (canManageJob || isAssignedContractor) && job.status === 'assigned'
               ? () =>
                   navigation.dispatch(
                     CommonActions.navigate('RescheduleBooking', {
@@ -860,8 +968,7 @@ export const JobDetailsScreen: React.FC<Props> = ({ route, navigation }) => {
               : undefined
           }
           onContractPress={
-            viewModel.contractStatus &&
-            (isOwner || job.contractor_id === user?.id)
+            viewModel.contractStatus && (isOwner || isAssignedContractor)
               ? () => navigation.navigate('ContractView', { jobId: job.id })
               : undefined
           }
@@ -870,7 +977,7 @@ export const JobDetailsScreen: React.FC<Props> = ({ route, navigation }) => {
           canApprove={canManageJob}
           status={job.status}
           canReportProblem={
-            (canManageJob || job.contractor_id === user?.id) &&
+            (canManageJob || isAssignedContractor) &&
             ['in_progress', 'completed'].includes(job.status) &&
             ['held', 'awaiting_homeowner_approval'].includes(
               viewModel.escrowStatus ?? ''
@@ -910,33 +1017,34 @@ export const JobDetailsScreen: React.FC<Props> = ({ route, navigation }) => {
         <TipsReceivedSection
           jobId={job.id}
           visible={
-            isContractor &&
-            job.contractor_id === user?.id &&
-            job.status === 'completed'
+            isContractor && isAssignedContractor && job.status === 'completed'
           }
         />
-        {(isOwner || job.contractor_id === user?.id) && (
+        {(isOwner || isAssignedContractor) && (
           <JobIssueConversations jobId={job.id} />
         )}
       </ScrollView>
 
-      {getPriorityCTA({
-        job: job as CTAContext['job'],
-        isOwner,
-        isPayer: isDesignatedPayer,
-        isContractor,
-        userId: user?.id,
-        budget,
-        navigation,
-        contractStatus: viewModel.contractStatus,
-        contractHomeownerSigned: viewModel.contractHomeownerSigned,
-        escrowStatus: viewModel.escrowStatus,
-        contractorStartRestriction: viewModel.contractorStartRestriction,
-        contractorAction,
-        hasReviewed: viewModel.hasReviewed,
-        beforePhotoCount: viewModel.beforePhotoCount,
-        bidsArray,
-      })}
+      {!disputed &&
+        getPriorityCTA({
+          visitPassed: visit?.passed,
+          job: job as CTAContext['job'],
+          isOwner,
+          isPayer: isDesignatedPayer,
+          isContractor,
+          userId: user?.id,
+          budget,
+          navigation,
+          contractStatus: viewModel.contractStatus,
+          contractHomeownerSigned: viewModel.contractHomeownerSigned,
+          escrowStatus: viewModel.escrowStatus,
+          contractorStartRestriction: viewModel.contractorStartRestriction,
+          contractorAction,
+          hasReviewed: viewModel.hasReviewed,
+          beforePhotoCount: viewModel.beforePhotoCount,
+          afterPhotoCount: viewModel.afterPhotoCount,
+          bidsArray,
+        })}
     </View>
   );
 };

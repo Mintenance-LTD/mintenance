@@ -7,6 +7,8 @@
  * "AI Video Walkthrough" capture flow once the assessment completes.
  */
 import React from 'react';
+import { isAssessmentUnassessable } from '@mintenance/shared';
+import { isObservationResult } from '../../components/ai/VisibleEvidenceCard';
 import {
   View,
   Text,
@@ -39,14 +41,13 @@ export const WalkthroughResultScreen: React.FC<Props> = ({
   navigation,
   route,
 }) => {
-  const { assessment, frameCount, framesAssessed, frameUrls } = route.params;
+  const { assessment, frameCount, framesAssessed, frameUrls } =
+    route.params ?? {};
 
   const damage = assessment?.damageAssessment as
-    | { confidence?: number; severity?: string }
-    | undefined;
+    { confidence?: number; severity?: string } | undefined;
   const urgency = assessment?.urgency as
-    | { recommendedActionTimeline?: string }
-    | undefined;
+    { recommendedActionTimeline?: string } | undefined;
 
   // AIAnalysisCard renders the rich card when `assessmentData.damageAssessment`
   // is present and otherwise falls back to a legacy card built from the fields
@@ -55,6 +56,12 @@ export const WalkthroughResultScreen: React.FC<Props> = ({
   // looking "Low complexity" and an empty duration row on a walkthrough that
   // had in fact returned nothing. Derive them instead (same severity mapping
   // JobDetailsViewModel uses) so the fallback can only state what it knows.
+  const hasEvidence =
+    isAssessmentUnassessable(assessment) ||
+    isObservationResult(assessment) ||
+    (framesAssessed !== 0 &&
+      !!damage?.severity &&
+      Number.isFinite(damage.confidence));
   const complexity: 'Low' | 'Medium' | 'High' =
     damage?.severity === 'dangerous' || damage?.severity === 'significant'
       ? 'High'
@@ -98,11 +105,30 @@ export const WalkthroughResultScreen: React.FC<Props> = ({
           </Text>
         )}
 
-        <AIAnalysisCard
-          aiAnalysis={aiAnalysis}
-          aiLoading={false}
-          frameUrls={frameUrls}
-        />
+        {hasEvidence ? (
+          <AIAnalysisCard
+            aiAnalysis={aiAnalysis}
+            aiLoading={false}
+            frameUrls={frameUrls}
+          />
+        ) : (
+          <View
+            style={{
+              backgroundColor: me.surface,
+              borderRadius: 16,
+              padding: 20,
+              gap: 8,
+            }}
+          >
+            <Text style={{ color: me.ink, fontSize: 19, fontWeight: '700' }}>
+              No assessment available
+            </Text>
+            <Text style={{ fontSize: 15, color: me.ink2, lineHeight: 22 }}>
+              We couldn't assess the condition from this walkthrough. Try again
+              in good light and hold the camera steady.
+            </Text>
+          </View>
+        )}
 
         <TouchableOpacity
           style={styles.doneBtn}

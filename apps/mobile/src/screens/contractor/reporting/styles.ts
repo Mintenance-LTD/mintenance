@@ -59,14 +59,16 @@ export const styles = StyleSheet.create({
   },
   pill: {
     paddingVertical: 8,
-    paddingHorizontal: 16,
+    paddingHorizontal: 11,
+    minHeight: 44,
+    justifyContent: 'center',
     borderRadius: 999,
     backgroundColor: me.surface,
     borderWidth: 1,
     borderColor: me.line2,
   },
   pillActive: {
-    backgroundColor: me.ink,
+    backgroundColor: me.forest,
     borderColor: me.ink,
   },
   pillText: {
@@ -103,34 +105,6 @@ export const styles = StyleSheet.create({
     fontSize: 36,
     color: me.ink,
     letterSpacing: me.displayTracking,
-  },
-  chartRow: {
-    flexDirection: 'row',
-    alignItems: 'flex-end',
-    justifyContent: 'space-between',
-    height: 96,
-    marginTop: 16,
-    marginBottom: 6,
-    gap: 6,
-  },
-  chartCol: { flex: 1, alignItems: 'center', height: '100%' },
-  bar: {
-    width: '100%',
-    borderRadius: 4,
-  },
-  barIdle: { backgroundColor: me.brandSoft },
-  barActive: { backgroundColor: me.brand },
-  chartLabelsRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    gap: 6,
-  },
-  chartLabel: {
-    flex: 1,
-    textAlign: 'center',
-    fontSize: 10,
-    fontWeight: '600',
-    color: me.ink3,
   },
   chartEmpty: {
     alignItems: 'center',

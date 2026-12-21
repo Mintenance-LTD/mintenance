@@ -15,7 +15,7 @@
  *   4. On success, navigate back and show a toast.
  */
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useState } from 'react';
 import {
   View,
   Text,
@@ -26,7 +26,12 @@ import {
   ScrollView,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useNavigation } from '@react-navigation/native';
+import type { ProfileStackParamList } from '../../navigation/types';
+import {
+  useNavigation,
+  type NavigationProp,
+  useFocusEffect,
+} from '@react-navigation/native';
 import { useStripe } from '@stripe/stripe-react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { ScreenHeader, LoadingSpinner } from '../../components/shared';
@@ -64,7 +69,7 @@ function formatPropertyLabel(p: Property): string {
 }
 
 export const HomeHealthSubscribeScreen: React.FC = () => {
-  const navigation = useNavigation();
+  const navigation = useNavigation<NavigationProp<ProfileStackParamList>>();
   const { initPaymentSheet, presentPaymentSheet } = useStripe();
   const [properties, setProperties] = useState<Property[]>([]);
   const [selectedPropertyId, setSelectedPropertyId] = useState<string | null>(
@@ -73,31 +78,44 @@ export const HomeHealthSubscribeScreen: React.FC = () => {
   const [loadingProperties, setLoadingProperties] = useState(true);
   const [submitting, setSubmitting] = useState(false);
 
-  useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      try {
-        const res = await mobileApiClient.get<{ properties: Property[] }>(
-          '/api/properties'
-        );
-        if (cancelled) return;
-        const list = res.properties ?? [];
-        setProperties(list);
-        const only = list.length === 1 ? list[0] : undefined;
-        if (only) setSelectedPropertyId(only.id);
-      } catch (err) {
-        logger.warn('Failed to load properties for Home Health', {
-          err: err instanceof Error ? err.message : String(err),
-        });
-        setProperties([]);
-      } finally {
-        if (!cancelled) setLoadingProperties(false);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+  const [failed, setFailed] = useState(false);
+  const [reload, setReload] = useState(0);
+  useFocusEffect(
+    useCallback(() => {
+      setLoadingProperties(true);
+      setFailed(false);
+      let cancelled = false;
+      (async () => {
+        try {
+          const res = await mobileApiClient.get<{ properties: Property[] }>(
+            '/api/properties'
+          );
+          if (cancelled) return;
+          const list = res.properties ?? [];
+          setProperties(list);
+          const only = list.length === 1 ? list[0] : undefined;
+          setSelectedPropertyId(
+            (previous) =>
+              only?.id ??
+              (list.some((p) => p.id === previous) ? previous : null)
+          );
+        } catch (err) {
+          if (cancelled) return;
+          setFailed(true);
+          setSelectedPropertyId(null);
+          logger.warn('Failed to load properties for Home Health', {
+            err: err instanceof Error ? err.message : String(err),
+          });
+          setProperties([]);
+        } finally {
+          if (!cancelled) setLoadingProperties(false);
+        }
+      })();
+      return () => {
+        cancelled = true;
+      };
+    }, [reload])
+  );
 
   const subscribe = useCallback(async () => {
     if (!selectedPropertyId) {
@@ -195,9 +213,19 @@ export const HomeHealthSubscribeScreen: React.FC = () => {
         {properties.length === 0 ? (
           <View style={styles.emptyCard}>
             <Text style={styles.emptyText}>
-              You don&apos;t have a property registered yet. Add one from the
-              Properties screen first.
+              {failed
+                ? "We couldn't load your properties."
+                : 'Add the home you want to cover before subscribing.'}
             </Text>
+            <Button
+              style={{ marginTop: 16 }}
+              title={failed ? 'Try again' : 'Add property'}
+              onPress={() =>
+                failed
+                  ? setReload((n) => n + 1)
+                  : navigation.navigate('AddProperty')
+              }
+            />
           </View>
         ) : (
           properties.map((p) => {
@@ -226,12 +254,14 @@ export const HomeHealthSubscribeScreen: React.FC = () => {
           })
         )}
 
-        <Button
-          title={submitting ? 'Preparing…' : 'Start Home Health — £9.99/mo'}
-          onPress={subscribe}
-          disabled={submitting || !selectedPropertyId}
-          style={{ marginTop: 20 }}
-        />
+        {properties.length > 0 && (
+          <Button
+            title={submitting ? 'Preparing…' : 'Start Home Health — £9.99/mo'}
+            onPress={subscribe}
+            disabled={submitting || !selectedPropertyId}
+            style={{ marginTop: 20 }}
+          />
+        )}
         {submitting && (
           <ActivityIndicator color={me.brand} style={{ marginTop: 12 }} />
         )}

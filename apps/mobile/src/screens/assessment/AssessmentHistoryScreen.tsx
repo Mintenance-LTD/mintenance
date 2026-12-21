@@ -72,7 +72,9 @@ function formatDate(iso: string | null): string {
   if (!iso) return 'Unknown date';
   const t = Date.parse(iso);
   if (Number.isNaN(t)) return 'Unknown date';
-  return new Date(t).toLocaleDateString('en-GB', {
+  return new Date(t).toLocaleString('en-GB', {
+    hour: '2-digit',
+    minute: '2-digit',
     day: 'numeric',
     month: 'short',
     year: 'numeric',
@@ -165,7 +167,13 @@ export const AssessmentHistoryScreen: React.FC<Props> = ({
         )}
 
         {rows.map((row) => {
-          const sev = row.severity ?? undefined;
+          const noDamage = /^no[\s_-]+visible[\s_-]+damage$/i.test(
+            row.damageType?.trim() ?? ''
+          );
+          const sev =
+            noDamage && row.severity?.toLowerCase() === 'early'
+              ? undefined
+              : (row.severity ?? undefined);
           const style = sev ? SEVERITY_STYLE[sev] : undefined;
           const flagged = sev ? NEEDS_ATTENTION.has(sev) : false;
           return (
@@ -173,7 +181,7 @@ export const AssessmentHistoryScreen: React.FC<Props> = ({
               key={row.id}
               style={styles.card}
               accessibilityRole='button'
-              accessibilityLabel={`Open survey from ${formatDate(row.createdAt)}`}
+              accessibilityLabel={`Open survey from ${formatDate(row.createdAt)}, reference ${row.id.slice(-6)}`}
               onPress={() =>
                 navigation.navigate('AssessmentDetail', {
                   assessmentId: row.id,
@@ -199,7 +207,8 @@ export const AssessmentHistoryScreen: React.FC<Props> = ({
                   {row.damageType ?? 'Survey'}
                 </Text>
                 <Text style={styles.cardMeta}>
-                  {formatDate(row.createdAt)}
+                  {formatDate(row.createdAt)} · Ref{' '}
+                  {row.id.slice(-6).toUpperCase()}
                   {row.room?.name ? ` · ${row.room.name}` : ''}
                 </Text>
                 <View style={styles.chipRow}>

@@ -60,7 +60,7 @@ exports[`MeetingHeader Component Basic Rendering should match snapshot without p
             "fontWeight": "700",
           },
           {
-            "color": "#1A2520",
+            "color": "#102E29",
           },
         ]
       }
@@ -131,7 +131,7 @@ exports[`MeetingHeader Component Combined Display should match snapshot with bot
             "fontWeight": "700",
           },
           {
-            "color": "#1A2520",
+            "color": "#102E29",
           },
         ]
       }
@@ -160,13 +160,13 @@ exports[`MeetingHeader Component Combined Display should match snapshot with bot
             "width": 28,
           },
           {
-            "backgroundColor": "#E9F1EB",
+            "backgroundColor": "#EFF4F2",
           },
         ]
       }
     >
       <Ionicons
-        color="#4A5751"
+        color="#405D57"
         name="person-outline"
         size={14}
       />
@@ -178,7 +178,7 @@ exports[`MeetingHeader Component Combined Display should match snapshot with bot
             "fontSize": 14,
           },
           {
-            "color": "#4A5751",
+            "color": "#405D57",
           },
         ]
       }
@@ -210,13 +210,13 @@ exports[`MeetingHeader Component Combined Display should match snapshot with bot
             "width": 28,
           },
           {
-            "backgroundColor": "#E9F1EB",
+            "backgroundColor": "#EFF4F2",
           },
         ]
       }
     >
       <Ionicons
-        color="#4A5751"
+        color="#405D57"
         name="briefcase-outline"
         size={14}
       />
@@ -228,7 +228,7 @@ exports[`MeetingHeader Component Combined Display should match snapshot with bot
             "fontSize": 14,
           },
           {
-            "color": "#4A5751",
+            "color": "#405D57",
           },
         ]
       }
@@ -300,7 +300,7 @@ exports[`MeetingHeader Component Contractor Display should match snapshot with c
             "fontWeight": "700",
           },
           {
-            "color": "#1A2520",
+            "color": "#102E29",
           },
         ]
       }
@@ -329,13 +329,13 @@ exports[`MeetingHeader Component Contractor Display should match snapshot with c
             "width": 28,
           },
           {
-            "backgroundColor": "#E9F1EB",
+            "backgroundColor": "#EFF4F2",
           },
         ]
       }
     >
       <Ionicons
-        color="#4A5751"
+        color="#405D57"
         name="person-outline"
         size={14}
       />
@@ -347,7 +347,7 @@ exports[`MeetingHeader Component Contractor Display should match snapshot with c
             "fontSize": 14,
           },
           {
-            "color": "#4A5751",
+            "color": "#405D57",
           },
         ]
       }
@@ -421,7 +421,7 @@ exports[`MeetingHeader Component Job Display should match snapshot with job 1`] 
             "fontWeight": "700",
           },
           {
-            "color": "#1A2520",
+            "color": "#102E29",
           },
         ]
       }
@@ -450,13 +450,13 @@ exports[`MeetingHeader Component Job Display should match snapshot with job 1`] 
             "width": 28,
           },
           {
-            "backgroundColor": "#E9F1EB",
+            "backgroundColor": "#EFF4F2",
           },
         ]
       }
     >
       <Ionicons
-        color="#4A5751"
+        color="#405D57"
         name="briefcase-outline"
         size={14}
       />
@@ -468,7 +468,7 @@ exports[`MeetingHeader Component Job Display should match snapshot with job 1`] 
             "fontSize": 14,
           },
           {
-            "color": "#4A5751",
+            "color": "#405D57",
           },
         ]
       }

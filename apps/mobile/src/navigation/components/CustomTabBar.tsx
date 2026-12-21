@@ -2,6 +2,7 @@ import React from 'react';
 import {
   TouchableOpacity,
   StyleSheet,
+  Platform,
   useWindowDimensions,
   View,
   Text,
@@ -14,7 +15,7 @@ import { TAB_CONFIG } from '../constants';
 import { useAuth } from '../../contexts/AuthContext';
 
 import { me } from '../../design-system/mint-editorial';
-import { useTheme } from '../../design-system/theme';
+
 
 const TabBadge: React.FC<{ badge: number | string | boolean | undefined }> = ({
   badge,
@@ -54,27 +55,25 @@ export const CustomTabBar: React.FC<BottomTabBarProps> = ({
   const insets = useSafeAreaInsets();
   const { user } = useAuth();
   const { width, fontScale } = useWindowDimensions();
-  const { colorScheme, theme } = useTheme();
-  const dark = colorScheme === 'dark';
   const compact =
     (width - insets.left - insets.right) / state.routes.length < 66 * fontScale;
-  const active = dark ? me.brandSoft : me.brand2;
-  const secondary = dark ? theme.colors.text.secondary : me.ink2;
+  const active = me.brand2;
+  const secondary = me.ink3;
   const contractor = user?.role === 'contractor';
 
   return (
     <View
+      testID='primary-tab-bar'
       style={[
         styles.tabBar,
         {
           paddingBottom: Math.max(insets.bottom, 4),
           paddingLeft: insets.left,
           paddingRight: insets.right,
-          backgroundColor: dark ? theme.colors.surface.primary : me.surface,
-          borderTopColor: dark ? theme.colors.border.primary : me.line,
         },
       ]}
     >
+      <View style={styles.topBorder} />
       <View style={styles.tabRow}>
         {state.routes.map((route, index) => {
           const descriptor = descriptors[route.key];
@@ -172,11 +171,8 @@ export const CustomTabBar: React.FC<BottomTabBarProps> = ({
               <View
                 style={[
                   styles.iconContainer,
-                  isFocused && {
-                    backgroundColor: dark ? me.brand2 : me.brandSoft,
-                  },
-                  isAddTab && styles.action,
-                  isAddTab && isFocused && styles.selectedAction,
+                  isFocused && styles.selected,
+                  isAddTab && styles.addButton,
                 ]}
               >
                 <Ionicons
@@ -209,52 +205,94 @@ export const CustomTabBar: React.FC<BottomTabBarProps> = ({
 };
 
 const styles = StyleSheet.create({
-  tabBar: { borderTopWidth: StyleSheet.hairlineWidth },
-  tabRow: { flexDirection: 'row', alignItems: 'stretch' },
+  tabBar: {
+    backgroundColor: '#FFFFFF',
+    ...Platform.select({
+      ios: {
+        shadowColor: '#000000',
+        shadowOffset: { width: 0, height: -1 },
+        shadowOpacity: 0.04,
+        shadowRadius: 8,
+      },
+      android: {
+        elevation: 8,
+      },
+    }),
+  },
+  topBorder: {
+    height: StyleSheet.hairlineWidth,
+    backgroundColor: '#EBEBEB',
+  },
+  tabRow: {
+    flexDirection: 'row',
+    alignItems: 'stretch',
+    justifyContent: 'space-around',
+    paddingTop: 6,
+  },
   tabItem: {
     flex: 1,
     alignItems: 'center',
-    justifyContent: 'center',
-    paddingTop: 7,
-    paddingBottom: 4,
-    minHeight: 60,
-    gap: 3,
+    justifyContent: 'flex-start',
+    paddingTop: 2,
+    paddingBottom: 2,
+    minHeight: 52,
   },
+  selected: { backgroundColor: me.brandSoft },
   iconContainer: {
-    width: 44,
-    height: 30,
-    borderRadius: 16,
+    width: 46,
+    height: 34,
+    borderRadius: 17,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  action: { backgroundColor: me.brand2 },
-  selectedAction: {
-    backgroundColor: me.okFg,
-    borderWidth: 2,
-    borderColor: me.brandSoft,
+  tabLabel: {
+    fontSize: 11,
+    textAlign: 'center',
+    fontWeight: '500',
+    marginTop: 2,
+    letterSpacing: 0.1,
   },
-  tabLabel: { fontSize: 11, fontWeight: '500', textAlign: 'center' },
-  tabLabelActive: { fontWeight: '700' },
+  tabLabelActive: {
+    fontWeight: '600',
+  },
   badgeContainer: {
     position: 'absolute',
-    right: -3,
-    top: -4,
-    backgroundColor: me.errFg,
-    borderRadius: 10,
+    top: -5,
+    right: -6,
+    backgroundColor: '#BC3C36',
     minWidth: 18,
-    minHeight: 18,
-    paddingHorizontal: 4,
-    justifyContent: 'center',
+    height: 18,
+    borderRadius: 9,
     alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 4,
+    borderWidth: 2,
+    borderColor: '#FFFFFF',
   },
-  badgeText: { fontSize: 10, fontWeight: '700', color: me.onBrand },
+  badgeText: {
+    color: '#FFFFFF',
+    fontSize: 10,
+    fontWeight: '700',
+    lineHeight: 12,
+    textAlign: 'center',
+  },
   badgeDot: {
     position: 'absolute',
-    top: 0,
-    right: 4,
-    width: 9,
-    height: 9,
-    borderRadius: 5,
-    backgroundColor: me.errFg,
+    top: -2,
+    right: -4,
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: '#BC3C36',
+    borderWidth: 2,
+    borderColor: '#FFFFFF',
+  },
+  addButton: {
+    width: 46,
+    height: 34,
+    borderRadius: 14,
+    backgroundColor: me.brand,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 });

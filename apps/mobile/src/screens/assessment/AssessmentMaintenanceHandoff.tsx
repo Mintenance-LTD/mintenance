@@ -15,11 +15,13 @@ type Availability = {
   canCreate: boolean;
   ticket: Ticket | null;
   reason?: string;
+  needsWorkspace?: boolean;
 };
 
 interface Props {
   propertyId: string;
   assessmentId: string;
+  openWorkspace?: () => void;
   openTicket: (ticket: Ticket) => void;
 }
 
@@ -27,6 +29,7 @@ export function AssessmentMaintenanceHandoff({
   propertyId,
   assessmentId,
   openTicket,
+  openWorkspace,
 }: Props) {
   const url =
     '/api/properties/' +
@@ -54,7 +57,17 @@ export function AssessmentMaintenanceHandoff({
       },
       (error: { statusCode?: number; status?: number }) => {
         if (!active) return;
-        if (
+        // The availability GET returns a conflict for personal properties.
+        // A conflict while saving still requires checking for an existing task.
+        if ((error?.statusCode ?? error?.status) === 409) {
+          setAvailability({
+            canCreate: false,
+            ticket: null,
+            needsWorkspace: true,
+            reason:
+              'Link this property to a Portfolio workspace to turn the assessment into a maintenance task.',
+          });
+        } else if (
           [401, 402, 403, 404].includes(error?.statusCode ?? error?.status ?? 0)
         ) {
           setAvailability({ canCreate: false, ticket: null });
@@ -226,7 +239,18 @@ export function AssessmentMaintenanceHandoff({
           )}
         </>
       ) : (
-        <Text style={styles.caption}>{availability?.reason}</Text>
+        <>
+          <Text style={styles.caption}>{availability?.reason}</Text>
+          {availability?.needsWorkspace && openWorkspace && (
+            <Pressable
+              accessibilityRole='button'
+              style={styles.action}
+              onPress={openWorkspace}
+            >
+              <Text style={styles.actionText}>Open Portfolio inbox</Text>
+            </Pressable>
+          )}
+        </>
       )}
     </View>
   );

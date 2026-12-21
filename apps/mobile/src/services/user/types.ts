@@ -50,6 +50,7 @@ export interface DatabaseContractorRow {
   contractor_skills?: DatabaseSkillRow[];
 }
 export interface ScheduledJob {
+  startsAt?: number;
   homeownerId?: string;
   status?: string;
   time: string;

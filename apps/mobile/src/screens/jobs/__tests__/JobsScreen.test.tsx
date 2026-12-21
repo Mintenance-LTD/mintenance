@@ -213,7 +213,13 @@ jest.mock('../JobCard', () => ({
 }));
 
 jest.mock('../JobsHeroHeader', () => ({
-  JobsHeroHeader: ({ isContractor, stats, onSearchChange, onAddJob }: any) => {
+  JobsHeroHeader: ({
+    isContractor,
+    stats,
+    onSearchChange,
+    onAddJob,
+    sortControl,
+  }: any) => {
     const { Text, TouchableOpacity, TextInput } = require('react-native');
     return (
       <>
@@ -221,6 +227,7 @@ jest.mock('../JobsHeroHeader', () => ({
           {isContractor ? 'contractor' : 'homeowner'}
         </Text>
         <Text testID='hero-total'>{String(stats.total)}</Text>
+        {sortControl}
         <Text testID='hero-avgbudget'>{String(stats.avgBudget)}</Text>
         <Text testID='hero-active'>{String(stats.activeCount)}</Text>
         <Text testID='hero-completed'>{String(stats.completedCount)}</Text>
@@ -754,6 +761,53 @@ describe('JobsScreen', () => {
     expect(getByTestId('jobcard-high')).toBeTruthy();
   });
 
+  it('opens the map from the header and preserves the selected job filter on return', () => {
+    setAuth(CONTRACTOR);
+    const { getByTestId, getByLabelText, getByText, queryByText } = render(
+      <JobsScreen />
+    );
+    fireEvent.press(getByTestId('set-filter-active'));
+    fireEvent.press(getByLabelText('Sort your jobs: Active first'));
+    expect(queryByText('Near base')).toBeNull();
+    fireEvent.press(getByText('Find work on map'));
+    fireEvent.press(getByTestId('explore-map-back'));
+    expect(getByTestId('tabs-selected').props.children).toBe('active');
+  });
+
+  it('clears stale filters and pins a newly posted homeowner job', () => {
+    setAuth(HOMEOWNER);
+    mockMainQueryState.data = [
+      job({ id: 'existing', status: 'in_progress' }),
+      job({ id: 'posted-now', status: 'posted' }),
+    ];
+    const { getByTestId, getAllByTestId, rerender } = render(<JobsScreen />);
+    fireEvent.press(getByTestId('set-filter-completed'));
+    rerender(<JobsScreen route={{ params: { postedId: 'posted-now' } }} />);
+    expect(getByTestId('tabs-selected').props.children).toBe('all');
+    expect(
+      getAllByTestId(/^jobcard-(posted-now|existing)$/)[0]?.props.testID
+    ).toBe('jobcard-posted-now');
+  });
+
+  it('sorts from the contractor base and puts jobs without coordinates last', () => {
+    setAuth({ ...CONTRACTOR, latitude: 52.8, longitude: -2.1 });
+    mockMainQueryState = {
+      data: [
+        job({ id: 'unknown', latitude: null, longitude: null }),
+        job({ id: 'far', latitude: 52.6, longitude: -2.1 }),
+        job({ id: 'close', latitude: 52.81, longitude: -2.1 }),
+      ],
+      isError: false,
+      error: null,
+      isFetching: false,
+    };
+    const { getByTestId, getAllByTestId } = render(<JobsScreen />);
+    fireEvent.press(getByTestId('set-sort-nearest'));
+    expect(
+      getAllByTestId(/^jobcard-[^-]+$/).map((item) => item.props.testID)
+    ).toEqual(['jobcard-close', 'jobcard-far', 'jobcard-unknown']);
+  });
+
   it('contractor map mode renders ExploreMap inside error boundary; back returns to list', () => {
     setAuth(CONTRACTOR);
     mockMainQueryState = {
@@ -809,7 +863,7 @@ describe('JobsScreen', () => {
     });
   });
 
-  it('isFetching drives the RefreshControl refreshing prop', () => {
+  it('keeps the refresh spinner out of the search header during first load', () => {
     setAuth(HOMEOWNER);
     mockMainQueryState = {
       data: [],
@@ -820,7 +874,7 @@ describe('JobsScreen', () => {
     const { UNSAFE_getByType } = render(<JobsScreen />);
     const rn = jest.requireActual('react-native');
     const rc = UNSAFE_getByType(rn.RefreshControl);
-    expect(rc.props.refreshing).toBe(true);
+    expect(rc.props.refreshing).toBe(false);
   });
 
   it('loads saved job ids from AsyncStorage on mount', async () => {

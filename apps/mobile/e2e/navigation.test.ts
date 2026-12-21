@@ -12,6 +12,7 @@ import {
   openPaymentHistory,
   returnFromPaymentHistory,
   goBackFrom,
+  settleIosTransition,
 } from './helpers';
 
 describe('Tab Navigation', () => {
@@ -131,16 +132,27 @@ describe('Contractor Tab Navigation', () => {
       await device.disableSynchronization();
     try {
       await navigateToTab('Find');
-      // A mounted header can still be covered by the verification gate.
-      // Require a resolved marketplace response before testing the sheet.
-      await waitFor(element(by.id('discovery-results-ready')))
-        .toBeVisible()
-        .withTimeout(30000);
+      // Wait for a resolved marketplace response. The floating header has
+      // transparent space over the native iOS map. Assert its visible result
+      // count there. Loading, error and verification screens cannot match.
+      if (device.getPlatform() === 'ios') {
+        await waitFor(element(by.text(/^All trades · [0-9]+ jobs?$/)))
+          .toBeVisible()
+          .withTimeout(30000);
+      } else {
+        await waitFor(element(by.id('discovery-results-ready')))
+          .toBeVisible()
+          .withTimeout(30000);
+      }
       await waitFor(element(by.id('discover-heading')))
         .toBeVisible()
         .withTimeout(15000);
+      await settleIosTransition();
       const filters = element(by.label('Open filters'));
-      await waitFor(filters).toBeVisible(100).withTimeout(10000);
+      // Use Detox's standard visibility for the round iOS controls and
+      // require real taps to open and dismiss the filter sheet.
+      const buttonVisibility = device.getPlatform() === 'android' ? 100 : 75;
+      await waitFor(filters).toBeVisible(buttonVisibility).withTimeout(10000);
       await filters.tap();
       try {
         await waitFor(element(by.text('Filter jobs')))
@@ -150,20 +162,23 @@ describe('Contractor Tab Navigation', () => {
         reportAndroidFocus();
         throw error;
       }
+      // Synchronisation is off for maps. UIKit exposes the header before
+      // the sheet has finished sliding in and can receive a close tap.
+      await settleIosTransition();
       const close = element(by.label('Close filters'));
       await waitFor(close).toBeVisible(100).withTimeout(10000);
       await close.tap();
       await waitFor(element(by.text('Filter jobs')))
         .not.toBeVisible()
         .withTimeout(10000);
+      await settleIosTransition();
       const title = element(by.id('discover-heading'));
       await waitFor(title).toBeVisible().withTimeout(15000);
-      try {
-        await expect(title).toHaveText('Find work on the map');
-      } catch {
-        // The list is the intentional fallback when MapKit is unavailable.
-        await expect(title).toHaveText('Discover jobs');
-      }
+      // UIKit exposes the search field and its placeholder with the same label.
+      const search = element(by.label('Search jobs or trades'));
+      await waitFor(device.getPlatform() === 'ios' ? search.atIndex(0) : search)
+        .toBeVisible()
+        .withTimeout(10000);
       await expect(element(by.label('Open filters'))).toBeVisible();
       await navigateToTab('Home');
     } finally {

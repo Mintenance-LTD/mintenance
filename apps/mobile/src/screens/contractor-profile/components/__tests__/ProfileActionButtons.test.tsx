@@ -9,7 +9,7 @@
  *    SECONDARY_ACTIONS comment in the component) — the `onVideo` prop is
  *    retained on the interface but no button surfaces it.
  *  - Primary icon size 18 / color me.onBrand (#FFFFFF); secondary icons
- *    size 20 / color me.ink (#1A2520). Buttons carry testIDs
+ *    size 20 / color me.ink (#102E29). Buttons carry testIDs
  *    request-quote-button / message-button / call-button / share-button.
  *
  * @component ProfileActionButtons

@@ -52,10 +52,28 @@ export function getPasswordStrengthBreakdown(
   };
 }
 
+// Only apply the Auth byte limit when setting a new password. Hermes may
+// lack TextEncoder. encodeURIComponent also rejects unpaired surrogates.
+export function newPasswordEncodingError(password: string): string | undefined {
+  try {
+    if (password.includes('\0')) return 'Please remove the invalid character.';
+    if (
+      password.length > 72 ||
+      encodeURIComponent(password).replace(/%[0-9a-f]{2}/gi, '_').length > 72
+    ) {
+      return 'Choose a shorter password (up to 72 UTF-8 bytes).';
+    }
+  } catch {
+    return 'Please remove the invalid character.';
+  }
+}
+
 export function validatePasswordStrength(
   password: string
 ): PasswordStrengthResult {
   const breakdown = getPasswordStrengthBreakdown(password);
+  const message = newPasswordEncodingError(password);
+  if (message) return { valid: false, message, breakdown };
 
   if (!breakdown.hasMinLength) {
     return {

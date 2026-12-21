@@ -68,6 +68,21 @@ function submit() {
   fireEvent.press(screen.getByText('Reset Password'));
   return screen;
 }
+it('leaves a different session alone if the account changed during reset', async () => {
+  post.mockImplementationOnce(async () => {
+    (supabase.auth.getSession as jest.Mock).mockResolvedValue({
+      data: { session: { access_token: 'different', refresh_token: 'other' } },
+    });
+    return { success: true };
+  });
+  const screen = submit();
+  await waitFor(() =>
+    expect(screen.getByText('Password Updated!')).toBeTruthy()
+  );
+  expect(supabase.auth.signOut).not.toHaveBeenCalled();
+  expect(update).not.toHaveBeenCalled();
+});
+
 it('updates the password only after a completed clean lookup', async () => {
   post.mockResolvedValue({ success: true });
   const screen = submit();

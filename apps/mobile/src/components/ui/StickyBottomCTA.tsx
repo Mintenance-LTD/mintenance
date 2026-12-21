@@ -91,9 +91,21 @@ export const StickyBottomCTA: React.FC<StickyBottomCTAProps> = memo(
               accessibilityRole='button'
               onPress={secondaryAction.onPress}
               disabled={disabled || loading}
-              style={{ paddingVertical: 12 }}
+              style={{
+                paddingVertical: 10,
+                minHeight: 44,
+                justifyContent: 'center',
+                alignItems: 'center',
+                borderRadius: 12,
+                backgroundColor: me.brandSoft,
+                marginTop: 8,
+              }}
             >
-              <Text style={styles.secondaryText}>{secondaryAction.label}</Text>
+              <Text
+                style={{ color: me.brand2, fontWeight: '700', fontSize: 14 }}
+              >
+                {secondaryAction.label}
+              </Text>
             </TouchableOpacity>
           )}
           {secondaryText && (

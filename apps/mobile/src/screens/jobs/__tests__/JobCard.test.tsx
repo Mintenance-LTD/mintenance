@@ -102,9 +102,13 @@ const renderCard = (
 };
 
 describe('JobCard', () => {
-  it('shows the assigned contractor a reference, visit date and distinct funding action', () => {
-    const { getByText } = renderCard({
-      item: baseJob({ id: 'aa1234-test', title: 'Garden Maintenance', status: 'assigned' }) as any,
+  it('prioritises a missed visit over taking photos', () => {
+    const { getByText, queryByText } = renderCard({
+      item: baseJob({
+        id: 'aa1234-test',
+        title: 'Garden Maintenance',
+        status: 'assigned',
+      }) as any,
       isContractor: true,
       contractorJob: {
         id: 'aa1234-test',
@@ -115,8 +119,19 @@ describe('JobCard', () => {
       },
     });
     expect(getByText(/Job #AA1234 · 17 Nov 2026/)).toBeTruthy();
-    expect(getByText('Upload before photos')).toBeTruthy();
+    expect(queryByText('Upload before photos')).toBeNull();
     expect(getByText(/Visit window passed/)).toBeTruthy();
+  });
+  it('shows a homeowner the payment hold even while work is marked in progress', () => {
+    const { getByText, queryByText } = renderCard({
+      item: {
+        ...baseJob({ status: 'in_progress' }),
+        workspaceStatus: { disputed: true },
+      } as any,
+      isContractor: false,
+    });
+    expect(getByText('Dispute under review · Payment paused')).toBeTruthy();
+    expect(queryByText('Active')).toBeNull();
   });
   // ---------------- Photo hero vs placeholder ----------------
   describe('hero section', () => {
@@ -145,13 +160,12 @@ describe('JobCard', () => {
       expect(getByTestId('carousel-dots').props.children).toBe('false');
     });
 
-    it('renders category placeholder when no valid photos (empty strings filtered)', () => {
+    it('shows the category once when there are no usable photos', () => {
       const { queryByTestId, getAllByTestId } = renderCard({
         item: baseJob({ photos: ['', '   ', null] }) as any,
       });
       expect(queryByTestId('image-carousel')).toBeNull();
-      // placeholder + category tag both show the plumbing icon
-      expect(getAllByTestId('icon-water-outline').length).toBe(2);
+      expect(getAllByTestId('icon-water-outline').length).toBe(1);
     });
   });
 
@@ -167,7 +181,7 @@ describe('JobCard', () => {
       expect(getByTestId('icon-flame')).toBeTruthy();
     });
 
-    it('shows urgent tag in placeholder when emergency urgency + no photos', () => {
+    it('shows the urgent label for an emergency job without photos', () => {
       const { getByTestId } = renderCard({
         item: baseJob({ urgency: 'emergency' }) as any,
       });
@@ -619,6 +633,8 @@ describe('JobCard', () => {
 
     beforeAll(() => {
       jest.isolateModules(() => {
+        // Keep the renderer and the isolated card on the same React instance.
+        jest.doMock('react', () => React);
         jest.doMock('../types', () => {
           const actual = jest.requireActual('../types');
           return {
@@ -633,10 +649,11 @@ describe('JobCard', () => {
     });
 
     afterAll(() => {
+      jest.dontMock('react');
       jest.dontMock('../types');
     });
 
-    it('renders placeholder with hardcoded color fallbacks when catColor undefined', () => {
+    it('renders a category label when category colours are missing', () => {
       const { getByText, getAllByTestId } = render(
         <JobCardWithEmptyColors
           item={baseJob({ category: 'plumbing' }) as any}

@@ -1,3 +1,4 @@
+import { WorkAction } from '../../components/shared/WorkAction';
 import React, { useState, useCallback, useMemo } from 'react';
 import {
   View,
@@ -124,16 +125,16 @@ export const ExpensesScreen: React.FC = () => {
   }, [filter, visibleExpenses]);
 
   // Recent list is the most recent N (5 per the deck) of the filtered set.
-  const recent = useMemo(() => filtered.slice(0, 5), [filtered]);
+  const recent = filtered;
 
-  const { thisMonth } = computeExpenseStats(expenses);
+  const { thisMonth } = computeExpenseStats(visibleExpenses);
   const categoryTotals = useMemo(
-    () => computeCategoryTotalsThisMonth(expenses),
-    [expenses]
+    () => computeCategoryTotalsThisMonth(visibleExpenses),
+    [visibleExpenses]
   );
   const receiptCount = useMemo(
-    () => countExpensesThisMonth(expenses),
-    [expenses]
+    () => countExpensesThisMonth(visibleExpenses),
+    [visibleExpenses]
   );
 
   const monthLabel = new Date().toLocaleDateString('en-GB', { month: 'long' });
@@ -150,7 +151,16 @@ export const ExpensesScreen: React.FC = () => {
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         keyboardVerticalOffset={Platform.OS === 'ios' ? 90 : 0}
       >
-        <View style={styles.topNav}>
+        <View
+          style={[
+            styles.topNav,
+            {
+              flexDirection: 'row',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+            },
+          ]}
+        >
           <TouchableOpacity
             onPress={() => navigation.goBack()}
             style={styles.backBtn}
@@ -160,17 +170,19 @@ export const ExpensesScreen: React.FC = () => {
           >
             <Ionicons name='arrow-back' size={20} color={me.ink} />
           </TouchableOpacity>
+          {!showForm && (
+            <WorkAction label='Add expense' onPress={() => setShowForm(true)} />
+          )}
         </View>
 
         <View style={styles.screenHeader}>
-          <Text style={styles.eyebrow}>Expenses</Text>
           <Text style={styles.headline}>Expenses</Text>
-          <Text style={styles.sub}>
-            {monthLabel} · Snap receipts to capture instantly
-          </Text>
+          <Text style={styles.sub}>{monthLabel} · Track costs by category</Text>
         </View>
 
         <FlatList
+          key={showForm ? 'entry' : 'expenses'}
+          keyboardShouldPersistTaps='handled'
           data={recent}
           keyExtractor={(item) => item.id}
           contentContainerStyle={styles.list}
@@ -184,17 +196,6 @@ export const ExpensesScreen: React.FC = () => {
           }
           ListHeaderComponent={
             <View>
-              <MonthHero
-                thisMonth={thisMonth}
-                receiptCount={receiptCount}
-                formatCurrency={fmt}
-              />
-              <CategoryTiles
-                totals={categoryTotals}
-                formatCurrency={fmt}
-                selected={filter}
-                onSelect={setFilter}
-              />
               {showForm && (
                 <AddExpenseForm
                   formData={formData}
@@ -213,15 +214,40 @@ export const ExpensesScreen: React.FC = () => {
                   jobTitleParam={jobTitleParam}
                 />
               )}
+              {!showForm && (
+                <>
+                  <MonthHero
+                    thisMonth={thisMonth}
+                    receiptCount={receiptCount}
+                    formatCurrency={fmt}
+                  />
+                  {(receiptCount > 0 || filter !== 'all') && (
+                    <CategoryTiles
+                      totals={categoryTotals}
+                      formatCurrency={fmt}
+                      selected={filter}
+                      onSelect={setFilter}
+                    />
+                  )}
+                </>
+              )}
               {recent.length > 0 ? (
                 <Text style={styles.recentEyebrow}>
-                  Recent · {recent.length}
+                  Recent · {recent.length} · All months
                 </Text>
               ) : null}
             </View>
           }
           ListEmptyComponent={
-            <EmptyState onAddPress={() => setShowForm(true)} />
+            showForm ? null : filter !== 'all' ? (
+              <WorkAction
+                label='Show all expenses'
+                icon='list'
+                onPress={() => setFilter('all')}
+              />
+            ) : (
+              <EmptyState onAddPress={() => setShowForm(true)} />
+            )
           }
           renderItem={({ item }) => (
             <ExpenseRow expense={item} onDelete={handleDelete} />
@@ -234,18 +260,6 @@ export const ExpensesScreen: React.FC = () => {
             opacity={snackbarOpacity}
             onUndo={handleUndoDelete}
           />
-        )}
-
-        {/* Camera FAB hidden while the inline form is open. */}
-        {!showForm && (
-          <TouchableOpacity
-            style={styles.fab}
-            onPress={() => setShowForm(true)}
-            accessibilityRole='button'
-            accessibilityLabel='Snap a receipt'
-          >
-            <Ionicons name='camera' size={26} color={me.onBrand} />
-          </TouchableOpacity>
         )}
       </KeyboardAvoidingView>
     </SafeAreaView>

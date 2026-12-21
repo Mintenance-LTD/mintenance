@@ -96,7 +96,7 @@ const VALID_DESC = 'The kitchen tap is leaking badly and needs urgent repair.';
 
 interface SetupOpts {
   user?: { id: string } | null;
-  routeParams?: { propertyId?: string; priority?: 'low' | 'medium' | 'high' };
+  routeParams?: import('../../../navigation/types').ModalStackParamList['ServiceRequest'];
   properties?: unknown[] | undefined;
 }
 
@@ -132,6 +132,32 @@ beforeEach(() => {
 // ---------------------------------------------------------------------------
 
 describe('useServiceRequestForm — initial state', () => {
+  it('retains the quick draft and removes old rooms only when the property changes', () => {
+    const { result } = setup({
+      properties: [{ id: 'p', address: 'House' }],
+      routeParams: {
+        propertyId: 'p',
+        priority: 'high',
+        draft: {
+          category: 'electrical',
+          description: 'Fuse trips',
+          title: 'Repair kitchen circuit',
+          roomIds: ['kitchen'],
+          timing: 'today',
+        },
+      },
+    });
+    expect(result.current.selectedCategory?.id).toBe('electrical');
+    act(() => result.current.handleSubcategorySelect('Wiring'));
+    expect(result.current.title).toBe('Repair kitchen circuit');
+    expect(result.current.description).toContain('Fuse trips');
+    expect(result.current.description).toContain('Needed today');
+    expect(result.current.roomIds).toEqual(['kitchen']);
+    act(() =>
+      result.current.chooseProperty({ id: 'new', address: 'Other' } as any)
+    );
+    expect(result.current.roomIds).toEqual([]);
+  });
   it('initialises with empty/default values', () => {
     const { result } = setup();
     expect(result.current.selectedCategory).toBeNull();
@@ -143,6 +169,26 @@ describe('useServiceRequestForm — initial state', () => {
     expect(result.current.photos).toEqual([]);
     expect(result.current.loading).toBe(false);
     expect(result.current.selectedProperty).toBeNull();
+  });
+
+  it('treats the default address as pristine and switches the submitted location with the property', () => {
+    const { result } = setup({
+      properties: [
+        { id: 'one', address: '1 Green Lane', is_primary: true },
+        { id: 'two', address: '2 Green Lane' },
+      ],
+    });
+    expect(result.current.hasEdits).toBe(false);
+    act(() => result.current.handleCategorySelect(plumbing));
+    expect(result.current.hasEdits).toBe(false);
+    act(() => result.current.chooseProperty(result.current.properties![1]!));
+    expect(result.current.location).toBe('2 Green Lane');
+    expect(result.current.selectedProperty?.id).toBe('two');
+    expect(result.current.hasEdits).toBe(true);
+    act(() => result.current.chooseProperty(result.current.properties![0]!));
+    expect(result.current.hasEdits).toBe(false);
+    act(() => result.current.setTitle('Kitchen leak'));
+    expect(result.current.hasEdits).toBe(true);
   });
 
   it('seeds priority from route param when present', () => {
@@ -673,13 +719,14 @@ describe('useServiceRequestForm — handleSubmit success', () => {
     });
     // had photos -> no contractor_before_photos opt-in
     expect(payload.requirements).toBeUndefined();
-    // success alert auto-fires OK -> onSuccess
     expect(alertSpy).toHaveBeenCalledWith(
-      'Success',
-      expect.stringContaining('posted successfully'),
-      expect.any(Array)
+      'Job posted',
+      'Fix the leaking kitchen tap',
+      [expect.objectContaining({ text: 'View job' })],
+      { cancelable: false }
     );
-    expect(onSuccess).toHaveBeenCalled();
+    alertSpy.mock.calls.at(-1)?.[2][0].onPress();
+    expect(onSuccess).toHaveBeenCalledWith('job-1');
     expect(result.current.loading).toBe(false);
   });
 

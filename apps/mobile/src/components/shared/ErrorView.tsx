@@ -10,9 +10,12 @@
 import React from 'react';
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { NavigationContext } from '@react-navigation/native';
 import { theme } from '../../theme';
 
+const OptionalNavigation = NavigationContext ?? React.createContext(undefined);
 interface ErrorViewProps {
+  onBack?: () => void;
   message: string;
   onRetry?: () => void;
   fullScreen?: boolean;
@@ -22,16 +25,46 @@ interface ErrorViewProps {
 export const ErrorView: React.FC<ErrorViewProps> = ({
   message,
   onRetry,
+  onBack,
   fullScreen = true,
   icon = 'alert-circle-outline',
 }) => {
+  const navigation = React.useContext(OptionalNavigation);
+  const leave =
+    onBack ??
+    (fullScreen && navigation?.canGoBack?.()
+      ? () => navigation.goBack()
+      : undefined);
   return (
     <View style={[styles.container, fullScreen && styles.fullScreen]}>
       <Ionicons name={icon} size={64} color={theme.colors.error} />
-      <Text style={styles.message}>{message}</Text>
+      <Text accessibilityRole='alert' style={styles.message}>
+        {message}
+      </Text>
       {onRetry && (
-        <TouchableOpacity style={styles.retryButton} onPress={onRetry}>
+        <TouchableOpacity
+          accessibilityRole='button'
+          style={styles.retryButton}
+          onPress={onRetry}
+        >
           <Text style={styles.retryButtonText}>Try Again</Text>
+        </TouchableOpacity>
+      )}
+      {leave && (
+        <TouchableOpacity
+          accessibilityRole='button'
+          style={styles.back}
+          onPress={leave}
+        >
+          <Text
+            style={{
+              color: theme.colors.textPrimary,
+              fontSize: 16,
+              fontWeight: '600',
+            }}
+          >
+            Go back
+          </Text>
         </TouchableOpacity>
       )}
     </View>
@@ -54,6 +87,12 @@ const styles = StyleSheet.create({
     color: theme.colors.textPrimary,
     textAlign: 'center',
     maxWidth: 300,
+  },
+  back: {
+    minHeight: 48,
+    marginTop: 12,
+    justifyContent: 'center',
+    paddingHorizontal: 24,
   },
   retryButton: {
     marginTop: 24,

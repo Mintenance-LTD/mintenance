@@ -70,7 +70,11 @@ export const CompactNotification: React.FC<CompactNotificationProps> = ({
           accessibilityRole='button'
           accessibilityLabel='Mark as read'
         >
-          <Ionicons name='checkmark' size={14} color={me.brand} />
+          <Ionicons
+            name='checkmark-circle-outline'
+            size={22}
+            color={me.brand}
+          />
         </TouchableOpacity>
       )}
     </TouchableOpacity>
@@ -91,7 +95,7 @@ const styles = StyleSheet.create({
     ...me.shadow.card,
   },
   notifCardUnread: {
-    backgroundColor: me.brandSoft,
+    backgroundColor: me.surface,
     borderLeftWidth: 3,
     borderLeftColor: me.brand,
   },

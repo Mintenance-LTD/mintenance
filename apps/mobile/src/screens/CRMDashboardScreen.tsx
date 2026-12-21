@@ -160,6 +160,16 @@ export const CRMDashboardScreen: React.FC<CRMDashboardScreenProps> = ({
                 {name}
               </Text>
               <View style={[s.dot, { backgroundColor: dot }]} />
+              <Text
+                style={{
+                  fontSize: 11,
+                  fontWeight: '600',
+                  color: me.ink2,
+                  textTransform: 'capitalize',
+                }}
+              >
+                {(item.relationship_status || 'Unknown').replace(/_/g, ' ')}
+              </Text>
             </View>
             <Text style={s.sub} numberOfLines={1}>
               {item.last_job_title}
@@ -168,7 +178,10 @@ export const CRMDashboardScreen: React.FC<CRMDashboardScreenProps> = ({
           <View style={s.badge}>
             <Text style={s.badgeTxt}>
               {'\u00A3'}
-              {item.total_revenue.toLocaleString()}
+              {item.total_revenue.toLocaleString('en-GB', {
+                minimumFractionDigits: 2,
+                maximumFractionDigits: 2,
+              })}
             </Text>
           </View>
         </View>
@@ -214,7 +227,7 @@ export const CRMDashboardScreen: React.FC<CRMDashboardScreenProps> = ({
       </Text>
       <TouchableOpacity
         style={s.cta}
-        onPress={() => tabNav.navigate('JobsTab', undefined)}
+        onPress={() => tabNav.navigate('AddTab', undefined)}
         accessibilityRole='button'
       >
         <Text style={s.ctaTxt}>Find Jobs</Text>
@@ -243,7 +256,6 @@ export const CRMDashboardScreen: React.FC<CRMDashboardScreenProps> = ({
         </TouchableOpacity>
       </View>
       <View style={s.screenHeader}>
-        <Text style={s.eyebrow}>Clients</Text>
         <Text style={s.headline} accessibilityRole='header'>
           My Clients
         </Text>
@@ -263,7 +275,8 @@ export const CRMDashboardScreen: React.FC<CRMDashboardScreenProps> = ({
       <View style={s.searchRow}>
         <View style={{ flex: 1 }}>
           <SearchBar
-            placeholder='Search clients...'
+            showFilterButton={false}
+            placeholder='Search clients'
             value={search}
             onChangeText={setSearch}
           />

@@ -471,7 +471,15 @@ function TenancyWorkspace({
                   label:
                     f.label +
                     ' · ' +
-                    f.starts_on +
+                    new Date(f.starts_on + 'T12:00:00Z').toLocaleDateString(
+                      'en-GB',
+                      {
+                        day: 'numeric',
+                        month: 'short',
+                        year: 'numeric',
+                        timeZone: 'UTC',
+                      }
+                    ) +
                     ' · ' +
                     tenancyStatus(f) +
                     (f.check_out_recorded ? ' · Check-out recorded' : ''),
@@ -756,8 +764,8 @@ function TenancyWorkspace({
               <>
                 {tenancy && (
                   <Text style={s.text}>
-                    Current tenancy dates · {tenancy.starts_on} to{' '}
-                    {tenancy.ends_on ?? 'no end date set'}
+                    Current tenancy dates ·{' '}
+                    {tenancyPeriodLabel(tenancy.starts_on, tenancy.ends_on)}
                   </Text>
                 )}
                 {exception && (
@@ -897,6 +905,23 @@ function TenancyWorkspace({
                 {error}
               </Text>
             )}
+            {!busy && !error && (
+              <Text style={s.text} accessibilityLiveRegion='polite'>
+                {!label.trim()
+                  ? mode === 'folder'
+                    ? 'Enter a folder name.'
+                    : 'Give the report a title.'
+                  : !isInspectionDate(starts)
+                    ? 'Enter a date in YYYY-MM-DD format.'
+                    : evidenceReview && !confirmedNoEvidence
+                      ? 'Add notes or photos, or confirm you have no evidence to add.'
+                      : exception && !dateReason.trim()
+                        ? 'Explain the date exception to continue.'
+                        : mode === 'report' && photos.isLoading
+                          ? 'Loading available photos…'
+                          : null}
+              </Text>
+            )}
             <Action
               primary
               title={
@@ -933,7 +958,7 @@ function TenancyWorkspace({
       {report && (
         <View>
           {detail.isLoading && <ActivityIndicator />}
-          {detail.isError && (
+          {(detail.isError || (!detail.isLoading && !detail.data?.report)) && (
             <>
               <Text accessibilityRole='alert'>Report unavailable.</Text>
               <Action
@@ -942,7 +967,7 @@ function TenancyWorkspace({
               />
             </>
           )}
-          {!detail.isError && detail.data && (
+          {!detail.isError && detail.data?.report && (
             <NativeReport
               key={report}
               propertyId={propertyId}
@@ -1052,7 +1077,8 @@ function NativeReport({
     <View style={s.form}>
       <Text style={s.title}>{detail.report.title}</Text>
       <Text>
-        {detail.folder.label} · Inspection date {detail.report.inspected_on}
+        {detail.folder.label} · Inspection date{' '}
+        {formatTenancyDate(detail.report.inspected_on)}
       </Text>
       {report.tenancy_starts_on && (
         <Text style={s.text}>
@@ -1107,8 +1133,7 @@ function NativeReport({
         title='Share member-only report link'
         onPress={() =>
           void Share.share({
-            message:
-              inspectionShareUrl(propertyId, detail.report.id),
+            message: inspectionShareUrl(propertyId, detail.report.id),
           }).catch(() => undefined)
         }
       />

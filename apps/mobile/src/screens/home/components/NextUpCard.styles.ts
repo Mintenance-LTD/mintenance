@@ -62,7 +62,7 @@ export const styles = StyleSheet.create({
     flex: 1,
     paddingVertical: 11,
     borderRadius: 9999,
-    backgroundColor: me.brand2,
+    backgroundColor: me.brand,
     alignItems: 'center',
     justifyContent: 'center',
   },

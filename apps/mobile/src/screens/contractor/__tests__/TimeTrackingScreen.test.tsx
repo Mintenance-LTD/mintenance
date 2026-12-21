@@ -407,14 +407,16 @@ describe('TimeTrackingScreen', () => {
     expect(mockNavigate).toHaveBeenCalledWith('AddTimeEntry');
   });
 
-  it('Stop & invoice is disabled without billable hours and navigates with line items when present', () => {
+  it('Invoice creation is hidden without billable hours and navigates with line items when present', () => {
     jest.useFakeTimers();
     // Thursday — the whole week (from Sunday 28 Jun) is in range.
     jest.setSystemTime(new Date('2026-07-02T12:00:00'));
 
     // No billable entries -> disabled CTA, no navigation.
     const { getByLabelText, unmount } = render(<TimeTrackingScreen />);
-    fireEvent.press(getByLabelText('Stop tracking and create invoice'));
+    expect(() => getByLabelText('Create invoice')).toThrow();
+    fireEvent.press(getByLabelText('Add time entry'));
+    expect(mockNavigate).toHaveBeenCalledWith('AddTimeEntry');
     expect(mockNavigate).not.toHaveBeenCalledWith(
       'CreateInvoice',
       expect.anything()
@@ -464,7 +466,7 @@ describe('TimeTrackingScreen', () => {
       }),
     ];
     const second = render(<TimeTrackingScreen />);
-    fireEvent.press(second.getByLabelText('Stop tracking and create invoice'));
+    fireEvent.press(second.getByLabelText('Create invoice'));
     expect(mockNavigate).toHaveBeenCalledWith('CreateInvoice', {
       initialLineItems: [
         {
@@ -545,7 +547,9 @@ describe('TimeTrackingScreen', () => {
   it('shows the empty list state when there are no entries', () => {
     const { getByText } = render(<TimeTrackingScreen />);
     expect(getByText('No entries yet')).toBeTruthy();
-    expect(getByText('Tap the + button to log your first hours.')).toBeTruthy();
+    expect(
+      getByText('Your saved hours will appear here by date.')
+    ).toBeTruthy();
   });
 
   it('pull-to-refresh triggers refetch', () => {
@@ -572,7 +576,7 @@ describe('TimeTrackingScreen', () => {
       }),
     ];
     const { getByLabelText } = render(<TimeTrackingScreen />);
-    fireEvent.press(getByLabelText('Stop tracking and create invoice'));
+    fireEvent.press(getByLabelText('Create invoice'));
     expect(mockNavigate).toHaveBeenCalledWith('CreateInvoice', {
       initialLineItems: [
         { description: 'Labor (this week)', quantity: '2.00', rate: '25.00' },

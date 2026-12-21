@@ -16,7 +16,7 @@ import { mobileApiClient } from '../../utils/mobileApiClient';
 import { useAuth } from '../../contexts/AuthContext';
 import { logger } from '../../utils/logger';
 import haptics from '../../utils/haptics';
-import { theme } from '../../theme';
+import { me } from '../../design-system/mint-editorial';
 import {
   getQuickOptions,
   type ScheduleOption,
@@ -53,10 +53,15 @@ const VideoCallScheduler: React.FC<VideoCallSchedulerProps> = ({
   const [arrangedCalls, setArrangedCalls] = useState<
     { id: string; scheduled_at: string }[]
   >([]);
+  const [quickOptions, setQuickOptions] = useState(getQuickOptions);
   const [callsError, setCallsError] = useState(false);
   useEffect(() => {
     let cancelled = false;
     if (isVisible) {
+      const options = getQuickOptions();
+      setQuickOptions(options);
+      const defaultOption = options.find((option) => option.id === 'in_30');
+      if (defaultOption) setSelectedTime(defaultOption.time);
       setCallsError(false);
       mobileApiClient
         .get<{ calls: { id: string; scheduled_at: string }[] }>(
@@ -232,8 +237,13 @@ const VideoCallScheduler: React.FC<VideoCallSchedulerProps> = ({
       <View style={styles.container}>
         {/* Header */}
         <View style={styles.header}>
-          <TouchableOpacity style={styles.closeButton} onPress={onClose}>
-            <Ionicons name='close' size={24} color={theme.colors.textPrimary} />
+          <TouchableOpacity
+            style={styles.closeButton}
+            accessibilityRole='button'
+            accessibilityLabel='Close call scheduler'
+            onPress={onClose}
+          >
+            <Ionicons name='close' size={24} color={me.ink} />
           </TouchableOpacity>
           <Text style={styles.headerTitle}>Arrange a phone call</Text>
           <View style={styles.placeholder} />
@@ -242,11 +252,11 @@ const VideoCallScheduler: React.FC<VideoCallSchedulerProps> = ({
         <ScrollView style={styles.content} showsVerticalScrollIndicator={false}>
           <View style={styles.section}>
             <Text style={styles.sectionTitle}>A reminder to call by phone</Text>
-            <Text>
+            <Text style={{ color: me.ink2, fontSize: 15, lineHeight: 21 }}>
               Agree the time and phone number in your conversation. Mintenance
-              reminds both people around the scheduled time; it does not start a
-              call. Reminders can take a few minutes and follow your
-              notification settings.
+              sends reminders to both people. You make the call yourself.
+              Reminders can take a few minutes and follow your notification
+              settings.
             </Text>
           </View>
           {callsError && (
@@ -292,11 +302,7 @@ const VideoCallScheduler: React.FC<VideoCallSchedulerProps> = ({
             <View style={styles.participantCard}>
               <View style={styles.participantRow}>
                 <View style={styles.participantAvatar}>
-                  <Ionicons
-                    name='person'
-                    size={20}
-                    color={theme.colors.textPrimary}
-                  />
+                  <Ionicons name='person' size={20} color={me.ink} />
                 </View>
                 <Text style={styles.participantName}>You</Text>
                 <View style={styles.hostBadge}>
@@ -305,11 +311,7 @@ const VideoCallScheduler: React.FC<VideoCallSchedulerProps> = ({
               </View>
               <View style={styles.participantRow}>
                 <View style={styles.participantAvatar}>
-                  <Ionicons
-                    name='person'
-                    size={20}
-                    color={theme.colors.textSecondary}
-                  />
+                  <Ionicons name='person' size={20} color={me.ink2} />
                 </View>
                 <Text style={styles.participantName}>
                   {otherUserName || 'Other participant'}
@@ -325,6 +327,8 @@ const VideoCallScheduler: React.FC<VideoCallSchedulerProps> = ({
               {callTypeOptions.map((option) => (
                 <TouchableOpacity
                   key={option.value}
+                  accessibilityRole='radio'
+                  accessibilityState={{ checked: callType === option.value }}
                   style={[
                     styles.callTypeOption,
                     callType === option.value && styles.callTypeOptionSelected,
@@ -337,11 +341,7 @@ const VideoCallScheduler: React.FC<VideoCallSchedulerProps> = ({
                   <Ionicons
                     name={option.icon as keyof typeof Ionicons.glyphMap}
                     size={20}
-                    color={
-                      callType === option.value
-                        ? theme.colors.textInverse
-                        : theme.colors.textSecondary
-                    }
+                    color={callType === option.value ? me.onBrand : me.ink2}
                   />
                   <Text
                     style={[
@@ -360,9 +360,14 @@ const VideoCallScheduler: React.FC<VideoCallSchedulerProps> = ({
           <View style={styles.section}>
             <Text style={styles.sectionTitle}>Quick Schedule</Text>
             <View style={styles.quickOptionsContainer}>
-              {getQuickOptions().map((option) => (
+              {quickOptions.map((option) => (
                 <TouchableOpacity
                   key={option.id}
+                  accessibilityRole='radio'
+                  accessibilityLabel={option.label}
+                  accessibilityState={{
+                    checked: selectedTime.getTime() === option.time.getTime(),
+                  }}
                   style={[
                     styles.quickOption,
                     selectedTime.getTime() === option.time.getTime() &&
@@ -405,19 +410,11 @@ const VideoCallScheduler: React.FC<VideoCallSchedulerProps> = ({
                   setShowDatePicker(true);
                 }}
               >
-                <Ionicons
-                  name='calendar'
-                  size={20}
-                  color={theme.colors.textPrimary}
-                />
+                <Ionicons name='calendar' size={20} color={me.ink} />
                 <Text style={styles.dateTimeButtonText}>
                   {formatDateTime(selectedTime)}
                 </Text>
-                <Ionicons
-                  name='chevron-forward'
-                  size={16}
-                  color={theme.colors.textSecondary}
-                />
+                <Ionicons name='chevron-forward' size={16} color={me.ink2} />
               </TouchableOpacity>
             </View>
           </View>
@@ -426,11 +423,7 @@ const VideoCallScheduler: React.FC<VideoCallSchedulerProps> = ({
           <View style={styles.summaryContainer}>
             <View style={styles.summaryCard}>
               <View style={styles.summaryHeader}>
-                <Ionicons
-                  name='time'
-                  size={20}
-                  color={theme.colors.textPrimary}
-                />
+                <Ionicons name='time' size={20} color={me.ink} />
                 <Text style={styles.summaryTitle}>Scheduled for</Text>
               </View>
               <Text style={styles.summaryDateTime}>

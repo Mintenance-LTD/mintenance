@@ -21,6 +21,7 @@
  */
 
 import React from 'react';
+import { orderJobs } from '../results';
 import { render, fireEvent } from '@testing-library/react-native';
 
 // When true, the mocked FlatList's scrollToIndex throws so the screen's
@@ -86,6 +87,7 @@ jest.mock('react-native-maps', () => {
     __esModule: true,
     default: MapView,
     Marker,
+    Circle: 'Circle',
     PROVIDER_GOOGLE: 'google',
   };
 });
@@ -129,11 +131,17 @@ jest.mock('@expo/vector-icons', () => ({ Ionicons: 'Ionicons' }));
 // down" and exited non-zero even with all 50 tests green. The coverage
 // overlay is not what any test here asserts; stub it so the suite is
 // hermetic.
+let mockAreas: import('../useCoverageAreas').CoverageArea[] = [];
 jest.mock('../useCoverageAreas', () => ({
-  useCoverageAreas: () => [],
+  useCoverageAreas: () => mockAreas,
 }));
 
 // ── map availability (toggle per-test) ──
+jest.mock('../../../components/map/StagingStreetMap', () => ({
+  ...jest.requireActual('../../../components/map/StagingStreetMap'),
+  stagingStreets: false,
+}));
+jest.mock('expo-image', () => ({ Image: 'Image' }));
 let mockShouldRenderNativeMap = true;
 jest.mock('../../../utils/mapAvailability', () => ({
   shouldRenderNativeMap: () => mockShouldRenderNativeMap,
@@ -224,15 +232,57 @@ const makeVm = (overrides: any = {}): any => ({
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockAreas = [];
+  jest.requireMock('../../../components/map/StagingStreetMap').stagingStreets =
+    false;
   mockShouldRenderNativeMap = true;
   mockScrollToIndexThrows = false;
   mockVmState = makeVm();
 });
 
 describe('ExploreMapScreen — focus effect + base render', () => {
+  it('keeps staging streets interactive without the Google SDK, with a list alternative', () => {
+    jest.requireMock(
+      '../../../components/map/StagingStreetMap'
+    ).stagingStreets = true;
+    mockShouldRenderNativeMap = false;
+    const jobs = [makeJob(), makeJob({ id: 'job-2', title: 'Paint kitchen' })];
+    mockVmState = makeVm({ jobs, jobCount: 2 });
+    const { getByTestId, getByLabelText, queryByTestId, queryByText } = render(
+      <ExploreMapScreen />
+    );
+    expect(queryByTestId('map-view')).toBeNull();
+    fireEvent(getByTestId('staging-street-map'), 'layout', {
+      nativeEvent: { layout: { width: 390, height: 420 } },
+    });
+    fireEvent.press(getByLabelText('Explore 2 nearby jobs'));
+    expect(mockHandleJobSelect).toHaveBeenCalledWith(jobs[1]);
+    expect(mockHandleRegionChange).not.toHaveBeenCalled();
+    fireEvent.press(getByLabelText('Zoom in'));
+    expect(mockHandleRegionChange).toHaveBeenCalledTimes(1);
+    fireEvent.press(getByLabelText('Show job list'));
+    expect(queryByTestId('staging-street-map')).toBeNull();
+    expect(queryByText('Map unavailable')).toBeNull();
+    fireEvent.press(getByLabelText('Show job map'));
+    expect(getByTestId('staging-street-map')).toBeTruthy();
+  });
+
   it('renders the map and refetches jobs on focus', () => {
     const { getByTestId } = render(<ExploreMapScreen />);
-    expect(getByTestId('map-view')).toBeTruthy();
+    const nativeMap = getByTestId('map-view');
+    // Android needs the explicit street palette, including when the device is dark.
+    expect(nativeMap.props.customMapStyle).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          elementType: 'geometry',
+          stylers: [{ color: '#eef1ed' }],
+        }),
+        expect.objectContaining({
+          featureType: 'water',
+          stylers: [{ color: '#b6dce8' }],
+        }),
+      ])
+    );
     expect(mockRefreshJobs).toHaveBeenCalledTimes(1);
   });
 
@@ -257,6 +307,71 @@ describe('ExploreMapScreen — focus effect + base render', () => {
 });
 
 describe('ExploreMapScreen — loading state', () => {
+  it('keeps the Android cover until tiles load, including after a list round trip', () => {
+    const platform = require('react-native').Platform;
+    const originalOS = platform.OS;
+    platform.OS = 'android';
+    try {
+      mockVmState = makeVm({ jobs: [makeJob()], jobCount: 1 });
+      const ui = render(<ExploreMapScreen />);
+      fireEvent(ui.getByTestId('map-view'), 'mapReady');
+      expect(ui.getByTestId('map-loading')).toBeTruthy();
+      fireEvent(ui.getByTestId('map-view'), 'mapLoaded');
+      expect(ui.queryByTestId('map-loading')).toBeNull();
+      const pin = ui.getByTestId('android-job-pin-job-1');
+      expect(pin.props.collapsable).toBe(false);
+      expect(pin.props.style.width).toBeLessThanOrEqual(38);
+      expect(pin.props.style.height).toBe(pin.props.style.width);
+      expect(mockHandleRegionChange).not.toHaveBeenCalled();
+      fireEvent.press(ui.getByText('List'));
+      fireEvent.press(ui.getByText('Map'));
+      expect(ui.getByTestId('map-loading')).toBeTruthy();
+      fireEvent(ui.getByTestId('map-view'), 'mapLoaded');
+      expect(ui.queryByTestId('map-loading')).toBeNull();
+    } finally {
+      platform.OS = originalOS;
+    }
+  });
+
+  it('hides an old result outside the selected zone until coverage is removed', () => {
+    mockAreas = [
+      {
+        id: 'z',
+        name: 'Stafford',
+        centerLatitude: 52.8,
+        centerLongitude: -2.1,
+        radiusKm: 5,
+        isPrimary: true,
+      },
+    ];
+    const near = makeJob({
+      id: 'near',
+      title: 'Nearby tap',
+      latitude: 52.801,
+      longitude: -2.1,
+    });
+    const far = makeJob({
+      id: 'far',
+      title: 'Distant shower',
+      latitude: 52.9,
+      longitude: -2.1,
+    });
+    mockVmState = makeVm({
+      jobs: [near, far],
+      jobCount: 2,
+      selectedJob: far,
+      userLocation: { latitude: 52.8, longitude: -2.1 },
+    });
+    const ui = render(<ExploreMapScreen />);
+    fireEvent.press(ui.getByText('My coverage'));
+    fireEvent.press(ui.getByText('List'));
+    expect(ui.getByText('All trades · 1 job')).toBeTruthy();
+    expect(ui.getByText('Nearby tap')).toBeTruthy();
+    expect(ui.queryByText('Distant shower')).toBeNull();
+    fireEvent.press(ui.getByLabelText('Remove coverage limit'));
+    expect(ui.getByText('Distant shower')).toBeTruthy();
+  });
+
   it('renders the loading overlay and hides empty/verification overlays', () => {
     mockVmState = makeVm({ loading: true });
     const { queryByText } = render(<ExploreMapScreen />);
@@ -377,23 +492,17 @@ describe('ExploreMapScreen — search-this-area pill', () => {
     expect(getByLabelText('Search this area')).toBeTruthy();
   });
 
-  it('keeps map controls above a tall empty-results card', () => {
-    mockVmState = makeVm({ hasPanned: true, jobs: [] });
+  it('keeps controls inside the map and empty content in its own tray', () => {
     const { getByTestId, getByLabelText } = render(<ExploreMapScreen />);
-    fireEvent(getByTestId('map-empty-card'), 'layout', {
-      nativeEvent: { layout: { height: 360, width: 320, x: 0, y: 0 } },
-    });
-    const cardBottom = Object.assign(
-      {},
-      ...getByTestId('map-empty-card').props.style
-    ).bottom;
-    const locationBottom = Object.assign(
-      {},
-      ...getByLabelText('Center on my location').props.style
-    ).bottom;
-    expect(locationBottom).toBeGreaterThan(cardBottom + 360);
+    expect(
+      getByTestId('map-stage').findByProps({
+        accessibilityLabel: 'Center on my location',
+      })
+    ).toBeTruthy();
+    expect(
+      getByTestId('results-tray').findByProps({ testID: 'map-empty-card' })
+    ).toBeTruthy();
   });
-
   it('hides the pill while loading', () => {
     mockVmState = makeVm({ hasPanned: true, loading: true });
     const { queryByLabelText } = render(<ExploreMapScreen />);
@@ -409,8 +518,9 @@ describe('ExploreMapScreen — populated markers + carousel', () => {
       jobs: [makeJob()],
       jobCount: 1,
     });
-    const { getByText } = render(<ExploreMapScreen />);
-    expect(getByText('You')).toBeTruthy();
+    const { getByTestId, queryByLabelText } = render(<ExploreMapScreen />);
+    expect(getByTestId('map-view').props.showsUserLocation).toBe(true);
+    expect(queryByLabelText('Saved base')).toBeNull();
   });
 
   it('renders a carousel card with a budget range', () => {
@@ -544,6 +654,17 @@ describe('ExploreMapScreen — carousel card interactions', () => {
     expect(mockGoToTab).toHaveBeenCalledWith(expect.anything(), 'JobsTab', {
       screen: 'BidSubmission',
       params: { jobId: 'job-1' },
+    });
+  });
+
+  it('Find Jobs passes the return destination → JobDetails', () => {
+    const job = makeJob();
+    mockVmState = makeVm({ jobs: [job], jobCount: 1 });
+    const { getByText } = render(<ExploreMapScreen returnToDiscovery />);
+    fireEvent.press(getByText('Details'), { stopPropagation: jest.fn() });
+    expect(mockGoToTab).toHaveBeenCalledWith(expect.anything(), 'JobsTab', {
+      screen: 'JobDetails',
+      params: { jobId: 'job-1', returnToDiscovery: true },
     });
   });
 
@@ -706,7 +827,7 @@ describe('ExploreMapScreen — top bar + category controls', () => {
 
   it('back button falls back to navigation.goBack without prop', () => {
     const { getByLabelText } = render(<ExploreMapScreen />);
-    fireEvent.press(getByLabelText('Back to list'));
+    fireEvent.press(getByLabelText('Go back'));
     expect(mockGoBack).toHaveBeenCalledTimes(1);
   });
 
@@ -738,6 +859,51 @@ describe('ExploreMapScreen — top bar + category controls', () => {
     expect(mockHandleFilterPress).toHaveBeenCalledTimes(1);
   });
 
+  it('opens filters and changes the actual result set', () => {
+    mockVmState = makeVm({
+      jobs: [
+        makeJob(),
+        makeJob({ id: 'other', title: 'Urgent repair', urgency: 'high' }),
+      ],
+      jobCount: 2,
+    });
+    const { getByLabelText, getByText, queryByText } = render(
+      <ExploreMapScreen />
+    );
+    fireEvent.press(getByLabelText('Open filters'));
+    fireEvent.press(getByText('Urgent jobs'));
+    fireEvent.press(getByText('Show 1 job'));
+    expect(queryByText('Fix leaking tap')).toBeNull();
+    expect(getByText('Urgent repair')).toBeTruthy();
+  });
+  it('keeps search and bids accessible in list mode', () => {
+    mockVmState = makeVm({ jobs: [makeJob()], jobCount: 1 });
+    const { getByLabelText, getByText } = render(
+      <ExploreMapScreen returnToDiscovery />
+    );
+    fireEvent.changeText(getByLabelText('Search jobs or trades'), 'leak');
+    expect(mockHandleSearch).toHaveBeenCalledWith('leak');
+    fireEvent.press(getByText('List'));
+    fireEvent.press(getByText('Quick Bid'));
+    expect(mockGoToTab).toHaveBeenCalledWith(expect.anything(), 'JobsTab', {
+      screen: 'BidSubmission',
+      params: { jobId: 'job-1', returnToDiscovery: true },
+    });
+    fireEvent.press(getByText('Map'));
+    expect(getByText('List')).toBeTruthy();
+  });
+  it('groups coincident jobs and distinguishes a saved base from GPS', () => {
+    const jobs = [makeJob(), makeJob({ id: 'two' })];
+    mockVmState = makeVm({
+      jobs,
+      jobCount: 2,
+      userLocation: { latitude: 51.5, longitude: -0.2 },
+    });
+    const { getByLabelText } = render(<ExploreMapScreen />);
+    expect(getByLabelText('Saved base')).toBeTruthy();
+    fireEvent.press(getByLabelText('Explore 2 nearby jobs'));
+    expect(mockHandleJobSelect).toHaveBeenCalledWith(jobs[1]);
+  });
   it('selecting a category pill calls handleCategorySelect (active branch covered)', () => {
     mockVmState = makeVm({ selectedCategory: 'plumbing' });
     const { getByText } = render(<ExploreMapScreen />);
@@ -766,18 +932,18 @@ describe('ExploreMapScreen — bottom controls', () => {
     expect(mockHandleRegionChange).toHaveBeenCalledWith(baseRegion);
   });
 
-  it('tapping the map deselects the job', () => {
+  it('tapping the map preserves the selected card', () => {
     const { getByTestId } = render(<ExploreMapScreen />);
     const map = getByTestId('map-view');
     fireEvent(map, 'press');
-    expect(mockHandleJobSelect).toHaveBeenCalledWith(null);
+    expect(mockHandleJobSelect).not.toHaveBeenCalledWith(null);
   });
 
-  it('job-count pill positions higher when jobs are present', () => {
+  it('shows the result count in a single tray heading', () => {
     mockVmState = makeVm({ jobs: [makeJob()], jobCount: 1 });
     const { getAllByText } = render(<ExploreMapScreen />);
     // "1 job" appears in subtitle and the count pill.
-    expect(getAllByText('1 job').length).toBeGreaterThanOrEqual(1);
+    expect(getAllByText('All trades · 1 job').length).toBe(1);
   });
 });
 
@@ -848,4 +1014,135 @@ describe('ExploreMapScreen — map unavailable fallback', () => {
       expect.objectContaining({ id: 'job-1' })
     );
   });
+});
+
+it('gives the map the full available space and restores the same opportunity', () => {
+  mockVmState = makeVm({ jobs: [makeJob()], jobCount: 1 });
+  const ui = render(<ExploreMapScreen />);
+  fireEvent.press(ui.getByLabelText('Expand map'));
+  expect(ui.queryByText('Fix leaking tap')).toBeNull();
+  fireEvent.press(ui.getByLabelText('Fit jobs on map'));
+  expect(mockSearchInRegion).not.toHaveBeenCalled();
+  fireEvent.press(ui.getByLabelText('Show job preview'));
+  expect(ui.getByText('Fix leaking tap')).toBeTruthy();
+});
+
+it('searches the visible area after a camera move without submitting it on the move', () => {
+  mockVmState = makeVm({ hasPanned: true, jobs: [makeJob()], jobCount: 1 });
+  const ui = render(<ExploreMapScreen />);
+  const region = {
+    latitude: 52.8,
+    longitude: -2.1,
+    latitudeDelta: 0.2,
+    longitudeDelta: 0.15,
+  };
+  fireEvent(ui.getByTestId('map-view'), 'regionChangeComplete', region, {
+    isGesture: false,
+  });
+  expect(mockSearchInRegion).not.toHaveBeenCalled();
+  fireEvent.press(ui.getByLabelText('Search this area'));
+  expect(mockSearchInRegion).toHaveBeenCalledWith(region);
+});
+
+it('can return from list view to a job on the map', () => {
+  const job = makeJob();
+  mockVmState = makeVm({ jobs: [job], jobCount: 1 });
+  const ui = render(<ExploreMapScreen />);
+  fireEvent.press(ui.getByText('List'));
+  expect(ui.queryByTestId('map-view')).toBeNull();
+  fireEvent.press(ui.getByLabelText('Show ' + job.title + ' on map'));
+  expect(mockHandleJobSelect).toHaveBeenCalledWith(job);
+  expect(ui.getByTestId('map-view')).toBeTruthy();
+});
+it('uses the named zone, shows the real radius and removes it without requesting GPS', () => {
+  mockAreas = [
+    {
+      id: 'z1',
+      name: 'Stafford',
+      centerLatitude: 52.8,
+      centerLongitude: -2.1,
+      radiusKm: 10,
+      isPrimary: true,
+    },
+  ];
+  mockVmState = makeVm({ userLocation: { latitude: 52.8, longitude: -2.1 } });
+  const ui = render(<ExploreMapScreen />);
+  fireEvent.press(ui.getByText('My coverage'));
+  expect(mockSearchInRegion).toHaveBeenCalledWith(
+    expect.objectContaining({
+      latitude: 52.8,
+      longitude: -2.1,
+      coverageRadiusKm: 10,
+    })
+  );
+  expect(ui.getByText(/Stafford · Within/)).toBeTruthy();
+  fireEvent.press(ui.getByLabelText('Remove coverage limit'));
+  expect(ui.queryByText(/Stafford · Within/)).toBeNull();
+  expect(mockCenterOnUser).not.toHaveBeenCalled();
+});
+it('explains the match and distance and allows dismissing without bidding', () => {
+  mockVmState = makeVm({
+    jobs: [makeJob({ matchScore: 85 })],
+    jobCount: 1,
+    userLocation: { latitude: 51, longitude: 0 },
+  });
+  const ui = render(<ExploreMapScreen />);
+  expect(ui.getByText('From your base')).toBeTruthy();
+  fireEvent.press(ui.getByLabelText('Explain 85% match'));
+  expect(ui.getByText(/skills, city/)).toBeTruthy();
+  fireEvent.press(ui.getByLabelText('Close match details'));
+  expect(mockGoToTab).not.toHaveBeenCalled();
+});
+
+it('sorts by match with distance as a tie breaker and unknown scores last', () => {
+  const jobs = [
+    makeJob({ id: 'a', matchScore: undefined, distance: 0 }),
+    makeJob({ id: 'b', matchScore: 65, distance: 2 }),
+    makeJob({ id: 'c', matchScore: 80, distance: 8 }),
+    makeJob({ id: 'd', matchScore: 80, distance: 4 }),
+  ];
+  expect(orderJobs(jobs, 'Best match', false, false).map((j) => j.id)).toEqual([
+    'd',
+    'c',
+    'b',
+    'a',
+  ]);
+});
+
+it('sorts nearest first by default and supports combined urgency and budget filters', () => {
+  const jobs = [
+    makeJob({ id: 'a', distance: 3, urgency: 'high' }),
+    makeJob({
+      id: 'b',
+      distance: 1,
+      urgency: 'emergency',
+      budget: null,
+      budget_max: null,
+      budget_min: null,
+    }),
+    makeJob({ id: 'c', distance: 2, urgency: 'medium' }),
+  ];
+  expect(orderJobs(jobs, 'Nearest', false, false).map((job) => job.id)).toEqual(
+    ['b', 'c', 'a']
+  );
+  expect(orderJobs(jobs, 'Nearest', true, true).map((job) => job.id)).toEqual([
+    'a',
+  ]);
+  expect(jobs.map((job) => job.id)).toEqual(['a', 'b', 'c']);
+});
+
+it('keeps filters closed until discovery resolves and discards cancelled edits', () => {
+  mockVmState = makeVm({ loading: true });
+  const ui = render(<ExploreMapScreen />);
+  fireEvent.press(ui.getByLabelText('Open filters'));
+  expect(ui.queryByText('Filter jobs')).toBeNull();
+  mockVmState = makeVm();
+  ui.rerender(<ExploreMapScreen />);
+  fireEvent.press(ui.getByLabelText('Open filters'));
+  fireEvent.changeText(ui.getByLabelText('Search jobs'), 'boiler');
+  fireEvent.press(ui.getByText('Highest budget'));
+  fireEvent.press(ui.getByLabelText('Close filters'));
+  expect(mockHandleSearch).not.toHaveBeenCalled();
+  expect(ui.queryByText('Filter jobs')).toBeNull();
+  expect(ui.getByText(/^Nearest/)).toBeTruthy();
 });

@@ -1,3 +1,4 @@
+import { accountOrigin } from '../../navigation/useJobReturn';
 import React from 'react';
 import { useQuery } from '@tanstack/react-query';
 import {
@@ -8,13 +9,13 @@ import {
   ActivityIndicator,
   RefreshControl,
 } from 'react-native';
-import {
-  SafeAreaView,
-  useSafeAreaInsets,
-} from 'react-native-safe-area-context';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-import type { ProfileStackParamList, RootTabParamList } from '../../navigation/types';
+import type {
+  ProfileStackParamList,
+  RootTabParamList,
+} from '../../navigation/types';
 import type { NavigationProp } from '@react-navigation/native';
 import { CONTRACTOR_DISPUTE_NEXT_STEP } from '@mintenance/shared';
 import { mobileApiClient } from '../../utils/mobileApiClient';
@@ -82,15 +83,16 @@ const ProgressBar: React.FC<{ stage: 0 | 1 | 2 | 3 }> = ({ stage }) => (
 );
 
 const EscrowDashboardScreen: React.FC<Props> = ({ navigation }) => {
-  const insets = useSafeAreaInsets();
   const { user } = useAuth();
   const isContractor = user?.role === 'contractor';
   const { data: balances, refetch: refetchBalances } = useQuery({
     queryKey: ['contractor-escrow-balances', user?.id],
     enabled: !!user?.id && isContractor,
-    queryFn: ({ signal }) => mobileApiClient.get<{ heldNotDisputed: number; heldInDispute: number }>(
-      '/api/contractor/finance-summary', { signal }
-    ),
+    queryFn: ({ signal }) =>
+      mobileApiClient.get<{ heldNotDisputed: number; heldInDispute: number }>(
+        '/api/contractor/finance-summary',
+        { signal }
+      ),
   });
 
   const {
@@ -119,8 +121,7 @@ const EscrowDashboardScreen: React.FC<Props> = ({ navigation }) => {
           return {
             id: row.id as string,
             release_blocked_reason: row.release_blocked_reason as
-              | string
-              | undefined,
+              string | undefined,
             amount: Number(row.amount),
             status:
               row.status === 'held' && row.homeowner_approval
@@ -144,40 +145,74 @@ const EscrowDashboardScreen: React.FC<Props> = ({ navigation }) => {
   const heldRecords = records.filter((r) =>
     ['held', 'release_pending'].includes(r.status)
   );
-  const totalHeld = balances?.heldNotDisputed ?? heldRecords.reduce((sum, r) => sum + r.amount, 0);
-  const totalDisputed = balances?.heldInDispute ?? records.reduce((sum, r) =>
-    r.status === 'disputed' ? sum + r.amount : sum, 0);
+  const totalHeld =
+    balances?.heldNotDisputed ??
+    heldRecords.reduce((sum, r) => sum + r.amount, 0);
+  const totalDisputed =
+    balances?.heldInDispute ??
+    records.reduce(
+      (sum, r) => (r.status === 'disputed' ? sum + r.amount : sum),
+      0
+    );
 
   const renderRecord = ({ item }: { item: EscrowRecord }) => {
     const presentation = getEscrowPresentation(item);
     return (
       <View style={styles.recordCard}>
         <View style={styles.recordHeader}>
-          <Text style={styles.recordTitle} numberOfLines={1}>
+          <Text style={styles.recordTitle} numberOfLines={2}>
             {item.job_title}
           </Text>
           <Text style={styles.recordAmount}>{formatCurrency(item.amount)}</Text>
         </View>
-        <Text style={styles.recordMeta}>{presentation.label}</Text>
+        <Text
+          style={[
+            styles.status,
+            presentation.group === 'Needs attention' && {
+              backgroundColor: me.warnBg,
+              color: me.warnFg,
+            },
+          ]}
+        >
+          {presentation.label}
+        </Text>
         <Text style={styles.recordMeta}>{presentation.description}</Text>
         {item.status === 'disputed' ? (
           <>
-            {isContractor && <Text style={styles.recordMeta}>{CONTRACTOR_DISPUTE_NEXT_STEP}</Text>}
-            <TouchableOpacity accessibilityRole='button'
-              onPress={() => navigation.getParent<NavigationProp<RootTabParamList>>()?.navigate(
-                'JobsTab', { screen: 'DisputeDetails', params: { escrowId: item.id } }
-              )}
+            {isContractor && (
+              <Text style={styles.recordMeta}>
+                {CONTRACTOR_DISPUTE_NEXT_STEP}
+              </Text>
+            )}
+            <TouchableOpacity
+              accessibilityRole='button'
+              onPress={() =>
+                navigation
+                  .getParent<NavigationProp<RootTabParamList>>()
+                  ?.navigate('JobsTab', {
+                    screen: 'DisputeDetails',
+                    params: {
+                      escrowId: item.id,
+                      returnToTab: accountOrigin(
+                        navigation.getParent?.()?.getState?.(),
+                        'BusinessTab'
+                      ),
+                    },
+                  })
+              }
             >
-              <Text style={styles.recordMeta}>View dispute</Text>
+              <Text style={styles.action}>View dispute</Text>
             </TouchableOpacity>
           </>
-        ) : presentation.group === 'Needs attention' && (
-          <TouchableOpacity
-            accessibilityRole='button'
-            onPress={() => navigation.navigate('HelpCenter')}
-          >
-            <Text style={styles.recordMeta}>Get payment help →</Text>
-          </TouchableOpacity>
+        ) : (
+          presentation.group === 'Needs attention' && (
+            <TouchableOpacity
+              accessibilityRole='button'
+              onPress={() => navigation.navigate('HelpCenter')}
+            >
+              <Text style={styles.action}>Get payment help →</Text>
+            </TouchableOpacity>
+          )
         )}
         {presentation.stage !== null && (
           <ProgressBar stage={presentation.stage} />
@@ -189,7 +224,7 @@ const EscrowDashboardScreen: React.FC<Props> = ({ navigation }) => {
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
       <View style={styles.container}>
-        <View style={[styles.topNav, { paddingTop: insets.top + 8 }]}>
+        <View style={[styles.topNav, { paddingTop: 8 }]}>
           <TouchableOpacity
             onPress={() => navigation.goBack()}
             accessibilityRole='button'
@@ -233,7 +268,6 @@ const EscrowDashboardScreen: React.FC<Props> = ({ navigation }) => {
             ListHeaderComponent={
               <View>
                 <View style={styles.screenHeader}>
-                  <Text style={styles.eyebrow}>Escrow</Text>
                   <Text style={styles.headline}>Escrow</Text>
                   <Text style={styles.sub}>
                     {user?.role === 'contractor'
@@ -243,7 +277,9 @@ const EscrowDashboardScreen: React.FC<Props> = ({ navigation }) => {
                 </View>
                 <View style={styles.heroCard}>
                   <View style={styles.heroBody}>
-                    <Text style={styles.heroEyebrow}>{isContractor ? 'Held · not disputed' : 'Held in escrow'}</Text>
+                    <Text style={styles.heroEyebrow}>
+                      {isContractor ? 'Held · not disputed' : 'Held in escrow'}
+                    </Text>
                     <Text style={styles.heroAmount}>
                       {formatCurrency(totalHeld)}
                     </Text>
@@ -252,12 +288,16 @@ const EscrowDashboardScreen: React.FC<Props> = ({ navigation }) => {
                         ? 'No confirmed funds currently held.'
                         : `${heldRecords.length} ${heldRecords.length === 1 ? 'job' : 'jobs'} · funds held until release checks pass`}
                     </Text>
-                    {isContractor && <Text style={styles.heroSub}>{formatCurrency(totalDisputed)} held in dispute</Text>}
+                    {isContractor && (
+                      <Text style={styles.heroSub}>
+                        {formatCurrency(totalDisputed)} held in dispute
+                      </Text>
+                    )}
                   </View>
                   <Ionicons
                     name='lock-closed'
                     size={20}
-                    color={me.warnFg}
+                    color={me.mint}
                     style={styles.heroLockIcon}
                   />
                 </View>

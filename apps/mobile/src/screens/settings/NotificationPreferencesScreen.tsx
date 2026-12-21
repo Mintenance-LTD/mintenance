@@ -133,6 +133,29 @@ const GROUPS: readonly PurposeGroup[] = [
 // the confusing "I muted it but it still arrives" moment by rendering
 // always-on rows as an "Always on" pill rather than a switch.
 // Keep this set in sync with NotificationPreferenceResolver.ts.
+const contractorLabels: Record<string, string> = {
+  message_received: 'New messages from customers',
+  escrow_released: 'Payment released to you',
+  job_nearby: 'New jobs near you',
+};
+function groupsForRole(role?: string): readonly PurposeGroup[] {
+  const contractor = role === 'contractor';
+  const hidden = new Set(
+    contractor
+      ? ['bid_received', 'job_completed']
+      : ['bid_accepted', 'changes_requested', 'job_nearby', 'cashflow_digest']
+  );
+  return GROUPS.map((g) => ({
+    ...g,
+    title: contractor && g.key === 'bids' ? 'Your bids & quotes' : g.title,
+    events: g.events
+      .filter((e) => !hidden.has(e.type))
+      .map((e) => ({
+        ...e,
+        label: contractor ? (contractorLabels[e.type] ?? e.label) : e.label,
+      })),
+  })).filter((g) => g.events.length);
+}
 const ALWAYS_ON_TYPES = new Set<string>([
   'payment',
   'payment_received',
@@ -149,13 +172,15 @@ export const NotificationPreferencesScreen: React.FC = () => {
     <NotificationPreferences
       key={user?.id ?? 'signed-out'}
       accountId={user?.id}
+      role={user?.role}
     />
   );
 };
 
-const NotificationPreferences: React.FC<{ accountId?: string }> = ({
-  accountId,
-}) => {
+const NotificationPreferences: React.FC<{
+  accountId?: string;
+  role?: string;
+}> = ({ role, accountId }) => {
   const insets = useSafeAreaInsets();
   const mounted = useRef(true);
   useEffect(() => {
@@ -352,8 +377,7 @@ const NotificationPreferences: React.FC<{ accountId?: string }> = ({
         <View style={styles.headerWrap}>
           <Text style={styles.headline}>Notifications</Text>
           <Text style={styles.sub}>
-            Tell us what&apos;s worth a buzz. Less is more — only the things you
-            actually want to know about.
+            Choose which updates you want and set quiet hours below.
           </Text>
         </View>
 
@@ -362,15 +386,18 @@ const NotificationPreferences: React.FC<{ accountId?: string }> = ({
             <Ionicons name='shield-checkmark' size={16} color={me.onBrand} />
           </View>
           <Text style={styles.urgentBannerText}>
-            <Text style={styles.urgentBannerStrong}>Always on:</Text> payment
-            confirmations, escrow holds, and your contractor&apos;s
-            &quot;I&apos;m on the way&quot; messages reach you even in quiet
-            hours. Mute the rest — these stay.
+            <Text style={styles.urgentBannerStrong}>Always on</Text>
+            {' · '}
+            {role === 'contractor'
+              ? 'Payment confirmations stay on during quiet hours.'
+              : 'Payment confirmations and contractor arrival updates stay on during quiet hours.'}
           </Text>
         </View>
 
-        {GROUPS.map((g) => {
-          const allMuted = g.events.every((e) => disabledSet.has(e.type));
+        {groupsForRole(role).map((g) => {
+          const allMuted = g.events
+            .filter((e) => !ALWAYS_ON_TYPES.has(e.type))
+            .every((e) => disabledSet.has(e.type));
           return (
             <View key={g.key} style={styles.group}>
               <View style={styles.groupHeaderRow}>

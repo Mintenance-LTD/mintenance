@@ -5,8 +5,8 @@
  *  - Three "impact" stat cards (Jobs Done / Rating with stars / Reviews).
  *  - Values exposed via testIDs jobs-value / rating-value / reviews-value.
  *  - Rating shows `rating.toFixed(1)` when > 0, otherwise an em-dash '—'.
- *  - Tokens come from design-system/mint-editorial (`me`): ink #1A2520,
- *    ink2 #4A5751, statValue fontSize 22 / fontWeight 800.
+ *  - Tokens come from design-system/mint-editorial (`me`): ink #102E29,
+ *    ink2 #405D57, statValue fontSize 22 / fontWeight 800.
  *  - Icons (briefcase / star / chatbubbles) render as Text nodes via the
  *    global @expo/vector-icons mock, so Text-count assertions account for them.
  *

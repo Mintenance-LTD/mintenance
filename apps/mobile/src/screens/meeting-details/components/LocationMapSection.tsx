@@ -30,6 +30,7 @@ export function LocationMapSection({
     Number.isFinite(meeting.latitude) &&
     typeof meeting.longitude === 'number' &&
     Number.isFinite(meeting.longitude) &&
+    (meeting.latitude !== 0 || meeting.longitude !== 0) &&
     Math.abs(meeting.latitude) <= 90 &&
     Math.abs(meeting.longitude) <= 180;
 

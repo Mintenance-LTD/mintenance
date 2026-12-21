@@ -140,7 +140,7 @@ function PortfolioInbox({
     refetchOnMount: 'always',
   });
   const staffSpaces =
-    workspaces.data?.workspaces.filter((space) =>
+    workspaces.data?.workspaces?.filter((space) =>
       isPortfolioStaff(space.role)
     ) ?? [];
   const availableEntryWorkspace = staffSpaces.find(
@@ -161,7 +161,7 @@ function PortfolioInbox({
       workspaces.data.unlinkedProperties.length > 0);
   const refresh = async () => {
     const result = await access.refetch();
-    if (result.isSuccess && result.data.allowed) {
+    if (result.isSuccess && result.data?.allowed) {
       await client.invalidateQueries({
         queryKey: portfolioInboxKey(userId),
         predicate: (query) => query.queryKey[2] !== 'access',
@@ -218,7 +218,7 @@ function PortfolioInbox({
           />
         ) : access.isPending || !access.isFetchedAfterMount ? (
           <InboxLoading message='Checking Portfolio access' />
-        ) : !access.data.allowed ? (
+        ) : !access.data?.allowed ? (
           <View style={styles.panel}>
             <Text style={styles.heading}>Portfolio access needed</Text>
             <Text style={styles.muted}>

@@ -1,3 +1,6 @@
+import { PropertyChoice } from '../../components/properties/PropertyChoice';
+import { SORT_TABS } from './types';
+import { calculateDistance } from '../explore-map/viewmodels/discoverRowMapper';
 import React, { useMemo, useState, useCallback, useEffect } from 'react';
 import {
   View,
@@ -36,7 +39,11 @@ import { JobsEmptyState } from './JobsEmptyState';
 import { useContractorJobActions } from '../../hooks/useContractorJobActions';
 import { isActiveContractorJob } from '../../utils/jobActivity';
 
-const JobsScreen: React.FC = () => {
+const JobsScreen: React.FC<{
+  route?: { params?: JobsStackParamList['JobsList'] };
+}> = ({ route }) => {
+  const postedId = route?.params?.postedId;
+  const listRef = React.useRef<FlatList<Job>>(null);
   const insets = useSafeAreaInsets();
   const { user } = useAuth();
   const navigation =
@@ -144,6 +151,23 @@ const JobsScreen: React.FC = () => {
   const { propertyFilter, setPropertyFilter, jobProperties, byProperty } =
     useJobPropertyFilter(allJobs);
 
+  useEffect(() => {
+    if (!postedId) return;
+    setSearchQuery('');
+    setDebouncedQuery('');
+    setSelectedFilter('all');
+    setPropertyFilter('all');
+    listRef.current?.scrollToOffset({ offset: 0, animated: false });
+  }, [postedId, setPropertyFilter]);
+
+  const originLat = user?.latitude,
+    originLng = user?.longitude;
+  const canSortByDistance =
+    Number.isFinite(originLat) &&
+    Number.isFinite(originLng) &&
+    allJobs.some(
+      (j) => Number.isFinite(j.latitude) && Number.isFinite(j.longitude)
+    );
   const filteredJobs = useMemo(() => {
     // Property first, so the status tabs and search then narrow within the
     // chosen house rather than fighting it.
@@ -213,18 +237,36 @@ const JobsScreen: React.FC = () => {
               new Date(a.created_at || a.createdAt || 0).getTime()
           );
           break;
+        case 'nearest': {
+          const distance = (j: Job) =>
+            originLat != null &&
+            originLng != null &&
+            j.latitude != null &&
+            j.longitude != null
+              ? calculateDistance(originLat, originLng, j.latitude, j.longitude)
+              : Infinity;
+          data.sort((a, b) => distance(a) - distance(b));
+          break;
+        }
         case 'for_you':
-        case 'nearest':
         default:
           data.sort(
             (a, b) =>
+              Number(isActiveContractorJob(b)) -
+                Number(isActiveContractorJob(a)) ||
               new Date(b.created_at || b.createdAt || 0).getTime() -
-              new Date(a.created_at || a.createdAt || 0).getTime()
+                new Date(a.created_at || a.createdAt || 0).getTime()
           );
           break;
       }
     } else {
       data.sort((a, b) => {
+        if (
+          postedId &&
+          a.id !== b.id &&
+          (a.id === postedId || b.id === postedId)
+        )
+          return a.id === postedId ? -1 : 1;
         const statusOrder: Record<string, number> = {
           in_progress: 0,
           assigned: 1,
@@ -245,12 +287,15 @@ const JobsScreen: React.FC = () => {
     // 2026-05-26 audit-66 P2: bidPendingJobs added — was missing.
   }, [
     allJobs,
+    postedId,
     bidPendingJobs,
     selectedFilter,
     debouncedQuery,
     sortMode,
     isContractor,
     byProperty,
+    originLat,
+    originLng,
   ]);
 
   const onRefresh = () => {
@@ -352,12 +397,36 @@ const JobsScreen: React.FC = () => {
   const ListHeader = (
     <View>
       <JobsHeroHeader
-        insetTop={insets.top}
+        insetTop={0}
+        loading={isPending || (isFetching && !allJobs.length)}
+        failed={isError}
         isContractor={isContractor}
         stats={stats}
         searchQuery={searchQuery}
         onSearchChange={setSearchQuery}
         onAddJob={handleAddJob}
+        sortControl={
+          isContractor ? (
+            <PropertyChoice
+              label='Sort your jobs'
+              value={sortMode}
+              options={SORT_TABS.filter(
+                (t) => t.key !== 'nearest' || canSortByDistance
+              ).map((t) => ({
+                value: t.key,
+                label:
+                  t.key === 'for_you'
+                    ? 'Active first'
+                    : t.key === 'map'
+                      ? 'Find work on map'
+                      : t.key === 'nearest'
+                        ? 'Near base'
+                        : t.label,
+              }))}
+              onChange={(mode) => setSortMode(mode as SortMode)}
+            />
+          ) : null
+        }
       />
 
       {/* Error banner */}
@@ -395,19 +464,22 @@ const JobsScreen: React.FC = () => {
         onSelect={setPropertyFilter}
       />
 
-      {/* Results count */}
-      <View style={styles.resultsRow}>
-        <Text style={styles.resultsText}>
-          {filteredJobs.length} {filteredJobs.length === 1 ? 'job' : 'jobs'}
-          {debouncedQuery ? ` for "${debouncedQuery}"` : ''}
-        </Text>
-      </View>
+      {(selectedFilter !== 'all' ||
+        propertyFilter !== 'all' ||
+        !!debouncedQuery.trim()) && (
+        <View style={styles.resultsRow}>
+          <Text style={styles.resultsText}>
+            {filteredJobs.length} {filteredJobs.length === 1 ? 'job' : 'jobs'}
+            {debouncedQuery ? ` for "${debouncedQuery}"` : ''}
+          </Text>
+        </View>
+      )}
     </View>
   );
 
   return (
-    <View style={styles.mainContainer}>
-      <StatusBar barStyle='light-content' />
+    <View style={[styles.mainContainer, { paddingTop: insets.top }]}>
+      <StatusBar barStyle='dark-content' />
       <ResponsiveContainer
         maxWidth={{ mobile: undefined, tablet: 768, desktop: 1200 }}
         padding={{ mobile: 0, tablet: 16, desktop: 24 }}
@@ -416,6 +488,7 @@ const JobsScreen: React.FC = () => {
       >
         <FlatList
           testID='jobs-list'
+          ref={listRef}
           data={filteredJobs}
           initialNumToRender={4}
           maxToRenderPerBatch={4}
@@ -425,25 +498,39 @@ const JobsScreen: React.FC = () => {
           contentContainerStyle={styles.listContainer}
           ListHeaderComponent={ListHeader}
           ListEmptyComponent={
-            isPending ? (
+            isError ? null : isPending || (isFetching && !allJobs.length) ? (
               <Text style={{ padding: 24 }}>Loading your jobs…</Text>
             ) : (
               <JobsEmptyState
                 isContractor={isContractor}
                 selectedFilter={selectedFilter}
-                onClearSearch={() => setSearchQuery('')}
+                hasFilters={
+                  !!searchQuery.trim() ||
+                  propertyFilter !== 'all' ||
+                  selectedFilter !== 'all'
+                }
+                onClearSearch={() => {
+                  setSearchQuery('');
+                  setDebouncedQuery('');
+                  setPropertyFilter('all');
+                  setSelectedFilter('all');
+                }}
                 onSortModeChange={setSortMode}
-                onAddJob={handleAddJob}
+                onAddJob={
+                  isContractor
+                    ? () => navigation.getParent()?.navigate('AddTab')
+                    : handleAddJob
+                }
               />
             )
           }
           refreshControl={
             <RefreshControl
-              refreshing={isFetching}
+              refreshing={isFetching && !!allJobs.length}
               onRefresh={onRefresh}
               tintColor={me.brand}
               colors={[me.brand]}
-              progressViewOffset={120}
+              progressViewOffset={0}
             />
           }
           showsVerticalScrollIndicator={false}

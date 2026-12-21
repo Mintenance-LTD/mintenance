@@ -5,7 +5,10 @@ export function displayAddress(value: string): string {
     .split(',')
     .map((part) => part.trim())
     .filter((part) => {
-      const key = part.toLocaleLowerCase('en-GB').replace(/\s+/g, ' ');
+      const key = part
+        .toLocaleLowerCase('en-GB')
+        .replace(/\s+/g, ' ')
+        .replace(/^([a-z]{1,2}\d[a-z\d]?)\s*(\d[a-z]{2})$/, '$1$2');
       if (!key || seen.has(key)) return false;
       seen.add(key);
       return true;

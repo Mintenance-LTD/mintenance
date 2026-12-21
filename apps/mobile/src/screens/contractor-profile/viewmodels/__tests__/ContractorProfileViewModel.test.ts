@@ -147,19 +147,28 @@ describe('handleMessage', () => {
     await waitFor(() => expect(result.current.loading).toBe(false));
     act(() => result.current.handleMessage());
     expect(mockParentNavigate).toHaveBeenCalledWith(
-      'MessagingTab',
-      expect.objectContaining({ screen: 'Messaging' })
+      'Main',
+      expect.objectContaining({
+        screen: 'MessagingTab',
+        params: expect.objectContaining({
+          screen: 'Messaging',
+          params: expect.objectContaining({ conversationId: 'j1' }),
+        }),
+      })
     );
   });
 
-  it('falls back to a same-stack navigate without a parent', async () => {
+  it('bubbles to the root when a parent reference is missing', async () => {
     mockGetParent.mockReturnValue(undefined);
     const { result } = renderHook(() =>
       useContractorProfileViewModel('c1', { jobId: 'j1' })
     );
     await waitFor(() => expect(result.current.loading).toBe(false));
     act(() => result.current.handleMessage());
-    expect(mockNavigate).toHaveBeenCalledWith('Messaging', expect.any(Object));
+    expect(mockNavigate).toHaveBeenCalledWith(
+      'Main',
+      expect.objectContaining({ screen: 'MessagingTab' })
+    );
   });
 });
 

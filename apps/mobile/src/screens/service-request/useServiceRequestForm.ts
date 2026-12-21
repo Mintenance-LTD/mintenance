@@ -13,19 +13,42 @@ import { usePhoneVerificationGate } from '../../hooks/usePhoneVerificationGate';
 import { LocationService } from '../../services/LocationService';
 import type { Property } from '@mintenance/types';
 import type { ModalStackParamList } from '../../navigation/types';
-import { type ServiceCategory } from './types';
+import { type ServiceCategory, serviceCategories } from './types';
 
-export function useServiceRequestForm(onSuccess: () => void) {
+export function useServiceRequestForm(onSuccess: (jobId: string) => void) {
   const { user } = useAuth();
   const route = useRoute<RouteProp<ModalStackParamList, 'ServiceRequest'>>();
   const initialPropertyId = route.params?.propertyId;
   const initialPriority = route.params?.priority;
+  const draft = route.params?.draft;
+  const [roomIds, setRoomIds] = useState<string[]>(draft?.roomIds ?? []);
+  const timing =
+    draft?.timing === 'today'
+      ? 'Needed today.'
+      : draft?.timing === 'tomorrow'
+        ? 'Needed tomorrow.'
+        : draft?.timing === 'this_week'
+          ? 'Needed this week.'
+          : '';
+  const category = draft?.category;
 
   const [selectedCategory, setSelectedCategory] =
-    useState<ServiceCategory | null>(null);
+    useState<ServiceCategory | null>(() =>
+      category
+        ? (serviceCategories.find((c) => c.id === category) ?? {
+            id: category,
+            name: category.replace(/_/g, ' '),
+            icon: 'construct-outline',
+            color: serviceCategories[0]!.color,
+            subcategories: ['Repair', 'Maintenance', 'Installation', 'Other'],
+          })
+        : null
+    );
   const [selectedSubcategory, setSelectedSubcategory] = useState('');
-  const [title, setTitle] = useState('');
-  const [description, setDescription] = useState('');
+  const [title, setTitle] = useState(draft?.title ?? '');
+  const [description, setDescription] = useState(
+    [draft?.description, timing].filter(Boolean).join('\n')
+  );
   const [location, setLocation] = useState('');
   const [priority, setPriority] = useState<'low' | 'medium' | 'high'>(
     initialPriority ?? 'medium'
@@ -84,7 +107,11 @@ export function useServiceRequestForm(onSuccess: () => void) {
 
   const handleSubcategorySelect = (subcategory: string) => {
     setSelectedSubcategory(subcategory);
-    if (selectedCategory) setTitle(`${subcategory} - ${selectedCategory.name}`);
+    if (
+      selectedCategory &&
+      (!draft?.title || title === `${selectedCategory.name} Service Request`)
+    )
+      setTitle(`${subcategory} - ${selectedCategory.name}`);
   };
 
   const requestPermissions = async (): Promise<boolean> => {
@@ -184,8 +211,7 @@ export function useServiceRequestForm(onSuccess: () => void) {
       description,
       location,
       category: selectedCategory.id as
-        | import('@mintenance/api-contracts').JobCategory
-        | undefined,
+        import('@mintenance/api-contracts').JobCategory | undefined,
       urgency: priority,
       propertyId: selectedProperty?.id,
     });
@@ -220,7 +246,7 @@ export function useServiceRequestForm(onSuccess: () => void) {
         // Geolocation is optional — continue without it
       }
 
-      await JobService.createJob({
+      const job = await JobService.createJob({
         title: sanitize.text(title, 200),
         description: sanitize.jobDescription(description),
         location: sanitize.address(location),
@@ -232,6 +258,7 @@ export function useServiceRequestForm(onSuccess: () => void) {
         urgency: priority,
         photos: uploadedPhotoUrls,
         property_id: selectedProperty?.id,
+        ...(selectedProperty && roomIds.length ? { room_ids: roomIds } : {}),
         latitude,
         longitude,
         // 2026-05-22: the server requires >=1 photo OR the silver-mode
@@ -245,9 +272,10 @@ export function useServiceRequestForm(onSuccess: () => void) {
       });
 
       Alert.alert(
-        'Success',
-        'Service request posted successfully! Contractors in your area will be notified.',
-        [{ text: 'OK', onPress: onSuccess }]
+        'Job posted',
+        title,
+        [{ text: 'View job', onPress: () => onSuccess(job.id) }],
+        { cancelable: false }
       );
     } catch (error) {
       // Homeowner phone-verification 403 → open the verify modal and
@@ -265,7 +293,25 @@ export function useServiceRequestForm(onSuccess: () => void) {
     }
   };
 
+  const defaultProperty = initialPropertyId
+    ? properties?.find((p) => p.id === initialPropertyId)
+    : (properties?.find((p) => p.is_primary) ?? properties?.[0]);
+  const hasEdits =
+    priority !== (initialPriority ?? 'medium') ||
+    selectedProperty?.id !== defaultProperty?.id ||
+    location !== (selectedProperty?.address ?? '') ||
+    !!(
+      selectedCategory && title !== `${selectedCategory.name} Service Request`
+    );
   return {
+    hasEdits,
+    roomIds,
+    setRoomIds,
+    chooseProperty: (property: Property) => {
+      if (property.id !== selectedProperty?.id) setRoomIds([]);
+      setSelectedProperty(property);
+      setLocation(property.address ?? '');
+    },
     selectedCategory,
     selectedSubcategory,
     title,

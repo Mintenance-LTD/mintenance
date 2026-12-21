@@ -15,7 +15,10 @@ import { DatePicker } from '../../components/ui/DatePicker';
 import { PhoneVerificationBanner } from '../../components/verification/PhoneVerificationBanner';
 import { me } from '../../design-system/mint-editorial';
 
+import { RoomScopePicker } from '../job-posting/components/RoomScopePicker';
 interface ServiceFormProps {
+  roomIds: string[];
+  onRoomChange: (ids: string[]) => void;
   category: ServiceCategory;
   selectedSubcategory: string;
   title: string;
@@ -44,6 +47,8 @@ interface ServiceFormProps {
 
 export const ServiceForm: React.FC<ServiceFormProps> = ({
   category,
+  roomIds,
+  onRoomChange,
   selectedSubcategory,
   title,
   description,
@@ -84,7 +89,7 @@ export const ServiceForm: React.FC<ServiceFormProps> = ({
       <View style={styles.placeholder} />
     </View>
 
-    <ScrollView style={styles.content}>
+    <ScrollView keyboardShouldPersistTaps='handled' style={styles.content}>
       <PhoneVerificationBanner
         style={{ marginHorizontal: 20, marginTop: 16 }}
       />
@@ -100,7 +105,7 @@ export const ServiceForm: React.FC<ServiceFormProps> = ({
               style={[
                 styles.subcategoryChip,
                 selectedSubcategory === sub && {
-                  backgroundColor: me.ink,
+                  backgroundColor: me.brand,
                 },
               ]}
               onPress={() => onSubcategorySelect(sub)}
@@ -193,6 +198,16 @@ export const ServiceForm: React.FC<ServiceFormProps> = ({
         )}
       </View>
 
+      {selectedProperty && (
+        <View style={styles.section}>
+          <RoomScopePicker
+            key={selectedProperty.id}
+            propertyId={selectedProperty.id}
+            selectedIds={roomIds}
+            onChange={onRoomChange}
+          />
+        </View>
+      )}
       {/* Job Details */}
       <View style={styles.section}>
         <Text style={styles.label}>Service Title *</Text>
@@ -241,7 +256,7 @@ export const ServiceForm: React.FC<ServiceFormProps> = ({
               key={level.id}
               style={[
                 styles.priorityCard,
-                priority === level.id && { backgroundColor: me.ink },
+                priority === level.id && { backgroundColor: me.brand },
               ]}
               onPress={() => onPriorityChange(level.id)}
               accessibilityRole='radio'
@@ -280,6 +295,7 @@ export const ServiceForm: React.FC<ServiceFormProps> = ({
             <View key={index} style={styles.photoSlot}>
               <Image source={{ uri: photo }} style={styles.photoImage} />
               <TouchableOpacity
+                hitSlop={10}
                 style={styles.removePhotoButton}
                 onPress={() => onRemovePhoto(index)}
                 accessibilityRole='button'
@@ -289,20 +305,19 @@ export const ServiceForm: React.FC<ServiceFormProps> = ({
               </TouchableOpacity>
             </View>
           ))}
-          {Array.from({ length: Math.min(4 - photos.length, 4) }).map(
-            (_, idx) => (
-              <TouchableOpacity
-                key={`empty-${idx}`}
-                style={styles.photoSlotEmpty}
-                onPress={onAddPhoto}
-                accessibilityRole='button'
-                accessibilityLabel='Add photo'
-                accessibilityHint='Double tap to take or choose a photo of the problem'
-              >
-                <Ionicons name='camera-outline' size={28} color={me.ink3} />
-                <Text style={styles.addPhotoText}>Add Photo</Text>
-              </TouchableOpacity>
-            )
+          {photos.length < 4 && (
+            <TouchableOpacity
+              style={styles.photoSlotEmpty}
+              onPress={onAddPhoto}
+              accessibilityRole='button'
+              accessibilityLabel='Add photo'
+              accessibilityHint='Double tap to take or choose a photo of the problem'
+            >
+              <Ionicons name='camera-outline' size={24} color={me.brand} />
+              <Text style={styles.addPhotoText}>
+                Add Photo · {photos.length}/4
+              </Text>
+            </TouchableOpacity>
           )}
         </View>
       </View>

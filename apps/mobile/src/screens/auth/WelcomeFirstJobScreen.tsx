@@ -1,30 +1,17 @@
-/**
- * WelcomeFirstJobScreen — Mint Editorial v2 (2026-05-22, from
- * `.design-bundle/.../redesign-v2/mobile-auth.html` screen 10).
- *
- * Final onboarding screen — fires once after a homeowner finishes
- * their post-signup setup. "You're in, <first name>." big serif
- * headline, three things they can do next, primary "Post my first
- * job" CTA sticky at the bottom.
- *
- * On "Post my first job" the screen pops the auth stack and
- * navigates the root tab navigator to `AddTab` so the QuickJob
- * modal opens. On "Explore the app first" it pops to the home tab.
- * Both paths complete the auth flow — AuthContext has already
- * transitioned at this point, so the screen is mounted inside the
- * main app, not the AuthNavigator (see route registration).
- */
-
-import React, { useMemo } from 'react';
-import { Image, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+/** Homeowner setup lives beside the tabs, so target the nested screens via Main. */
+import React from 'react';
+import {
+  Image,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import {
-  CommonActions,
-  useNavigation,
-  type NavigationProp,
-} from '@react-navigation/native';
-import type { RootTabParamList } from '../../navigation/types';
+import { useNavigation, type NavigationProp } from '@react-navigation/native';
+import type { RootStackParamList } from '../../navigation/types';
 import { useAuth } from '../../contexts/AuthContext';
 import { me } from '../../design-system/mint-editorial';
 
@@ -39,6 +26,7 @@ interface WelcomeFirstJobScreenProps {
 }
 
 interface ActionRow {
+  screen: 'AISearch' | 'AIAssessment';
   icon: keyof typeof Ionicons.glyphMap;
   title: string;
   hint: string;
@@ -46,19 +34,16 @@ interface ActionRow {
 
 const ACTIONS: readonly ActionRow[] = [
   {
-    icon: 'camera-outline',
-    title: 'Post your first job',
-    hint: '30s with a photo, 1m without',
-  },
-  {
+    screen: 'AISearch',
     icon: 'search-outline',
-    title: 'Browse trades near you',
-    hint: 'Saved for next time',
+    title: 'Find a contractor',
+    hint: 'Search by trade or name',
   },
   {
-    icon: 'sparkles-outline',
-    title: 'Ask Mint AI anything',
-    hint: '“Is £200 fair for a boiler service?”',
+    screen: 'AIAssessment',
+    icon: 'camera-outline',
+    title: 'Check a repair photo',
+    hint: 'Get a first assessment with Mint AI',
   },
 ];
 
@@ -70,30 +55,24 @@ export const WelcomeFirstJobScreen: React.FC<WelcomeFirstJobScreenProps> = ({
   // rather than the previous broken `CommonActions.reset({routes:
   // [{name: 'Main'}]})` which targeted a sibling stack from inside
   // AuthNavigator and never fired.
-  const tabNavigation = useNavigation<NavigationProp<RootTabParamList>>();
+  const navigation = useNavigation<NavigationProp<RootStackParamList>>();
   const { user } = useAuth();
-
-  const firstName = useMemo(() => {
-    const raw = user?.firstName?.trim();
-    return raw && raw.length > 0 ? raw : 'there';
-  }, [user?.firstName]);
-
+  const firstName = user?.first_name?.trim() || user?.firstName?.trim();
   const handlePostJob = () => {
     onComplete();
-    // After the modal dismisses, push the user toward the post-job
-    // entry point. `AddTab`'s tabPress listener opens the QuickJob
-    // modal for homeowners and renders ExploreMap for contractors.
-    tabNavigation.dispatch(CommonActions.navigate({ name: 'AddTab' }));
+    navigation.navigate('Main', {
+      screen: 'JobsTab',
+      params: { screen: 'JobPosting', initial: false },
+    });
   };
-
   const handleExplore = () => {
     onComplete();
-    tabNavigation.dispatch(CommonActions.navigate({ name: 'HomeTab' }));
+    navigation.navigate('Main', { screen: 'HomeTab' });
   };
 
   return (
     <SafeAreaView style={styles.container} edges={['top', 'bottom']}>
-      <View style={styles.content}>
+      <ScrollView contentContainerStyle={styles.content}>
         <View style={styles.brandTile}>
           <Image
             source={appIcon}
@@ -104,17 +83,22 @@ export const WelcomeFirstJobScreen: React.FC<WelcomeFirstJobScreenProps> = ({
         </View>
 
         <Text style={styles.headline} accessibilityRole='header'>
-          You're <Text style={styles.headlineAccent}>in</Text>, {firstName}.
+          You're <Text style={styles.headlineAccent}>in</Text>
+          {firstName ? `, ${firstName}` : ''}.
         </Text>
         <Text style={styles.subhead}>
-          Ready when you are. Snap a photo of something that needs fixing, or
-          describe it — Mint takes care of the rest.
+          Describe the work and add photos to get bids from local tradespeople.
         </Text>
 
         <View style={styles.card}>
-          <Text style={styles.cardEyebrow}>Three things you can do</Text>
+          <Text style={styles.cardEyebrow}>Other ways to start</Text>
           {ACTIONS.map((row, index) => (
-            <View
+            <TouchableOpacity
+              accessibilityRole='button'
+              onPress={() => {
+                onComplete();
+                navigation.navigate('Modal', { screen: row.screen });
+              }}
               key={row.title}
               style={[styles.actionRow, index > 0 && styles.actionRowBorder]}
             >
@@ -126,10 +110,10 @@ export const WelcomeFirstJobScreen: React.FC<WelcomeFirstJobScreenProps> = ({
                 <Text style={styles.actionHint}>{row.hint}</Text>
               </View>
               <Ionicons name='arrow-forward' size={14} color={me.ink3} />
-            </View>
+            </TouchableOpacity>
           ))}
         </View>
-      </View>
+      </ScrollView>
 
       <View style={styles.footer}>
         <TouchableOpacity
@@ -164,7 +148,8 @@ const styles = StyleSheet.create({
     backgroundColor: me.bg,
   },
   content: {
-    flex: 1,
+    flexGrow: 1,
+    paddingBottom: 18,
     paddingHorizontal: 22,
     paddingTop: 24,
   },

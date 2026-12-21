@@ -168,9 +168,9 @@ export const styles = StyleSheet.create({
     gap: 8,
   },
   actBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
     backgroundColor: me.bg2,
     alignItems: 'center',
     justifyContent: 'center',

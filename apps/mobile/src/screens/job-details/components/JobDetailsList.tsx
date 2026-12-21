@@ -35,7 +35,11 @@ function urgencyTone(urgency: string): { bg: string; fg: string } {
 function timelineLabel(status?: string): string {
   if (status === 'completed') return 'Completed';
   if (status === 'in_progress') return 'In progress';
-  return 'Awaiting start';
+  if (status === 'posted' || status === 'open') return 'Open for bids';
+  if (status === 'assigned') return 'Assigned';
+  if (status === 'cancelled') return 'Cancelled';
+  if (status === 'disputed') return 'Disputed';
+  return status ? cap(status.replace(/_/g, ' ')) : 'Status unavailable';
 }
 
 function Chip({

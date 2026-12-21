@@ -16,6 +16,7 @@ import { fmt } from './constants';
 interface HeroSectionProps {
   totalSpent: number;
   thisMonth: number;
+  refunded: number;
   inEscrow: number;
   insetsTop: number;
   onBack: () => void;
@@ -25,6 +26,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
   totalSpent,
   thisMonth,
   inEscrow,
+  refunded,
   insetsTop,
   onBack,
 }) => {
@@ -40,20 +42,22 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
         >
           <Ionicons name='arrow-back' size={20} color={me.ink} />
         </TouchableOpacity>
-      </View>
 
-      <Text style={localStyles.eyebrow}>Finance</Text>
-      <Text style={localStyles.title}>My finances</Text>
+        <Text style={localStyles.title}>My finances</Text>
+      </View>
 
       <View style={localStyles.totalBlock}>
         <Text style={localStyles.totalLabel}>Recorded released payments</Text>
         <Text style={localStyles.totalValue}>{fmt(totalSpent)}</Text>
+        <Text style={{ fontSize: 14, color: me.mint }}>
+          Created this month · {fmt(thisMonth)}
+        </Text>
       </View>
 
       <View style={localStyles.statRow}>
         <View style={localStyles.statCell}>
-          <Text style={localStyles.statValue}>{fmt(thisMonth)}</Text>
-          <Text style={localStyles.statLabel}>Created this month</Text>
+          <Text style={localStyles.statValue}>{fmt(refunded)}</Text>
+          <Text style={localStyles.statLabel}>Refunded</Text>
         </View>
         <View style={localStyles.statDivider} />
         <View style={localStyles.statCell}>
@@ -72,6 +76,9 @@ const localStyles = StyleSheet.create({
     backgroundColor: me.bg,
   },
   navRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
     marginBottom: 12,
   },
   backBtn: {
@@ -82,36 +89,29 @@ const localStyles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  eyebrow: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: me.brand,
-    textTransform: 'uppercase',
-    letterSpacing: 1.2,
-    marginBottom: 6,
-  },
   title: {
+    flex: 1,
     fontFamily: me.font.display,
     fontSize: 28,
     lineHeight: 32,
     color: me.ink,
     letterSpacing: me.displayTracking,
-    marginBottom: 18,
+    marginBottom: 0,
   },
   totalBlock: {
-    marginBottom: 16,
+    backgroundColor: me.forest,
+    borderRadius: 22,
+    padding: 20,
+    marginBottom: 10,
+    gap: 5,
   },
-  totalLabel: {
-    fontSize: 13,
-    color: me.ink3,
-    fontWeight: '500',
-    marginBottom: 4,
-  },
+  totalLabel: { color: me.surface, fontSize: 15, fontWeight: '600' },
   totalValue: {
     fontFamily: me.font.display,
     fontSize: 42,
     lineHeight: 46,
-    color: me.ink,
+    color: me.surface,
+    fontVariant: ['tabular-nums'],
     letterSpacing: me.displayTracking,
   },
   statRow: {
@@ -129,8 +129,9 @@ const localStyles = StyleSheet.create({
     justifyContent: 'center',
   },
   statValue: {
+    textAlign: 'center',
     fontFamily: me.font.display,
-    fontSize: 22,
+    fontSize: 20,
     lineHeight: 26,
     color: me.ink,
     letterSpacing: me.displayTracking,

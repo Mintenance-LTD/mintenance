@@ -445,7 +445,6 @@ const ProfileEditor: React.FC<ReturnType<typeof useAuth>> = ({
         </TouchableOpacity>
       </View>
       <View style={styles.screenHeader}>
-        <Text style={styles.eyebrow}>Profile</Text>
         <Text style={styles.headline} accessibilityRole='header'>
           Edit Profile
         </Text>
@@ -510,6 +509,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   saveButton: {
+    minHeight: 44,
+    justifyContent: 'center',
     paddingHorizontal: 16,
     paddingVertical: 8,
     backgroundColor: me.brand,

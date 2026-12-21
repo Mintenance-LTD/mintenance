@@ -1,19 +1,6 @@
-/**
- * HomeownerSetupScreen — Mint Editorial v2 (2026-05-22, from
- * `.design-bundle/.../redesign-v2/mobile-auth.html` screen 08).
- *
- * Post-signup homeowner profile setup. Three sections:
- *   1. Avatar uploader (placeholder — wiring is a follow-up)
- *   2. Property type grid (House / Flat / Terrace / Bungalow)
- *   3. Top concern chips (Boiler / Plumbing / Garden / etc.)
- *
- * Preferences are saved through PUT /api/users/profile. A failed save keeps
- * the screen and selections available for retry; skipping is explicit.
- */
-
-import React, { useCallback, useMemo, useRef, useState } from 'react';
+/** Save optional property preferences. A failed save keeps selections for retry. */
+import React, { useCallback, useRef, useState } from 'react';
 import {
-  Alert,
   ScrollView,
   StyleSheet,
   Text,
@@ -22,7 +9,6 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { useAuth } from '../../contexts/AuthContext';
 import { mobileApiClient } from '../../utils/mobileApiClient';
 import { logger } from '../../utils/logger';
 import { useOnboardingTokens } from '../../hooks/useOnboardingTheme';
@@ -61,7 +47,6 @@ export const HomeownerSetupScreen: React.FC<HomeownerSetupScreenProps> = ({
 }) => {
   const me = useOnboardingTokens();
   const styles = createStyles(me);
-  const { user } = useAuth();
   const [propertyType, setPropertyType] = useState<PropertyType | null>(null);
   const [concerns, setConcerns] = useState<Set<string>>(new Set());
   const [submitting, setSubmitting] = useState(false);
@@ -77,49 +62,19 @@ export const HomeownerSetupScreen: React.FC<HomeownerSetupScreenProps> = ({
     });
   }, []);
 
-  const initials = useMemo(() => {
-    const name = `${user?.firstName ?? ''} ${user?.lastName ?? ''}`.trim();
-    if (!name) return 'M';
-    return name
-      .split(/\s+/)
-      .slice(0, 2)
-      .map((part) => part[0]?.toUpperCase() ?? '')
-      .join('');
-  }, [user?.firstName, user?.lastName]);
-
-  const displayName = useMemo(() => {
-    const first = user?.firstName ?? '';
-    const last = user?.lastName ?? '';
-    const composed = `${first} ${last}`.trim();
-    return composed || 'Your home';
-  }, [user?.firstName, user?.lastName]);
-
-  const handleAvatarUpload = useCallback(() => {
-    Alert.alert(
-      'Profile photo',
-      'You can add a profile photo from the Profile tab after setup. Skipping for now.'
-    );
-  }, []);
-
   const handleFinish = useCallback(async () => {
     if (saveInFlight.current) return;
     saveInFlight.current = true;
     setSubmitting(true);
     setSaveError(null);
     try {
-      // 2026-05-23 audit: previously PATCHed /api/users/profile —
-      // that route only exports GET + PUT, so every submission
-      // 405'd silently and the user's setup answers were dropped.
-      // The PUT schema was also widened to accept propertyType +
-      // concernTags (server-side merge into profiles.settings JSONB)
-      // — see apps/web/app/api/users/profile/route.ts.
       await mobileApiClient.post('/api/homeowner/onboarding/complete', {
         propertyType: propertyType ?? undefined,
         concernTags: Array.from(concerns),
       });
       onComplete();
     } catch (err) {
-      logger.warn('HomeownerSetup PUT failed', { error: err });
+      logger.warn('Homeowner setup save failed', { error: err });
       setSaveError(
         'Your choices could not be saved. Please try again, or skip setup for now.'
       );
@@ -130,7 +85,7 @@ export const HomeownerSetupScreen: React.FC<HomeownerSetupScreenProps> = ({
   }, [propertyType, concerns, onComplete]);
 
   return (
-    <SafeAreaView style={styles.container} edges={['top']}>
+    <SafeAreaView style={styles.container} edges={['top', 'bottom']}>
       <ScrollView
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
@@ -150,27 +105,9 @@ export const HomeownerSetupScreen: React.FC<HomeownerSetupScreenProps> = ({
           Set up your home
         </Text>
         <Text style={styles.subtitle}>
-          Three questions. Helps us match better trades.
+          Choose your home type and any jobs you have in mind. You can skip this
+          step.
         </Text>
-
-        {/* Avatar card */}
-        <View style={styles.avatarCard}>
-          <View style={styles.avatarTile}>
-            <Text style={styles.avatarInitials}>{initials}</Text>
-          </View>
-          <View style={styles.avatarBody}>
-            <Text style={styles.avatarName}>{displayName}</Text>
-            <Text style={styles.avatarHint}>Add a profile photo</Text>
-          </View>
-          <TouchableOpacity
-            style={styles.uploadBtn}
-            onPress={handleAvatarUpload}
-            accessibilityRole='button'
-            accessibilityLabel='Upload profile photo'
-          >
-            <Text style={styles.uploadBtnText}>Upload</Text>
-          </TouchableOpacity>
-        </View>
 
         {/* Property type */}
         <Text style={styles.sectionEyebrow}>What kind of home?</Text>
@@ -318,56 +255,6 @@ const createStyles = (me: ReturnType<typeof useOnboardingTokens>) =>
       color: me.ink2,
       marginBottom: 22,
     },
-    // Avatar
-    avatarCard: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 14,
-      backgroundColor: me.surface,
-      borderRadius: 14,
-      borderWidth: 1,
-      borderColor: me.line,
-      padding: 14,
-      marginBottom: 24,
-    },
-    avatarTile: {
-      width: 56,
-      height: 56,
-      borderRadius: 28,
-      backgroundColor: me.brand,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    avatarInitials: {
-      fontFamily: me.font.display,
-      fontSize: 20,
-      color: me.onBrand,
-      letterSpacing: me.displayTracking,
-    },
-    avatarBody: {
-      flex: 1,
-    },
-    avatarName: {
-      fontSize: 14,
-      fontWeight: '600',
-      color: me.ink,
-    },
-    avatarHint: {
-      fontSize: 11,
-      color: me.ink3,
-      marginTop: 2,
-    },
-    uploadBtn: {
-      paddingHorizontal: 14,
-      paddingVertical: 8,
-      borderRadius: 9999,
-      backgroundColor: me.brand,
-    },
-    uploadBtnText: {
-      color: me.onBrand,
-      fontSize: 12,
-      fontWeight: '600',
-    },
     // Section eyebrow
     sectionEyebrow: {
       fontSize: 11,
@@ -386,6 +273,7 @@ const createStyles = (me: ReturnType<typeof useOnboardingTokens>) =>
     },
     propertyTile: {
       flexBasis: '48%',
+      flexGrow: 1,
       flexDirection: 'row',
       alignItems: 'center',
       gap: 8,
@@ -420,6 +308,7 @@ const createStyles = (me: ReturnType<typeof useOnboardingTokens>) =>
       flexDirection: 'row',
       alignItems: 'center',
       paddingHorizontal: 14,
+      minHeight: 44,
       paddingVertical: 9,
       borderRadius: 9999,
       backgroundColor: me.surface,
@@ -451,7 +340,7 @@ const createStyles = (me: ReturnType<typeof useOnboardingTokens>) =>
       backgroundColor: me.bg,
     },
     primaryBtn: {
-      height: 52,
+      minHeight: 52,
       borderRadius: 14,
       backgroundColor: me.brand,
       alignItems: 'center',

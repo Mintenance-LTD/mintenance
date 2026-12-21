@@ -55,10 +55,16 @@ export const CategoryPicker: React.FC<CategoryPickerProps> = ({
                 <Ionicons
                   name={category.icon as keyof typeof Ionicons.glyphMap}
                   size={30}
-                  color={me.ink2}
+                  color={me.brand2}
                 />
               </View>
               <Text style={styles.categoryName}>{category.name}</Text>
+              <Ionicons
+                style={{ position: 'absolute', right: 14, top: 16 }}
+                name='arrow-forward'
+                size={18}
+                color={me.brand}
+              />
             </TouchableOpacity>
           ))}
         </View>

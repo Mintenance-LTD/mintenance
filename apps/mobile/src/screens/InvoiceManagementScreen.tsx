@@ -1,3 +1,4 @@
+import { WorkAction } from '../components/shared/WorkAction';
 /**
  * InvoiceManagementScreen — Mint Editorial redesign per
  * redesign-v2 contractor business deck screen 03 "Invoices".
@@ -280,7 +281,16 @@ export const InvoiceManagementScreen: React.FC<{ navigation: Nav }> = ({
 
   return (
     <View style={[s.root, { paddingTop: insets.top }]}>
-      <View style={s.topNav}>
+      <View
+        style={[
+          s.topNav,
+          {
+            flexDirection: 'row',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+          },
+        ]}
+      >
         {navigation.canGoBack() ? (
           <TouchableOpacity
             onPress={() => navigation.goBack()}
@@ -294,10 +304,16 @@ export const InvoiceManagementScreen: React.FC<{ navigation: Nav }> = ({
         ) : (
           <View style={s.backBtn} />
         )}
+        {invoices.length > 0 && (
+          <WorkAction
+            label='New invoice'
+            accessibilityLabel='Create new invoice'
+            onPress={() => navigation.navigate('CreateInvoice')}
+          />
+        )}
       </View>
 
       <View style={s.screenHeader}>
-        <Text style={s.eyebrow}>Invoices</Text>
         <Text style={s.headline}>Invoices</Text>
         <Text style={s.sub}>
           {invoices.length} total · {fmtGBP(unpaidTotal)} unpaid
@@ -351,23 +367,32 @@ export const InvoiceManagementScreen: React.FC<{ navigation: Nav }> = ({
                 color={me.ink3}
               />
             </View>
-            <Text style={s.emptyTitle}>No invoices yet</Text>
-            <Text style={s.emptyDesc}>
-              Tap the + button to bill your first job.
+            <Text style={s.emptyTitle}>
+              {invoices.length ? 'No matching invoices' : 'No invoices yet'}
             </Text>
+            <Text style={s.emptyDesc}>
+              {invoices.length
+                ? 'Try a different invoice status.'
+                : 'Create a draft with your client, work and costs.'}
+            </Text>
+            <View style={{ marginTop: 18 }}>
+              {invoices.length ? (
+                <WorkAction
+                  icon='list'
+                  label='Show all invoices'
+                  onPress={() => setFilter('all')}
+                />
+              ) : (
+                <WorkAction
+                  label='Create invoice'
+                  accessibilityLabel='Create new invoice'
+                  onPress={() => navigation.navigate('CreateInvoice')}
+                />
+              )}
+            </View>
           </View>
         }
       />
-
-      <TouchableOpacity
-        style={[s.fab, { bottom: 24 + insets.bottom }]}
-        onPress={() => navigation.navigate('CreateInvoice')}
-        accessibilityRole='button'
-        accessibilityLabel='Create new invoice'
-        activeOpacity={0.82}
-      >
-        <Ionicons name='add' size={24} color={me.onBrand} />
-      </TouchableOpacity>
     </View>
   );
 };

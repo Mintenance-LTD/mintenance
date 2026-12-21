@@ -145,7 +145,7 @@ describe('ReportingScreen', () => {
     mockQueryState.data = statsWith({ totalEarnings: 10 });
 
     const { getByText } = render(<ReportingScreen />);
-    fireEvent.press(getByText('Last 30 days'));
+    fireEvent.press(getByText('30 days'));
     fireEvent.press(getByText('Share report for accountant'));
 
     const [{ title, message }] = (Share.share as jest.Mock).mock.calls[0];
@@ -186,8 +186,8 @@ describe('ReportingScreen', () => {
       ],
     });
 
-    const { getByText } = render(<ReportingScreen />);
-    expect(getByText('£2,500.00')).toBeTruthy();
+    const { getByText, getAllByText } = render(<ReportingScreen />);
+    expect(getAllByText('£2,500.00')).toHaveLength(2);
     expect(getByText('Top categories · this period')).toBeTruthy();
     expect(getByText('Plumbing')).toBeTruthy();
     expect(getByText('2 jobs')).toBeTruthy();

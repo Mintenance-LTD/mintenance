@@ -7,9 +7,21 @@ import { StickyBottomCTA } from '../../../components/ui/StickyBottomCTA';
 
 jest.mock('@expo/vector-icons', () => ({ Ionicons: 'Ionicons' }));
 jest.mock('../../../components/shared', () => ({ ScreenHeader: () => null }));
+jest.mock('../../../contexts/AuthContext', () => ({
+  useAuth: () => ({ user: { id: 'owner', role: 'homeowner' } }),
+}));
+jest.mock('../../../hooks/useJobs', () => ({
+  useJobBids: () => ({ data: [{ id: 'bid' }] }),
+  useMyBidForJob: () => ({ data: null }),
+}));
 jest.mock('../viewmodels/JobDetailsViewModel', () => ({
   useJobDetailsViewModel: () => ({
-    job: { title: 'Synthetic repair', status: 'completed', bids: [] },
+    job: {
+      homeowner_id: 'owner',
+      title: 'Synthetic repair',
+      status: 'completed',
+      bids: [],
+    },
     contractStatus: 'accepted',
     escrowStatus: 'pending',
     jobLoading: false,
@@ -26,6 +38,7 @@ it('renders the accepted contract as complete without inventing confirmed fundin
   const icons = view
     .UNSAFE_getAllByType(Ionicons)
     .map((icon) => icon.props.name);
+  expect(icons[1]).toBe('checkmark');
   expect(icons[3]).toBe('checkmark');
   expect(icons[4]).toBe('shield-checkmark-outline');
   expect(icons[7]).toBe('star-outline');

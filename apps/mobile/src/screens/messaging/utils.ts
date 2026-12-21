@@ -13,13 +13,13 @@ export function formatMessageTime(timestamp: string): string {
   );
 
   if (messageDate.getTime() === today.getTime()) {
-    return date.toLocaleTimeString('en-US', {
+    return date.toLocaleTimeString('en-GB', {
       hour: 'numeric',
       minute: '2-digit',
     });
   }
 
-  return date.toLocaleDateString('en-US', {
+  return date.toLocaleDateString('en-GB', {
     month: 'short',
     day: 'numeric',
     hour: 'numeric',
@@ -41,13 +41,15 @@ export function getDateLabel(timestamp: string): string {
     date.getDate()
   );
 
-  const diffMs = today.getTime() - messageDate.getTime();
-  const diffDays = Math.floor(diffMs / (1000 * 60 * 60 * 24));
+  // Midnight can be 23 or 25 hours apart when the clocks change.
+  const diffDays = Math.round(
+    (today.getTime() - messageDate.getTime()) / 86400000
+  );
 
   if (diffDays === 0) return 'Today';
   if (diffDays === 1) return 'Yesterday';
 
-  return date.toLocaleDateString('en-US', {
+  return date.toLocaleDateString('en-GB', {
     month: 'short',
     day: 'numeric',
   });

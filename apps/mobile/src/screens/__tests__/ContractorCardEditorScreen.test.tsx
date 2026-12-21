@@ -209,18 +209,16 @@ describe('ContractorCardEditorScreen — loading + hydration', () => {
     expect(getByText('Edit Discovery Card')).toBeTruthy();
   });
 
-  it('alerts on profile load failure', async () => {
+  it('can retry a failed profile load without losing the screen', async () => {
     mockGetProfile.mockRejectedValueOnce(new Error('boom'));
-    await renderScreen();
+    const screen = await renderScreen();
     expect(logger.error).toHaveBeenCalledWith(
       'Failed to load contractor profile:',
       expect.any(Error)
     );
-    expect(alertSpy).toHaveBeenCalledWith(
-      'Unable to load profile',
-      'Please retry before editing.',
-      expect.any(Array)
-    );
+    expect(screen.getByText('Go back')).toBeTruthy();
+    fireEvent.press(screen.getByText('Try Again'));
+    expect(await screen.findByText('Edit Discovery Card')).toBeTruthy();
   });
 });
 

@@ -20,12 +20,12 @@ import { ScreenHeader } from '../ScreenHeader';
 jest.mock('../../../theme', () => ({
   theme: {
     colors: {
-      textPrimary: '#1A2520',
+      textPrimary: '#102E29',
       surface: '#FFFFFF',
       surfaceTertiary: '#DEE9E0',
       backgroundSecondary: '#DEE9E0',
       border: '#E5E5E5',
-      textSecondary: '#4A5751',
+      textSecondary: '#405D57',
     },
     spacing: {
       lg: 16,
@@ -92,18 +92,18 @@ describe('ScreenHeader Component', () => {
       expect(styles).toEqual(
         expect.arrayContaining([
           expect.objectContaining({
-            fontSize: 20,
+            fontSize: 18,
             fontWeight: '600',
-            color: '#1A2520',
+            color: '#102E29',
           }),
         ])
       );
     });
 
-    it('renders with numberOfLines=1 on title', () => {
+    it('renders with up to two lines for the title', () => {
       const { getByText } = render(<ScreenHeader title='Long Title' />);
       const titleElement = getByText('Long Title');
-      expect(titleElement.props.numberOfLines).toBe(1);
+      expect(titleElement.props.numberOfLines).toBe(2);
     });
 
     it('renders left section container', () => {
@@ -231,7 +231,7 @@ describe('ScreenHeader Component', () => {
       const onBackPress = jest.fn();
       render(<ScreenHeader title='Test' onBackPress={onBackPress} />);
       const calls = mockIonicons.mock.calls[0];
-      expect(calls[0]).toEqual(expect.objectContaining({ color: '#1A2520' }));
+      expect(calls[0]).toEqual(expect.objectContaining({ color: '#102E29' }));
     });
 
     it('back button has correct styling', () => {
@@ -250,7 +250,7 @@ describe('ScreenHeader Component', () => {
             width: 44,
             height: 44,
             borderRadius: 22,
-            backgroundColor: '#DEE9E0',
+            backgroundColor: '#EFF4F2',
             justifyContent: 'center',
             alignItems: 'center',
           }),
@@ -291,7 +291,7 @@ describe('ScreenHeader Component', () => {
         expect.arrayContaining([
           expect.objectContaining({
             fontSize: 13,
-            color: '#4A5751',
+            color: '#405D57',
             marginTop: 2,
           }),
         ])
@@ -481,7 +481,7 @@ describe('ScreenHeader Component', () => {
         'This is a very long title that should be truncated with ellipsis when it exceeds the available space in the header component';
       const { getByText } = render(<ScreenHeader title={longTitle} />);
       const titleElement = getByText(longTitle);
-      expect(titleElement.props.numberOfLines).toBe(1);
+      expect(titleElement.props.numberOfLines).toBe(2);
     });
 
     it('handles very long subtitle text', () => {
@@ -555,11 +555,11 @@ describe('ScreenHeader Component', () => {
             flexDirection: 'row',
             alignItems: 'center',
             justifyContent: 'space-between',
-            paddingHorizontal: 20,
-            paddingVertical: 20,
-            backgroundColor: '#E9F1EB',
-            borderBottomWidth: 0,
-            borderBottomColor: '#D8E2DA',
+            paddingHorizontal: 16,
+            paddingVertical: 9,
+            backgroundColor: '#FFFFFF',
+            borderBottomWidth: 1,
+            borderBottomColor: '#D8E4E0',
           }),
         ])
       );
@@ -613,7 +613,7 @@ describe('ScreenHeader Component', () => {
           (style: any) =>
             style?.flexDirection === 'row' &&
             style?.alignItems === 'center' &&
-            style?.width === 44
+            style?.minWidth === 44
         );
       });
 

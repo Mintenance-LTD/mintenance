@@ -1,6 +1,6 @@
 import { Alert, Linking } from 'react-native';
 import type { ContractorMeeting } from '@mintenance/types';
-import { goToMessagingThread } from '../../navigation/hooks';
+
 import { MeetingService } from '../../services/MeetingService';
 
 /**
@@ -9,32 +9,51 @@ import { MeetingService } from '../../services/MeetingService';
  */
 
 interface NavigationLike {
+  getParent?: () =>
+    { popTo?: (name: string, params: object) => void } | undefined;
   goBack: () => void;
   navigate: (screen: string, params?: Record<string, unknown>) => void;
 }
 
-export function callContractor(meeting: ContractorMeeting | null): void {
-  if (meeting?.contractor?.phone) {
-    Linking.openURL(`tel:${meeting.contractor.phone}`);
+export function callParticipant(
+  meeting: ContractorMeeting | null,
+  asContractor: boolean
+): void {
+  const participant = asContractor ? meeting?.homeowner : meeting?.contractor;
+  if (participant?.phone) {
+    void Linking.openURL('tel:' + participant.phone).catch(() =>
+      Alert.alert('Unable to open the phone app')
+    );
   } else {
     Alert.alert(
       'No Phone Number',
-      'Phone number not available for this contractor'
+      'No phone number is available for this meeting.'
     );
   }
 }
 
-export function messageContractor(
+export function messageParticipant(
   meeting: ContractorMeeting | null,
-  navigation: NavigationLike
+  navigation: NavigationLike,
+  asContractor: boolean
 ): void {
-  if (meeting?.job_id) {
-    // 2026-04-30 audit P1: replaces nested `as never` casts.
-    goToMessagingThread(navigation, {
-      conversationId: meeting.job_id,
-      recipientId: meeting.contractor_id,
-    });
-  }
+  if (!meeting?.job_id) return;
+  const target = {
+    screen: 'MessagingTab',
+    params: {
+      screen: 'Messaging',
+      params: {
+        conversationId: meeting.job_id,
+        recipientId: asContractor
+          ? meeting.homeowner_id
+          : meeting.contractor_id,
+        jobTitle: meeting.job?.title,
+      },
+    },
+  };
+  const root = navigation.getParent?.();
+  if (root?.popTo) root.popTo('Main', target);
+  else navigation.navigate('Main', target);
 }
 
 export function rescheduleMeeting(

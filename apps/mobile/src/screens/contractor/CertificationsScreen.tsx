@@ -1,3 +1,4 @@
+import { WorkAction } from '../../components/shared/WorkAction';
 import React from 'react';
 import {
   View,
@@ -83,18 +84,16 @@ export const CertificationsScreen: React.FC = () => {
       // certifications had been admin-verified. Web API
       // /api/contractor/certifications already does the
       // is_verified → verified rename; this screen bypasses the API.
-      return (rows || []).map(
-        (c: Record<string, unknown>): Certification => ({
-          id: c.id as string,
-          name: (c.name as string) || '',
-          issuer: (c.issuer as string) || '',
-          issue_date: c.issue_date as string,
-          expiry_date: (c.expiry_date as string | null) ?? null,
-          credential_id: c.credential_id as string | undefined,
-          category: (c.category as string) || 'general',
-          verified: (c.is_verified as boolean) ?? false,
-        })
-      );
+      return (rows || []).map((c: Record<string, unknown>): Certification => ({
+        id: c.id as string,
+        name: (c.name as string) || '',
+        issuer: (c.issuer as string) || '',
+        issue_date: c.issue_date as string,
+        expiry_date: (c.expiry_date as string | null) ?? null,
+        credential_id: c.credential_id as string | undefined,
+        category: (c.category as string) || 'general',
+        verified: (c.is_verified as boolean) ?? false,
+      }));
     },
     enabled: !!user?.id,
   });
@@ -142,8 +141,8 @@ export const CertificationsScreen: React.FC = () => {
         ListEmptyComponent={
           <EmptyState
             icon='ribbon-outline'
-            title='Build trust with your qualifications'
-            subtitle='Add a trade qualification, licence or safety certificate. Your verified credentials help homeowners choose you.'
+            title='Show your qualifications'
+            subtitle='Add your trade qualifications, licences and safety certificates so customers can see your credentials.'
           />
         }
         renderItem={({ item }) => {
@@ -192,13 +191,12 @@ export const CertificationsScreen: React.FC = () => {
         }}
       />
 
-      <TouchableOpacity
-        style={styles.fab}
-        onPress={() => navigation.navigate('AddCertification')}
-        accessibilityLabel='Add certification'
-      >
-        <Ionicons name='add' size={28} color={me.onBrand} />
-      </TouchableOpacity>
+      <View style={{ padding: 16, backgroundColor: me.surface }}>
+        <WorkAction
+          label='Add certification'
+          onPress={() => navigation.navigate('AddCertification')}
+        />
+      </View>
     </SafeAreaView>
   );
 };

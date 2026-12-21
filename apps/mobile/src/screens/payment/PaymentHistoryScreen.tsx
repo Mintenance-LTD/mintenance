@@ -176,7 +176,6 @@ export const PaymentHistoryScreen: React.FC<Props> = ({ navigation }) => {
       {backBar}
 
       <View style={styles.screenHeader}>
-        <Text style={styles.eyebrow}>Payments</Text>
         <Text style={styles.headline}>Payment history</Text>
         <TouchableOpacity
           accessibilityRole='button'
@@ -184,10 +183,24 @@ export const PaymentHistoryScreen: React.FC<Props> = ({ navigation }) => {
             goToTab(navigation, 'JobsTab', { screen: 'RetainedDisputes' });
           }}
         >
-          <Text style={styles.sub}>Retained dispute records</Text>
+          <View
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: 6,
+              minHeight: 44,
+            }}
+          >
+            <Ionicons name='folder-open-outline' size={17} color={me.brand} />
+            <Text style={{ fontSize: 14, fontWeight: '600', color: me.brand }}>
+              Retained dispute records
+            </Text>
+            <Ionicons name='chevron-forward' size={15} color={me.brand} />
+          </View>
         </TouchableOpacity>
         <Text style={styles.sub}>
-          {allPayments.length} {allPayments.length === 1 ? 'record' : 'records'}
+          Totals for {allPayments.length} loaded{' '}
+          {allPayments.length === 1 ? 'record' : 'records'}
         </Text>
       </View>
 
@@ -195,24 +208,21 @@ export const PaymentHistoryScreen: React.FC<Props> = ({ navigation }) => {
         <View style={styles.statsRow}>
           {[
             {
-              label:
-                user?.role === 'contractor'
-                  ? 'Received (loaded)'
-                  : 'Paid (loaded)',
+              label: user?.role === 'contractor' ? 'Received' : 'Paid',
               value: totalPaid,
               iconBg: me.brandSoft,
               iconColor: me.brand,
               icon: 'checkmark-circle-outline' as const,
             },
             {
-              label: 'Pending (loaded)',
+              label: 'Pending',
               value: totalPending,
               iconBg: me.warnBg,
               iconColor: me.warnFg,
               icon: 'time-outline' as const,
             },
             {
-              label: 'Refunded (loaded)',
+              label: 'Refunded',
               value: totalRefunded,
               iconBg: me.errBg,
               iconColor: me.errFg,
@@ -283,7 +293,7 @@ export const PaymentHistoryScreen: React.FC<Props> = ({ navigation }) => {
               onDisputePress={(payment) =>
                 goToTab(navigation, 'JobsTab', {
                   screen: 'DisputeDetails',
-                  params: { escrowId: payment.id },
+                  params: { escrowId: payment.id, returnToTab: 'ProfileTab' },
                 })
               }
               onReceiptPress={(p) => {
@@ -294,7 +304,7 @@ export const PaymentHistoryScreen: React.FC<Props> = ({ navigation }) => {
                 // an invoiceId.
                 goToTab(navigation, 'JobsTab', {
                   screen: 'JobDetails',
-                  params: { jobId: p.jobId },
+                  params: { jobId: p.jobId, returnToTab: 'ProfileTab' },
                 });
               }}
             />
@@ -418,6 +428,7 @@ const styles = StyleSheet.create({
     letterSpacing: me.displayTracking,
   },
   filterRow: {
+    flexWrap: 'wrap',
     flexDirection: 'row',
     gap: 8,
     paddingHorizontal: 16,

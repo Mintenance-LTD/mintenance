@@ -22,7 +22,7 @@
  *      can upgrade this to a branded PDF via `expo-print` (needs an EAS
  *      rebuild) + a `/api/contractor/reports/pdf` round-trip.
  */
-import React, { useState, useMemo } from 'react';
+import React, { useState } from 'react';
 import {
   View,
   Text,
@@ -85,19 +85,9 @@ export const ReportingScreen: React.FC = () => {
 
   // Last 3 bars = current quarter (highlighted). We compare on month
   // string equality with the trailing months from `now`.
-  const currentQuarterMonths = useMemo(() => {
-    const set = new Set<string>();
-    const now = new Date();
-    for (let i = 0; i < 3; i++) {
-      const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
-      set.add(d.toLocaleString('en-GB', { month: 'short' }));
-    }
-    return set;
-  }, []);
-
   const maxEarnings = Math.max(
     ...(stats.monthlyTrend || []).map((m) => m.earnings),
-    1
+    0.01
   );
 
   const handleExport = async () => {
@@ -179,7 +169,6 @@ export const ReportingScreen: React.FC = () => {
         </View>
 
         <View style={styles.screenHeader}>
-          <Text style={styles.eyebrow}>Reports</Text>
           <Text style={styles.headline}>Reports</Text>
           <Text style={styles.sub}>{selectedRange.label}</Text>
         </View>
@@ -196,6 +185,7 @@ export const ReportingScreen: React.FC = () => {
               <TouchableOpacity
                 key={r.key}
                 style={[styles.pill, active && styles.pillActive]}
+                accessibilityLabel={r.label}
                 onPress={() => setRangeKey(r.key)}
                 accessibilityRole='button'
                 accessibilityState={{ selected: active }}
@@ -203,7 +193,7 @@ export const ReportingScreen: React.FC = () => {
                 <Text
                   style={[styles.pillText, active && styles.pillTextActive]}
                 >
-                  {r.label}
+                  {r.label.replace('Last ', '').replace('months', 'mo')}
                 </Text>
               </TouchableOpacity>
             );
@@ -238,32 +228,57 @@ export const ReportingScreen: React.FC = () => {
               {stats.monthlyTrend.length > 0 &&
               stats.monthlyTrend.some((m) => m.earnings > 0) ? (
                 <>
-                  <View style={styles.chartRow}>
-                    {stats.monthlyTrend.map((item, i) => {
-                      const ratio = Math.max(item.earnings / maxEarnings, 0.06);
-                      const heightPct =
-                        `${Math.round(ratio * 100)}%` as `${number}%`;
-                      const inQuarter = currentQuarterMonths.has(
-                        item.month.split(' ')[0] ?? item.month
-                      );
-                      return (
-                        <View key={i} style={styles.chartCol}>
+                  <View style={{ gap: 12, marginTop: 18 }}>
+                    {stats.monthlyTrend.map((item, i) => (
+                      <View
+                        key={item.month + i}
+                        accessible
+                        accessibilityLabel={
+                          item.month + ', ' + fmtGBP(item.earnings)
+                        }
+                        style={{ gap: 6 }}
+                      >
+                        <View
+                          style={{
+                            flexDirection: 'row',
+                            justifyContent: 'space-between',
+                            flexWrap: 'wrap',
+                            gap: 8,
+                          }}
+                        >
+                          <Text style={{ fontSize: 13, color: me.ink2 }}>
+                            {item.month}
+                          </Text>
+                          <Text
+                            style={{
+                              fontSize: 13,
+                              fontWeight: '700',
+                              color: me.ink,
+                            }}
+                          >
+                            {fmtGBP(item.earnings)}
+                          </Text>
+                        </View>
+                        <View
+                          style={{
+                            height: 9,
+                            borderRadius: 5,
+                            backgroundColor: me.bg2,
+                          }}
+                        >
                           <View
-                            style={[
-                              styles.bar,
-                              { height: heightPct },
-                              inQuarter ? styles.barActive : styles.barIdle,
-                            ]}
+                            style={{
+                              borderRadius: 5,
+                              height: 9,
+                              backgroundColor: me.brand,
+                              width: ((Math.max(0, item.earnings) /
+                                maxEarnings) *
+                                100 +
+                                '%') as `${number}%`,
+                            }}
                           />
                         </View>
-                      );
-                    })}
-                  </View>
-                  <View style={styles.chartLabelsRow}>
-                    {stats.monthlyTrend.map((item, i) => (
-                      <Text key={i} style={styles.chartLabel}>
-                        {item.month}
-                      </Text>
+                      </View>
                     ))}
                   </View>
                 </>

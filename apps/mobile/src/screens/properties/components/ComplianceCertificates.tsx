@@ -119,22 +119,27 @@ export const ComplianceCertificates: React.FC<Props> = ({ propertyId }) => {
         </TouchableOpacity>
       ) : (
         <>
-          <Text>
-            {certificates.length} recorded for this property. Applicability has
-            not been assessed.
-          </Text>
-          <TextInput
-            accessibilityLabel='Search certificates'
-            value={query}
-            onChangeText={setQuery}
-            placeholder='Type, number or issuer'
-            style={styles.search}
-          />
+          {certificates.length > 0 && (
+            <>
+              <Text>
+                {certificates.length} recorded for this property. Applicability
+                has not been assessed.
+              </Text>
+              <TextInput
+                accessibilityLabel='Search certificates'
+                value={query}
+                onChangeText={setQuery}
+                placeholder='Search type, number or issuer'
+                placeholderTextColor={me.ink2}
+                style={styles.search}
+              />
+            </>
+          )}
           {visible.length === 0 ? (
             <Text>
               {certificates.length
                 ? 'No certificates match your search.'
-                : 'No certificate records have been added.'}
+                : 'No certificates on file. Keep your latest certificate details handy for your next property review.'}
             </Text>
           ) : (
             visible.map((cert) => (

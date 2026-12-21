@@ -9,6 +9,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { ContractorService } from '../services/ContractorService';
 import { ContractorProfile } from '@mintenance/types';
 import { logger } from '../utils/logger';
+import { ErrorView } from '../components/shared/ErrorView';
 import { LoadingSpinner } from '../components/LoadingSpinner';
 import { me } from '../design-system/mint-editorial';
 import { useUnsavedChanges } from '../hooks/useUnsavedChanges';
@@ -132,19 +133,11 @@ const ContractorCardEditor: React.FC<
       if (!active.current || version !== requestVersion.current) return;
       setLoadFailed(true);
       logger.error('Failed to load contractor profile:', error);
-      Alert.alert('Unable to load profile', 'Please retry before editing.', [
-        {
-          text: 'Go back',
-          onPress: () => {
-            if (active.current) navigation.goBack();
-          },
-        },
-      ]);
     } finally {
       if (active.current && version === requestVersion.current)
         setLoading(false);
     }
-  }, [accountId, navigation]);
+  }, [accountId]);
 
   useEffect(() => {
     const requests = requestVersion;
@@ -355,20 +348,16 @@ const ContractorCardEditor: React.FC<
 
   if (loadFailed)
     return (
-      <View style={styles.container}>
-        <Text>Could not load saved profile details.</Text>
-        <TouchableOpacity
-          onPress={() => {
-            setLoadFailed(false);
-            setLoading(true);
-            void loadContractorProfile();
-          }}
-        >
-          <Text>Retry</Text>
-        </TouchableOpacity>
-      </View>
+      <ErrorView
+        message='Could not load saved profile details.'
+        onBack={() => navigation.goBack()}
+        onRetry={() => {
+          setLoadFailed(false);
+          setLoading(true);
+          void loadContractorProfile();
+        }}
+      />
     );
-
   if (loading) {
     return <LoadingSpinner message='Loading your profile...' />;
   }

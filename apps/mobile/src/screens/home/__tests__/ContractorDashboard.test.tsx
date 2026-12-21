@@ -253,7 +253,8 @@ jest.mock('../components/NextUpCard', () => {
           'Text',
           { testID: 'next-up-has' },
           props.next ? 'has-next' : 'no-next'
-        )
+        ),
+        React.createElement('Text', { testID: 'next-up-id' }, props.next?.jobId)
       ),
   };
 });
@@ -390,11 +391,28 @@ describe('ContractorDashboard — data render + greeting branches', () => {
     expect(screen.getByTestId('schedule-count').props.children).toBe('2');
   });
 
+  it('skips elapsed and in-progress appointments when choosing the next visit', () => {
+    const now = Date.now();
+    mockQueryEnv.statsState.data = {
+      ...fullStats,
+      todaysJobs: [
+        { jobId: 'earlier', startsAt: now - 60_000 },
+        { jobId: 'started', startsAt: now + 60_000, status: 'in_progress' },
+        { jobId: 'next', startsAt: now + 120_000 },
+      ],
+    };
+    render(<ContractorDashboard />);
+    expect(screen.getByTestId('next-up-id').props.children).toBe('next');
+  });
+
   it('uses company_name as business name and initials from first+last', () => {
     render(<ContractorDashboard />);
     // initials JD shown in avatar button (+ dropdown avatar; modal always mounted)
     expect(screen.getAllByText('JD').length).toBeGreaterThanOrEqual(1);
-    // greeting + dropdown both show the business name (modal always mounted)
+    // Greet the person and show the full business name in the profile menu.
+    expect(
+      screen.getByTestId('dashboard-heading').props.children.join('')
+    ).toMatch(/, Jane$/);
     expect(screen.getAllByText('Acme Plumbing').length).toBeGreaterThanOrEqual(
       1
     );
@@ -509,7 +527,7 @@ describe('ContractorDashboard — NextUpCard / HotLeadsRail handlers', () => {
     fireEvent.press(screen.getByTestId('next-up-open'));
     expect(mockNavigate).toHaveBeenCalledWith('JobsTab', {
       screen: 'JobDetails',
-      params: { jobId: 'next-job-1' },
+      params: { jobId: 'next-job-1', returnToTab: 'HomeTab' },
     });
   });
 
@@ -533,7 +551,7 @@ describe('ContractorDashboard — NextUpCard / HotLeadsRail handlers', () => {
     fireEvent.press(screen.getByTestId('hot-leads-open'));
     expect(mockNavigate).toHaveBeenCalledWith('JobsTab', {
       screen: 'JobDetails',
-      params: { jobId: 'lead-1' },
+      params: { jobId: 'lead-1', returnToTab: 'HomeTab' },
     });
   });
 
@@ -591,7 +609,7 @@ describe('ContractorDashboard — ScheduleSection handlers', () => {
     fireEvent.press(screen.getByTestId('schedule-job-details'));
     expect(mockNavigate).toHaveBeenCalledWith('JobsTab', {
       screen: 'JobDetails',
-      params: { jobId: 'today-1' },
+      params: { jobId: 'today-1', returnToTab: 'HomeTab' },
     });
   });
 });

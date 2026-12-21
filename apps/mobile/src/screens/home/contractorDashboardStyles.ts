@@ -41,11 +41,7 @@ export const styles = StyleSheet.create({
     color: me.ink,
     letterSpacing: me.displayTracking,
   },
-  brandIcon: {
-    width: 32,
-    height: 32,
-    borderRadius: 8,
-  },
+  brandIcon: { tintColor: me.brand, width: 32, height: 32, borderRadius: 8 },
   greetingBlock: {
     paddingHorizontal: 20,
     paddingBottom: 18,
@@ -57,8 +53,8 @@ export const styles = StyleSheet.create({
   },
   greetingTitle: {
     fontFamily: me.font.display,
-    fontSize: 28,
-    lineHeight: 32,
+    fontSize: 25,
+    lineHeight: 30,
     color: me.ink,
     letterSpacing: me.displayTracking,
   },
@@ -160,7 +156,7 @@ export const styles = StyleSheet.create({
     width: 44,
     height: 44,
     borderRadius: 22,
-    backgroundColor: me.brand2,
+    backgroundColor: me.brand,
     justifyContent: 'center',
     alignItems: 'center',
   },

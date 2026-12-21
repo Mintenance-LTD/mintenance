@@ -16,6 +16,8 @@ import { formatFileSize } from '../types';
 interface Props {
   topInset: number;
   isContractor: boolean;
+  loading?: boolean;
+  failed?: boolean;
   count: number;
   categories: number;
   totalSize: number;
@@ -27,6 +29,8 @@ export function DocumentsHero({
   topInset,
   isContractor,
   count,
+  loading,
+  failed,
   categories,
   totalSize,
   onBack,
@@ -43,16 +47,20 @@ export function DocumentsHero({
   if (totalSize > 0) {
     subtitleParts.push(formatFileSize(totalSize));
   }
-  const subtitle = subtitleParts.join(' · ');
+  const subtitle = failed
+    ? 'Unable to load files'
+    : loading
+      ? 'Checking your files…'
+      : subtitleParts.join(' · ');
 
   return (
     <View style={[styles.wrap, { paddingTop: topInset + 12 }]}>
       <View style={styles.navRow}>
         <TouchableOpacity
           onPress={onBack}
+          testID='documents-back'
           style={styles.iconBtn}
           accessibilityRole='button'
-          testID='documents-back'
           accessibilityLabel='Go back'
           hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
         >

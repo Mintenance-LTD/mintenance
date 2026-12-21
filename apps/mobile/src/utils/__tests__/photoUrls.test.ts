@@ -10,6 +10,18 @@ describe('legacy job image fallback', () => {
       firstPhotoUrls(['https://example.com/fresh'], ['https://example.com/old'])
     ).toEqual(['https://example.com/fresh']);
   });
+  it('ignores web placeholders without altering signed photo URLs', () => {
+    const url = 'https://example.com/img.jpg?token=a+b';
+    expect(
+      firstPhotoUrls(
+        [
+          '/placeholder-property.svg',
+          'https://example.com/placeholder-property.svg?v=1',
+        ],
+        [' ' + url + ' ', url]
+      )
+    ).toEqual([url]);
+  });
   it('skips malformed image fields', () => {
     expect(
       firstPhotoUrls([null, {}, ' '], ['https://example.com/valid'])

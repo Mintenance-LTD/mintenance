@@ -65,13 +65,13 @@ export interface DiscoverRow {
 }
 
 export function toNum(v: unknown): number | null {
-  if (v == null) return null;
+  if (v == null || (typeof v === 'string' && !v.trim())) return null;
   const n = typeof v === 'number' ? v : Number(v);
   return Number.isFinite(n) ? n : null;
 }
 
-/** Haversine distance in km, rounded to 1dp for display. */
-export function calculateDistance(
+/** Keep precision when testing a coverage boundary. */
+export function distanceKm(
   lat1: number,
   lon1: number,
   lat2: number,
@@ -87,7 +87,15 @@ export function calculateDistance(
       Math.sin(dLon / 2) *
       Math.sin(dLon / 2);
   const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-  return Math.round(R * c * 10) / 10;
+  return R * c;
+}
+export function calculateDistance(
+  lat1: number,
+  lon1: number,
+  lat2: number,
+  lon2: number
+) {
+  return Math.round(distanceKm(lat1, lon1, lat2, lon2) * 10) / 10;
 }
 
 /**
@@ -109,7 +117,13 @@ export function mapDiscoverRows(
     .map((row) => {
       const lat = toNum(row.latitude);
       const lng = toNum(row.longitude);
-      if (lat === null || lng === null) return null;
+      if (
+        lat === null ||
+        lng === null ||
+        Math.abs(lat) > 90 ||
+        Math.abs(lng) > 180
+      )
+        return null;
       return {
         id: row.id,
         title: row.title,

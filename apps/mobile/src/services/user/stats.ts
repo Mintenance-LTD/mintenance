@@ -21,7 +21,7 @@ export async function getContractorStats(
 
     // Map today's scheduled jobs to the mobile format
     const appointments = (stats.todaysAppointments as DatabaseTodaysJobRow[])
-      .slice()
+      .filter((job) => Number.isFinite(Date.parse(job.scheduled_start_date)))
       .sort(
         (a, b) =>
           Date.parse(a.scheduled_start_date) -
@@ -34,8 +34,10 @@ export async function getContractorStats(
         Date.parse(job.scheduled_start_date) >= now
     );
     const scheduledJobs: ScheduledJob[] = appointments.map((job) => ({
+      startsAt: Date.parse(job.scheduled_start_date),
       time: new Date(job.scheduled_start_date).toLocaleTimeString('en-GB', {
         hour: '2-digit',
+        timeZone: 'Europe/London',
         minute: '2-digit',
       }),
       client:

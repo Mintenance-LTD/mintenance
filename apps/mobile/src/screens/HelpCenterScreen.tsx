@@ -26,7 +26,7 @@ const QUICK_ACTION_STYLES: Record<
 
 const RESOURCE_STYLES: Record<string, { iconColor: string; iconBg: string }> = {
   book: { iconColor: '#3B82F6', iconBg: '#DBEAFE' },
-  'play-circle': { iconColor: me.errFg, iconBg: me.errBg },
+  'book-outline': { iconColor: me.forest, iconBg: me.brandSoft },
   globe: { iconColor: '#8B5CF6', iconBg: '#EDE9FE' },
   people: {
     iconColor: me.brand,
@@ -108,13 +108,8 @@ const HelpCenterScreen: React.FC = () => {
       faq.answer.toLowerCase().includes(searchQuery.toLowerCase())
   );
 
-  // 2026-05-23: "Video Tutorials" used to deep-link out to an external
-  // marketing URL. The in-app LearningCardsScreen (R3 #20 — 60-second
-  // how-to library) had been built but was never wired up. Switched to
   // an in-app navigation so the catalogue is actually reachable.
-  const resources = [
-    { icon: 'play-circle', label: 'Video tutorials' },
-  ] as const;
+  const resources = [{ icon: 'book-outline', label: 'Quick guides' }] as const;
 
   return (
     <View style={styles.container}>

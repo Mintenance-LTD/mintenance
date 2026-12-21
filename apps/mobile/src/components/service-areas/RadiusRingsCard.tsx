@@ -73,16 +73,18 @@ export const RadiusRingsCard: React.FC<Props> = ({
             opacity={0.7}
           />
           {/* Extended ring — dashed at the looser threshold. */}
-          <Circle
-            cx={CENTER_X}
-            cy={CENTER_Y}
-            r={extendedPx}
-            stroke={me.brand}
-            strokeWidth={1.2}
-            strokeDasharray='4 4'
-            fill={selectedMode === 'extended' ? me.brandSoft : 'none'}
-            opacity={selectedMode === 'extended' ? 0.45 : 1}
-          />
+          {extendedMiles > standardMiles && (
+            <Circle
+              cx={CENTER_X}
+              cy={CENTER_Y}
+              r={extendedPx}
+              stroke={me.brand}
+              strokeWidth={1.2}
+              strokeDasharray='4 4'
+              fill={selectedMode === 'extended' ? me.brandSoft : 'none'}
+              opacity={selectedMode === 'extended' ? 0.45 : 1}
+            />
+          )}
           {/* Standard ring — solid mint, slightly filled. */}
           <Circle
             cx={CENTER_X}
@@ -90,7 +92,11 @@ export const RadiusRingsCard: React.FC<Props> = ({
             r={standardPx}
             stroke={me.brand}
             strokeWidth={2}
-            fill={selectedMode === 'standard' ? me.brandSoft : 'none'}
+            fill={
+              selectedMode === 'standard' || extendedMiles === standardMiles
+                ? me.brandSoft
+                : 'none'
+            }
             opacity={0.95}
           />
           {/* Center pin. */}

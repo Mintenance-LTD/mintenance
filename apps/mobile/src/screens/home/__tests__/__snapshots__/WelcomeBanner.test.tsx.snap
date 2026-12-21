@@ -37,7 +37,7 @@ exports[`WelcomeBanner Rendering should match snapshot with custom labels 1`] = 
       style={
         {
           "alignItems": "center",
-          "backgroundColor": "#3F8C7A",
+          "backgroundColor": "#087566",
           "borderRadius": 18,
           "height": 36,
           "justifyContent": "center",
@@ -73,7 +73,7 @@ exports[`WelcomeBanner Rendering should match snapshot with custom labels 1`] = 
         <Text
           style={
             {
-              "color": "#1A2520",
+              "color": "#102E29",
               "fontSize": 11,
               "fontWeight": "600",
               "letterSpacing": 0.5,
@@ -88,12 +88,12 @@ exports[`WelcomeBanner Rendering should match snapshot with custom labels 1`] = 
           style={
             [
               {
-                "color": "#4A5751",
+                "color": "#405D57",
                 "fontSize": 13,
                 "marginTop": 1,
               },
               {
-                "color": "#1A2520",
+                "color": "#102E29",
                 "fontWeight": "600",
               },
             ]
@@ -105,7 +105,7 @@ exports[`WelcomeBanner Rendering should match snapshot with custom labels 1`] = 
       <View
         style={
           {
-            "backgroundColor": "#D8E2DA",
+            "backgroundColor": "#D8E4E0",
             "height": 28,
             "width": 1,
           }
@@ -123,7 +123,7 @@ exports[`WelcomeBanner Rendering should match snapshot with custom labels 1`] = 
         <Text
           style={
             {
-              "color": "#1A2520",
+              "color": "#102E29",
               "fontSize": 11,
               "fontWeight": "600",
               "letterSpacing": 0.5,
@@ -138,12 +138,12 @@ exports[`WelcomeBanner Rendering should match snapshot with custom labels 1`] = 
           style={
             [
               {
-                "color": "#4A5751",
+                "color": "#405D57",
                 "fontSize": 13,
                 "marginTop": 1,
               },
               {
-                "color": "#1A2520",
+                "color": "#102E29",
                 "fontWeight": "600",
               },
             ]
@@ -155,7 +155,7 @@ exports[`WelcomeBanner Rendering should match snapshot with custom labels 1`] = 
       <View
         style={
           {
-            "backgroundColor": "#D8E2DA",
+            "backgroundColor": "#D8E4E0",
             "height": 28,
             "width": 1,
           }
@@ -173,7 +173,7 @@ exports[`WelcomeBanner Rendering should match snapshot with custom labels 1`] = 
         <Text
           style={
             {
-              "color": "#1A2520",
+              "color": "#102E29",
               "fontSize": 11,
               "fontWeight": "600",
               "letterSpacing": 0.5,
@@ -187,7 +187,7 @@ exports[`WelcomeBanner Rendering should match snapshot with custom labels 1`] = 
           numberOfLines={1}
           style={
             {
-              "color": "#4A5751",
+              "color": "#405D57",
               "fontSize": 13,
               "marginTop": 1,
             }
@@ -238,7 +238,7 @@ exports[`WelcomeBanner Rendering should match snapshot with default props 1`] = 
       style={
         {
           "alignItems": "center",
-          "backgroundColor": "#3F8C7A",
+          "backgroundColor": "#087566",
           "borderRadius": 18,
           "height": 36,
           "justifyContent": "center",
@@ -274,7 +274,7 @@ exports[`WelcomeBanner Rendering should match snapshot with default props 1`] = 
         <Text
           style={
             {
-              "color": "#1A2520",
+              "color": "#102E29",
               "fontSize": 11,
               "fontWeight": "600",
               "letterSpacing": 0.5,
@@ -289,7 +289,7 @@ exports[`WelcomeBanner Rendering should match snapshot with default props 1`] = 
           style={
             [
               {
-                "color": "#4A5751",
+                "color": "#405D57",
                 "fontSize": 13,
                 "marginTop": 1,
               },
@@ -303,7 +303,7 @@ exports[`WelcomeBanner Rendering should match snapshot with default props 1`] = 
       <View
         style={
           {
-            "backgroundColor": "#D8E2DA",
+            "backgroundColor": "#D8E4E0",
             "height": 28,
             "width": 1,
           }
@@ -321,7 +321,7 @@ exports[`WelcomeBanner Rendering should match snapshot with default props 1`] = 
         <Text
           style={
             {
-              "color": "#1A2520",
+              "color": "#102E29",
               "fontSize": 11,
               "fontWeight": "600",
               "letterSpacing": 0.5,
@@ -336,7 +336,7 @@ exports[`WelcomeBanner Rendering should match snapshot with default props 1`] = 
           style={
             [
               {
-                "color": "#4A5751",
+                "color": "#405D57",
                 "fontSize": 13,
                 "marginTop": 1,
               },
@@ -350,7 +350,7 @@ exports[`WelcomeBanner Rendering should match snapshot with default props 1`] = 
       <View
         style={
           {
-            "backgroundColor": "#D8E2DA",
+            "backgroundColor": "#D8E4E0",
             "height": 28,
             "width": 1,
           }
@@ -368,7 +368,7 @@ exports[`WelcomeBanner Rendering should match snapshot with default props 1`] = 
         <Text
           style={
             {
-              "color": "#1A2520",
+              "color": "#102E29",
               "fontSize": 11,
               "fontWeight": "600",
               "letterSpacing": 0.5,
@@ -382,7 +382,7 @@ exports[`WelcomeBanner Rendering should match snapshot with default props 1`] = 
           numberOfLines={1}
           style={
             {
-              "color": "#4A5751",
+              "color": "#405D57",
               "fontSize": 13,
               "marginTop": 1,
             }

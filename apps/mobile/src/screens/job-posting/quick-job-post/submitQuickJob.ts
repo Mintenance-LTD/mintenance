@@ -6,7 +6,7 @@ import { normalizeJobCategory, urgencyToCanonical } from './theme/templates';
 /** Validate the quick-post draft before handing it to the shared job service. */
 
 export type SubmitQuickJobResult =
-  | { ok: true }
+  | { ok: true; jobId: string }
   | { ok: false; code: 'VALIDATION' | 'API_ERROR'; message: string };
 
 export interface SubmitQuickJobInput {
@@ -70,7 +70,7 @@ export async function submitQuickJob(
   }
 
   try {
-    await JobService.createJob({
+    const job = await JobService.createJob({
       title: sanitize.text(title, 200),
       description: sanitize.jobDescription(fullDescription),
       location: propertyAddress || '',
@@ -84,7 +84,7 @@ export async function submitQuickJob(
       requirements: { contractor_before_photos: true },
       ...(roomIds && roomIds.length > 0 ? { room_ids: roomIds } : {}),
     });
-    return { ok: true };
+    return { ok: true, jobId: job.id };
   } catch (error) {
     return {
       ok: false,

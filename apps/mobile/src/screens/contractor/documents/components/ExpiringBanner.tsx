@@ -78,7 +78,7 @@ export const ExpiringBanner: React.FC<Props> = ({ documents, onRenew }) => {
             : `expires in ${days} day${days === 1 ? '' : 's'}.`}
         </Text>
         <Text style={styles.sub}>
-          Customers stop seeing you in Find Jobs the day it lapses.
+          Upload a current copy to keep your documents up to date.
         </Text>
       </View>
       {onRenew && (

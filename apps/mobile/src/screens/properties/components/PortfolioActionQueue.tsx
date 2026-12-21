@@ -1,4 +1,5 @@
-import { theme } from '../../../theme';
+import { Ionicons } from '@expo/vector-icons';
+import { me } from '../../../design-system/mint-editorial';
 import React, { useState } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import { useQuery } from '@tanstack/react-query';
@@ -95,14 +96,23 @@ function ActionQueue({
     <View style={styles.container}>
       <TouchableOpacity
         accessibilityRole='button'
-        style={styles.tapTarget}
+        style={[
+          styles.tapTarget,
+          { flexDirection: 'row', alignItems: 'center', gap: 10 },
+        ]}
         accessibilityLabel='Maintenance action queue'
         accessibilityState={{ expanded }}
         onPress={() => setExpanded(!expanded)}
       >
-        <Text style={styles.heading}>
-          Maintenance action queue {expanded ? '−' : '+'}
+        <Ionicons name='list-outline' size={21} color={me.brand} />
+        <Text style={[styles.heading, { flex: 1 }]}>
+          Maintenance action queue
         </Text>
+        <Ionicons
+          name={expanded ? 'chevron-up' : 'chevron-down'}
+          color={me.ink2}
+          size={18}
+        />
       </TouchableOpacity>
       {expanded && (
         <>
@@ -276,11 +286,11 @@ function ActionQueue({
 const styles = StyleSheet.create({
   tapTarget: { minHeight: 44, justifyContent: 'center' },
   nextPage: { marginLeft: 'auto' },
-  body: { color: theme.colors.textPrimary },
-  helper: { color: theme.colors.textSecondary },
+  body: { color: me.ink },
+  helper: { color: me.ink2 },
   filterSelected: {
-    backgroundColor: theme.colors.primaryLight,
-    borderColor: theme.colors.primary,
+    backgroundColor: me.brandSoft,
+    borderColor: me.brand,
   },
   filters: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   filter: {
@@ -288,22 +298,25 @@ const styles = StyleSheet.create({
     padding: 12,
     justifyContent: 'center',
     borderWidth: 1,
-    borderColor: theme.colors.border,
+    borderColor: me.line,
     borderRadius: 8,
   },
   container: {
-    margin: 16,
-    padding: 16,
+    marginVertical: 8,
+    paddingHorizontal: 14,
+    paddingVertical: 6,
+    borderWidth: 1,
+    borderColor: me.line,
     borderRadius: 16,
-    backgroundColor: theme.colors.surface,
+    backgroundColor: me.surface,
     gap: 12,
   },
-  heading: { fontSize: 16, fontWeight: '600', color: theme.colors.textPrimary },
+  heading: { fontSize: 16, fontWeight: '600', color: me.ink },
   item: {
     paddingVertical: 12,
     gap: 4,
     borderBottomWidth: 1,
-    borderBottomColor: theme.colors.border,
+    borderBottomColor: me.line,
   },
   pages: {
     flexDirection: 'row',

@@ -6,7 +6,7 @@
  */
 
 import React, { useState, useEffect, useCallback, useRef } from 'react';
-import { Alert, View, Text, StyleSheet } from 'react-native';
+import { Alert, View, Text, Share, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RouteProp } from '@react-navigation/native';
@@ -79,12 +79,27 @@ export const BookingStatusScreen: React.FC<{
 
     try {
       const bookingService = new BookingService();
-      const allBookings = await bookingService.loadUserBookings({ id: accountId, role: accountRole });
-      if (version === requestVersion.current && currentAccount.current === accountId) setBookings(allBookings);
+      const allBookings = await bookingService.loadUserBookings({
+        id: accountId,
+        role: accountRole,
+      });
+      if (
+        version === requestVersion.current &&
+        currentAccount.current === accountId
+      )
+        setBookings(allBookings);
     } catch {
-      if (version === requestVersion.current && currentAccount.current === accountId) setError('Failed to load bookings');
+      if (
+        version === requestVersion.current &&
+        currentAccount.current === accountId
+      )
+        setError('Failed to load bookings');
     } finally {
-      if (version === requestVersion.current && currentAccount.current === accountId) setLoading(false);
+      if (
+        version === requestVersion.current &&
+        currentAccount.current === accountId
+      )
+        setLoading(false);
     }
   }, [accountId, accountRole]);
 
@@ -95,7 +110,9 @@ export const BookingStatusScreen: React.FC<{
     setSelectedBooking(null);
     setShowCancelModal(false);
     void loadBookings();
-    return () => { requests.current++; };
+    return () => {
+      requests.current++;
+    };
   }, [loadBookings]);
 
   const handleCancelBooking = (booking: Booking) => {
@@ -121,15 +138,30 @@ export const BookingStatusScreen: React.FC<{
         )
       );
       await bookingService.cancelBooking(selectedBooking.id, reason);
-      if (version !== requestVersion.current || currentAccount.current !== accountId) return;
+      if (
+        version !== requestVersion.current ||
+        currentAccount.current !== accountId
+      )
+        return;
       setShowCancelModal(false);
       setSelectedBooking(null);
     } catch {
-      if (version !== requestVersion.current || currentAccount.current !== accountId) return;
+      if (
+        version !== requestVersion.current ||
+        currentAccount.current !== accountId
+      )
+        return;
       // rollback on failure
-      setBookings((prev) => prev.map((booking) => booking.id === originalBooking.id ? originalBooking : booking));
+      setBookings((prev) =>
+        prev.map((booking) =>
+          booking.id === originalBooking.id ? originalBooking : booking
+        )
+      );
       setShowCancelModal(true);
-      Alert.alert('Unable to cancel booking', 'We could not confirm the cancellation. Please try again.');
+      Alert.alert(
+        'Unable to cancel booking',
+        'We could not confirm the cancellation. Please try again.'
+      );
     } finally {
       if (version === requestVersion.current) cancelling.current = false;
     }
@@ -151,8 +183,21 @@ export const BookingStatusScreen: React.FC<{
     ).navigate('RateBooking', { bookingId: booking.id });
   };
 
-  const handleShareBooking = (_booking: Booking) => {
-    // Share logic would be handled here
+  const handleShareBooking = async (booking: Booking) => {
+    try {
+      await Share.share({
+        message: [
+          booking.serviceName,
+          booking.date,
+          booking.time,
+          booking.status,
+        ]
+          .filter(Boolean)
+          .join(' · '),
+      });
+    } catch {
+      Alert.alert('Could not share booking', 'Please try again.');
+    }
   };
 
   const handleViewBookingDetails = (booking: Booking) => {
@@ -164,16 +209,6 @@ export const BookingStatusScreen: React.FC<{
   };
 
   // Loading state
-  if (loading) {
-    return <BookingLoading />;
-  }
-
-  // Error state
-  if (error) {
-    return <BookingError error={error} onRetry={loadBookings} />;
-  }
-
-  // Filter bookings by active tab
   const filteredBookings = bookings.filter(
     (booking) => booking.status === activeTab
   );
@@ -189,32 +224,34 @@ export const BookingStatusScreen: React.FC<{
       {!loading && error && (
         <BookingError error={error} onRetry={loadBookings} />
       )}
-      {!loading &&
-        !error &&
-        bookings.filter((b) => b.status === activeTab).length === 0 && (
-          <View accessibilityRole='summary' style={{ padding: 24 }}>
-            <Text style={{ color: me.ink2 }}>
-              {activeTab === 'upcoming' &&
-                'No upcoming bookings yet. Browse services to get started.'}
-              {activeTab === 'completed' && 'No completed bookings yet.'}
-              {activeTab === 'cancelled' && 'No cancelled bookings.'}
-            </Text>
-          </View>
-        )}
-      <BookingTabs
-        activeTab={activeTab}
-        onTabChange={setActiveTab}
-        bookings={bookings}
-      />
+      {!loading && !error && filteredBookings.length === 0 && (
+        <View accessibilityRole='summary' style={{ padding: 24 }}>
+          <Text style={{ color: me.ink2 }}>
+            {activeTab === 'upcoming' &&
+              'No upcoming bookings yet. Browse services to get started.'}
+            {activeTab === 'completed' && 'No completed bookings yet.'}
+            {activeTab === 'cancelled' && 'No cancelled bookings.'}
+          </Text>
+        </View>
+      )}
+      {!loading && !error && (
+        <BookingTabs
+          activeTab={activeTab}
+          onTabChange={setActiveTab}
+          bookings={bookings}
+        />
+      )}
 
-      <BookingList
-        bookings={filteredBookings}
-        onCancel={handleCancelBooking}
-        onReschedule={handleRescheduleBooking}
-        onRate={handleRateBooking}
-        onShare={handleShareBooking}
-        onViewDetails={handleViewBookingDetails}
-      />
+      {!loading && !error && filteredBookings.length > 0 && (
+        <BookingList
+          bookings={filteredBookings}
+          onCancel={handleCancelBooking}
+          onReschedule={handleRescheduleBooking}
+          onRate={handleRateBooking}
+          onShare={handleShareBooking}
+          onViewDetails={handleViewBookingDetails}
+        />
+      )}
 
       <CancellationModal
         visible={showCancelModal}

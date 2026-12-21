@@ -1,9 +1,11 @@
+import { useJobReturn } from '../navigation/useJobReturn';
 import React, { useCallback, useRef, useState } from 'react';
 import {
   Alert,
   Linking,
   ScrollView,
   StyleSheet,
+  View,
   Text,
   TouchableOpacity,
 } from 'react-native';
@@ -20,8 +22,36 @@ import {
   safeEvidenceUrl,
 } from '../services/DisputeReader';
 import { me } from '../design-system/mint-editorial';
-import { CONTRACTOR_DISPUTE_TITLE, CONTRACTOR_DISPUTE_NEXT_STEP } from '@mintenance/shared';
+import {
+  CONTRACTOR_DISPUTE_TITLE,
+  CONTRACTOR_DISPUTE_NEXT_STEP,
+} from '@mintenance/shared';
 
+function Statement({ text }: { text: string }) {
+  const fields =
+    /^\[Outcome wanted: ([^\]\r\n]+)\]\r?\n\[Issue: ([^\]\r\n]+)\]\r?\n\r?\n([\s\S]+)$/.exec(
+      text
+    );
+  if (!fields)
+    return (
+      <Text selectable style={styles.body}>
+        {text}
+      </Text>
+    );
+  return (
+    <>
+      <Text style={styles.field}>Outcome wanted</Text>
+      <Text selectable style={styles.body}>
+        {fields[1]}
+      </Text>
+      <Text style={styles.field}>Issue</Text>
+      <Text style={styles.body}>{fields[2]}</Text>
+      <Text selectable style={styles.body}>
+        {fields[3]}
+      </Text>
+    </>
+  );
+}
 interface Props {
   route: RouteProp<JobsStackParamList, 'DisputeDetails'>;
   navigation: NativeStackNavigationProp<JobsStackParamList, 'DisputeDetails'>;
@@ -29,6 +59,9 @@ interface Props {
 
 export function DisputeDetailsScreen({ route, navigation }: Props) {
   const { user } = useAuth();
+  const back = useJobReturn(navigation, route.params.returnToTab, () =>
+    navigation.goBack()
+  );
   const opening = useRef(false);
   const [openingEvidence, setOpeningEvidence] = useState(false);
   const { data, error, isFetching, refetch } = useQuery({
@@ -85,10 +118,7 @@ export function DisputeDetailsScreen({ route, navigation }: Props) {
 
   return (
     <SafeAreaView style={styles.container}>
-      <ScreenHeader
-        title='Dispute details'
-        onBackPress={() => navigation.goBack()}
-      />
+      <ScreenHeader title='Dispute details' onBackPress={back} />
       {!user?.id ? (
         <Text style={styles.body}>Please sign in to view this dispute.</Text>
       ) : isFetching && !data ? (
@@ -108,49 +138,67 @@ export function DisputeDetailsScreen({ route, navigation }: Props) {
             </Text>
           ) : (
             <>
-              <Text style={styles.heading}>
-                {data.archived
-                  ? 'Retained dispute record'
-                  : data.status === 'disputed'
-                    ? CONTRACTOR_DISPUTE_TITLE
-                    : 'Dispute record'}
-              </Text>
-              {!data.archived && data.status === 'disputed' && (
-                <>
-                  <Text style={styles.body}>Payment release is paused.</Text>
-                  {user.role === 'contractor' && (
-                    <Text style={styles.body}>{CONTRACTOR_DISPUTE_NEXT_STEP}</Text>
-                  )}
-                </>
-              )}
-              {(data.archived || data.status !== 'disputed') && (
-                <Text style={styles.body}>
+              <View
+                style={[
+                  styles.card,
+                  {
+                    backgroundColor:
+                      data.status === 'disputed' && !data.archived
+                        ? me.warnBg
+                        : me.bg2,
+                  },
+                ]}
+              >
+                <Text style={styles.heading}>
                   {data.archived
-                    ? 'Archived'
-                    : (data.dispute_record_status ?? 'Awaiting review').replace(
-                        /_/g,
-                        ' '
-                      )}
+                    ? 'Retained dispute record'
+                    : data.status === 'disputed'
+                      ? CONTRACTOR_DISPUTE_TITLE
+                      : 'Dispute record'}
                 </Text>
-              )}
-              {data.archived && (
+                {!data.archived && data.status === 'disputed' && (
+                  <>
+                    <Text style={styles.body}>Payment release is paused.</Text>
+                    {user.role === 'contractor' && (
+                      <Text style={styles.body}>
+                        {CONTRACTOR_DISPUTE_NEXT_STEP}
+                      </Text>
+                    )}
+                  </>
+                )}
+                {(data.archived || data.status !== 'disputed') && (
+                  <Text style={styles.body}>
+                    {data.archived
+                      ? 'Archived'
+                      : (
+                          data.dispute_record_status ?? 'Awaiting review'
+                        ).replace(/_/g, ' ')}
+                  </Text>
+                )}
+                {data.archived && (
+                  <Text style={styles.body}>
+                    This is a retained record. Archived does not mean the
+                    dispute was resolved.
+                  </Text>
+                )}
+              </View>
+              <View style={styles.card}>
+                <Text style={styles.heading}>Reason</Text>
                 <Text style={styles.body}>
-                  This is a retained record. Archived does not mean the dispute
-                  was resolved.
+                  {data.dispute_reason
+                    ?.replace(/_/g, ' ')
+                    .replace(/^./, (first) => first.toUpperCase()) ??
+                    'Not recorded'}
                 </Text>
-              )}
-              <Text style={styles.heading}>Reason</Text>
-              <Text style={styles.body}>
-                {data.dispute_reason ?? 'Not recorded'}
-              </Text>
-              <Text style={styles.heading}>Statement</Text>
-              <Text style={styles.body}>
-                {disputeStatement(data.description)}
-              </Text>
-              <Text style={styles.heading}>Resolution</Text>
-              <Text style={styles.body}>
-                {data.resolution ?? 'No resolution recorded.'}
-              </Text>
+                <Text style={styles.heading}>Statement</Text>
+                <Statement text={disputeStatement(data.description)} />
+              </View>
+              <View style={styles.card}>
+                <Text style={styles.heading}>Resolution</Text>
+                <Text style={styles.body}>
+                  {data.resolution ?? 'No resolution recorded.'}
+                </Text>
+              </View>
               <Text style={styles.heading}>Supporting evidence</Text>
               {!data.dispute_evidence.length && (
                 <Text style={styles.body}>No attachments recorded.</Text>
@@ -197,8 +245,10 @@ export function DisputeDetailsScreen({ route, navigation }: Props) {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: me.bg },
-  content: { padding: 24, gap: 16 },
-  heading: { fontSize: 20, fontWeight: '600', color: me.ink },
+  content: { padding: 16, gap: 12 },
+  card: { padding: 18, backgroundColor: me.surface, borderRadius: 18, gap: 8 },
+  field: { color: me.brand2, fontSize: 13, fontWeight: '600' },
+  heading: { fontSize: 18, fontWeight: '600', color: me.ink },
   body: { fontSize: 16, lineHeight: 24, color: me.ink2 },
   button: {
     minHeight: 48,
@@ -207,5 +257,10 @@ const styles = StyleSheet.create({
     backgroundColor: me.brandSoft,
     borderRadius: 12,
   },
-  buttonText: { color: me.brand, fontSize: 16, fontWeight: '600' },
+  buttonText: {
+    textAlign: 'center',
+    color: me.brand2,
+    fontSize: 16,
+    fontWeight: '600',
+  },
 });

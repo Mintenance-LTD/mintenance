@@ -12,6 +12,7 @@ import {
 interface JobsEmptyStateProps {
   isContractor: boolean;
   selectedFilter: FilterStatus;
+  hasFilters?: boolean;
   onClearSearch: () => void;
   onSortModeChange: (mode: SortMode) => void;
   onAddJob: () => void;
@@ -20,22 +21,28 @@ interface JobsEmptyStateProps {
 export const JobsEmptyState: React.FC<JobsEmptyStateProps> = ({
   isContractor,
   selectedFilter,
+  hasFilters,
   onClearSearch,
   onAddJob,
 }) => {
-  const emptyMsg = !isContractor
-    ? EMPTY_MESSAGES[selectedFilter]
-    : selectedFilter === 'assigned'
-      ? {
-          title: 'No Assigned Jobs',
-          desc: 'Jobs appear here when a homeowner accepts your bid.',
-        }
-      : selectedFilter === 'all'
+  const emptyMsg = hasFilters
+    ? {
+        title: 'No matching jobs',
+        desc: 'Try a different search or clear your filters.',
+      }
+    : !isContractor
+      ? EMPTY_MESSAGES[selectedFilter]
+      : selectedFilter === 'assigned'
         ? {
-            title: 'No jobs to show',
-            desc: 'Your assigned and completed work appears here. Use Find Jobs to discover available work.',
+            title: 'No Assigned Jobs',
+            desc: 'Jobs appear here when a homeowner accepts your bid.',
           }
-        : EMPTY_MESSAGES[selectedFilter];
+        : selectedFilter === 'all'
+          ? {
+              title: 'No jobs to show',
+              desc: 'Your assigned and completed work appears here. Use Find Jobs to discover available work.',
+            }
+          : EMPTY_MESSAGES[selectedFilter];
 
   return (
     <View style={styles.emptyContainer}>
@@ -53,10 +60,11 @@ export const JobsEmptyState: React.FC<JobsEmptyStateProps> = ({
       </View>
       <Text style={styles.emptyTitle}>{emptyMsg.title}</Text>
       <Text style={styles.emptyDescription}>{emptyMsg.desc}</Text>
-      {isContractor && selectedFilter === 'all' && (
+      {hasFilters && (
         <View style={styles.emptySuggestions}>
           <TouchableOpacity
             style={styles.emptySuggestionRow}
+            accessibilityRole='button'
             onPress={onClearSearch}
           >
             <Ionicons name='refresh-outline' size={16} color={me.brand} />
@@ -64,10 +72,20 @@ export const JobsEmptyState: React.FC<JobsEmptyStateProps> = ({
           </TouchableOpacity>
         </View>
       )}
-      {!isContractor && (
-        <TouchableOpacity style={styles.emptyCtaBtn} onPress={onAddJob}>
-          <Ionicons name='add-circle-outline' size={18} color={me.onBrand} />
-          <Text style={styles.emptyCtaText}>Post a Job</Text>
+      {!hasFilters && (
+        <TouchableOpacity
+          accessibilityRole='button'
+          style={styles.emptyCtaBtn}
+          onPress={onAddJob}
+        >
+          <Ionicons
+            name={isContractor ? 'map-outline' : 'add-circle-outline'}
+            size={18}
+            color={me.onBrand}
+          />
+          <Text style={styles.emptyCtaText}>
+            {isContractor ? 'Find Jobs' : 'Post a Job'}
+          </Text>
         </TouchableOpacity>
       )}
     </View>

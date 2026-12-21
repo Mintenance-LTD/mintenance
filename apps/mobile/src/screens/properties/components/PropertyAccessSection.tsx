@@ -206,7 +206,7 @@ export const PropertyAccessSection: React.FC<Props> = ({
           <View style={{ flex: 1 }}>
             <Text style={styles.title}>Contractor access</Text>
             <Text style={styles.subtitle}>
-              How contractors get in + where the key utilities are.
+              Choose how contractors enter and find the utilities.
             </Text>
           </View>
         </View>
@@ -399,6 +399,8 @@ const styles = StyleSheet.create({
   },
   modeRowActive: {
     backgroundColor: me.brandSoft,
+    borderLeftWidth: 4,
+    borderLeftColor: me.brand,
   },
   modeLabel: { fontSize: 14, fontWeight: '600', color: me.ink },
   modeSub: { fontSize: 12, color: me.ink3, marginTop: 2 },

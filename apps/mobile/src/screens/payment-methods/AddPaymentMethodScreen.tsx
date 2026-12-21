@@ -79,7 +79,10 @@ const AddPaymentMethodScreen: React.FC = () => {
 
       setSheetReady(true);
     } catch (e) {
-      const msg = (e as Error).message;
+      const msg =
+        e instanceof Error && !(e instanceof TypeError)
+          ? e.message
+          : 'Unable to open the payment form. Please try again.';
       logger.warn('Failed to initialise PaymentSheet', { error: msg });
       setError(msg);
     } finally {

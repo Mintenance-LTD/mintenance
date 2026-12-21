@@ -279,7 +279,7 @@ export function visibleControls(xml: string) {
     'Enable',
     'Allow',
     'QuickJob',
-    'What maintenance do you need?',
+    'Post a quick job',
     'Forgot your password',
     'Dismiss suggestion',
     'ActivityIndicator',
@@ -327,7 +327,7 @@ const tabs = {
   Profile: ['Profile tab', () => by.id('profile-scroll')],
   Business: ['Business tools tab', () => by.id('business-scroll')],
   Find: ['Find jobs', () => by.label('Open filters')],
-  Add: ['Post a job', () => by.text('What maintenance do you need?')],
+  Add: ['Post a job', () => by.text('Post a quick job')],
 } as const;
 
 // React Native Android appends accessibilityValue to the label when a
@@ -365,6 +365,20 @@ export async function navigateToTab(tab: keyof typeof tabs) {
     return;
   }
   await waitFor(element(destination())).toBeVisible().withTimeout(15000);
+}
+
+export async function expectConversationList() {
+  // The restored inbox uses filters in place of the old Conversations heading.
+  await settleIosTransition();
+  const recent = element(by.text('Recent'));
+  const older = element(by.text('Older'));
+  await waitFor(recent).toBeVisible().withTimeout(10000);
+  await waitFor(older).toBeVisible().withTimeout(10000);
+  await older.tap();
+  const history = element(by.text('Conversations inactive for 90 days appear here. Nothing is deleted.'));
+  await waitFor(history).toBeVisible().withTimeout(10000);
+  await recent.tap();
+  await waitFor(history).not.toExist().withTimeout(10000);
 }
 
 export async function expectAssignedJob(fixture: Fixture = 'standard') {

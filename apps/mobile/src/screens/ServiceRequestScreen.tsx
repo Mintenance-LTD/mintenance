@@ -1,3 +1,6 @@
+import { StackActions } from '@react-navigation/native';
+import { useQueryClient } from '@tanstack/react-query';
+import { queryKeys } from '../lib/queryClient';
 import React, { useRef } from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
@@ -16,6 +19,7 @@ interface Props {
 
 const ServiceRequestScreen: React.FC<Props> = ({ navigation }) => {
   const insets = useSafeAreaInsets();
+  const [choosingCategory, setChoosingCategory] = React.useState(false);
   // Discard-prompt — the form's own state lives inside
   // `useServiceRequestForm`. We need `allowExit()` callable from the
   // form's success path (to bypass the prompt on a posted-OK
@@ -23,12 +27,37 @@ const ServiceRequestScreen: React.FC<Props> = ({ navigation }) => {
   // derived from the form's state — so we forward through a ref to
   // dodge the chicken-and-egg.
   const allowExitRef = useRef<() => void>(() => {});
-  const form = useServiceRequestForm(() => {
+  const queryClient = useQueryClient();
+  const form = useServiceRequestForm((jobId) => {
     allowExitRef.current();
-    navigation.goBack();
+    queryClient.invalidateQueries({ queryKey: queryKeys.jobs.all });
+    queryClient.invalidateQueries({ queryKey: ['property-jobs'] });
+    const { routes, index } = navigation.getState();
+    const previous = routes[index - 1];
+    if (previous?.name === 'QuickJobPost') {
+      navigation.dispatch(
+        StackActions.popTo('QuickJobPost', {
+          ...previous.params,
+          postedId: jobId,
+        })
+      );
+    } else {
+      navigation
+        .getParent()
+        ?.dispatch(
+          StackActions.popTo('Main', {
+            screen: 'JobsTab',
+            params: {
+              screen: 'JobDetails',
+              params: { jobId, justPosted: true },
+            },
+          })
+        );
+    }
   });
 
   const isDirty = !!(
+    form.hasEdits ||
     form.description ||
     form.selectedSubcategory ||
     form.photos.length > 0
@@ -48,11 +77,15 @@ const ServiceRequestScreen: React.FC<Props> = ({ navigation }) => {
     }, 300);
   };
 
-  if (!form.selectedCategory) {
+  if (!form.selectedCategory || choosingCategory) {
     return (
       <CategoryPicker
         onBack={() => navigation.goBack()}
-        onSelect={form.handleCategorySelect}
+        onSelect={(category) => {
+          if (category.id !== form.selectedCategory?.id)
+            form.handleCategorySelect(category);
+          setChoosingCategory(false);
+        }}
         headerPaddingTop={insets.top}
       />
     );
@@ -61,6 +94,8 @@ const ServiceRequestScreen: React.FC<Props> = ({ navigation }) => {
   return (
     <>
       <ServiceForm
+        roomIds={form.roomIds}
+        onRoomChange={form.setRoomIds}
         category={form.selectedCategory}
         selectedSubcategory={form.selectedSubcategory}
         title={form.title}
@@ -72,9 +107,9 @@ const ServiceRequestScreen: React.FC<Props> = ({ navigation }) => {
         selectedProperty={form.selectedProperty}
         properties={form.properties}
         headerPaddingTop={insets.top}
-        onBack={() => form.handleCategorySelect(form.selectedCategory!)}
+        onBack={() => setChoosingCategory(true)}
         onSubcategorySelect={form.handleSubcategorySelect}
-        onPropertySelect={form.setSelectedProperty}
+        onPropertySelect={form.chooseProperty}
         onAddProperty={handleAddProperty}
         onTitleChange={form.setTitle}
         onDescriptionChange={form.setDescription}

@@ -88,11 +88,13 @@ describe('UserService', () => {
         'en-GB',
         {
           hour: '2-digit',
+          timeZone: 'Europe/London',
           minute: '2-digit',
         }
       );
 
       const expectedJob = {
+        startsAt: Date.parse('2024-01-15T08:00:00Z'),
         time: expectedTime,
         client: 'John Doe',
         location: '123 Main St, London',

@@ -30,31 +30,41 @@ import type { JobStats } from './types';
 interface JobsHeroHeaderProps {
   insetTop: number;
   isContractor: boolean;
+  loading?: boolean;
+  failed?: boolean;
   stats: JobStats;
   searchQuery: string;
   onSearchChange: (query: string) => void;
   onAddJob: () => void;
+  sortControl?: React.ReactNode;
 }
 
 export const JobsHeroHeader: React.FC<JobsHeroHeaderProps> = ({
+  loading,
+  failed,
   insetTop,
   isContractor,
   stats,
   searchQuery,
   onSearchChange,
   onAddJob,
+  sortControl,
 }) => {
   const eyebrow = isContractor ? 'Your work' : 'Your projects';
   const title = isContractor ? 'Your jobs' : 'Jobs';
 
   // Subtitle: surface the single most actionable number per role.
-  const subtitle = isContractor
-    ? stats.total > 0
-      ? `${stats.total} ${stats.total === 1 ? 'job' : 'jobs'} · ${stats.activeCount} active`
-      : 'Your assigned and completed work appears here'
-    : stats.total > 0
-      ? `${stats.total} ${stats.total === 1 ? 'job' : 'jobs'} · ${stats.activeCount} active`
-      : 'Post your first job to start receiving bids';
+  const subtitle = failed
+    ? 'Job list unavailable'
+    : loading
+      ? 'Checking your jobs…'
+      : isContractor
+        ? stats.total > 0
+          ? `${stats.total} ${stats.total === 1 ? 'job' : 'jobs'} · ${stats.activeCount} active`
+          : 'Your assigned and completed work appears here'
+        : stats.total > 0
+          ? `${stats.total} ${stats.total === 1 ? 'job' : 'jobs'} · ${stats.activeCount} active`
+          : 'Post your first job to start receiving bids';
 
   return (
     <View style={[styles.container, { paddingTop: insetTop + 8 }]}>
@@ -73,7 +83,9 @@ export const JobsHeroHeader: React.FC<JobsHeroHeaderProps> = ({
             {subtitle}
           </Text>
         </View>
-        {!isContractor && (
+        {isContractor ? (
+          sortControl
+        ) : (
           <TouchableOpacity
             style={styles.addBtn}
             onPress={onAddJob}

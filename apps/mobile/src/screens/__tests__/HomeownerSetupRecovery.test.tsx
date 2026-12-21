@@ -8,9 +8,6 @@ const mockPost = jest.fn();
 jest.mock('../../utils/mobileApiClient', () => ({
   mobileApiClient: { post: (...args: unknown[]) => mockPost(...args) },
 }));
-jest.mock('../../contexts/AuthContext', () => ({
-  useAuth: () => ({ user: { firstName: 'Test', lastName: 'User' } }),
-}));
 jest.mock('react-native-safe-area-context', () => ({
   SafeAreaView: ({ children }: { children: React.ReactNode }) => children,
 }));
@@ -21,6 +18,7 @@ it('retains selections after a failed save and dismisses only after a successful
     .mockResolvedValueOnce({});
   const complete = jest.fn();
   const screen = render(<HomeownerSetupScreen onComplete={complete} />);
+  expect(screen.queryByLabelText('Upload profile photo')).toBeNull();
   fireEvent.press(screen.getByLabelText('Property type: House'));
   fireEvent.press(screen.getByLabelText('Top concern: Plumbing'));
   fireEvent.press(screen.getByLabelText('Finish setup'));

@@ -1,15 +1,4 @@
-/**
- * HomeownerDashboard — Mint Editorial v2 (2026-05-22, from
- * `.design-bundle/.../redesign-v2/mobile-screens.jsx` HomeHO).
- *
- * Quiet editorial layout — caption greeting, serif headline,
- * Quick Post trade grid, then the established sub-component stack
- * (BidsReceived, FinishSetup, Appointments, LandlordPayer, HomeHealth,
- * Referral, RecentJobs). Replaces the heavy gradient hero + bento
- * stat cards with a slim flat header so the dashboard reads as
- * "home, taken care of" rather than "look at my numbers".
- */
-
+import { StreetScene } from '../../components/shared/StreetScene';
 import { PropertyViewSwitcher } from '../../components/properties/PropertyViewSwitcher';
 import { isActiveJob } from '../../utils/jobActivity';
 import React, { useState } from 'react';
@@ -51,7 +40,7 @@ import { PushPermissionRecoveryBanner } from '../../components/onboarding/PushPe
 
 // Metro resolves bundled image assets through a static require.
 
-const appIcon = require('../../../assets/icon.png');
+const appIcon = require('../../../assets/logo-mark.png');
 
 export const HomeownerDashboard: React.FC = () => {
   const { user, signOut } = useAuth();
@@ -60,6 +49,7 @@ export const HomeownerDashboard: React.FC = () => {
   const queryClient = useQueryClient();
   const insets = useSafeAreaInsets();
   const { width, fontScale } = useWindowDimensions();
+  const compact = width / fontScale < 350;
   const stackTiles = width / fontScale < 310;
   const [showProfileMenu, setShowProfileMenu] = useState(false);
   const [showExtras, setShowExtras] = useState(false);
@@ -209,11 +199,11 @@ export const HomeownerDashboard: React.FC = () => {
   const activeJobsCount = homeownerJobs.filter(isActiveJob).length;
 
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, { paddingTop: insets.top }]}>
       <StatusBar
         translucent
         backgroundColor='transparent'
-        barStyle='light-content'
+        barStyle='dark-content'
       />
 
       <DashboardProfileMenu
@@ -239,15 +229,21 @@ export const HomeownerDashboard: React.FC = () => {
             (mobile-screens.jsx HomeHO) drops the heavy brand
             gradient in favour of a quiet, paper-feeling header so
             the editorial greeting carries the screen. */}
-        <View style={[styles.topBar, { paddingTop: insets.top + 8 }]}>
+        <View style={[styles.topBar, { paddingTop: 8 }]}>
           <TouchableOpacity
-            style={styles.brandButton}
+            style={[styles.brandButton, { flexShrink: 1 }]}
             onPress={() => goToTab(navigation, 'HomeTab')}
             accessibilityRole='button'
             accessibilityLabel='Mintenance home'
           >
             <Image source={appIcon} style={styles.brandIcon} />
-            <Text style={styles.brandText}>Mintenance</Text>
+            <Text
+              style={styles.brandText}
+              numberOfLines={1}
+              adjustsFontSizeToFit
+            >
+              Mintenance
+            </Text>
           </TouchableOpacity>
 
           <View style={styles.rightActions}>
@@ -288,67 +284,72 @@ export const HomeownerDashboard: React.FC = () => {
         </View>
 
         {jobsError && <DashboardRetry section='jobs' onRetry={refetchJobs} />}
-        <PropertyViewSwitcher showPropertyManagerQuotes />
-
-        {/* Editorial greeting — caption + serif headline + subtitle */}
-        <FadeIn duration={400}>
+        <FadeIn duration={280}>
           <View style={styles.greetingBlock}>
-            <Text style={styles.greetingCaption}>
-              {greeting}, {userName}
-            </Text>
-            <Text
-              testID='dashboard-heading'
-              style={[
-                styles.greetingTitle,
-                width < 370 && { fontSize: 25, lineHeight: 30 },
-              ]}
-              accessibilityRole='header'
+            <View
+              style={[styles.street, compact && styles.streetSmall]}
+              pointerEvents='none'
             >
-              Home, taken care of.
-            </Text>
-            <Text style={styles.greetingSubtitle}>
-              {jobsLoading
-                ? 'Loading your projects…'
-                : activeJobsCount > 0
-                  ? `You have ${activeJobsCount} active project${
-                      activeJobsCount !== 1 ? 's' : ''
-                    }.`
-                  : 'Ready to get something fixed?'}
-            </Text>
-
-            <View style={[styles.urgentActions, stackTiles && styles.stacked]}>
-              <TouchableOpacity
-                style={styles.emergencyPill}
-                onPress={() =>
-                  navigation.navigate('Modal', { screen: 'EmergencyJob' })
-                }
-                accessibilityRole='button'
-                accessibilityLabel='Post an emergency job'
-              >
-                <Ionicons
-                  name='alert-circle-outline'
-                  size={19}
-                  color={me.errFg}
-                />
-                <Text style={styles.emergencyPillText}>Urgent repair</Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                style={styles.aiCheckPill}
-                onPress={() =>
-                  navigation.navigate('Modal', { screen: 'AIAssessment' })
-                }
-                accessibilityRole='button'
-                accessibilityLabel='Run an AI damage check from a photo'
-              >
-                <Ionicons name='camera-outline' size={19} color={me.brand2} />
-                <Text style={styles.aiCheckPillText}>AI photo check</Text>
-              </TouchableOpacity>
+              <StreetScene />
             </View>
+            <View style={{ width: compact ? '70%' : '60%' }}>
+              <Text style={styles.greetingCaption}>
+                {greeting}, {userName}
+              </Text>
+              <Text
+                testID='dashboard-heading'
+                style={[
+                  styles.greetingTitle,
+                  width < 370 && { fontSize: 25, lineHeight: 30 },
+                ]}
+                accessibilityRole='header'
+              >
+                Home, taken care of.
+              </Text>
+              <Text style={styles.greetingSubtitle}>
+                {jobsLoading
+                  ? 'Loading your projects…'
+                  : activeJobsCount > 0
+                    ? `You have ${activeJobsCount} active project${
+                        activeJobsCount !== 1 ? 's' : ''
+                      }.`
+                    : 'Ready to get something fixed?'}
+              </Text>
+            </View>
+          </View>
+          <View style={[styles.fastRow, stackTiles && styles.stacked]}>
+            <TouchableOpacity
+              style={styles.emergencyPill}
+              onPress={() =>
+                navigation.navigate('Modal', { screen: 'EmergencyJob' })
+              }
+              accessibilityRole='button'
+              accessibilityLabel='Post an emergency job'
+              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+            >
+              <Ionicons name='warning-outline' size={19} color={me.errFg} />
+              <Text style={styles.emergencyPillText}>Emergency job</Text>
+            </TouchableOpacity>
+
+            {/* AI damage check — entry point for the single-photo Mint AI
+                assessment modal. The screen existed since the Mint AI v2
+                rollout but had no navigation path (2026-06-11 audit P1). */}
+            <TouchableOpacity
+              style={styles.aiCheckPill}
+              onPress={() =>
+                navigation.navigate('Modal', { screen: 'AIAssessment' })
+              }
+              accessibilityRole='button'
+              accessibilityLabel='Run an AI damage check from a photo'
+              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+            >
+              <Ionicons name='scan-outline' size={19} color={me.brand} />
+              <Text style={styles.aiCheckPillText}>AI photo check</Text>
+            </TouchableOpacity>
           </View>
         </FadeIn>
 
-        {/* Quick Post — 2×2 trade grid (spec: HomeHO). Each tile
+        {/* Quick post. Each tile
             opens the Post Job flow with the category preselected. */}
         <SlideIn direction='up' distance={16} duration={400} delay={100}>
           <View style={styles.quickPostSection}>
@@ -356,27 +357,49 @@ export const HomeownerDashboard: React.FC = () => {
             <View style={styles.quickPostGrid}>
               {(
                 [
-                  { id: 'plumbing', icon: 'water-outline', label: 'Plumbing' },
+                  {
+                    id: 'plumbing',
+                    bg: '#E1F0FF',
+                    color: '#2063AB',
+                    icon: 'water-outline',
+                    label: 'Plumbing',
+                  },
                   {
                     id: 'electrical',
+                    bg: me.warnBg,
+                    color: me.warnFg,
                     icon: 'flash-outline',
                     label: 'Electrical',
                   },
                   {
                     id: 'painting',
+                    bg: '#EFE6FC',
+                    color: '#7143AD',
                     icon: 'color-palette-outline',
                     label: 'Painting',
                   },
-                  { id: 'gardening', icon: 'leaf-outline', label: 'Garden' },
+                  {
+                    id: 'gardening',
+                    bg: me.brandSoft,
+                    color: me.brand2,
+                    icon: 'leaf-outline',
+                    label: 'Garden',
+                  },
                 ] as {
                   id: string;
+                  bg: string;
+                  color: string;
                   icon: keyof typeof Ionicons.glyphMap;
                   label: string;
                 }[]
               ).map((trade) => (
                 <TouchableOpacity
                   key={trade.id}
-                  style={[styles.quickPostTile, stackTiles && styles.wideTile]}
+                  style={[
+                    styles.quickPostTile,
+                    compact && styles.compactTile,
+                    stackTiles && styles.wideTile,
+                  ]}
                   onPress={() =>
                     navigation.navigate('JobsTab', {
                       screen: 'JobPosting',
@@ -387,8 +410,13 @@ export const HomeownerDashboard: React.FC = () => {
                   accessibilityLabel={`Post ${trade.id === 'electrical' ? 'an' : 'a'} ${trade.label.toLowerCase()} job`}
                   activeOpacity={0.85}
                 >
-                  <View style={styles.quickPostIconWrap}>
-                    <Ionicons name={trade.icon} size={21} color={me.brand2} />
+                  <View
+                    style={[
+                      styles.quickPostIconWrap,
+                      { backgroundColor: trade.bg },
+                    ]}
+                  >
+                    <Ionicons name={trade.icon} size={23} color={trade.color} />
                   </View>
                   <Text style={styles.quickPostLabel}>{trade.label}</Text>
                 </TouchableOpacity>
@@ -397,6 +425,7 @@ export const HomeownerDashboard: React.FC = () => {
           </View>
         </SlideIn>
 
+        <PropertyViewSwitcher showPropertyManagerQuotes />
         <View style={styles.mainContent}>
           {bidsError && <DashboardRetry section='bids' onRetry={refetchBids} />}
           <FadeIn duration={400} delay={400}>
@@ -458,7 +487,7 @@ export const HomeownerDashboard: React.FC = () => {
               onJobPress={(jobId) =>
                 navigation.navigate('JobsTab', {
                   screen: 'JobDetails',
-                  params: { jobId },
+                  params: { jobId, returnToTab: 'HomeTab' },
                 })
               }
             />
