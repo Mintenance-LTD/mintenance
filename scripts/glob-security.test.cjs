@@ -11,9 +11,9 @@ test('lockfile excludes vulnerable modern glob and minimatch copies', () => {
   for (const [name, pkg] of Object.entries(packages)) {
     const major = Number(pkg.version?.split('.')[0]);
     if (name.endsWith('/glob') && major >= 9)
-      assert.equal(pkg.version, '14.0.3', name);
+      assert.equal(pkg.version, '14.0.6', name);
     if (name.endsWith('/minimatch') && major >= 9)
-      assert.equal(pkg.version, '11.0.8', name);
+      assert.equal(pkg.version, '11.0.10', name);
   }
 });
 
@@ -80,7 +80,7 @@ for (const consumer of [
       require.resolve(`${consumer}/package.json`)
     );
     const glob = consumerRequire('glob');
-    assert.equal(consumerRequire('glob/package.json').version, '14.0.3');
+    assert.equal(consumerRequire('glob/package.json').version, '14.0.6');
     assert.ok(
       glob
         .globSync('package.json', { cwd: path.resolve(__dirname, '..') })

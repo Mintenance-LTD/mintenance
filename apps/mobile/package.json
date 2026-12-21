@@ -39,7 +39,6 @@
     "align:rn": "node ../../scripts/apply-security-patches.cjs && expo install react-native",
     "align:deps": "node ../../scripts/apply-security-patches.cjs && expo install react-native react-native-reanimated react-native-screens react-native-safe-area-context",
     "validate:env": "node ../../scripts/apply-security-patches.cjs && node ../../scripts/validate-credentials.js",
-    "setup:eas-env": "node set-eas-env.js",
     "analyze": "node ../../scripts/apply-security-patches.cjs && npx expo export --platform android --output-dir ./dist && du -sh ./dist",
     "analyze:ios": "node ../../scripts/apply-security-patches.cjs && npx expo export --platform ios --output-dir ./dist && du -sh ./dist",
     "export:mobile": "node ../../scripts/apply-security-patches.cjs && expo export --platform android --output-dir ./.expo/phase2-export",
@@ -144,6 +143,6 @@
   "overrides": {
     "react-native": "0.81.5",
     "react": "19.1.0",
-    "minimatch": "11.0.8"
+    "minimatch": "11.0.10"
   }
 }

@@ -81,3 +81,45 @@ test('Metro patch release reads image assets without the vulnerable image-size p
     false
   );
 });
+
+test('app and release CLI both resolve the reviewed plist parser', () => {
+  for (const file of ['../package-lock.json', '../tools/eas-cli/package-lock.json']) {
+    const packages = require(file).packages;
+    const parsers = Object.keys(packages).filter((key) => key.endsWith('node_modules/plist'));
+    assert.ok(parsers.length, file);
+    for (const key of parsers) assert.equal(packages[key].version, '5.0.1', key);
+  }
+});
+
+test('Xcode tooling can round-trip a notification-enabled Info.plist', () => {
+  const xcodeRequire = createRequire(require.resolve('xcode'));
+  const plist = xcodeRequire('simple-plist');
+  const fixture = {
+    CFBundleDisplayName: 'Ménage & Co',
+    UIBackgroundModes: ['remote-notification'],
+    Feature: { enabled: true, count: 5 },
+  };
+  const parsed = plist.parse(plist.stringify(fixture));
+  assert.deepEqual(JSON.parse(JSON.stringify(parsed)), fixture);
+});
+
+test('the installed DOM implementation can parse and serialise HTML', () => {
+  const { JSDOM } = require('jsdom');
+  const dom = new JSDOM('<p>Owner &amp; contractor</p>');
+  try {
+    assert.equal(dom.window.document.querySelector('p').textContent, 'Owner & contractor');
+    assert.match(dom.serialize(), /Owner &amp; contractor/);
+  } finally {
+    dom.window.close();
+  }
+});
+
+test('Detox reads JSON lines with the patched Node stream parser', async () => {
+  const mobileRequire = createRequire(require.resolve('../apps/mobile/package.json'));
+  const Parser = mobileRequire('detox/src/logger/utils/streams/DetoxJSONLParser');
+  const { readable, writable } = new Parser({ debug() {} }).createTransformer();
+  const records = [];
+  writable.end('{"event":"open"}\n{"event":"close"}\n');
+  for await (const record of readable) records.push(record.value.event);
+  assert.deepEqual(records, ['open', 'close']);
+});
