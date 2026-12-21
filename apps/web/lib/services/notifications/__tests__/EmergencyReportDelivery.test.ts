@@ -108,6 +108,39 @@ it('keeps failed delivery retryable without recording acknowledgment or duplicat
   expect(state.tables.notifications).toHaveLength(1);
   expect(state.tables.emergency_report_incidents[0].acknowledged_at).toBeNull();
 });
+
+it.each(['pending', 'failed_push'])(
+  'respects quiet hours for %s work windows',
+  async (status) => {
+    const row = state.tables.notification_queue[0];
+    Object.assign(row, {
+      notification_type: 'job_scheduled',
+      metadata: { jobId: 'job' },
+      status,
+    });
+    await processQueue();
+    expect(row).toMatchObject({
+      scheduled_for: '2026-11-24T07:00:00.000Z',
+      retry_count: 0,
+      status,
+    });
+    expect(state.push).not.toHaveBeenCalled();
+    vi.setSystemTime(new Date('2026-11-24T07:01:00Z'));
+    await processQueue();
+    expect(state.push).toHaveBeenCalledOnce();
+    expect(row.status).toBe('sent');
+  }
+);
+
+it('does not defer a time-critical retry in quiet hours', async () => {
+  Object.assign(state.tables.notification_queue[0], {
+    notification_type: 'contractor_en_route',
+    metadata: { jobId: 'job' },
+    status: 'failed_push',
+  });
+  await processQueue();
+  expect(state.push).toHaveBeenCalledOnce();
+});
 it('retains the alert after an in-app persistence failure', async () => {
   state.failTable = 'notifications';
   expect(await processQueue()).toMatchObject({ queuedErrors: 1 });

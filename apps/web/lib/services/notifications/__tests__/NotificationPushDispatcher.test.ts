@@ -10,7 +10,13 @@ vi.mock('@mintenance/shared', () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: state.logError },
 }));
 vi.mock('../../agents/NotificationAgent', () => ({
-  NotificationAgent: { getNotificationPriority: () => 'normal' },
+  NotificationAgent: {
+    getNotificationPriority: () => 'normal',
+    shouldSendImmediately: async () => ({ immediate: true }),
+  },
+}));
+vi.mock('@/lib/api/with-api-handler', () => ({
+  withApiHandler: (_options: unknown, handler: unknown) => handler,
 }));
 vi.mock('../NotificationPreferenceResolver', () => ({
   loadPreferences: async () => ({
@@ -18,6 +24,8 @@ vi.mock('../NotificationPreferenceResolver', () => ({
     in_app_enabled: true,
   }),
   isTypeDisabled: () => false,
+  nextQuietHoursEndUTC: () => null,
+  isAlwaysOnType: () => false,
 }));
 vi.mock('@/lib/api/supabaseServer', async () => {
   const { notificationDatabase } =
@@ -29,6 +37,7 @@ import { sendPushToDevice } from '../NotificationPushDispatcher';
 import { NotificationProcessorService } from '../NotificationProcessorService';
 import { processPushReceipts, pushTokenHash } from '../PushReceiptService';
 import { reconcilePushAttempts } from '../PushAttemptService';
+import { POST as requestLocation } from '@/app/api/jobs/[id]/request-location/route';
 
 const params = {
   userId: 'owner',
@@ -37,6 +46,8 @@ const params = {
   notificationType: 'job_update',
   notificationId: 'notification',
 };
+const tokenA = 'ExponentPushToken[token-a]';
+const tokenB = 'ExpoPushToken[token-b]';
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -45,9 +56,18 @@ beforeEach(() => {
   state.pushEnabled = true;
   state.tables = {
     user_push_tokens: [
-      { id: 'device-a', user_id: 'owner', push_token: 'token-a' },
-      { id: 'device-b', user_id: 'owner', push_token: 'token-b' },
-      { id: 'other-device', user_id: 'other', push_token: 'other-token' },
+      {
+        id: 'device-a',
+        user_id: 'owner',
+        push_token: tokenA,
+        platform: 'android',
+      },
+      { id: 'device-b', user_id: 'owner', push_token: tokenB, platform: 'ios' },
+      {
+        id: 'other-device',
+        user_id: 'other',
+        push_token: 'ExpoPushToken[other]',
+      },
     ],
     notifications: [
       { id: 'notification', user_id: 'owner', read: false, push_sent: false },
@@ -57,11 +77,127 @@ beforeEach(() => {
     push_dispatch_attempts: [],
   };
 });
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+});
 
 function response(data: unknown) {
   return { ok: true, json: async () => ({ data }) };
 }
+
+it('dispatches a homeowner location request to the assigned contractor only', async () => {
+  state.tables.jobs = [
+    {
+      id: 'job',
+      title: 'Garden',
+      homeowner_id: 'owner',
+      contractor_id: 'other',
+      status: 'assigned',
+    },
+  ];
+  state.tables.user_push_tokens[2].platform = 'android';
+  state.fetch.mockResolvedValue(response([{ status: 'ok', id: 'request' }]));
+  const result = await requestLocation(
+    new Request('http://localhost/api/jobs/job/request-location', {
+      method: 'POST',
+    }) as never,
+    { user: { id: 'owner' }, params: { id: 'job' } } as never
+  );
+  expect(result.status).toBe(200);
+  expect(state.fetch).toHaveBeenCalledOnce();
+  expect(JSON.parse(state.fetch.mock.calls[0][1].body)).toEqual([
+    expect.objectContaining({
+      to: 'ExpoPushToken[other]',
+      channelId: 'job-updates',
+      data: expect.objectContaining({
+        type: 'location_sharing_request',
+        recipientUserId: 'other',
+        jobId: 'job',
+      }),
+    }),
+  ]);
+});
+
+it.each([
+  ['message_received', 'messages'],
+  ['bid_received', 'bid-notifications'],
+  ['bid_accepted', 'bid-notifications'],
+  ['payment_received', 'payments'],
+  ['contractor_en_route', 'job-updates'],
+  ['job_nearby', 'job-updates'],
+  ['appointment_scheduled', 'meeting-reminders'],
+  ['something_else', 'default'],
+])(
+  'uses the installed Android channel for %s and leaves iOS alone',
+  async (type, channelId) => {
+    state.fetch.mockResolvedValue(
+      response([
+        { status: 'ok', id: 'a' },
+        { status: 'ok', id: 'b' },
+      ])
+    );
+    await sendPushToDevice({
+      ...params,
+      notificationType: type,
+      data: { recipientUserId: 'untrusted' },
+    });
+    const [android, ios] = JSON.parse(state.fetch.mock.calls[0][1].body);
+    expect(android).toMatchObject({ to: tokenA, channelId, badge: 1 });
+    expect(android.data.recipientUserId).toBe(params.userId);
+    expect(ios).not.toHaveProperty('channelId');
+  }
+);
+
+it('isolates invalid and inactive registrations from healthy devices', async () => {
+  state.tables.user_push_tokens[0].is_active = false;
+  state.tables.user_push_tokens.push({
+    id: 'legacy',
+    user_id: 'owner',
+    push_token: 'native-token',
+  });
+  state.fetch.mockResolvedValue(response([{ status: 'ok', id: 'b' }]));
+  expect((await sendPushToDevice(params)).sent).toBe(true);
+  expect(JSON.parse(state.fetch.mock.calls[0][1].body)).toEqual([
+    expect.objectContaining({ to: tokenB }),
+  ]);
+});
+
+it('uses Expo credentials for both send and receipt lookup without storing them', async () => {
+  vi.stubEnv('EXPO_PUSH_ACCESS_TOKEN', 'test-secret');
+  state.fetch.mockResolvedValueOnce(
+    response([
+      { status: 'ok', id: 'a' },
+      { status: 'ok', id: 'b' },
+    ])
+  );
+  await sendPushToDevice(params);
+  state.tables.push_delivery_receipts.push(pendingReceipt());
+  state.fetch.mockResolvedValueOnce(
+    response({ 'receipt-a': { status: 'ok' } })
+  );
+  await processPushReceipts();
+  expect(state.fetch).toHaveBeenCalledTimes(2);
+  for (const [, options] of state.fetch.mock.calls) {
+    expect(options.headers.Authorization).toBe('Bearer test-secret');
+    expect(options.body).not.toContain('test-secret');
+  }
+  expect(JSON.stringify(state.tables)).not.toContain('test-secret');
+});
+
+it('omits authorization when Expo push security is not configured', async () => {
+  vi.stubEnv('EXPO_PUSH_ACCESS_TOKEN', '');
+  state.fetch.mockResolvedValue(
+    response([
+      { status: 'ok', id: 'a' },
+      { status: 'ok', id: 'b' },
+    ])
+  );
+  await sendPushToDevice(params);
+  expect(state.fetch.mock.calls[0][1].headers).not.toHaveProperty(
+    'Authorization'
+  );
+});
 
 it('does not equate HTTP 200 with acceptance; retries only the rejected device', async () => {
   state.fetch.mockResolvedValueOnce(
@@ -91,7 +227,7 @@ it('does not equate HTTP 200 with acceptance; retries only the rejected device',
     JSON.parse(state.fetch.mock.calls[1][1].body).map(
       (message: { to: string }) => message.to
     )
-  ).toEqual(['token-b']);
+  ).toEqual([tokenB]);
   expect(state.tables.notifications[0]).toMatchObject({ push_sent: true });
   expect(state.tables.notifications[0]).not.toHaveProperty('delivered_at');
   expect(state.tables.notification_queue).toHaveLength(1);
@@ -139,7 +275,7 @@ it('batches no more than 100 devices and preserves earlier acceptance after a la
   state.tables.user_push_tokens = Array.from({ length: 101 }, (_, index) => ({
     id: `device-${index}`,
     user_id: 'owner',
-    push_token: `token-${index}`,
+    push_token: `ExpoPushToken[token-${index}]`,
   }));
   state.fetch.mockResolvedValueOnce(
     response(
@@ -238,6 +374,11 @@ it('persists partial device acceptance on the same queue row and strips internal
   await NotificationProcessorService.processQueuedNotifications();
   const queued = state.tables.notification_queue[0];
   expect(queued.status).toBe('failed_push');
+  const [android] = JSON.parse(state.fetch.mock.calls[0][1].body);
+  expect(android).toMatchObject({
+    channelId: 'job-updates',
+    data: { recipientUserId: 'owner', type: 'job_update' },
+  });
   expect(queued.retry_count).toBe(1);
   expect(queued.metadata).toMatchObject({
     push_accepted_device_ids: ['device-a'],
@@ -246,7 +387,7 @@ it('persists partial device acceptance on the same queue row and strips internal
   state.fetch.mockResolvedValueOnce(response([{ status: 'ok', id: 'b' }]));
   await NotificationProcessorService.processQueuedNotifications();
   const [message] = JSON.parse(state.fetch.mock.calls[1][1].body);
-  expect(message.to).toBe('token-b');
+  expect(message.to).toBe(tokenB);
   expect(message.data).not.toHaveProperty('push_accepted_device_ids');
   expect(message.data).not.toHaveProperty('original_notification_id');
   expect(state.tables.notification_queue).toHaveLength(1);
@@ -266,7 +407,7 @@ function pendingReceipt(id = 'receipt-a', ageHours = 1) {
     id,
     user_id: 'owner',
     device_id: 'device-a',
-    token_hash: pushTokenHash('token-a'),
+    token_hash: pushTokenHash(tokenA),
     status: 'pending',
     created_at: new Date(Date.now() - ageHours * 3600000).toISOString(),
     next_check_at: new Date(Date.now() - 1000).toISOString(),
@@ -285,7 +426,7 @@ it('journals accepted tickets without retaining raw device tokens', async () => 
   expect(state.tables.push_delivery_receipts[0]).toMatchObject({
     id: 'a',
     user_id: 'owner',
-    token_hash: pushTokenHash('token-a'),
+    token_hash: pushTokenHash(tokenA),
   });
   expect(JSON.stringify(state.tables.push_delivery_receipts)).not.toContain(
     'token-a'

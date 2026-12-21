@@ -19,7 +19,7 @@
  *       ↓ NotificationAgent.shouldSendImmediately() — timing
  *       ↓ isInQuietHours() — defer if quiet
  *       ↓ in-app insert (if prefs.in_app_enabled)
- *       ↓ sendPushToDevice() (if prefs.push_enabled)  — fire-and-forget
+ *       ↓ await sendPushToDevice() (if prefs.push_enabled)
  */
 
 import { serverSupabase } from '@/lib/api/supabaseServer';
@@ -147,6 +147,12 @@ export class NotificationService {
         return null;
       }
 
+      // Payment confirmations and "on the way" alerts are time-critical.
+      // Respect the chosen channels but skip all timing-based deferrals.
+      if (isAlwaysOnType(params.type)) {
+        return await this.fireImmediately(params, prefs);
+      }
+
       const sendDecision = await NotificationAgent.shouldSendImmediately(
         params.userId,
         params.type,
@@ -169,11 +175,7 @@ export class NotificationService {
       // that is LATER than whatever the quiet-hours/engagement logic
       // picked. Never applies to always-on types and never turns a
       // deferral back into an immediate send.
-      if (
-        params.deferUntil &&
-        params.deferUntil.getTime() > Date.now() &&
-        !isAlwaysOnType(params.type)
-      ) {
+      if (params.deferUntil && params.deferUntil.getTime() > Date.now()) {
         if (immediate || !scheduledFor || params.deferUntil > scheduledFor) {
           immediate = false;
           scheduledFor = params.deferUntil;

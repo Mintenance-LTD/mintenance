@@ -171,6 +171,7 @@ export async function sendBidAcceptedNotificationsAndEmail(params: {
       message: `Sign the contract, then the homeowner pays into escrow. You can start the moment the funds land.`,
       type: 'bid_accepted',
       actionUrl: `/contractor/jobs/${jobId}`,
+      metadata: { jobId, bidId },
     });
 
     if (!notificationId) {
@@ -253,6 +254,7 @@ export async function sendBidAcceptedNotificationsAndEmail(params: {
       message: `You accepted a bid of £${bidAmount.toLocaleString()} for "${jobTitle || 'your job'}". A contract has been created - review and sign it to proceed.`,
       type: 'bid_accepted',
       actionUrl: `/jobs/${jobId}`,
+      metadata: { jobId, bidId },
     });
   } catch (err) {
     logger.error(

@@ -16,6 +16,7 @@ import { logger } from '@mintenance/shared';
 import { NotificationAgent } from '../agents/NotificationAgent';
 import { recordPushReceipt } from './PushReceiptService';
 import { beginPushAttempt, finishPushAttempt } from './PushAttemptService';
+import { androidChannel, expoPushHeaders, isExpoPushToken } from './expoPush';
 
 const EXPO_PUSH_URL = 'https://exp.host/--/api/v2/push/send';
 
@@ -116,12 +117,15 @@ export async function sendPushToDevice(
   try {
     const { data: registeredTokens, error: tokenError } = await serverSupabase
       .from('user_push_tokens')
-      .select('id, push_token')
+      .select('id, push_token, is_active, platform')
       .eq('user_id', params.userId);
 
     if (tokenError) throw new Error('push_token_lookup_failed');
     const tokens = (registeredTokens ?? []).filter(
-      (token: { id: string }) => !acceptedDeviceIds.has(token.id)
+      (token) =>
+        token.is_active !== false &&
+        isExpoPushToken(token.push_token) &&
+        !acceptedDeviceIds.has(token.id)
     );
 
     if (tokens.length === 0) {
@@ -144,13 +148,19 @@ export async function sendPushToDevice(
         break;
       }
       const batch = tokens.slice(offset, offset + 100);
-      const messages = batch.map((t: { push_token: string }) => ({
+      const messages = batch.map((t) => ({
         to: t.push_token,
         title: params.title,
         body: params.body,
         sound: 'default',
-        data: params.data || {},
-        channelId: 'default',
+        // A queued notification may be tapped after an account switch.
+        // Only the server's delivery target can identify its recipient.
+        data: { ...params.data, recipientUserId: params.userId },
+        ...(t.platform === 'android' && {
+          channelId: androidChannel(
+            params.notificationType ?? params.data?.type
+          ),
+        }),
         ...(typeof unreadCount === 'number' ? { badge: unreadCount } : {}),
       }));
 
@@ -162,11 +172,7 @@ export async function sendPushToDevice(
       let needsReview = false;
       const response = await fetch(EXPO_PUSH_URL, {
         method: 'POST',
-        headers: {
-          Accept: 'application/json',
-          'Accept-encoding': 'gzip, deflate',
-          'Content-Type': 'application/json',
-        },
+        headers: expoPushHeaders(),
         body: JSON.stringify(messages),
         signal: AbortSignal.timeout(Math.min(10_000, remainingMs)),
       });

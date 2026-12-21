@@ -22,6 +22,7 @@ import { logger } from '../../utils/logger';
 import {
   queryClient,
   queryKeys,
+  clearQueryCache,
   persistQueryClient,
   restoreQueryClient,
 } from '../queryClient';
@@ -377,6 +378,19 @@ describe('persistQueryClient', () => {
       ['dispute-record', 'actor', 'escrow'],
       ['tax'],
       ['financial'],
+      queryKeys.jobs.bids('job-1'),
+      queryKeys.jobs.details('job-1'),
+      queryKeys.jobs.list('homeowner:user-1'),
+      queryKeys.jobs.list('contractor:user-2'),
+      ['jobs', 'list', 'contractor-actions', 'user-2'],
+      ['contractor', 'my-bid', 'job-1'],
+      ['contractor-payment', 'user-2', 'escrow'],
+      ['homeownerBids', 'user-1'],
+      ['homeowner-documents', 'user-1'],
+      ['tenants', 'user-1', 'property-1'],
+      ['properties', 'user-1'],
+      ['issue-conversation', 'user-1', 'issue-1'],
+      ['future-private-resource', 'user-1'],
     ];
     sensitiveKeys.forEach((k, i) => queryClient.setQueryData(k, { idx: i }));
 
@@ -391,7 +405,7 @@ describe('persistQueryClient', () => {
     const nowSpy = jest.spyOn(Date, 'now').mockReturnValue(1_000_000_000_000);
     // Stale: set updatedAt far in the past
     queryClient.setQueryData(
-      ['jobs', 'old'],
+      ['contractors', 'list', 'old'],
       { v: 1 },
       {
         updatedAt: 1_000_000_000_000 - 25 * 60 * 60 * 1000,
@@ -399,7 +413,7 @@ describe('persistQueryClient', () => {
     );
     // Fresh
     queryClient.setQueryData(
-      ['jobs', 'new'],
+      ['contractors', 'list', 'new'],
       { v: 2 },
       {
         updatedAt: 1_000_000_000_000 - 1000,
@@ -410,26 +424,26 @@ describe('persistQueryClient', () => {
 
     const payload = JSON.parse(mockedSetItem.mock.calls[0][1]);
     const keys = Object.keys(payload);
-    expect(keys).toContain('["jobs","new"]');
-    expect(keys).not.toContain('["jobs","old"]');
+    expect(keys).toContain('["contractors","list","new"]');
+    expect(keys).not.toContain('["contractors","list","old"]');
     nowSpy.mockRestore();
   });
 
   it('skips queries without data even if status success', async () => {
     // A query in pending state (no data) should not be persisted
-    queryClient.setQueryData(['jobs', 'present'], { v: 1 });
+    queryClient.setQueryData(['jobs', 'list', 'available'], { v: 1 });
     // Force an entry with success status but no data by ensuring only the
     // populated one persists.
     await persistQueryClient();
     const payload = JSON.parse(mockedSetItem.mock.calls[0][1]);
-    expect(Object.keys(payload)).toContain('["jobs","present"]');
+    expect(Object.keys(payload)).toContain('["jobs","list","available"]');
   });
 
   it('caps persisted entries at 500', async () => {
     const nowSpy = jest.spyOn(Date, 'now').mockReturnValue(2_000_000_000_000);
     for (let i = 0; i < 600; i++) {
       queryClient.setQueryData(
-        ['jobs', 'detail', `j${i}`],
+        ['contractors', 'list', `j${i}`],
         { i },
         {
           updatedAt: 2_000_000_000_000 - i, // newer ones first
@@ -444,7 +458,7 @@ describe('persistQueryClient', () => {
 
   it('logs and swallows AsyncStorage write errors', async () => {
     mockedSetItem.mockRejectedValueOnce(new Error('disk full'));
-    queryClient.setQueryData(['jobs', 'x'], { v: 1 });
+    queryClient.setQueryData(['contractors', 'list', 'x'], { v: 1 });
     await expect(persistQueryClient()).resolves.toBeUndefined();
     expect(logger.error).toHaveBeenCalledWith(
       'Failed to persist query cache:',
@@ -457,6 +471,21 @@ describe('persistQueryClient', () => {
 // restoreQueryClient
 // ---------------------------------------------------------------------------
 describe('restoreQueryClient', () => {
+  it('clears the disk and memory cache and cancels pending restores at logout', async () => {
+    const key = queryKeys.jobs.list('available');
+    queryClient.setQueryData(queryKeys.jobs.details('j1'), { private: true });
+    mockedGetItem.mockResolvedValueOnce(
+      JSON.stringify({
+        [JSON.stringify(key)]: { data: [1], dataUpdatedAt: Date.now() },
+      })
+    );
+    const pending = restoreQueryClient();
+    await clearQueryCache();
+    await pending;
+    expect(AsyncStorage.removeItem).toHaveBeenCalledWith('QUERY_CACHE');
+    expect(queryClient.getQueryCache().getAll()).toHaveLength(0);
+  });
+
   it('does not restore sensitive records left by an older app version', async () => {
     const dataUpdatedAt = Date.now();
     mockedGetItem.mockResolvedValueOnce(
@@ -469,6 +498,15 @@ describe('restoreQueryClient', () => {
           data: { body: 'private message' },
           dataUpdatedAt,
         },
+        '["jobs","bids","job-1"]': { data: [{ bid: 1 }], dataUpdatedAt },
+        '["contractor","my-bid","job-1"]': {
+          data: { amount: 1 },
+          dataUpdatedAt,
+        },
+        '["jobs","detail","job-1"]': {
+          data: { location: 'private' },
+          dataUpdatedAt,
+        },
         '["jobs","list","all"]': { data: { jobs: [] }, dataUpdatedAt },
       })
     );
@@ -477,6 +515,16 @@ describe('restoreQueryClient', () => {
       queryClient.getQueryData(['dispute-record', 'actor', 'escrow'])
     ).toBeUndefined();
     expect(queryClient.getQueryData(['messages', 'thread'])).toBeUndefined();
+    expect(
+      queryClient.getQueryData(queryKeys.jobs.bids('job-1'))
+    ).toBeUndefined();
+    expect(
+      queryClient.getQueryData(['contractor', 'my-bid', 'job-1'])
+    ).toBeUndefined();
+    expect(
+      queryClient.getQueryData(queryKeys.jobs.details('job-1'))
+    ).toBeUndefined();
+    expect(AsyncStorage.removeItem).toHaveBeenCalledWith('QUERY_CACHE');
     expect(queryClient.getQueryData(['jobs', 'list', 'all'])).toEqual({
       jobs: [],
     });
@@ -504,29 +552,43 @@ describe('restoreQueryClient', () => {
     const now = Date.now();
     mockedGetItem.mockResolvedValueOnce(
       JSON.stringify({
-        '["jobs","stale"]': {
+        '["contractors","list","stale"]': {
           data: { v: 1 },
           dataUpdatedAt: now - 25 * 60 * 60 * 1000,
         },
-        '["jobs","fresh"]': { data: { v: 2 }, dataUpdatedAt: now },
+        '["contractors","list","fresh"]': {
+          data: { v: 2 },
+          dataUpdatedAt: now,
+        },
       })
     );
     await restoreQueryClient();
-    expect(queryClient.getQueryData(['jobs', 'stale'])).toBeUndefined();
-    expect(queryClient.getQueryData(['jobs', 'fresh'])).toEqual({ v: 2 });
+    expect(
+      queryClient.getQueryData(['contractors', 'list', 'stale'])
+    ).toBeUndefined();
+    expect(queryClient.getQueryData(['contractors', 'list', 'fresh'])).toEqual({
+      v: 2,
+    });
   });
 
   it('caps restored entries at 500', async () => {
     const now = Date.now();
     const obj: Record<string, unknown> = {};
     for (let i = 0; i < 600; i++) {
-      obj[`["jobs","r${i}"]`] = { data: { i }, dataUpdatedAt: now - i };
+      obj[`["contractors","list","r${i}"]`] = {
+        data: { i },
+        dataUpdatedAt: now - i,
+      };
     }
     mockedGetItem.mockResolvedValueOnce(JSON.stringify(obj));
     await restoreQueryClient();
     // The 500 most recent (lowest i) should be present; the 100 oldest dropped
-    expect(queryClient.getQueryData(['jobs', 'r0'])).toEqual({ i: 0 });
-    expect(queryClient.getQueryData(['jobs', 'r599'])).toBeUndefined();
+    expect(queryClient.getQueryData(['contractors', 'list', 'r0'])).toEqual({
+      i: 0,
+    });
+    expect(
+      queryClient.getQueryData(['contractors', 'list', 'r599'])
+    ).toBeUndefined();
   });
 
   it('logs and swallows JSON parse errors', async () => {

@@ -29,6 +29,7 @@ jest.mock('../auth-actions', () => ({
 }));
 
 jest.mock('../auth-session-manager', () => ({
+  clearAppCachesOnLogout: jest.fn().mockResolvedValue(undefined),
   saveSessionToSecureStore: jest.fn().mockResolvedValue(undefined),
   clearSessionFromSecureStore: jest.fn().mockResolvedValue(undefined),
 }));
@@ -211,6 +212,8 @@ describe('auth-state-change listener branches', () => {
     expect(result.current.user).toBeNull();
     expect(result.current.session).toBeNull();
     expect(sessionMgr.clearSessionFromSecureStore).toHaveBeenCalledTimes(1);
+    expect(sessionMgr.clearAppCachesOnLogout).toHaveBeenCalledTimes(1);
+    expect(mockSetUserContext).toHaveBeenCalledWith(null);
   });
 
   it('SIGNED_IN with session: fetches user, sets context + persists', async () => {

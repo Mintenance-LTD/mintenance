@@ -10,6 +10,9 @@ import { LocalDatabase } from '../../services/LocalDatabase';
 
 // ---- Mocks for externals only (never the hook under test) ----
 jest.mock('../useNetworkState');
+jest.mock('../../contexts/AuthContext', () => ({
+  useAuth: () => ({ user: { id: 'ho-9' } }),
+}));
 
 jest.mock('../../services/OfflineManager', () => ({
   OfflineManager: {
@@ -238,7 +241,7 @@ describe('useOfflineQuery', () => {
 
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
     expect(result.current.data).toEqual(localJobs);
-    expect(mockLocalDb.getJobsByStatus).toHaveBeenCalledWith('posted');
+    expect(mockLocalDb.getJobsByStatus).toHaveBeenCalledWith('posted', 'ho-9');
     expect(queryFn).not.toHaveBeenCalled();
   });
 
@@ -260,7 +263,7 @@ describe('useOfflineQuery', () => {
     expect(mockLocalDb.getJobsByHomeowner).toHaveBeenCalledWith('ho-9');
   });
 
-  it('resolves jobs by status (with embedded user) from local DB when offline', async () => {
+  it('scopes status lookups to the signed-in account even without an embedded user', async () => {
     setNetwork(false, 'offline');
     mockLocalDb.getJobsByStatus.mockResolvedValue([{ id: 'st' }] as never);
     const { wrapper } = makeWrapper();
@@ -277,13 +280,16 @@ describe('useOfflineQuery', () => {
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
     expect(mockLocalDb.getJobsByStatus).toHaveBeenCalledWith(
       'assigned',
-      undefined
+      'ho-9'
     );
   });
 
   it('resolves a single job detail from local DB when offline', async () => {
     setNetwork(false, 'offline');
-    mockLocalDb.getJob.mockResolvedValue({ id: 'jd' } as never);
+    mockLocalDb.getJob.mockResolvedValue({
+      id: 'jd',
+      homeowner_id: 'ho-9',
+    } as never);
     const { wrapper } = makeWrapper();
 
     const { result } = renderHook(
@@ -301,25 +307,29 @@ describe('useOfflineQuery', () => {
 
   it('resolves user profile from local DB when offline', async () => {
     setNetwork(false, 'offline');
-    mockLocalDb.getUser.mockResolvedValue({ id: 'u' } as never);
+    mockLocalDb.getUser.mockResolvedValue({ id: 'ho-9' } as never);
     const { wrapper } = makeWrapper();
 
     const { result } = renderHook(
       () =>
         useOfflineQuery({
-          queryKey: ['user', 'profile', 'u'],
+          queryKey: ['user', 'profile', 'ho-9'],
           queryFn: jest.fn(),
         }),
       { wrapper }
     );
 
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
-    expect(mockLocalDb.getUser).toHaveBeenCalledWith('u');
+    expect(mockLocalDb.getUser).toHaveBeenCalledWith('ho-9');
   });
 
   it('resolves messages conversation from local DB when offline', async () => {
     setNetwork(false, 'offline');
-    mockLocalDb.getMessagesByJob.mockResolvedValue([{ id: 'm' }] as never);
+    mockLocalDb.getMessagesByJob.mockResolvedValue([
+      { id: 'mine', senderId: 'ho-9' },
+      { id: 'other', senderId: 'a', receiverId: 'b' },
+      { id: 'received', receiverId: 'ho-9' },
+    ] as never);
     const { wrapper } = makeWrapper();
 
     const { result } = renderHook(
@@ -333,6 +343,43 @@ describe('useOfflineQuery', () => {
 
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
     expect(mockLocalDb.getMessagesByJob).toHaveBeenCalledWith('conv');
+    expect(result.current.data).toEqual([
+      { id: 'mine', senderId: 'ho-9' },
+      { id: 'received', receiverId: 'ho-9' },
+    ]);
+  });
+
+  it('does not display another account’s cached job on the same phone', async () => {
+    setNetwork(false, 'offline');
+    mockLocalDb.getJob.mockResolvedValue({
+      id: 'job',
+      homeowner_id: 'other',
+    } as never);
+    const { wrapper } = makeWrapper();
+    const { result } = renderHook(
+      () =>
+        useOfflineQuery({
+          queryKey: ['jobs', 'detail', 'job'],
+          queryFn: jest.fn(),
+        }),
+      { wrapper }
+    );
+    await waitFor(() => expect(result.current.isError).toBe(true));
+    expect(result.current.data).toBeUndefined();
+  });
+
+  it('does not write owner bids into the offline jobs table', async () => {
+    const { wrapper } = makeWrapper();
+    const { result } = renderHook(
+      () =>
+        useOfflineQuery({
+          queryKey: ['jobs', 'bids', 'job'],
+          queryFn: async () => [{ id: 'bid', amount: 50 }],
+        }),
+      { wrapper }
+    );
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(mockLocalDb.saveJob).not.toHaveBeenCalled();
   });
 
   it('throws when offline and no local data available', async () => {
@@ -369,7 +416,10 @@ describe('useOfflineQuery', () => {
   it('falls back to local data when an online query throws', async () => {
     setNetwork(true, 'good');
     const queryFn = jest.fn().mockRejectedValue(new Error('network boom'));
-    mockLocalDb.getJob.mockResolvedValue({ id: 'fallback' } as never);
+    mockLocalDb.getJob.mockResolvedValue({
+      id: 'fallback',
+      contractor_id: 'ho-9',
+    } as never);
     const { wrapper } = makeWrapper();
 
     const { result } = renderHook(
@@ -379,8 +429,32 @@ describe('useOfflineQuery', () => {
     );
 
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
-    expect(result.current.data).toEqual({ id: 'fallback' });
+    expect(result.current.data).toEqual({
+      id: 'fallback',
+      contractor_id: 'ho-9',
+    });
   });
+
+  it.each([{ statusCode: 401 }, { status: 403 }, { statusCode: 404 }])(
+    'does not replace a server refusal %j with a cached record',
+    async (status) => {
+      const error = Object.assign(new Error('Unavailable'), status);
+      const queryFn = jest.fn().mockRejectedValue(error);
+      mockLocalDb.getJob.mockResolvedValue({
+        id: 'j',
+        homeowner_id: 'ho-9',
+      } as never);
+      const { wrapper } = makeWrapper();
+      const { result } = renderHook(
+        () => useOfflineQuery({ queryKey: ['jobs', 'detail', 'j'], queryFn }),
+        { wrapper }
+      );
+      await waitFor(() => expect(result.current.isError).toBe(true));
+      expect(result.current.error).toBe(error);
+      expect(mockLocalDb.getJob).not.toHaveBeenCalled();
+      expect(queryFn).toHaveBeenCalledTimes(1);
+    }
+  );
 
   it('rethrows when online query throws and no local fallback exists', async () => {
     setNetwork(true, 'good');
@@ -401,7 +475,10 @@ describe('useOfflineQuery', () => {
 
   it('offlineFirst prefers cached data even when online', async () => {
     setNetwork(true, 'excellent');
-    mockLocalDb.getJob.mockResolvedValue({ id: 'cached-first' } as never);
+    mockLocalDb.getJob.mockResolvedValue({
+      id: 'cached-first',
+      payer_user_id: 'ho-9',
+    } as never);
     const queryFn = jest.fn();
     const { wrapper } = makeWrapper();
 
@@ -416,7 +493,10 @@ describe('useOfflineQuery', () => {
     );
 
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
-    expect(result.current.data).toEqual({ id: 'cached-first' });
+    expect(result.current.data).toEqual({
+      id: 'cached-first',
+      payer_user_id: 'ho-9',
+    });
     expect(queryFn).not.toHaveBeenCalled();
   });
 
@@ -981,11 +1061,20 @@ describe('useOfflineMutation', () => {
 it('shows remote data while a local cache write is still pending', async () => {
   const { wrapper } = makeWrapper();
   let complete!: () => void;
-  mockLocalDb.saveJob.mockReturnValueOnce(new Promise<void>((resolve) => { complete = resolve; }));
+  mockLocalDb.saveJob.mockReturnValueOnce(
+    new Promise<void>((resolve) => {
+      complete = resolve;
+    })
+  );
   const jobs = [{ id: 'job-fast', title: 'Ready to display' }];
-  const { result } = renderHook(() => useOfflineQuery({
-    queryKey: ['jobs', 'list', 'available'], queryFn: async () => jobs,
-  }), { wrapper });
+  const { result } = renderHook(
+    () =>
+      useOfflineQuery({
+        queryKey: ['jobs', 'list', 'available'],
+        queryFn: async () => jobs,
+      }),
+    { wrapper }
+  );
   await waitFor(() => expect(result.current.data).toEqual(jobs));
   expect(mockLocalDb.saveJob).toHaveBeenCalled();
   await act(async () => complete());

@@ -1,5 +1,6 @@
 import { createHash } from 'crypto';
 import { serverSupabase } from '@/lib/api/supabaseServer';
+import { expoPushHeaders } from './expoPush';
 
 export const pushTokenHash = (token: string) =>
   createHash('sha256').update(token).digest('hex');
@@ -38,7 +39,7 @@ export async function processPushReceipts() {
       'https://exp.host/--/api/v2/push/getReceipts',
       {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: expoPushHeaders(),
         body: JSON.stringify({ ids: rows.map((row) => row.id) }),
         signal: AbortSignal.timeout(10000),
       }

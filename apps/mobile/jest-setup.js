@@ -162,14 +162,24 @@ jest.mock('expo-haptics', () => ({
 }), { virtual: true });
 
 jest.mock('expo-notifications', () => ({
-  requestPermissionsAsync: jest.fn(() => Promise.resolve({ status: 'granted' })),
+  requestPermissionsAsync: jest.fn(() =>
+    Promise.resolve({ status: 'granted' })
+  ),
   getPermissionsAsync: jest.fn(() => Promise.resolve({ status: 'granted' })),
-  getExpoPushTokenAsync: jest.fn(() => Promise.resolve({ data: 'ExponentPushToken[test-token]' })),
+  getDevicePushTokenAsync: jest.fn(() =>
+    Promise.resolve({ type: 'android', data: 'test-native-token' })
+  ),
+  addPushTokenListener: jest.fn(() => ({ remove: jest.fn() })),
+  getExpoPushTokenAsync: jest.fn(() =>
+    Promise.resolve({ data: 'ExponentPushToken[test-token]' })
+  ),
   scheduleNotificationAsync: jest.fn(() => Promise.resolve('mock-identifier')),
   cancelScheduledNotificationAsync: jest.fn(() => Promise.resolve(undefined)),
   setNotificationHandler: jest.fn(),
   addNotificationReceivedListener: jest.fn(() => ({ remove: jest.fn() })),
-  addNotificationResponseReceivedListener: jest.fn(() => ({ remove: jest.fn() })),
+  addNotificationResponseReceivedListener: jest.fn(() => ({
+    remove: jest.fn(),
+  })),
   setBadgeCountAsync: jest.fn(() => Promise.resolve(undefined)),
   setNotificationChannelAsync: jest.fn(() => Promise.resolve(undefined)),
   AndroidImportance: { DEFAULT: 3, HIGH: 4, MAX: 5 },

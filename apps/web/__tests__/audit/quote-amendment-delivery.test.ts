@@ -28,6 +28,7 @@ vi.mock('@/lib/services/notifications/NotificationPreferenceResolver', () => ({
     in_app_enabled: state.inApp,
   }),
   isTypeDisabled: () => state.muted,
+  isAlwaysOnType: () => false,
   nextQuietHoursEndUTC: () => state.quiet,
 }));
 import { NotificationProcessorService } from '@/lib/services/notifications/NotificationProcessorService';

@@ -2,7 +2,7 @@
  * Booking View Model Types
  *
  * Shared type definitions for the BookingStatus screen surface
- * (consumed by TabHeader and BookingNavigationCoordinator).
+ * (consumed by TabHeader).
  *
  * @compliance Architecture principles - Business logic separation
  */

@@ -188,22 +188,3 @@ export async function getUnreadCount(userId: string): Promise<number> {
     return 0;
   }
 }
-
-export async function saveNotification(
-  notification: Omit<NotificationData, 'id' | 'createdAt'>
-): Promise<void> {
-  try {
-    await mobileApiClient.post('/api/notifications', {
-      title: notification.title,
-      message: notification.body,
-      data: notification.data,
-      type: notification.type,
-      priority: notification.priority,
-      user_id: notification.userId,
-      read: notification.read,
-    });
-  } catch (error) {
-    logger.error('Failed to save notification', error);
-    throw error;
-  }
-}

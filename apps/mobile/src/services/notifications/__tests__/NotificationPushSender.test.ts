@@ -182,6 +182,20 @@ describe('initializePushNotifications', () => {
         mockSetNotificationChannelAsync.mock.invocationCallOrder[0]
       ).toBeLessThan(mockRequestPermissionsAsync.mock.invocationCallOrder[0]);
       expect(mockGetDevicePushTokenAsync).toHaveBeenCalledTimes(1);
+      expect(mockGetExpoPushTokenAsync).toHaveBeenCalledWith({
+        projectId: 'test-project',
+        devicePushToken: { type: 'android', data: 'synthetic-fcm' },
+      });
+      expect(
+        mockSetNotificationChannelAsync.mock.calls.map(([id]) => id)
+      ).toEqual([
+        'default',
+        'job-updates',
+        'bid-notifications',
+        'meeting-reminders',
+        'messages',
+        'payments',
+      ]);
     } finally {
       Object.defineProperty(Platform, 'OS', {
         configurable: true,
@@ -255,4 +269,65 @@ it('dismisses visible account alerts even if unregister fails offline, retaining
   await expect(unregisterDevicePushToken()).rejects.toThrow('offline');
   expect(mockDismiss).toHaveBeenCalled();
   expect(AsyncStorage.removeItem).not.toHaveBeenCalled();
+});
+
+it('exchanges a native rotation event without fetching a second native token', async () => {
+  const devicePushToken = { type: 'android' as const, data: 'native-new' };
+  await initializePushNotifications(true, { devicePushToken });
+  expect(mockGetDevicePushTokenAsync).not.toHaveBeenCalled();
+  expect(mockRequestPermissionsAsync).not.toHaveBeenCalled();
+  expect(mockGetExpoPushTokenAsync).toHaveBeenCalledWith({
+    projectId: 'test-project',
+    devicePushToken,
+  });
+});
+
+it('coalesces duplicate writes but always reassigns a shared phone between accounts', async () => {
+  const token = 'ExpoPushToken[shared]';
+  await Promise.all([
+    savePushToken('owner', token),
+    savePushToken('owner', token),
+  ]);
+  expect(mockPost).toHaveBeenCalledTimes(1);
+  await savePushToken('contractor', token);
+  await savePushToken('owner', token);
+  expect(mockPost).toHaveBeenCalledTimes(3);
+});
+
+it('waits for an in-flight save before unregistering and allows the next login', async () => {
+  let finish!: () => void;
+  const stored = new Promise<void>((resolve) => {
+    finish = resolve;
+  });
+  mockPost.mockReturnValueOnce(stored);
+  const token = 'ExpoPushToken[overlap]';
+  const save = savePushToken('owner', token);
+  await Promise.resolve();
+  expect(mockPost).toHaveBeenCalledTimes(1);
+  (AsyncStorage.getItem as jest.Mock).mockResolvedValueOnce(token);
+  const logout = unregisterDevicePushToken();
+  await savePushToken('owner', token);
+  expect(mockDelete).not.toHaveBeenCalled();
+  finish();
+  await Promise.all([save, logout]);
+  expect(mockDelete).toHaveBeenCalledWith('/api/user/push-token', {
+    body: JSON.stringify({ pushToken: token }),
+  });
+  await savePushToken('owner', token);
+  expect(mockPost).toHaveBeenCalledTimes(2);
+});
+
+it('drops an Expo token resolved after logout', async () => {
+  let finish!: (value: { data: string }) => void;
+  mockGetExpoPushTokenAsync.mockReturnValueOnce(
+    new Promise((resolve) => {
+      finish = resolve;
+    })
+  );
+  const stale = initializePushNotifications(true);
+  await Promise.resolve();
+  expect(mockGetExpoPushTokenAsync).toHaveBeenCalled();
+  await unregisterDevicePushToken();
+  finish({ data: 'ExpoPushToken[old]' });
+  await expect(stale).resolves.toBeNull();
 });

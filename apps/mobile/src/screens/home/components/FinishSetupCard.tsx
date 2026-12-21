@@ -24,6 +24,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import * as Notifications from 'expo-notifications';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation, NavigationProp } from '@react-navigation/native';
 import { NotificationService } from '../../../services/NotificationService';
@@ -61,7 +62,10 @@ export const FinishSetupCard: React.FC = () => {
         }
         return;
       case 'add_photo':
-        navigation.navigate('ProfileTab', { screen: 'EditProfile', initial: false });
+        navigation.navigate('ProfileTab', {
+          screen: 'EditProfile',
+          initial: false,
+        });
         return;
       case 'add_property':
         navigation.navigate('ProfileTab', {
@@ -78,13 +82,14 @@ export const FinishSetupCard: React.FC = () => {
         navigation.navigate('BusinessTab', { screen: 'Payouts' });
         return;
       case 'enable_push':
-        // Fires the iOS system dialog if status is 'undetermined'
-        // (see NotificationService.initialize). If the user already
-        // said no, the system dialog won't re-show and the user
-        // has to go through Settings — the usePushSoftAskGate
-        // 'denied' branch handles that UX, but from a card CTA we
-        // just try the happy path and settle if blocked.
         try {
+          // A denied system prompt cannot be shown again on iOS. Returning
+          // from Settings triggers silent registration for either role.
+          const permission = await Notifications.getPermissionsAsync();
+          if (permission.status === 'denied' && !permission.canAskAgain) {
+            await Linking.openSettings();
+            return;
+          }
           const token = await NotificationService.initialize({
             promptIfUndetermined: true,
           });

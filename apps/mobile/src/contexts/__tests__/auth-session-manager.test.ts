@@ -40,11 +40,15 @@ jest.mock('../../utils/logger', () => ({
 // Dynamic imports used only by clearAppCachesOnLogout.
 const mockQueryClientClear = jest.fn();
 const mockOfflineClearQueue = jest.fn();
+const mockNotificationClear = jest.fn();
 jest.mock(
   '../../lib/queryClient',
-  () => ({ queryClient: { clear: mockQueryClientClear } }),
+  () => ({ clearQueryCache: mockQueryClientClear }),
   { virtual: true }
 );
+jest.mock('../../services/notifications/NotificationQueue', () => ({
+  clearAll: mockNotificationClear,
+}));
 jest.mock(
   '../../services/OfflineManager',
   () => ({ OfflineManager: { clearQueue: mockOfflineClearQueue } }),
@@ -384,6 +388,7 @@ describe('clearAppCachesOnLogout', () => {
 
     expect(mockQueryClientClear).toHaveBeenCalledTimes(1);
     expect(mockOfflineClearQueue).toHaveBeenCalledTimes(1);
+    expect(mockNotificationClear).toHaveBeenCalledTimes(1);
     expect(logger.info).toHaveBeenCalledWith(
       'Cleared cache and offline queue on logout'
     );
@@ -396,6 +401,8 @@ describe('clearAppCachesOnLogout', () => {
     });
 
     await expect(clearAppCachesOnLogout()).resolves.toBeUndefined();
+    expect(mockOfflineClearQueue).toHaveBeenCalledTimes(1);
+    expect(mockNotificationClear).toHaveBeenCalledTimes(1);
 
     expect(logger.warn).toHaveBeenCalledWith(
       'Could not clear cache on logout:',

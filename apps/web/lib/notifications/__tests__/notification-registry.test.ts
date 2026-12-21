@@ -76,6 +76,16 @@ describe('canonical ALWAYS_ON registry', () => {
     expect(isTypeDisabled(prefsWithEverythingMuted, 'job_nearby')).toBe(true);
   });
 
+  it.each(['message', 'message_received'])(
+    'respects the saved %s mute for both message emitters',
+    (type) => {
+      const prefs = { ...prefsWithEverythingMuted, disabled_types: [type] };
+      expect(isTypeDisabled(prefs, 'message_received')).toBe(true);
+      expect(isTypeDisabled(prefs, 'message')).toBe(true);
+      expect(isTypeDisabled(prefs, 'bid_accepted')).toBe(false);
+    }
+  );
+
   it('uses the saved manual release switch without muting funding or automatic releases', () => {
     const prefs = {
       ...prefsWithEverythingMuted,

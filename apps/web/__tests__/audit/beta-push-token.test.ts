@@ -48,7 +48,27 @@ it('moves registration atomically to the currently authenticated account', async
     expect.objectContaining({
       user_id: 'signed-in-account',
       push_token: 'ExponentPushToken[test-device]',
+      is_active: true,
     }),
     { onConflict: 'push_token' }
   );
 });
+
+it.each([
+  'fcm-token',
+  'ExpoPushToken[]',
+  'null',
+  'ExponentPushToken[invalid token]',
+])(
+  'rejects an invalid registration before it can break delivery to other devices (%s)',
+  async (pushToken) => {
+    const invalidRequest = new Request('http://localhost/api/user/push-token', {
+      method: 'POST',
+      body: JSON.stringify({ pushToken, platform: 'android' }),
+    });
+    await expect(
+      POST(invalidRequest as never, context as never)
+    ).rejects.toThrow('Invalid push token data');
+    expect(mocks.upsert).not.toHaveBeenCalled();
+  }
+);

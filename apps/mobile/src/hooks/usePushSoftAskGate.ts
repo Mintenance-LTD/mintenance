@@ -20,8 +20,7 @@
  *      soft-ask screen explaining why push is useful, with:
  *        - "Allow Notifications" — explicit CTA that finally calls
  *          `NotificationService.initialize({ promptIfUndetermined: true })`.
- *          This is the ONE place in the app that may fire the iOS
- *          system dialog.
+ *          The dashboard's explicit enable action may also request access.
  *        - "Not Now" — dismiss for 24 hours, then soft-ask again.
  *        - (If status is already 'denied') "Open Settings" — deep-link
  *          to the iOS/Android notification settings page.
@@ -50,7 +49,7 @@
  */
 
 import { useState, useEffect, useCallback } from 'react';
-import { Linking } from 'react-native';
+import { AppState, Linking } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Notifications from 'expo-notifications';
 import { useAuth } from '../contexts/AuthContext';
@@ -171,9 +170,22 @@ export function usePushSoftAskGate(): PushSoftAskGate {
       }
     };
 
-    evaluate();
+    void evaluate();
+    // The dashboard normally stays mounted while the user visits Settings.
+    // Refresh the OS state without reopening a dismissed prompt.
+    const subscription = AppState.addEventListener('change', (next) => {
+      if (next !== 'active' || !user?.onboarding_completed) return;
+      void Notifications.getPermissionsAsync()
+        .then(({ status }) => {
+          if (cancelled) return;
+          setPermissionStatus(normalizeStatus(status));
+          if (status === 'granted') setShouldShow(false);
+        })
+        .catch(() => logger.warn('Could not refresh notification permission'));
+    });
     return () => {
       cancelled = true;
+      subscription.remove();
     };
   }, [user]);
 
@@ -182,7 +194,6 @@ export function usePushSoftAskGate(): PushSoftAskGate {
       if (!user?.id) return 'undetermined';
 
       try {
-        // This is the ONE app code path that passes promptIfUndetermined=true.
         const token = await NotificationService.initialize({
           promptIfUndetermined: true,
         });
@@ -272,9 +283,6 @@ export function usePushSoftAskGate(): PushSoftAskGate {
         error: err instanceof Error ? err.message : String(err),
       });
     }
-    // Closing the modal after a settings deep-link is correct; the
-    // user will re-enter the app with a new permission status, which
-    // the next mount of the gate will pick up.
     setShouldShow(false);
     try {
       await AsyncStorage.setItem(
