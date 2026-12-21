@@ -67,9 +67,10 @@ const WORKER_SRC = "worker-src 'self' blob:";
  * Enforced CSP for public (unauthenticated) routes.
  * Only emitted in production; dev uses the browser default.
  */
-export function buildPublicCSP(nonce?: string): string {
+export function buildPublicCSP(nonce?: string, pathname?: string): string {
   return [
     "default-src 'self'",
+    ...(pathname === '/try-mint-ai' ? ["media-src 'self' blob:"] : []),
     buildScriptSrc(nonce, [
       'https://js.stripe.com',
       'https://maps.googleapis.com',

@@ -47,6 +47,7 @@ module.exports = {
     '^@/(.*)$': '<rootDir>/src/$1',
     '^@mintenance/types$': '<rootDir>/../../packages/types/src',
     '^@mintenance/shared$': '<rootDir>/../../packages/shared/src',
+    '^@mintenance/shared/wall-scan/(.*)$': '<rootDir>/../../packages/shared/src/wall-scan/$1',
     '^@mintenance/design-tokens$': '<rootDir>/../../packages/design-tokens/src',
     '^@mintenance/api-client$': '<rootDir>/../../packages/api-client/src',
     '^\\.\\./utils/test-utils$': '<rootDir>/src/__tests__/utils/test-utils.tsx',

@@ -1,5 +1,5 @@
 import { type ObservationResult } from '../../components/ai/VisibleEvidenceCard';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -9,9 +9,11 @@ import {
   Alert,
   ViewStyle,
   StatusBar,
+  AppState,
+  Modal,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useNavigation } from '@react-navigation/native';
+import { useIsFocused, useNavigation } from '@react-navigation/native';
 import type { NavigationProp } from '@react-navigation/native';
 import { useMutation } from '@tanstack/react-query';
 import * as ImagePicker from 'expo-image-picker';
@@ -22,6 +24,8 @@ import { Button } from '../../components/ui/Button';
 import { Card } from '../../components/ui/Card';
 import { PhotoFindings } from '../../components/ai/BuildingAssessmentCard';
 import { preparePhotoDraft } from './photoJobDraft';
+import { TwoLightCheck } from '../video-capture/TwoLightCheck';
+import { removeTemporary } from '../../services/walkthrough/sampleSurface';
 import { useAuth } from '../../contexts/AuthContext';
 import type { RootStackParamList } from '../../navigation/types';
 import { me } from '../../design-system/mint-editorial';
@@ -40,6 +44,57 @@ export const AIAssessmentScreen: React.FC = () => {
     AnalysisResult | ObservationResult | null
   >(null);
   const [analysisElapsedMs, setAnalysisElapsedMs] = useState(0);
+  const focused = useIsFocused();
+  const [scanMode, setScanMode] = useState<'video' | 'light' | null>(null);
+  const [requestingCamera, setRequestingCamera] = useState(false);
+  const cameraRequest = useRef(0);
+  const scanPhoto = useRef<string | null>(null);
+
+  function discardScanPhoto() {
+    if (scanPhoto.current) removeTemporary(scanPhoto.current);
+    scanPhoto.current = null;
+  }
+
+  useEffect(() => () => discardScanPhoto(), []);
+  useEffect(() => {
+    if (!focused) {
+      setScanMode(null);
+      setRequestingCamera(false);
+    }
+    const listener = AppState.addEventListener('change', (state) => {
+      if (state !== 'active') setScanMode(null);
+    });
+    return () => {
+      cameraRequest.current++;
+      listener.remove();
+    };
+  }, [focused]);
+
+  async function openScanner(mode: 'video' | 'light') {
+    if (!focused || requestingCamera || scanMode) return;
+    const id = ++cameraRequest.current;
+    setRequestingCamera(true);
+    try {
+      const permission = await ImagePicker.requestCameraPermissionsAsync();
+      if (cameraRequest.current !== id) return;
+      if (permission.status !== 'granted') {
+        Alert.alert(
+          'Camera access needed',
+          'Allow camera access in Settings or choose a photo from Gallery.'
+        );
+        return;
+      }
+      if (AppState.currentState === 'active') setScanMode(mode);
+    } catch {
+      if (cameraRequest.current === id)
+        Alert.alert(
+          'Camera unavailable',
+          'Try again or choose a photo from Gallery.'
+        );
+    } finally {
+      if (cameraRequest.current === id) setRequestingCamera(false);
+    }
+  }
 
   const analyzeMutation = useMutation({
     mutationFn: analyzeWithMintAI,
@@ -114,6 +169,8 @@ export const AIAssessmentScreen: React.FC = () => {
   const handleCreateJob = () => {
     if (!user?.id || !imageUri) return;
     const photoDraftKey = preparePhotoDraft(user.id, imageUri, result);
+    // A draft still needs the selected file after this screen closes.
+    scanPhoto.current = null;
     navigation.navigate('Main', {
       screen: 'JobsTab',
       params: { screen: 'JobPosting', params: { photoDraftKey } },
@@ -122,6 +179,26 @@ export const AIAssessmentScreen: React.FC = () => {
 
   return (
     <SafeAreaView style={styles.container}>
+      {focused && scanMode && (
+        <Modal
+          visible
+          animationType='slide'
+          onRequestClose={() => setScanMode(null)}
+        >
+          <TwoLightCheck
+            startWithVideo={scanMode === 'video'}
+            close={() => setScanMode(null)}
+            onAssess={(uri) => {
+              if (scanPhoto.current) return;
+              scanPhoto.current = uri;
+              setScanMode(null);
+              setImageUri(uri);
+              setResult(null);
+              analyzeMutation.mutate(uri);
+            }}
+          />
+        </Modal>
+      )}
       <StatusBar barStyle='dark-content' backgroundColor={me.bg2} />
       <ScreenHeader
         title='AI Assessment'
@@ -147,14 +224,37 @@ export const AIAssessmentScreen: React.FC = () => {
               <Button
                 variant='primary'
                 onPress={takePhoto}
+                disabled={requestingCamera}
                 title='Take Photo'
                 style={styles.actionBtn as ViewStyle}
               />
               <Button
                 variant='secondary'
                 onPress={pickImage}
+                disabled={requestingCamera}
                 title='Gallery'
                 style={styles.actionBtn as ViewStyle}
+              />
+            </View>
+            <View style={styles.scanActions}>
+              <Button
+                variant='primary'
+                title='Scan a wall'
+                fullWidth
+                disabled={requestingCamera}
+                onPress={() => openScanner('video')}
+              />
+              <Text style={styles.scanNote}>
+                Scan slowly for up to 12 seconds. The silent video stays on this
+                phone. Review the photos and choose whether to send one to Mint
+                AI.
+              </Text>
+              <Button
+                variant='secondary'
+                title='Check a mark under two lights'
+                fullWidth
+                disabled={requestingCamera}
+                onPress={() => openScanner('light')}
               />
             </View>
           </View>
@@ -168,6 +268,7 @@ export const AIAssessmentScreen: React.FC = () => {
                 size='sm'
                 onPress={() => {
                   analyzeMutation.reset();
+                  discardScanPhoto();
                   setImageUri(null);
                   setResult(null);
                 }}
@@ -269,6 +370,19 @@ const styles = StyleSheet.create({
   buttonRow: {
     flexDirection: 'row',
     gap: 12,
+    flexWrap: 'wrap',
+    justifyContent: 'center',
+  },
+  scanActions: {
+    marginTop: 22,
+    width: '100%',
+    gap: 12,
+  },
+  scanNote: {
+    fontSize: 14,
+    lineHeight: 20,
+    color: me.ink2,
+    textAlign: 'center',
   },
   actionBtn: {
     minWidth: 140,

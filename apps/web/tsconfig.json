@@ -24,6 +24,7 @@
       "@mintenance/types": ["../../packages/types/src"],
       "@mintenance/auth": ["../../packages/auth/src"],
       "@mintenance/shared": ["../../packages/shared/src"],
+      "@mintenance/shared/wall-scan/*": ["../../packages/shared/src/wall-scan/*"],
       "@mintenance/shared-ui": ["../../packages/shared-ui/src"],
       "@mintenance/shared-ui/*": ["../../packages/shared-ui/src/*"],
       "@mintenance/design-tokens": ["../../packages/design-tokens/src"],
