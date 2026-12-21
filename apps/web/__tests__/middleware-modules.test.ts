@@ -117,6 +117,12 @@ describe('isPublicRoute', () => {
 });
 
 describe('CSP builders', () => {
+  it('permits local video playback only on the Mint AI demo', () => {
+    expect(buildPublicCSP(undefined, '/try-mint-ai')).toContain("media-src 'self' blob:");
+    expect(buildPublicCSP(undefined, '/try-mint-ai-other')).not.toContain('media-src');
+    expect(buildAuthenticatedCSP(false)).not.toContain('media-src');
+  });
+
   it('allows development source maps without allowing eval in production', () => {
     expect(buildAuthenticatedCSP(true)).toContain("'unsafe-eval'");
     expect(buildStrictReportOnlyCSP(true)).toContain("'unsafe-eval'");

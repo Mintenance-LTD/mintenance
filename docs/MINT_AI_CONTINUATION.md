@@ -1,5 +1,21 @@
 # Mint AI continuation and Roboflow annotation plan
 
+21 December 2026. Wall scanning is available on the homeowner AI photo check
+and at `/try-mint-ai`. The shared selector in `packages/shared/src/wall-scan`
+samples up to 12 seconds. It checks exposure and detail, suppresses repeats
+and retains up to six views. Capture and review are local. Mobile sends one
+explicitly selected frame to the existing assessment flow. The website
+accepts up to three photos and waits for the analysis button. Existing API
+limits and training holds still apply. The optional mobile lighting comparison
+needs a second view of the same spot under a changed light. It cannot confirm
+moisture. Generated comparisons were used only for offline capture tests.
+
+For a device check, test a dark wall, a blank wall and a slow pass along an
+edge. Check the camera stops on cancellation and backgrounding. Check that
+the right photo reaches review before explicitly sending it. Android
+thumbnail timestamps are approximate. Keep physical testing separate from
+automated checks.
+
 Updated 8 December 2026. Start here for AI/data work. Older rebuild and VLM v2 documents describe
 historical designs and experiments; they are not proof of the deployed configuration or readiness.
 

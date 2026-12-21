@@ -11,6 +11,7 @@ import {
 import { MotionDiv } from '@/components/ui/MotionDiv';
 import toast from 'react-hot-toast';
 import type { UploadState } from './TryMintAIClient';
+import { LocalPhoto, WallScanner } from './WallScanner';
 
 interface UploadSectionProps {
   uploadState: UploadState;
@@ -33,7 +34,6 @@ export function UploadSection({
   errorMessage,
 }: UploadSectionProps) {
   const [isDragging, setIsDragging] = useState(false);
-  const [imagePreviews, setImagePreviews] = useState<string[]>([]);
 
   const handleDragEnter = useCallback((e: React.DragEvent) => {
     e.preventDefault();
@@ -79,19 +79,6 @@ export function UploadSection({
 
       if (validFiles.length === 0) return;
 
-      // Create previews
-      const previews: string[] = [];
-      validFiles.forEach((file) => {
-        const reader = new FileReader();
-        reader.onload = (e) => {
-          previews.push(e.target?.result as string);
-          if (previews.length === validFiles.length) {
-            setImagePreviews(previews);
-          }
-        };
-        reader.readAsDataURL(file);
-      });
-
       onImagesSelected(validFiles);
     },
     [onImagesSelected]
@@ -119,8 +106,6 @@ export function UploadSection({
 
   const removeImage = (index: number) => {
     const newImages = uploadedImages.filter((_, i) => i !== index);
-    const newPreviews = imagePreviews.filter((_, i) => i !== index);
-    setImagePreviews(newPreviews);
     onImagesSelected(newImages);
   };
 
@@ -136,7 +121,7 @@ export function UploadSection({
         whileInView='visible'
         viewport={{ once: true }}
         transition={{ duration: 0.5 }}
-        className='p-8 sm:p-12'
+        className='p-4 sm:p-12'
         style={{
           background: 'var(--me-surface)',
           borderRadius: 'var(--me-radius-card)',
@@ -154,8 +139,16 @@ export function UploadSection({
             letterSpacing: '-0.02em',
           }}
         >
-          Upload Property Photos
+          Add property photos
         </h2>
+
+        {uploadedImages.length < 3 &&
+          (uploadState === 'idle' || uploadState === 'error') && (
+            <WallScanner
+              remaining={3 - uploadedImages.length}
+              add={(frames) => processFiles([...uploadedImages, ...frames])}
+            />
+          )}
 
         {/* Drag and drop area */}
         <div
@@ -163,7 +156,7 @@ export function UploadSection({
           onDragOver={handleDragOver}
           onDragLeave={handleDragLeave}
           onDrop={handleDrop}
-          className={`relative p-12 transition-all duration-300 ${
+          className={`relative p-4 sm:p-12 transition-all duration-300 ${
             uploadState === 'analyzing' || uploadState === 'uploading'
               ? 'opacity-50 pointer-events-none'
               : ''
@@ -231,7 +224,7 @@ export function UploadSection({
         </div>
 
         {/* Image previews */}
-        {imagePreviews.length > 0 && (
+        {uploadedImages.length > 0 && (
           <div className='mt-8'>
             <h3
               className='text-lg font-semibold mb-4'
@@ -240,21 +233,17 @@ export function UploadSection({
               Selected Images ({uploadedImages.length}/3)
             </h3>
             <div className='grid grid-cols-1 sm:grid-cols-3 gap-4'>
-              {imagePreviews.map((preview, index) => (
+              {uploadedImages.map((file, index) => (
                 <div key={index} className='relative group'>
-                  <img
-                    src={preview}
-                    alt={`Preview ${index + 1} of ${imagePreviews.length}`}
-                    className='w-full h-48 object-cover'
-                    style={{
-                      borderRadius: 'var(--me-radius-input)',
-                      border: '2px solid var(--me-line)',
-                    }}
+                  <LocalPhoto
+                    file={file}
+                    alt={`Preview ${index + 1} of ${uploadedImages.length}`}
+                    className='w-full h-48 object-cover rounded-xl border-2 border-[var(--me-line)]'
                   />
                   <button
                     type='button'
                     onClick={() => removeImage(index)}
-                    className='absolute top-2 right-2 p-2 rounded-full opacity-0 group-hover:opacity-100 transition-opacity focus:opacity-100 focus:outline-none focus:ring-2'
+                    className='absolute top-2 right-2 p-2 rounded-full focus:outline-none focus:ring-2'
                     style={{
                       background: 'var(--me-err-fg)',
                       color: 'var(--me-on-brand)',

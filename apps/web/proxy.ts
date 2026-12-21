@@ -135,7 +135,7 @@ export async function proxy(request: NextRequest) {
       // framework-injected hydration scripts keep working.
       response.headers.set(
         'Content-Security-Policy',
-        buildPublicCSP(publicNonce)
+        buildPublicCSP(publicNonce, pathname)
       );
     }
 

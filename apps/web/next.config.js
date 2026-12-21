@@ -232,6 +232,10 @@ const nextConfig = {
         __dirname,
         '../../packages/shared/deep-link-paths.json'
       ),
+      '@mintenance/shared/wall-scan': path.resolve(
+        __dirname,
+        '../../packages/shared/src/wall-scan'
+      ),
       '@mintenance/types': path.resolve(
         __dirname,
         '../../packages/types/src/index.ts'
@@ -569,6 +573,17 @@ const nextConfig = {
 
     return [
       { source: '/:path*', headers: baseHeaders },
+      // Only a full document load of the camera demo can request video.
+      {
+        source: '/try-mint-ai',
+        headers: [
+          {
+            key: 'Permissions-Policy',
+            value:
+              'geolocation=(self), camera=(self), microphone=(), payment=(self "https://js.stripe.com")',
+          },
+        ],
+      },
       {
         source: '/images/:path*',
         headers: [
