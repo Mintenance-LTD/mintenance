@@ -1,6 +1,5 @@
 import { File } from 'expo-file-system';
 import { manipulateAsync, SaveFormat } from 'expo-image-manipulator';
-import { decode } from 'fast-png';
 import { GRID } from '@mintenance/shared/wall-scan/frameSelection';
 
 export function removeTemporary(uri: string) {
@@ -11,7 +10,7 @@ export function removeTemporary(uri: string) {
   }
 }
 
-// Decode only the bounded PNG produced by the native resizer. Original
+// Decode only the bounded JPEG produced by the native resizer. Original
 // photographs and recording frames stay at their original aspect ratio.
 export async function sampleSurface(
   uri: string,
@@ -25,19 +24,27 @@ export async function sampleSurface(
   const preview = await manipulateAsync(
     uri,
     [...(crop ? [{ crop }] : []), { resize: { width: GRID, height: GRID } }],
-    { format: SaveFormat.PNG }
+    { format: SaveFormat.JPEG, compress: 1 }
   );
   try {
-    const image = decode(await new File(preview.uri).bytes());
+    // Keep decoder initialisation out of app startup. Hermes has no Node
+    // Buffer and Expo's TextDecoder supports only UTF-8.
+    const { decode } = await import('jpeg-js');
+    const image = decode(await new File(preview.uri).bytes(), {
+      useTArray: true,
+      formatAsRGBA: false,
+      tolerantDecoding: false,
+      maxResolutionInMP: 0.03,
+      maxMemoryUsageInMB: 4,
+    });
     if (
-      image.depth !== 8 ||
       image.width !== GRID ||
       image.height !== GRID ||
-      image.channels < 3
+      image.data.length !== GRID * GRID * 3
     )
       throw new Error('Unsupported preview');
     const pixels = new Uint8Array(GRID * GRID);
-    for (let i = 0, j = 0; i < pixels.length; i++, j += image.channels)
+    for (let i = 0, j = 0; i < pixels.length; i++, j += 3)
       pixels[i] =
         (77 * image.data[j]! +
           150 * image.data[j + 1]! +

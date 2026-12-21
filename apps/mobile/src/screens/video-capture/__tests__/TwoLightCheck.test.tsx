@@ -13,7 +13,6 @@ const mockStop = jest.fn();
 const mockThumb = jest.fn();
 jest.mock('expo-file-system', () => ({ File: jest.fn() }));
 jest.mock('expo-image-manipulator', () => ({ manipulateAsync: jest.fn() }));
-jest.mock('fast-png', () => ({ decode: jest.fn() }));
 jest.mock('expo-video-thumbnails', () => ({
   getThumbnailAsync: (...args: unknown[]) => mockThumb(...args),
 }));
