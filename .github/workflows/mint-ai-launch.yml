@@ -38,12 +38,12 @@ jobs:
         run: |
           umask 077
           cd "$RUNNER_TEMP"
-          for version in 62 63; do
+          for version in 62 64; do
             url=$(jq -er --arg version "$version" '[.[] | select(.platform == "ANDROID" and .status == "FINISHED" and .buildProfile == "internal" and (.appBuildVersion | tostring) == $version)] | first | .artifacts | (.applicationArchiveUrl // .buildUrl) | select(startswith("https://expo.dev/artifacts/eas/"))' builds.json)
             curl --proto '=https' --proto-redir '=https' -fsL "$url" -o "$version.apk"
           done
           echo "16ebcd258fbd27d73964f0b5bf64598f12f83291e4f6701d2468d77a64115a18  62.apk" | sha256sum -c -
-          echo "a1b8102f05e020bfe9a6de1a3b7a3192364bb89ffce29d8fb89ee7a04ed96f74  63.apk" | sha256sum -c -
+          echo "272f5729776663f9d965c6bc4c9c62bf96dbd0c923e20b6c7d91f48e24793af2  64.apk" | sha256sum -c -
           sudo setfacl -m "u:$USER:rw" /dev/kvm
       - name: Test a clean install and an upgrade on an offline emulator
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d

@@ -70,10 +70,10 @@ time.sleep(5)
 if "package:" + APP in adb("shell", "pm", "list", "packages", APP).splitlines():
     raise SystemExit("Fresh emulator required")
 baseline = launch(62)
-updated = launch(63)
+updated = launch(64)
 if "Success" not in adb("uninstall", APP):
     raise SystemExit("Could not reset disposable test device")
-fresh = launch(63)
+fresh = launch(64)
 print("Baseline, upgrade, fresh", baseline, updated, fresh)
 if not (baseline and updated and fresh):
     raise SystemExit(1)
