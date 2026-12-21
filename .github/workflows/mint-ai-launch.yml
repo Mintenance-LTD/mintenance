@@ -1,0 +1,58 @@
+name: Mint AI offline Android launch
+on:
+  push:
+    branches: [qa/mint-ai-launch-63]
+    paths:
+      - .github/workflows/mint-ai-launch.yml
+      - scripts/ci/mint-ai-launch.py
+
+permissions:
+  contents: read
+
+jobs:
+  launch:
+    if: github.repository == 'Mintenance-LTD/mintenance'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@53b83947a5a98c8d113130e565377fae1a50d02f
+        with:
+          node-version: '22.23.5'
+      - name: Install pinned EAS client
+        run: npm ci --prefix tools/eas-cli --ignore-scripts --engine-strict --no-audit --no-fund
+      - name: Find the signed internal builds
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          umask 077
+          # Reading an existing build only needs the project identifier.
+          mkdir .qa-build-reader
+          cd .qa-build-reader
+          echo '{}' > package.json
+          echo '{"expo":{"name":"Mintenance","slug":"mintenance","owner":"mintenance-ltd","extra":{"eas":{"projectId":"1ee95edc-0cc1-4775-b52e-4af46f9e51d0"}}}}' > app.json
+          ../tools/eas-cli/node_modules/.bin/eas build:list --platform android --build-profile internal --limit 10 --non-interactive --json > "$RUNNER_TEMP/builds.json" 2>/dev/null
+      - name: Check each installer against its locally verified digest
+        run: |
+          umask 077
+          cd "$RUNNER_TEMP"
+          for version in 62 63; do
+            url=$(jq -er --arg version "$version" '[.[] | select(.platform == "ANDROID" and .status == "FINISHED" and .buildProfile == "internal" and (.appBuildVersion | tostring) == $version)] | first | .artifacts | (.applicationArchiveUrl // .buildUrl) | select(startswith("https://expo.dev/artifacts/eas/"))' builds.json)
+            curl --proto '=https' --proto-redir '=https' -fsL "$url" -o "$version.apk"
+          done
+          echo "16ebcd258fbd27d73964f0b5bf64598f12f83291e4f6701d2468d77a64115a18  62.apk" | sha256sum -c -
+          echo "a1b8102f05e020bfe9a6de1a3b7a3192364bb89ffce29d8fb89ee7a04ed96f74  63.apk" | sha256sum -c -
+          sudo setfacl -m "u:$USER:rw" /dev/kvm
+      - name: Test a clean install and an upgrade on an offline emulator
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: 34
+          target: default
+          ram-size: 3072M
+          cores: 2
+          arch: x86_64
+          profile: pixel_7
+          disable-animations: true
+          script: python3 scripts/ci/mint-ai-launch.py
