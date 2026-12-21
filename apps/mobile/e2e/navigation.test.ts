@@ -12,6 +12,7 @@ import {
   openPaymentHistory,
   returnFromPaymentHistory,
   goBackFrom,
+  settleIosTransition,
 } from './helpers';
 
 describe('Tab Navigation', () => {
@@ -146,6 +147,7 @@ describe('Contractor Tab Navigation', () => {
       await waitFor(element(by.id('discover-heading')))
         .toBeVisible()
         .withTimeout(15000);
+      await settleIosTransition();
       const filters = element(by.label('Open filters'));
       // Use Detox's standard visibility for the round iOS controls and
       // require real taps to open and dismiss the filter sheet.
@@ -160,12 +162,16 @@ describe('Contractor Tab Navigation', () => {
         reportAndroidFocus();
         throw error;
       }
+      // Synchronisation is off for maps. UIKit exposes the header before
+      // the sheet has finished sliding in and can receive a close tap.
+      await settleIosTransition();
       const close = element(by.label('Close filters'));
-      await waitFor(close).toBeVisible(buttonVisibility).withTimeout(10000);
+      await waitFor(close).toBeVisible(100).withTimeout(10000);
       await close.tap();
       await waitFor(element(by.text('Filter jobs')))
         .not.toBeVisible()
         .withTimeout(10000);
+      await settleIosTransition();
       const title = element(by.id('discover-heading'));
       await waitFor(title).toBeVisible().withTimeout(15000);
       // UIKit exposes the search field and its placeholder with the same label.
