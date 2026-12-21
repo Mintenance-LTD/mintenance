@@ -181,8 +181,8 @@ module.exports = {
       // Bumped 2026-08-06: 22 and 23 are both already consumed on Play (22
       // rejected build 148c5786; 23 uploaded from chore/mobile-versioncode-23).
       // 24 carries the mobile Delete Job feature to the store.
-      // Internal 62 restores the reviewed phone UI with the current password checks.
-      versionCode: androidStagingProject ? 60 : internalBuild ? 62 : betaLoginBuild ? 47 : 40,
+      // Internal 64 uses a Hermes-compatible scanner preview decoder.
+      versionCode: androidStagingProject ? 60 : internalBuild ? 64 : betaLoginBuild ? 47 : 40,
       // See iOS googleServicesFile note: env var IS the file path on EAS.
       googleServicesFile: androidStagingProject
         ? undefined
