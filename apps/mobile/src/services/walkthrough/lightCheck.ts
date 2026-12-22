@@ -18,7 +18,7 @@ export const explanations: Record<Outcome, [string, string]> = {
   ],
   unchanged: [
     'Change the light direction',
-    'The lighting looks too similar. Move a lamp to the side or try the phone light for view two.',
+    'The lighting pattern looks the same. Keep the camera still and move a lamp to one side. Changing exposure alone won’t show whether a shadow moves.',
   ],
   centre: [
     'Centre a dark patch',
@@ -26,15 +26,15 @@ export const explanations: Record<Outcome, [string, string]> = {
   ],
   possibleShadow: [
     'Possible cast shadow',
-    'The centre brightened more than its surroundings. Check for any stain underneath.',
+    'The patch looks lighter relative to the wall in one view. Check for any faint mark underneath.',
   ],
   mixed: [
     'Light changed, a mark remains',
-    'The centre brightened but still looks dark. A shadow and a surface mark can overlap. Check the remaining mark.',
+    'The patch looks lighter relative to the wall in one view. A shadow may overlap a surface mark. Check the remaining outline.',
   ],
   persistent: [
     'The mark stayed visible',
-    'The centre stayed dark as the lighting changed. Check for staining, surface finish or moisture.',
+    'The mark is visible under both lights. Check for staining, surface finish or moisture.',
   ],
   uncertain: [
     'Inconclusive comparison',

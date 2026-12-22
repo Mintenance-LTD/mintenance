@@ -1,5 +1,6 @@
-import { insufficientLight, lightFeatures } from './lightFeatures';
-import { decide, lightModel } from './decision';
+import { sampleAt } from './lightingSupport';
+import { insufficientLight } from './lightFeatures';
+import { compareLighting } from './comparison';
 
 export const GRID = 160;
 
@@ -10,7 +11,7 @@ export function frameQuality(pixels: Uint8Array) {
     highlights = 0;
   for (let y = 3; y < GRID - 3; y++) {
     for (let x = 3; x < GRID - 3; x++) {
-      const value = pixels[y * GRID + x]!;
+      const value = sampleAt(pixels, y * GRID + x);
       if (value < 30) shadows++;
       if (value > 240) highlights++;
     }
@@ -25,14 +26,14 @@ export function frameQuality(pixels: Uint8Array) {
   for (let y = 4; y < 156; y += 2) {
     for (let x = 4; x < 156; x += 2) {
       const i = y * 160 + x,
-        v = pixels[i]!;
+        v = sampleAt(pixels, i);
       sum += v;
       dim += Number(v < 30);
       hot += Number(v > 240);
       // Prefer coherent edges over isolated noise. Cap strong boundaries.
       const edge = Math.max(
-        Math.abs(pixels[i - 1]! - pixels[i + 1]!),
-        Math.abs(pixels[i - 160]! - pixels[i + 160]!)
+        Math.abs(sampleAt(pixels, i - 1) - sampleAt(pixels, i + 1)),
+        Math.abs(sampleAt(pixels, i - 160) - sampleAt(pixels, i + 160))
       );
       edges += Math.min(36, Math.max(0, edge - 6));
       if ((x - 80) ** 2 + (y - 80) ** 2 < 196) {
@@ -53,7 +54,7 @@ export function frameQuality(pixels: Uint8Array) {
 }
 
 export type FrameRating = ReturnType<typeof frameQuality> & {
-  status: ReturnType<typeof decide> | null;
+  status: ReturnType<typeof compareLighting> | null;
   usable: boolean;
 };
 
@@ -66,7 +67,7 @@ export function assessFrame(
     return { ...quality, status: null, usable: !quality.problem };
   const status = first.every((v, i) => v === pixels[i])
     ? 'unchanged'
-    : decide(lightFeatures(first, pixels), lightModel);
+    : compareLighting(first, pixels);
   const usable = ['changed', 'mixed', 'stable', 'uncertain'].includes(status);
   return { ...quality, status, usable };
 }
@@ -76,8 +77,8 @@ export function selectFrame(ratings: FrameRating[]) {
   let index = -1;
   const outcomes = new Set<string>();
   for (let i = 0; i < ratings.length; i++) {
-    const r = ratings[i]!;
-    if (r.problem) continue;
+    const r = ratings[i];
+    if (!r || r.problem) continue;
     if (r.usable && r.status && r.status !== 'uncertain')
       outcomes.add(r.status);
     const best = ratings[index];
