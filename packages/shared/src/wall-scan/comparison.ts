@@ -93,9 +93,18 @@ function targetLevels(frame: Uint8Array, step: number) {
   return { target, innerContrast: contrastOf(target, medianOf(inner)) };
 }
 
-type Comparison = ReturnType<typeof inspectView>;
+type Comparison = {
+  a: Uint8Array;
+  b: Uint8Array;
+  sample: LightSample;
+  status: ReturnType<typeof decide>;
+};
 
-function inspectView(a: Uint8Array, b: Uint8Array, sample: LightSample) {
+function inspectView(
+  a: Uint8Array,
+  b: Uint8Array,
+  sample: LightSample
+): Comparison {
   if (!('reason' in sample) && sample.reversed) [a, b] = [b, a];
   return { a, b, sample, status: classifyRegistered(a, b, sample) };
 }
@@ -239,7 +248,10 @@ function corroborated(view: Comparison, other: Comparison) {
   );
 }
 
-function compareViews(first: Uint8Array, second: Uint8Array) {
+function compareViews(
+  first: Uint8Array,
+  second: Uint8Array
+): Comparison & { conflict?: true } {
   const reversed = dimmerSecond(first, second);
   const preferred = reversed || dimmerSecond(second, first);
   const a = reversed ? second : first;
@@ -392,7 +404,7 @@ function verifyInverse(
   b: Uint8Array,
   sample: Exclude<LightSample, { reason: string }>,
   inverse: Exclude<LightSample, { reason: string }>
-) {
+): ReturnType<typeof decide> {
   const decision = 'uncertain' as const;
   if (inverse.reversed) return decision;
   const drift = Math.max(
@@ -452,7 +464,11 @@ function residualMark(
   );
 }
 
-function classifyRegistered(a: Uint8Array, b: Uint8Array, sample: LightSample) {
+function classifyRegistered(
+  a: Uint8Array,
+  b: Uint8Array,
+  sample: LightSample
+): ReturnType<typeof decide> {
   const decision = decide(sample, lightModel);
   if ('reason' in sample) return decision;
   if (sample.spatial === 'mixed')
