@@ -1,5 +1,24 @@
 # Mint AI continuation and Roboflow annotation plan
 
+22 December 2026. The optional two-light check uses the shared
+`wall-scan/comparison.ts` detector. It aligns background detail outside the
+guide, checks both photo orders and compares the centre and rim with several
+parts of the wall. Uncertain readings can still require another capture.
+The mobile flow continues to send only an explicitly selected photo.
+
+The local SyncLight regression run used 204 overlapping crop pairs from
+68 photographs in eight previously used rooms. It matched 177 of 204 fixed
+views and 175 of 204 simulated shifts of up to six pixels per axis. The
+preceding local iteration matched 168 and 166. The reference groups mixed
+and possible-shadow readings together as a change in contrast. These
+results measure coverage on this set. They cannot establish moisture or
+predict how often a diagnosis will be correct in a new home.
+
+Run the `twoLight*` and `wallScan` suites in the mobile walkthrough tests.
+Before field use, check camera movement, low-light noise, compression and
+latency on physical phones. Validate damp and dry labels independently
+using measured examples from properties held out of development.
+
 21 December 2026. Wall scanning is available on the homeowner AI photo check
 and at `/try-mint-ai`. The shared selector in `packages/shared/src/wall-scan`
 samples up to 12 seconds. It checks exposure and detail, suppresses repeats
