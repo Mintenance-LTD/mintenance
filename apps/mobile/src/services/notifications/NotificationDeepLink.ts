@@ -2,7 +2,12 @@ import * as Notifications from 'expo-notifications';
 import { logger } from '../../utils/logger';
 import * as sentry from '../../config/sentry';
 import { routeForNotification } from './notificationRoutingTable';
-import type { NotificationData, NotificationDeepLinkData, DeepLinkParams, NavigationRef } from './types';
+import type {
+  NotificationData,
+  NotificationDeepLinkData,
+  DeepLinkParams,
+  NavigationRef,
+} from './types';
 
 function addBreadcrumb(
   message: string,
@@ -49,6 +54,25 @@ async function waitForNavigation(
   return false;
 }
 
+// Cold-start recovery and Expo's response listener may deliver the same tap.
+const lastTap = new WeakMap<NonNullable<NavigationRef>, string>();
+
+function consumeResponse(response: Notifications.NotificationResponse) {
+  try {
+    const last = Notifications.getLastNotificationResponse?.();
+    if (
+      last?.notification.request.identifier ===
+        response.notification.request.identifier &&
+      last.notification.date === response.notification.date &&
+      last.actionIdentifier === response.actionIdentifier
+    ) {
+      Notifications.clearLastNotificationResponse();
+    }
+  } catch {
+    logger.warn('Could not clear the handled notification response');
+  }
+}
+
 export async function handleNotificationResponse(
   response: Notifications.NotificationResponse,
   navigationRef: NavigationRef,
@@ -61,12 +85,14 @@ export async function handleNotificationResponse(
   // with no google.message_id. They are not taps. Never navigate, enqueue
   // or mark anything read from these synthetic launch events.
   const request = response?.notification?.request;
-  if (typeof request?.identifier !== 'string' || !request.identifier.trim() || !request.content) {
+  if (
+    typeof request?.identifier !== 'string' ||
+    !request.identifier.trim() ||
+    !request.content
+  ) {
     return;
   }
-  const data = request.content.data as
-    | NotificationDeepLinkData
-    | undefined;
+  const data = request.content.data as NotificationDeepLinkData | undefined;
   const type = data?.type;
   const actionIdentifier = response.actionIdentifier;
 
@@ -80,47 +106,39 @@ export async function handleNotificationResponse(
     return;
   }
 
+  if (navigationRef.isCurrent?.() === false) return;
+  if (data?.recipientUserId && data.recipientUserId !== navigationRef.userId) {
+    // A shared phone may still have a previous account's notification.
+    consumeResponse(response);
+    return;
+  }
   if (!navigationRef.isReady()) {
-    logger.warn('Navigation not ready, waiting...');
-    await waitForNavigation(navigationRef, 3000);
+    const ready = await waitForNavigation(navigationRef);
+    if (navigationRef.isCurrent?.() === false) return;
+    if (!ready) {
+      await queueNotificationFn(response.notification);
+      return;
+    }
   }
-
-  // 2026-05-01 audit follow-up: the previous version returned early when
-  // `type` was missing, which silently dropped the OS-tap path. The
-  // documented contract is "unknown / missing types fall back to the
-  // in-app inbox". `routeForNotification` is now total and handles the
-  // missing case (returns NOTIFICATIONS_FALLBACK), so we log + continue
-  // instead of dropping the tap.
-  if (!type) {
-    logger.warn(
-      'No notification type found in data; falling back to inbox via routing table'
-    );
-  }
-
-  // Mark as read
-  if (data?.notificationId) {
-    await markAsReadFn(data.notificationId).catch((error) => {
-      logger.error('Failed to mark notification as read', error);
-    });
-  }
+  const tap = JSON.stringify([
+    request.identifier,
+    response.notification.date,
+    actionIdentifier,
+  ]);
+  if (lastTap.get(navigationRef) === tap) return;
 
   const deepLinkParams = getDeepLinkParams(type, data);
 
   try {
     navigationRef.navigate(deepLinkParams.screen, deepLinkParams.params);
-    // Expo retains the last response across listener re-registration.
-    // Consume this tap only if another notification hasn't replaced it.
-    try {
-      const last = Notifications.getLastNotificationResponse?.();
-      if (
-        last?.notification.request.identifier === request.identifier &&
-        last.notification.date === response.notification.date &&
-        last.actionIdentifier === actionIdentifier
-      ) {
-        Notifications.clearLastNotificationResponse();
-      }
-    } catch {
-      logger.warn('Could not clear the handled notification response');
+    lastTap.set(navigationRef, tap);
+    consumeResponse(response);
+    // A slow or offline read receipt must never block opening the job or chat.
+    const id = data?.notificationId ?? data?.notification_id;
+    if (typeof id === 'string' && id) {
+      await markAsReadFn(id).catch((error) => {
+        logger.error('Failed to mark notification as read', error);
+      });
     }
     logger.info('Navigated to screen', { screen: deepLinkParams.screen });
     addBreadcrumb('Notification response handled', 'info', {

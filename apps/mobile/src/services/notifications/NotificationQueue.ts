@@ -16,13 +16,30 @@ function addBreadcrumb(
   sentry.addBreadcrumb(message, 'notification', breadcrumbData);
 }
 
-let notificationQueue: QueuedNotification[] = [];
+// Read and drain one snapshot at a time. Do not retain a module-level copy
+// of a previous account's alerts after the logout cache purge.
+let pendingChange: Promise<void> = Promise.resolve();
+let queueGeneration = 0;
 
+function changeQueue<T>(change: () => Promise<T>): Promise<T> {
+  const operation = pendingChange.then(change);
+  pendingChange = operation.then(
+    () => {},
+    () => {}
+  );
+  return operation;
+}
 
+async function readQueue(): Promise<QueuedNotification[]> {
+  const raw = await AsyncStorage.getItem(NOTIFICATION_QUEUE_KEY);
+  const parsed: unknown = raw ? JSON.parse(raw) : [];
+  return Array.isArray(parsed) ? parsed : [];
+}
 
 export async function queueNotification(
   notification: Notifications.Notification
 ): Promise<void> {
+  const generation = queueGeneration;
   try {
     const queuedNotification: QueuedNotification = {
       id: notification.request.identifier,
@@ -31,21 +48,14 @@ export async function queueNotification(
       processed: false,
     };
 
-    notificationQueue.push(queuedNotification);
-
-    await AsyncStorage.setItem(
-      NOTIFICATION_QUEUE_KEY,
-      JSON.stringify(notificationQueue)
-    );
-
-    await AsyncStorage.setItem(
-      LAST_NOTIFICATION_ID_KEY,
-      notification.request.identifier
-    );
-
-    logger.info('Notification queued', {
-      id: queuedNotification.id,
-      queueLength: notificationQueue.length,
+    await changeQueue(async () => {
+      const existing = await readQueue();
+      if (queueGeneration !== generation) return;
+      const queue = existing.filter(
+        (item) => !item.processed && item.id !== queuedNotification.id
+      );
+      queue.push(queuedNotification);
+      await AsyncStorage.setItem(NOTIFICATION_QUEUE_KEY, JSON.stringify(queue));
     });
     addBreadcrumb('Notification queued', 'info', {
       id: queuedNotification.id,
@@ -56,140 +66,65 @@ export async function queueNotification(
   }
 }
 
-export async function processNotificationQueue(): Promise<void> {
-  try {
-    const queueData = await AsyncStorage.getItem(NOTIFICATION_QUEUE_KEY);
-    const queuedNotifications: QueuedNotification[] = queueData
-      ? JSON.parse(queueData)
-      : [];
-    const unprocessed = queuedNotifications.filter((q) => !q.processed);
-
-    addBreadcrumb('Processing notification queue', 'info', {
-      queueSize: queuedNotifications.length,
-      unprocessedCount: unprocessed.length,
-    });
-
-    for (const queued of unprocessed) {
-      queued.processed = true;
-    }
-
-    await AsyncStorage.setItem(
-      NOTIFICATION_QUEUE_KEY,
-      JSON.stringify(queuedNotifications)
-    );
-
-    addBreadcrumb('Notification queue processed', 'info', {
-      processedCount: unprocessed.length,
-    });
-  } catch (error) {
-    const errorMessage = error instanceof Error ? error.message : String(error);
-    addBreadcrumb('Failed to process notification queue', 'error', {
-      error: errorMessage,
-    });
-  }
-}
-
-async function processQueue(): Promise<void> {
-  const unprocessed = notificationQueue.filter((q) => !q.processed);
-
-  if (unprocessed.length === 0) return;
-
-  logger.info('Processing queued notifications', { count: unprocessed.length });
-
-  for (const queued of unprocessed) {
-    queued.processed = true;
-    logger.info('Processed queued notification', {
-      id: queued.id,
-      type: queued.notification.request.content.data?.type,
-      receivedAt: queued.receivedAt,
-    });
-  }
-
-  await AsyncStorage.setItem(
-    NOTIFICATION_QUEUE_KEY,
-    JSON.stringify(notificationQueue)
-  );
-
-  // Clear old processed notifications (keep last 50)
-  notificationQueue = notificationQueue
-    .filter((q) => !q.processed)
-    .concat(notificationQueue.filter((q) => q.processed).slice(-50));
-
-  await AsyncStorage.setItem(
-    NOTIFICATION_QUEUE_KEY,
-    JSON.stringify(notificationQueue)
-  );
-}
-
-export async function loadNotificationQueue(): Promise<void> {
-  try {
-    const queueData = await AsyncStorage.getItem(NOTIFICATION_QUEUE_KEY);
-
-    if (queueData) {
-      notificationQueue = JSON.parse(queueData);
-      logger.info('Loaded notification queue', {
-        count: notificationQueue.length,
-      });
-      await processQueue();
-    }
-  } catch (error) {
-    logger.error('Failed to load notification queue', error);
-  }
-}
-
-async function getQueuedNotifications(): Promise<QueuedNotification[]> {
-  try {
-    const queueData = await AsyncStorage.getItem(NOTIFICATION_QUEUE_KEY);
-    if (!queueData) return [];
-    const parsed = JSON.parse(queueData) as QueuedNotification[];
-    return parsed.filter((q) => !q.processed);
-  } catch (error) {
-    logger.error('Failed to get queued notifications', error);
-    return [];
-  }
-}
-
 export async function processQueuedNotifications(
-  handleResponseFn: (
+  handleResponseFn?: (
     response: Notifications.NotificationResponse
   ) => Promise<void>
 ): Promise<void> {
   try {
-    const queuedNotifications = await getQueuedNotifications();
+    const generation = queueGeneration;
+    const taps = await changeQueue(async () => {
+      const queue = await readQueue();
+      if (queueGeneration !== generation) return [];
+      const pending = queue.filter((item) => !item.processed);
+      addBreadcrumb('Processing notification queue', 'info', {
+        queueSize: queue.length,
+        unprocessedCount: pending.length,
+      });
+      // No navigator yet. Keep taps for the next authenticated navigation.
+      if (!handleResponseFn) return [];
+      if (queue.length) await AsyncStorage.removeItem(NOTIFICATION_QUEUE_KEY);
+      return pending;
+    });
 
-    if (queuedNotifications.length === 0) return;
-
-    logger.info(
-      `Processing ${queuedNotifications.length} queued notifications`
-    );
-
-    for (const notification of queuedNotifications) {
+    for (const tap of taps) {
+      if (queueGeneration !== generation) return;
       try {
-        const response: Notifications.NotificationResponse = {
-          notification: notification.notification,
+        await handleResponseFn?.({
+          notification: tap.notification,
           actionIdentifier: Notifications.DEFAULT_ACTION_IDENTIFIER,
-        };
-        await handleResponseFn(response);
+        });
       } catch (error) {
         logger.error('Failed to process queued notification', error);
       }
     }
-
-    await AsyncStorage.removeItem(NOTIFICATION_QUEUE_KEY);
+    addBreadcrumb('Notification queue processed', 'info', {
+      processedCount: taps.length,
+    });
   } catch (error) {
-    logger.error('Failed to process notification queue', error);
+    addBreadcrumb('Failed to process notification queue', 'error', {
+      error: error instanceof Error ? error.message : String(error),
+    });
   }
 }
 
 export async function clearAll(): Promise<void> {
-  try {
-    await Notifications.dismissAllNotificationsAsync();
-    await Notifications.setBadgeCountAsync(0);
-    notificationQueue = [];
-    await AsyncStorage.removeItem(NOTIFICATION_QUEUE_KEY);
-    await AsyncStorage.removeItem(LAST_NOTIFICATION_ID_KEY);
+  queueGeneration++;
+  // Device restrictions on the badge or tray must never prevent clearing
+  // cached response content. The separate registration token is untouched.
+  const results = await Promise.allSettled([
+    changeQueue(() => AsyncStorage.removeItem(NOTIFICATION_QUEUE_KEY)),
+    AsyncStorage.removeItem(LAST_NOTIFICATION_ID_KEY),
+    Promise.resolve().then(() =>
+      Notifications.clearLastNotificationResponse?.()
+    ),
+    Promise.resolve().then(() => Notifications.dismissAllNotificationsAsync()),
+    Promise.resolve().then(() => Notifications.setBadgeCountAsync(0)),
+  ]);
+  const failure = results.find((result) => result.status === 'rejected');
+  if (failure?.status === 'rejected') {
+    logger.error('Failed to clear notifications', failure.reason);
+  } else {
     logger.info('All notifications cleared');
-  } catch (error) {
-    logger.error('Failed to clear notifications', error);
   }
 }

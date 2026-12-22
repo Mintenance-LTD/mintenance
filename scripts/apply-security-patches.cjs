@@ -44,6 +44,36 @@ function applyStripeInteropCompatibility(root, packages) {
   }
 }
 
+// Detox 20 and its logger still import the v1 entry points. Use the Node
+// stream factories from v3. Keep the same record format and error handling.
+function applyTestLogCompatibility(root, packages) {
+  if (packages['node_modules/stream-json']?.version !== '3.9.0') return;
+  for (const [location, metadata] of Object.entries(packages)) {
+    const isDetox = location.endsWith('/detox') && metadata.version === '20.51.4';
+    const isLogger = location.endsWith('/bunyamin') && metadata.version === '1.6.3';
+    if (!isDetox && !isLogger) continue;
+    const files = isDetox
+      ? ['src/logger/utils/streams/DetoxJSONLParser.js']
+      : ['dist/index.umd.js', 'dist/index.mjs'];
+    for (const relative of files) {
+      const file = path.join(root, location, relative);
+      if (!fs.existsSync(file)) continue;
+      const source = fs.readFileSync(file, 'utf8');
+      const patched = isDetox
+        ? source
+            .replace("require('stream-json/jsonl/Parser')", "require('stream-json/jsonl/parser.js').default")
+            .replace('JsonlParser.make(', 'JsonlParser.asStream(')
+        : source
+            .replaceAll('stream-json/streamers/StreamArray.js', 'stream-json/streamers/stream-array.js')
+            .replace('.withParser()', '.withParserAsStream()');
+      if (!patched.includes(isDetox ? 'JsonlParser.asStream(' : '.withParserAsStream()')) {
+        throw new Error('Unexpected JSON log reader in ' + location);
+      }
+      if (patched !== source) fs.writeFileSync(file, patched);
+    }
+  }
+}
+
 function applyPatches(root = path.resolve(__dirname, '..')) {
   const lock = JSON.parse(fs.readFileSync(path.join(root, 'package-lock.json'), 'utf8'));
   const entries = Object.entries(lock.packages).filter(([location]) => location.endsWith('/zod'));
@@ -53,6 +83,7 @@ function applyPatches(root = path.resolve(__dirname, '..')) {
     const installed = JSON.parse(fs.readFileSync(path.join(root, location, 'package.json'), 'utf8'));
     if (installed.version !== metadata.version) throw new Error('Zod installation does not match the lockfile');
   }
+  applyTestLogCompatibility(root, lock.packages);
   applyExpoTarCompatibility(root, lock.packages);
   applyStripeInteropCompatibility(root, lock.packages);
 }

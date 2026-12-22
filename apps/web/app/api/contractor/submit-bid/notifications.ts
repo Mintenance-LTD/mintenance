@@ -59,9 +59,9 @@ async function sendBidEmailNotification(
       contractorName =
         `${profile?.first_name || ''} ${profile?.last_name || ''}`.trim() ||
         profile?.company_name ||
-        contractor.email;
+        'A contractor';
     } catch {
-      contractorName = contractor.email;
+      contractorName = 'A contractor';
     }
   }
   const homeownerName =
@@ -77,12 +77,6 @@ async function sendBidEmailNotification(
     bidAmount: validatedData.bidAmount,
     proposalExcerpt,
     viewUrl: `${baseUrl}/jobs/${validatedData.jobId}`,
-  }).catch((error) => {
-    logger.error('Failed to send bid notification email', {
-      service: 'contractor',
-      homeownerId: homeowner.id,
-      error: error instanceof Error ? error.message : 'Unknown error',
-    });
   });
 }
 
@@ -90,7 +84,6 @@ async function sendBidEmailNotification(
  * Create database notification for homeowner
  */
 async function createBidNotification(
-  homeowner: Homeowner,
   contractor: Contractor,
   job: Job,
   validatedData: SubmitBidInput
@@ -98,29 +91,24 @@ async function createBidNotification(
   try {
     const contractorName =
       `${contractor.first_name || ''} ${contractor.last_name || ''}`.trim() ||
-      contractor.email;
+      'A contractor';
 
     // 2026-05-21 Mint Editorial voice: contractor + amount + job in the
     // title; body is the contractor's note (canonical bid-received
     // copy from the design bundle).
     const fmtAmount = `£${validatedData.bidAmount.toLocaleString('en-GB', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
     await NotificationService.createNotification({
-      userId: homeowner.id,
+      userId: job.homeowner_id,
       title: `${contractorName} bid ${fmtAmount} on ${job.title}`,
       message: `Tap to compare bids and read their note.`,
       type: 'bid_received',
       actionUrl: `/jobs/${validatedData.jobId}`,
-    });
-
-    logger.info('Bid notification created for homeowner (DB + push)', {
-      service: 'contractor',
-      homeownerId: homeowner.id,
-      jobId: validatedData.jobId,
+      metadata: { jobId: job.id },
     });
   } catch (notificationError) {
     logger.error('Failed to create bid notification', {
       service: 'contractor',
-      homeownerId: homeowner.id,
+      homeownerId: job.homeowner_id,
       error:
         notificationError instanceof Error
           ? notificationError.message
@@ -140,19 +128,28 @@ export async function sendBidNotifications(
   isUpdate: boolean
 ): Promise<void> {
   // Only send notifications for new bids, not updates
-  if (isUpdate || !homeowner) {
+  if (isUpdate || !job.homeowner_id) {
     return;
   }
 
   const homeownerData = Array.isArray(homeowner) ? homeowner[0] : homeowner;
 
-  if (!homeownerData?.email) {
-    return;
-  }
-
-  // Send email notification
-  await sendBidEmailNotification(homeownerData, contractor, job, validatedData);
-
-  // Create database notification
-  await createBidNotification(homeownerData, contractor, job, validatedData);
+  // The authenticated job lookup determines the recipient. A missing
+  // contact profile or unavailable mailer must not prevent inbox or push.
+  await Promise.all([
+    createBidNotification(contractor, job, validatedData),
+    homeownerData?.id === job.homeowner_id && homeownerData.email
+      ? sendBidEmailNotification(
+          homeownerData,
+          contractor,
+          job,
+          validatedData
+        ).catch(() => {
+          logger.error('Failed to send bid notification email', {
+            service: 'contractor',
+            homeownerId: job.homeowner_id,
+          });
+        })
+      : undefined,
+  ]);
 }

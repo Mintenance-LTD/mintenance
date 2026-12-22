@@ -3,6 +3,7 @@ import { withApiHandler } from '@/lib/api/with-api-handler';
 import { serverSupabase } from '@/lib/api/supabaseServer';
 import { logger } from '@mintenance/shared';
 import { BadRequestError } from '@/lib/errors/api-error';
+import { isExpoPushToken } from '@/lib/services/notifications/expoPush';
 import { z } from 'zod';
 
 const pushTokenSchema = z.object({
@@ -21,7 +22,7 @@ export const POST = withApiHandler(
     const body = await request.json();
     const parsed = pushTokenSchema.safeParse(body);
 
-    if (!parsed.success) {
+    if (!parsed.success || !isExpoPushToken(parsed.data.pushToken)) {
       throw new BadRequestError('Invalid push token data');
     }
 
@@ -33,13 +34,15 @@ export const POST = withApiHandler(
         user_id: user.id,
         push_token: pushToken,
         platform,
+        is_active: true,
         updated_at: new Date().toISOString(),
       },
       { onConflict: 'push_token' }
     );
 
     if (error) {
-      logger.error('Failed to save push token', error, {
+      logger.error('Failed to save push token', undefined, {
+        code: error.code,
         service: 'push',
         userId: user.id,
       });
@@ -80,7 +83,8 @@ export const DELETE = withApiHandler(
       .eq('push_token', pushToken);
 
     if (error) {
-      logger.error('Failed to remove push token', error, {
+      logger.error('Failed to remove push token', undefined, {
+        code: error.code,
         service: 'push',
         userId: user.id,
       });

@@ -76,7 +76,7 @@ class LocalDatabaseService {
     const indexes = [
       'CREATE INDEX IF NOT EXISTS idx_users_email ON users(email)',
       'CREATE INDEX IF NOT EXISTS idx_jobs_homeowner ON jobs(homeowner_id)',
-      'CREATE INDEX IF NOT EXISTS idx_jobs_payer ON jobs(payer_user_id)',
+      // Migration 3 creates the payer index after adding the column on older installs.
       'CREATE INDEX IF NOT EXISTS idx_jobs_contractor ON jobs(contractor_id)',
       'CREATE INDEX IF NOT EXISTS idx_jobs_status ON jobs(status)',
       'CREATE INDEX IF NOT EXISTS idx_messages_job ON messages(job_id)',

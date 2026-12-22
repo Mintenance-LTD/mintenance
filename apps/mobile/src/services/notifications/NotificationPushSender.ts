@@ -9,11 +9,11 @@ import * as sentry from '../../config/sentry';
 
 import type { NotificationData } from './types';
 
-// NOTE: NotificationCRUD, NotificationPreferencesManager imports were
-// previously consumed by the now-stubbed sendPushNotification(). Removed
-// here because the client-side send is a no-op (see 2026-04-21 security
-// fix below). If the functions are needed again in a future server-side
-// routed flow, re-add them at that point.
+export interface PushInitializationOptions {
+  promptIfUndetermined?: boolean;
+  /** Token from Expo's native rotation listener. Never POST a native token. */
+  devicePushToken?: Notifications.DevicePushToken;
+}
 
 type BreadcrumbFn = (
   message: string,
@@ -103,14 +103,16 @@ async function setupAndroidChannels(): Promise<void> {
  *   permission dialog if current status is 'undetermined'. Default
  *   `false` so silent call-sites (auth-actions on signIn /
  *   restoreSession) NEVER burn the iOS one-shot for first-time users.
- *   Only the explicit PushSoftAskModal CTA should pass `true`.
+ *   Only a user action in the setup checklist or permission modal may pass true.
  * @returns the Expo push token string, or `null` if unavailable
  */
 export async function initializePushNotifications(
   deviceOverride: boolean | null,
-  options: { promptIfUndetermined?: boolean } = {}
+  options: PushInitializationOptions = {}
 ): Promise<string | null> {
-  const { promptIfUndetermined = false } = options;
+  const { promptIfUndetermined = false, devicePushToken } = options;
+  const startedDuring = registrationGeneration;
+  if (signingOut) return null;
   try {
     const isDevice =
       deviceOverride !== null ? deviceOverride : (Device.isDevice as boolean);
@@ -136,8 +138,7 @@ export async function initializePushNotifications(
     if (existingStatus !== 'granted') {
       // Audit 2026-04-19 / R5 deferred #5: silent call-sites MUST NOT
       // prompt — that burns the one-shot iOS dialog for every new user
-      // before we've shown them rationale. Only the soft-ask modal
-      // should trigger the system dialog.
+      // before we've shown them rationale.
       if (!promptIfUndetermined) {
         logger.info(
           'Push permission not granted and promptIfUndetermined=false; deferring to soft-ask'
@@ -159,38 +160,26 @@ export async function initializePushNotifications(
       return null;
     }
 
-    // On Android, attempt to get the native FCM device token first.
-    // This confirms that google-services.json is loaded and Firebase is initialized.
-    if (Platform.OS === 'android') {
-      try {
-        const deviceToken = await Notifications.getDevicePushTokenAsync();
-        logger.info('FCM device token obtained', { type: deviceToken.type });
-        addBreadcrumb('FCM device token obtained', 'info', {
-          type: deviceToken.type,
-        });
-      } catch (fcmError) {
-        const fcmMsg =
-          fcmError instanceof Error ? fcmError.message : String(fcmError);
-        // Non-fatal: Expo Push still works via Expo's FCM sender key as fallback
-        logger.warn('FCM device token unavailable — using Expo push fallback', {
-          error: fcmMsg,
-        });
-        addBreadcrumb(
-          'FCM device token unavailable (Expo fallback)',
-          'warning',
-          { error: fcmMsg }
-        );
-      }
-    }
+    // Use the current binary's project. Hard-coding production here can
+    // accidentally bind a preview device to a different Expo project.
+    const projectId =
+      Constants.expoConfig?.extra?.eas?.projectId ??
+      Constants.easConfig?.projectId;
+    if (!projectId)
+      throw new Error('Missing EAS project ID for push registration');
 
-    const projectId = Constants.expoConfig?.extra?.eas?.projectId;
-    if (!projectId) {
-      logger.warn('EAS project ID not found in config, using fallback');
-    }
-
+    // Pass the existing FCM/APNs token through. Asking the OS for a second
+    // token from inside a token-change listener can cause a registration loop.
+    const nativeToken =
+      devicePushToken ??
+      (Platform.OS === 'android'
+        ? await Notifications.getDevicePushTokenAsync()
+        : undefined);
     const token = await Notifications.getExpoPushTokenAsync({
-      projectId: projectId || '1ee95edc-0cc1-4775-b52e-4af46f9e51d0',
+      projectId,
+      ...(nativeToken && { devicePushToken: nativeToken }),
     });
+    if (startedDuring !== registrationGeneration || signingOut) return null;
 
     logger.info('Expo push token obtained');
     addBreadcrumb('Notification Service initialized', 'info');
@@ -229,10 +218,34 @@ export async function initializePushNotifications(
 // Token persistence
 // ---------------------------------------------------------------------------
 
-export async function savePushToken(
-  userId: string,
-  token: string
-): Promise<void> {
+const TOKEN_KEY = 'mintenance.registeredPushToken';
+let registrationGeneration = 0;
+let signingOut = false;
+let pendingWrite: Promise<void> = Promise.resolve();
+let lastSave: { userId: string; token: string; at: number } | undefined;
+
+// Auth, the permission CTA and a native token update can all finish together.
+// Serialize this device's writes and unregister after any in-flight POST.
+export function savePushToken(userId: string, token: string): Promise<void> {
+  const generation = registrationGeneration;
+  if (signingOut) return Promise.resolve();
+  const write = pendingWrite.then(async () => {
+    if (signingOut || generation !== registrationGeneration) return;
+    if (
+      lastSave?.userId === userId &&
+      lastSave.token === token &&
+      Date.now() - lastSave.at < 60_000
+    )
+      return;
+    await persistPushToken(userId, token);
+    lastSave = { userId, token, at: Date.now() };
+  });
+  // Propagate failures to the caller, while allowing the next retry to proceed.
+  pendingWrite = write.catch(() => {});
+  return write;
+}
+
+async function persistPushToken(userId: string, token: string): Promise<void> {
   try {
     // Correct endpoint + payload shape for /api/user/push-token.
     // Platform must be 'ios' or 'android' per the server-side zod schema.
@@ -243,7 +256,7 @@ export async function savePushToken(
       platform,
     });
 
-    await AsyncStorage.setItem('mintenance.registeredPushToken', token);
+    await AsyncStorage.setItem(TOKEN_KEY, token);
     logger.info('Push token saved successfully', { userId });
     addBreadcrumb('Push token saved', 'info', {
       userId,
@@ -405,15 +418,20 @@ export async function sendBulkNotification(
 
 /** Unregister before clearing authentication so this device stops receiving private account alerts. */
 export async function unregisterDevicePushToken(): Promise<void> {
+  signingOut = true;
+  registrationGeneration += 1;
   try {
-    const token = await AsyncStorage.getItem('mintenance.registeredPushToken');
+    await pendingWrite;
+    const token = await AsyncStorage.getItem(TOKEN_KEY);
     if (token) {
       await mobileApiClient.delete('/api/user/push-token', {
         body: JSON.stringify({ pushToken: token }),
       });
-      await AsyncStorage.removeItem('mintenance.registeredPushToken');
+      await AsyncStorage.removeItem(TOKEN_KEY);
     }
   } finally {
+    lastSave = undefined;
+    signingOut = false;
     await Notifications.dismissAllNotificationsAsync();
   }
 }

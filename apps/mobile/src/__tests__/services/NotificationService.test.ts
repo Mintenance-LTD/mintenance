@@ -22,9 +22,10 @@ jest.mock('expo-device', () => ({
 
 // Mock Constants
 jest.mock('expo-constants', () => ({
+  __esModule: true,
   default: {
     expoConfig: null,
-    easConfig: null,
+    easConfig: { projectId: 'test-eas-project' },
   },
 }));
 
@@ -62,8 +63,10 @@ jest.mock('../../utils/logger', () => ({
   },
 }));
 
-const { supabase } = require('../../config/supabase');
-const { mobileApiClient } = require('../../utils/mobileApiClient');
+const { supabase } = jest.requireMock('../../config/supabase');
+const { mobileApiClient } = jest.requireMock('../../utils/mobileApiClient');
+const foregroundHandler = jest.mocked(Notifications.setNotificationHandler).mock
+  .calls[0][0];
 
 // Mock fetch
 global.fetch = jest.fn();
@@ -98,7 +101,9 @@ describe('NotificationService', () => {
       // setNotificationHandler is called at module-load time, not from
       // inside initialize(); jest.clearAllMocks() in beforeEach clears
       // that import-time call, so we don't assert on it here.
-      expect(mockNotifications.getExpoPushTokenAsync).toHaveBeenCalled();
+      expect(mockNotifications.getExpoPushTokenAsync).toHaveBeenCalledWith(
+        expect.objectContaining({ projectId: 'test-eas-project' })
+      );
       expect(token).toBe('ExponentPushToken[test-token]');
     });
 
@@ -145,11 +150,11 @@ describe('NotificationService', () => {
     it('should return null on non-device platforms', async () => {
       // Ensure the service sees the updated device state
       jest.resetModules();
-      const deviceModule = require('expo-device');
+      const deviceModule = jest.requireMock('expo-device');
       deviceModule.isDevice = false;
-      const {
-        NotificationService: FreshService,
-      } = require('../../services/NotificationService');
+      const { NotificationService: FreshService } = jest.requireActual(
+        '../../services/NotificationService'
+      );
 
       const token = await FreshService.initialize();
 
@@ -463,4 +468,31 @@ describe('NotificationService', () => {
       ).resolves.toBeUndefined();
     });
   });
+});
+
+it('shows foreground alerts for the signed-in recipient and ignores a previous account', async () => {
+  NotificationService.setNavigationRef({
+    userId: 'owner',
+    isReady: () => true,
+    navigate: jest.fn(),
+    reset: jest.fn(),
+  });
+  const deliver = (id?: string) =>
+    foregroundHandler!.handleNotification({
+      request: { content: { data: { recipientUserId: id } } },
+    } as Notifications.Notification);
+  try {
+    await expect(deliver('owner')).resolves.toMatchObject({
+      shouldShowBanner: true,
+    });
+    await expect(deliver()).resolves.toMatchObject({ shouldShowBanner: true });
+    await expect(deliver('contractor')).resolves.toMatchObject({
+      shouldShowBanner: false,
+      shouldShowList: false,
+      shouldPlaySound: false,
+      shouldSetBadge: false,
+    });
+  } finally {
+    NotificationService.cleanup();
+  }
 });

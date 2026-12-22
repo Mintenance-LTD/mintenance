@@ -154,10 +154,11 @@ describe('init', () => {
 
     expect(mockOpenDatabaseAsync).toHaveBeenCalledTimes(1);
 
-    // 6 CREATE TABLE + 13 CREATE INDEX = 19 execAsync calls.
-    expect(fakeDb.execAsync).toHaveBeenCalledTimes(19);
+    // The payer index belongs to migration 3. A v2 install has no such column yet.
+    expect(fakeDb.execAsync).toHaveBeenCalledTimes(18);
 
     const sql = fakeDb.execAsync.mock.calls.map((c) => c[0] as string);
+    expect(sql.some((s) => s.includes('idx_jobs_payer'))).toBe(false);
     expect(
       sql.some((s) => s.includes('CREATE TABLE IF NOT EXISTS users'))
     ).toBe(true);

@@ -7,7 +7,18 @@ module.exports = {
   testMatch: ['**/*.test.{ts,js}'],
   // Detox drives the app from Node. The Expo Babel preset rewrites public
   // env reads to expo/virtual/env, which can only be resolved in the app.
+  // Detox's JSON log readers ship as ES modules. Transform only these
+  // packages for Jest 29's CommonJS runtime, without the Expo app preset.
+  transformIgnorePatterns: ['node_modules/(?!stream-(?:json|chain)/)'],
   transform: {
+    '[/\\\\]stream-(?:json|chain)[/\\\\].+\\.js$': [
+      'babel-jest',
+      {
+        babelrc: false,
+        configFile: false,
+        plugins: ['@babel/plugin-transform-modules-commonjs'],
+      },
+    ],
     '^.+\\.tsx?$': [
       'ts-jest',
       { tsconfig: '<rootDir>/e2e/tsconfig.json', babelConfig: false },

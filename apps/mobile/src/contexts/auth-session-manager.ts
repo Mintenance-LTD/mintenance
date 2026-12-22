@@ -124,13 +124,22 @@ export const clearSessionFromSecureStore = async (): Promise<void> => {
  * Clear application caches and offline queues on logout.
  */
 export const clearAppCachesOnLogout = async (): Promise<void> => {
-  try {
-    const { queryClient } = await import('../lib/queryClient');
-    const { OfflineManager } = await import('../services/OfflineManager');
-    queryClient.clear();
-    OfflineManager.clearQueue();
+  // Run independently so a storage or native error cannot skip other cleanups.
+  const results = await Promise.allSettled([
+    import('../lib/queryClient').then(({ clearQueryCache }) =>
+      clearQueryCache()
+    ),
+    import('../services/OfflineManager').then(({ OfflineManager }) =>
+      OfflineManager.clearQueue()
+    ),
+    import('../services/notifications/NotificationQueue').then(({ clearAll }) =>
+      clearAll()
+    ),
+  ]);
+  const failure = results.find((result) => result.status === 'rejected');
+  if (failure?.status === 'rejected') {
+    logger.warn('Could not clear cache on logout:', failure.reason);
+  } else {
     logger.info('Cleared cache and offline queue on logout');
-  } catch (error) {
-    logger.warn('Could not clear cache on logout:', error);
   }
 };

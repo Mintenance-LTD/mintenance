@@ -224,10 +224,36 @@ test('internal APK upgrades existing test builds and always runs its embedded bu
   assert.equal(internal.android.gradleCommand, ':app:assembleRelease');
   assert.equal(internal.credentialsSource, 'remote');
   assert.equal(config.android.package, 'com.mintenance.app');
-  assert.equal(config.android.versionCode, 64);
+  assert.equal(config.android.versionCode, 65);
   assert.equal(config.name, 'Mintenance Internal');
   assert.equal(config.runtimeVersion, '1.2.4-internal50');
   assert.equal(config.updates.enabled, false);
+});
+
+test('internal Android worker requires a matching Firebase messaging app', (t) => {
+  const dir = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'mintenance-fcm-'));
+  const file = path.join(dir, 'google-services.json');
+  t.after(() => {
+    fs.unlinkSync(file);
+    fs.rmdirSync(dir);
+  });
+  const env = {
+    ...workflowEnvironment('production'),
+    EXPO_PUBLIC_SUPABASE_URL: 'https://ukrjudtlvapiajkjbcrd.supabase.co',
+    EAS_BUILD: 'true',
+    EAS_BUILD_PLATFORM: 'android',
+    GOOGLE_SERVICES_JSON: file,
+  };
+  const fixture = (package_name) => JSON.stringify({
+    project_info: { project_number: '1234' },
+    client: [{ client_info: { mobilesdk_app_id: 'fixture', android_client_info: { package_name } } }],
+  });
+  fs.writeFileSync(file, fixture('com.example.unrelated'));
+  assert.throws(() => validateExpoConfig('internal', env), /Expo config evaluation failed/);
+  fs.writeFileSync(file, fixture('com.mintenance.app'));
+  const config = validateExpoConfig('internal', env);
+  assert.equal(config.android.googleServicesFile, file);
+  assert.ok(config.plugins.some((p) => p[0] === 'expo-notifications'));
 });
 
 test('internal APK rejects an unreviewed backend', () => {

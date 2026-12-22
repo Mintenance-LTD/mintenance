@@ -53,8 +53,10 @@ import {
 } from './NotificationQueueRetry';
 import {
   loadPreferences,
+  isAlwaysOnType,
   isTypeDisabled,
   nextQuietHoursEndUTC,
+  type UserNotificationPreferences,
 } from './NotificationPreferenceResolver';
 
 // ── Types ────────────────────────────────────────────────────────────
@@ -191,23 +193,6 @@ export class NotificationProcessorService {
             if (error) throw error;
             continue;
           }
-          if (
-            queuedNotif.metadata?.phone_call_id ||
-            queuedNotif.metadata?.quote_amendment_id ||
-            queuedNotif.metadata?._job_dispatch
-          ) {
-            const prefs = await loadPreferences(queuedNotif.user_id);
-            const quietUntil = nextQuietHoursEndUTC(prefs);
-            if (quietUntil) {
-              const { error } = await serverSupabase
-                .from('notification_queue')
-                .update({ scheduled_for: quietUntil.toISOString() })
-                .eq('id', queuedNotif.id)
-                .eq('scheduled_for', queuedNotif.scheduled_for);
-              if (error) throw error;
-              continue;
-            }
-          }
           if (queuedNotif.status === 'failed_push') {
             await NotificationProcessorService.retryFailedPush(queuedNotif);
           } else {
@@ -233,6 +218,30 @@ export class NotificationProcessorService {
     }
 
     return counts;
+  }
+
+  // Scheduling RPCs can enqueue directly and preferences may change between
+  // attempts. Honour the current quiet hours for both paths without spending
+  // a retry or delaying emergency ownership and time-critical alerts.
+  private static async deferDuringQuietHours(
+    row: QueuedNotificationRow,
+    prefs: UserNotificationPreferences
+  ): Promise<boolean> {
+    if (
+      row.notification_type === 'emergency_report' ||
+      isAlwaysOnType(row.notification_type)
+    ) {
+      return false;
+    }
+    const end = nextQuietHoursEndUTC(prefs);
+    if (!end) return false;
+    const { error } = await serverSupabase
+      .from('notification_queue')
+      .update({ scheduled_for: end.toISOString() })
+      .eq('id', row.id)
+      .eq('scheduled_for', row.scheduled_for);
+    if (error) throw new Error('notification_quiet_hours_checkpoint_failed');
+    return true;
   }
 
   /**
@@ -276,6 +285,7 @@ export class NotificationProcessorService {
       return;
     }
 
+    if (await this.deferDuringQuietHours(queuedNotif, prefs)) return;
     const metadata = queuedNotif.metadata ?? {};
     const inAppOnly = metadata['_in_app_only'] === true;
 
@@ -427,6 +437,7 @@ export class NotificationProcessorService {
       if (error) throw new Error('notification_cancel_failed');
       return;
     }
+    if (await this.deferDuringQuietHours(queuedNotif, prefs)) return;
     const metadata = queuedNotif.metadata ?? {};
     const originalId =
       typeof metadata['original_notification_id'] === 'string'

@@ -18,14 +18,13 @@ import {
 
 import {
   queueNotification,
-  processNotificationQueue,
-  loadNotificationQueue,
   processQueuedNotifications,
   clearAll as clearNotificationQueue,
 } from './notifications/NotificationQueue';
 
 import {
   initializePushNotifications,
+  type PushInitializationOptions,
   savePushToken,
   sendPushNotification,
   sendBulkNotification,
@@ -34,12 +33,24 @@ import {
 // Re-export types for backwards compatibility
 export type { NotificationData };
 
-// Configure notification behavior for foreground, background, and killed states
+// The native notification service handles delivery when the app is closed.
 Notifications.setNotificationHandler({
   handleNotification: async (
     notification
   ): Promise<Notifications.NotificationBehavior> => {
     const data = notification.request.content.data;
+    if (
+      data?.recipientUserId &&
+      !NotificationService.isCurrentRecipient(data.recipientUserId)
+    ) {
+      return {
+        shouldShowAlert: false,
+        shouldShowBanner: false,
+        shouldShowList: false,
+        shouldPlaySound: false,
+        shouldSetBadge: false,
+      };
+    }
     const type = data?.type as NotificationData['type'] | undefined;
     const priority = data?.priority || 'normal';
 
@@ -65,12 +76,15 @@ Notifications.setNotificationHandler({
 });
 
 export class NotificationService {
-  private static expoPushToken: string | null = null;
   private static navigationRef: NavigationRef = null;
   private static receivedListener: Notifications.Subscription | null = null;
   private static responseListener: Notifications.Subscription | null = null;
   private static isInitialized: boolean = false;
   private static deviceOverride: boolean | null = null;
+
+  static isCurrentRecipient(recipientUserId: unknown): boolean {
+    return this.navigationRef?.userId === recipientUserId;
+  }
 
   private static addBreadcrumb(
     message: string,
@@ -85,20 +99,13 @@ export class NotificationService {
    * Fetch (or refresh) this device's Expo push token.
    *
    * @param options.promptIfUndetermined - when true AND the current iOS
-   *   permission is 'undetermined', show the system dialog. Only the
-   *   PushSoftAskModal passes true; all silent call-sites (auth-actions
-   *   on signIn / restoreSession) pass false so we preserve the
-   *   one-shot iOS dialog for an explicit rationale screen.
+   *   permission is 'undetermined', show the system dialog. Only an explicit
+   *   action in the setup checklist or permission modal may pass true.
    */
   static async initialize(
-    options: { promptIfUndetermined?: boolean } = {}
+    options: PushInitializationOptions = {}
   ): Promise<string | null> {
-    const token = await initializePushNotifications(
-      this.deviceOverride,
-      options
-    );
-    if (token) this.expoPushToken = token;
-    return token;
+    return initializePushNotifications(this.deviceOverride, options);
   }
 
   static savePushToken = savePushToken;
@@ -149,39 +156,40 @@ export class NotificationService {
   static markAsRead = notificationCrud.markAsRead;
   static markAllAsRead = notificationCrud.markAllAsRead;
   static getUnreadCount = notificationCrud.getUnreadCount;
-  private static saveNotification = notificationCrud.saveNotification;
 
   static setNavigationRef(navRef: NavigationRef): void {
     this.navigationRef = navRef;
-    processQueuedNotifications(async (response) => {
-      await deepLinkHandleResponse(
-        response,
-        this.navigationRef,
-        queueNotification,
-        (id) => this.markAsRead(id)
-      );
-    }).catch((error) => {
-      logger.error(
-        'Failed to process queued notifications after navigation ready',
-        error
-      );
-    });
+    void this.processNotificationQueue();
+  }
+
+  static async processNotificationQueue(): Promise<void> {
+    const navRef = this.navigationRef;
+    await processQueuedNotifications(
+      navRef
+        ? async (response) => {
+            await deepLinkHandleResponse(
+              response,
+              navRef,
+              queueNotification,
+              (id) => this.markAsRead(id)
+            );
+          }
+        : undefined
+    );
   }
 
   static setupNotificationListeners(): void {
     if (this.isInitialized) return;
-    loadNotificationQueue().catch((e) =>
-      logger.error('Failed to load notification queue', e)
-    );
+    const navRef = this.navigationRef;
     this.receivedListener = Notifications.addNotificationReceivedListener(
       async (notification) => {
+        if (navRef?.isCurrent?.() === false) return;
         logger.info('Notification received in foreground', {
-          title: notification.request.content.title,
           type: notification.request.content.data?.type,
         });
         // Foreground delivery refreshes the badge. Only an explicit tap
         // may enter the navigation queue for the next launch.
-        await this.updateBadgeCount();
+        await this.refreshBadgeFromServer();
       }
     );
 
@@ -192,15 +200,15 @@ export class NotificationService {
           // routing or marking the notification as read.
           await deepLinkHandleResponse(
             response,
-            this.navigationRef,
+            navRef,
             queueNotification,
             (id) => this.markAsRead(id)
           );
-          await this.updateBadgeCount();
+          await this.refreshBadgeFromServer();
         }
       );
 
-    deepLinkProcessLast(this.navigationRef, queueNotification, (id) =>
+    deepLinkProcessLast(navRef, queueNotification, (id) =>
       this.markAsRead(id)
     ).catch((error) => {
       logger.error('Failed to process last notification', error);
@@ -225,13 +233,13 @@ export class NotificationService {
       this.responseListener.remove();
       this.responseListener = null;
     }
+    this.navigationRef = null;
     this.isInitialized = false;
     logger.info('Notification listeners cleaned up');
     this.addBreadcrumb('Notification listeners cleaned up', 'info');
   }
 
   static queueNotification = queueNotification;
-  static processNotificationQueue = processNotificationQueue;
 
   /**
    * Recompute the launcher badge count from the user's unread
@@ -260,11 +268,6 @@ export class NotificationService {
     }
   }
 
-  /** @deprecated Use refreshBadgeFromServer() — kept for back-compat. */
-  private static async updateBadgeCount(): Promise<void> {
-    await this.refreshBadgeFromServer();
-  }
-
   static async setBadgeCount(count: number): Promise<void> {
     await Notifications.setBadgeCountAsync(count);
     this.addBreadcrumb('Badge count updated', 'debug', { count });
@@ -277,9 +280,5 @@ export class NotificationService {
 
   static async clearAllNotifications(): Promise<void> {
     await clearNotificationQueue();
-  }
-
-  private static handleNotificationTap(data: unknown): void {
-    logger.info('Legacy handleNotificationTap called', { data });
   }
 }

@@ -83,6 +83,31 @@ const resolveGoogleServicesFile = (envVar, localPath) => {
   return undefined;
 };
 
+// EAS file variables are available on the build worker, after local preflight.
+// Never produce a live Android release with a missing or mismatched FCM app.
+const googleServicesFile = androidStagingProject
+  ? undefined
+  : resolveGoogleServicesFile('GOOGLE_SERVICES_JSON', './google-services.json');
+if (
+  process.env.EAS_BUILD === 'true' &&
+  process.env.EAS_BUILD_PLATFORM === 'android' &&
+  ['internal', 'production'].includes(process.env.EAS_BUILD_PROFILE)
+) {
+  if (!googleServicesFile) throw new Error('Android release requires GOOGLE_SERVICES_JSON.');
+  let firebase;
+  try {
+    firebase = JSON.parse(fs.readFileSync(path.resolve(__dirname, googleServicesFile), 'utf8'));
+  } catch {
+    throw new Error('Android release requires a valid Firebase configuration.');
+  }
+  const app = firebase?.client?.find?.(
+    (client) => client?.client_info?.android_client_info?.package_name === 'com.mintenance.app'
+  );
+  if (!app?.client_info?.mobilesdk_app_id || !firebase.project_info?.project_number) {
+    throw new Error('Firebase messaging is missing the Android app or sender ID.');
+  }
+}
+
 module.exports = {
   expo: {
     name: androidStagingProject
@@ -181,12 +206,10 @@ module.exports = {
       // Bumped 2026-08-06: 22 and 23 are both already consumed on Play (22
       // rejected build 148c5786; 23 uploaded from chore/mobile-versioncode-23).
       // 24 carries the mobile Delete Job feature to the store.
-      // Internal 64 uses a Hermes-compatible scanner preview decoder.
-      versionCode: androidStagingProject ? 60 : internalBuild ? 64 : betaLoginBuild ? 47 : 40,
+      // Internal 65 includes notification registration and account isolation fixes.
+      versionCode: androidStagingProject ? 60 : internalBuild ? 65 : betaLoginBuild ? 47 : 40,
       // See iOS googleServicesFile note: env var IS the file path on EAS.
-      googleServicesFile: androidStagingProject
-        ? undefined
-        : resolveGoogleServicesFile('GOOGLE_SERVICES_JSON', './google-services.json'),
+      googleServicesFile,
       playStoreUrl:
         'https://play.google.com/store/apps/details?id=com.mintenance.app',
       // 2026-06-08: App Links host migrated to mintenance.co.uk. autoVerify

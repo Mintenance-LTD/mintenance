@@ -199,7 +199,10 @@ describe('NotificationService with Sentry Breadcrumbs', () => {
       mobileApiClient.post.mockRejectedValueOnce(apiError);
 
       await expect(
-        NotificationService.savePushToken('user-123', 'token-abc')
+        NotificationService.savePushToken(
+          'user-123',
+          'new-token-after-rotation'
+        )
       ).rejects.toThrow(apiError);
 
       expect(mockAddBreadcrumb).toHaveBeenCalledWith(

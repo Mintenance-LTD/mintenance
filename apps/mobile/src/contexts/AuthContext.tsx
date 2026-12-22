@@ -22,6 +22,7 @@ import type {
   AuthSession,
 } from './auth-types';
 import {
+  clearAppCachesOnLogout,
   saveSessionToSecureStore,
   clearSessionFromSecureStore,
 } from './auth-session-manager';
@@ -92,7 +93,12 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
           if (event === 'SIGNED_OUT') {
             setUser(null);
             setSession(null);
-            await clearSessionFromSecureStore();
+            setUserContext(null);
+            // Session expiry and local revocation can skip performSignOut.
+            await Promise.all([
+              clearSessionFromSecureStore(),
+              clearAppCachesOnLogout(),
+            ]);
           }
 
           if (event === 'SIGNED_IN' && newSession) {

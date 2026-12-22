@@ -1,8 +1,5 @@
 import * as Notifications from 'expo-notifications';
 
-// Database row type (snake_case matching Supabase schema)
-
-
 // Type for notification data in deep links
 export interface NotificationDeepLinkData {
   type?: NotificationData['type'];
@@ -14,6 +11,7 @@ export interface NotificationDeepLinkData {
   meetingId?: string;
   quoteId?: string;
   notificationId?: string;
+  recipientUserId?: string;
   [key: string]: unknown;
 }
 
@@ -165,6 +163,8 @@ export interface DeepLinkParams {
 
 // Type for navigation reference (set externally)
 export type NavigationRef = {
+  userId?: string;
+  isCurrent?: () => boolean;
   navigate: (screen: string, params?: unknown) => void;
   reset: (state: unknown) => void;
   isReady: () => boolean;

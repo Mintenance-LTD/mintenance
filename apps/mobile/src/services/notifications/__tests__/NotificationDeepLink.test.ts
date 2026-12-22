@@ -64,6 +64,64 @@ it('routes a real notification with no type to the inbox and consumes the tap', 
   expect(Notifications.clearLastNotificationResponse).toHaveBeenCalledTimes(1);
 });
 
+it('rejects a tap for another account without marking it read', async () => {
+  const response = makeResponse('foreign', {
+    recipientUserId: 'owner',
+    type: 'job_assigned',
+    jobId: 'job-1',
+    notificationId: 'n1',
+  });
+  jest
+    .mocked(Notifications.getLastNotificationResponse)
+    .mockReturnValueOnce(response);
+  await handleNotificationResponse(
+    response,
+    { ...nav, userId: 'contractor' },
+    enqueue,
+    read
+  );
+  expect(nav.navigate).not.toHaveBeenCalled();
+  expect(read).not.toHaveBeenCalled();
+  expect(Notifications.clearLastNotificationResponse).toHaveBeenCalledTimes(1);
+});
+
+it('does not let an old listener navigate or consume a tap after switching accounts', async () => {
+  const response = makeResponse('late', { notificationId: 'n2' });
+  await handleNotificationResponse(
+    response,
+    { ...nav, isCurrent: () => false },
+    enqueue,
+    read
+  );
+  expect(nav.navigate).not.toHaveBeenCalled();
+  expect(read).not.toHaveBeenCalled();
+  expect(Notifications.clearLastNotificationResponse).not.toHaveBeenCalled();
+});
+
+it('opens once immediately when the cold-start and live paths see the same tap', async () => {
+  let finish!: () => void;
+  const slowRead = jest.fn(
+    () =>
+      new Promise<void>((resolve) => {
+        finish = resolve;
+      })
+  );
+  const response = makeResponse('real', {
+    recipientUserId: 'contractor',
+    type: 'job_assigned',
+    jobId: 'job-1',
+    notificationId: 'n3',
+  });
+  const active = { ...nav, userId: 'contractor' };
+  const first = handleNotificationResponse(response, active, enqueue, slowRead);
+  expect(nav.navigate).toHaveBeenCalledTimes(1);
+  await handleNotificationResponse(response, active, enqueue, slowRead);
+  finish();
+  await first;
+  expect(slowRead).toHaveBeenCalledTimes(1);
+  expect(nav.navigate).toHaveBeenCalledTimes(1);
+});
+
 it('queues a real tap when navigation is absent and preserves a newer one', async () => {
   const response = makeResponse('push-2', {
     type: 'job_assigned',

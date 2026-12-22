@@ -16,12 +16,14 @@ test('Node can load every Detox suite with the real Jest transform before buildi
     roots,
     testMatch,
     transform,
+    transformIgnorePatterns,
   } = require('../../apps/mobile/e2e/jest.config.js');
   const config = {
     rootDir: mobile,
     roots,
     testMatch,
     transform,
+    transformIgnorePatterns,
     testEnvironment: 'node',
   };
   const output = require('node:child_process').execFileSync(

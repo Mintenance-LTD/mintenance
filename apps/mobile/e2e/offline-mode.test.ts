@@ -3,7 +3,8 @@
  * simulator shares the runner network, so run the same rendering checks
  * there without claiming an offline transition. Never cut off the host.
  */
-import { execFileSync } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
+import { promisify } from 'node:util';
 import { expect } from 'detox';
 import { freshInstall, isHostedQASimulator } from './fresh-install';
 import {
@@ -201,19 +202,31 @@ async function backgroundAndResume() {
   // The suspended app cannot always reply to Detox's waitForBackground.
   // Switch apps on this disposable simulator, then verify that Mintenance
   // resumed its original process. A crash or a cold launch must fail.
-  const launch = (bundle: 'com.mintenance.app' | 'com.apple.Preferences') => {
-    const output = execFileSync('xcrun', ['simctl', 'launch', device.id, bundle], {
-      encoding: 'utf8', timeout: 20000, stdio: 'pipe',
-    });
+  // Keep Detox's socket and the simulator event loop serviced during slow
+  // app switches. Blocking the test process can stall a foreground handoff.
+  const run = promisify(execFile);
+  const launch = async (bundle: 'com.mintenance.app' | 'com.apple.Preferences') => {
+    const { stdout: output } = await run(
+      'xcrun',
+      ['simctl', 'launch', device.id, bundle],
+      { encoding: 'utf8', timeout: 60_000 }
+    );
     const pid = output.trim().match(/: (\d+)$/)?.[1];
     if (!pid) throw new Error('Simulator did not report a process ID');
     return pid;
   };
-  const original = launch('com.mintenance.app');
-  launch('com.apple.Preferences');
-  // Allow the system app switch to finish without querying a suspended app.
-  await new Promise((resolve) => setTimeout(resolve, 2500));
-  if (launch('com.mintenance.app') !== original)
+  const original = await launch('com.mintenance.app');
+  let resumed: string;
+  try {
+    await launch('com.apple.Preferences');
+    // Allow the switch to finish without querying the suspended app.
+    await new Promise((resolve) => setTimeout(resolve, 2500));
+  } finally {
+    // Leave the simulator usable by later suites even if Settings times out.
+    // A failed switch still fails the test.
+    resumed = await launch('com.mintenance.app');
+  }
+  if (resumed !== original)
     throw new Error('Mintenance restarted during the background check');
   await waitFor(element(by.id('jobs-list'))).toExist().withTimeout(10000);
 }

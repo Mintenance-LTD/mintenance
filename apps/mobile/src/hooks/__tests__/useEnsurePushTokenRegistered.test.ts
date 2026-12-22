@@ -28,9 +28,15 @@ jest.mock('../../contexts/AuthContext', () => ({
   useAuth: () => mockUseAuth(),
 }));
 
+let mockTokenListener: ((token: { type: string; data: string }) => void) | null;
+const mockRemoveTokenListener = jest.fn();
 const mockGetPermissionsAsync = jest.fn();
 jest.mock('expo-notifications', () => ({
   __esModule: true,
+  addPushTokenListener: (listener: typeof mockTokenListener) => {
+    mockTokenListener = listener;
+    return { remove: mockRemoveTokenListener };
+  },
   getPermissionsAsync: (...a: unknown[]) => mockGetPermissionsAsync(...a),
 }));
 
@@ -55,6 +61,7 @@ jest.mock('../../config/sentry', () => ({
 let appStateHandler: ((s: string) => void) | null = null;
 jest.mock('react-native', () => ({
   __esModule: true,
+  Platform: { OS: 'android' },
   AppState: {
     currentState: 'active',
     addEventListener: jest.fn(
@@ -74,6 +81,7 @@ beforeEach(() => {
   jest.clearAllMocks();
   jest.useFakeTimers();
   appStateHandler = null;
+  mockTokenListener = null;
   mockUseAuth.mockReturnValue({ user: { id: 'user-1' } });
   mockGetPermissionsAsync.mockResolvedValue({ status: 'granted' });
   mockInitialize.mockResolvedValue('ExponentPushToken[abc]');
@@ -161,4 +169,77 @@ describe('useEnsurePushTokenRegistered', () => {
     });
     await waitFor(() => expect(mockSavePushToken).toHaveBeenCalledTimes(2));
   });
+});
+
+it('exchanges a rotated native Android token even after initial registration', async () => {
+  const { unmount } = renderHook(() => useEnsurePushTokenRegistered());
+  await flushMount();
+  const token = { type: 'android', data: 'fcm-replacement' };
+  mockInitialize.mockResolvedValueOnce('ExpoPushToken[rotated]');
+  await act(async () => mockTokenListener?.(token));
+  expect(mockInitialize).toHaveBeenLastCalledWith({
+    promptIfUndetermined: false,
+    devicePushToken: token,
+  });
+  expect(mockSavePushToken).toHaveBeenLastCalledWith(
+    'user-1',
+    'ExpoPushToken[rotated]'
+  );
+  unmount();
+  expect(mockRemoveTokenListener).toHaveBeenCalled();
+});
+
+it('retries a transient failure without needing another foreground event', async () => {
+  mockSavePushToken.mockRejectedValueOnce(new Error('offline'));
+  const { unmount } = renderHook(() => useEnsurePushTokenRegistered());
+  await flushMount();
+  expect(mockSavePushToken).toHaveBeenCalledTimes(1);
+  await act(async () => {
+    jest.advanceTimersByTime(5_000);
+  });
+  expect(mockSavePushToken).toHaveBeenCalledTimes(2);
+  unmount();
+  await act(async () => {
+    jest.advanceTimersByTime(30_000);
+  });
+  expect(mockSavePushToken).toHaveBeenCalledTimes(2);
+});
+
+it('does not let a slow request block another account or register the old account', async () => {
+  let resolve!: (token: string) => void;
+  mockInitialize.mockReturnValueOnce(
+    new Promise<string>((done) => {
+      resolve = done;
+    })
+  );
+  const { rerender } = renderHook(() => useEnsurePushTokenRegistered());
+  await flushMount();
+  mockUseAuth.mockReturnValue({ user: { id: 'contractor' } });
+  rerender(undefined);
+  await flushMount();
+  await act(async () => {
+    resolve('ExpoPushToken[stale]');
+  });
+  expect(mockSavePushToken).toHaveBeenCalledTimes(1);
+  expect(mockSavePushToken).toHaveBeenCalledWith(
+    'contractor',
+    'ExponentPushToken[abc]'
+  );
+  mockUseAuth.mockReturnValue({ user: { id: 'user-1' } });
+  rerender(undefined);
+  await flushMount();
+  expect(mockSavePushToken).toHaveBeenLastCalledWith(
+    'user-1',
+    'ExponentPushToken[abc]'
+  );
+});
+
+it('detects re-enabling in Settings after an earlier success', async () => {
+  renderHook(() => useEnsurePushTokenRegistered());
+  await flushMount();
+  mockGetPermissionsAsync.mockResolvedValueOnce({ status: 'denied' });
+  await act(async () => triggerForeground());
+  expect(mockInitialize).toHaveBeenCalledTimes(1);
+  await act(async () => triggerForeground());
+  expect(mockInitialize).toHaveBeenCalledTimes(2);
 });

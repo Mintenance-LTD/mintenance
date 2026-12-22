@@ -46,13 +46,27 @@ const DEFAULTS = {
 // HH:MM or HH:MM:SS
 const timeRegex = /^([01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$/;
 
+// Both clients expose one message switch. A hidden legacy mute would
+// otherwise keep suppressing delivery even after the switch was enabled.
+function normalizeDisabledTypes(types: string[]) {
+  return Array.from(
+    new Set(
+      types.map((type) => (type === 'message' ? 'message_received' : type))
+    )
+  );
+}
+
 const PatchSchema = z
   .object({
     push_enabled: z.boolean().optional(),
     email_enabled: z.boolean().optional(),
     sms_enabled: z.boolean().optional(),
     in_app_enabled: z.boolean().optional(),
-    disabled_types: z.array(z.string().min(1).max(64)).max(64).optional(),
+    disabled_types: z
+      .array(z.string().min(1).max(64))
+      .max(64)
+      .transform(normalizeDisabledTypes)
+      .optional(),
     quiet_hours_start: z
       .union([z.string().regex(timeRegex), z.null()])
       .optional(),
@@ -88,7 +102,10 @@ export const GET = withApiHandler(
       return NextResponse.json({ user_id: user.id, ...DEFAULTS });
     }
 
-    return NextResponse.json(data);
+    return NextResponse.json({
+      ...data,
+      disabled_types: normalizeDisabledTypes(data.disabled_types ?? []),
+    });
   }
 );
 
@@ -152,6 +169,9 @@ export const PATCH = withApiHandler(
       );
     }
 
-    return NextResponse.json(data);
+    return NextResponse.json({
+      ...data,
+      disabled_types: normalizeDisabledTypes(data.disabled_types ?? []),
+    });
   }
 );

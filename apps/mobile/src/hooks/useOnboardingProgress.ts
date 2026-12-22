@@ -29,6 +29,7 @@
  */
 
 import { useCallback, useEffect, useState } from 'react';
+import { AppState } from 'react-native';
 import type { Ionicons } from '@expo/vector-icons';
 import * as Notifications from 'expo-notifications';
 import { useAuth } from '../contexts/AuthContext';
@@ -368,6 +369,22 @@ export function useOnboardingProgress(): OnboardingProgress {
       cancelled = true;
     };
   }, [refresh]);
+
+  useEffect(() => {
+    if (!user?.id) return;
+    let active = true;
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state === 'active') {
+        void getPushPermissionGranted().then((granted) => {
+          if (active) setPushGranted(granted);
+        });
+      }
+    });
+    return () => {
+      active = false;
+      subscription.remove();
+    };
+  }, [user?.id]);
 
   if (!user) {
     return {

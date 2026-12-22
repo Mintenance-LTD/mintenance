@@ -140,6 +140,14 @@ export function isTypeDisabled(
   // if disabled_types somehow contains an ALWAYS_ON type the server
   // delivers it anyway — UI copy + this filter guarantee parity.
   if (ALWAYS_ON_TYPES.has(type)) return false;
+  // The bid acceptance welcome message and older clients emit 'message'.
+  // Both map to the same message toggle in the mobile preferences screen.
+  if (type === 'message' || type === 'message_received') {
+    return (
+      prefs.disabled_types.includes('message') ||
+      prefs.disabled_types.includes('message_received')
+    );
+  }
   if (type === MANUAL_RELEASE_TYPE || type === LEGACY_MANUAL_RELEASE_TYPE) {
     return (
       prefs.disabled_types.includes(MANUAL_RELEASE_TYPE) ||

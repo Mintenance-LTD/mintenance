@@ -200,6 +200,41 @@ describe('NotificationService.createNotification — deferUntil', () => {
     expect(mockSendPush).toHaveBeenCalled();
   });
 
+  it.each(['payment', 'payment_received', 'contractor_en_route'])(
+    'delivers %s during quiet hours without a learned delay',
+    async (type) => {
+      vi.useFakeTimers();
+      try {
+        vi.setSystemTime(new Date('2026-11-23T23:00:00Z'));
+        mockLoadPreferences.mockResolvedValue({
+          ...PERMISSIVE_PREFS,
+          quiet_hours_start: '22:00:00',
+          quiet_hours_end: '07:00:00',
+          disabled_types: [type],
+        });
+        mockShouldSendImmediately.mockResolvedValue({ immediate: false });
+        await NotificationService.createNotification(baseParams({ type }));
+        expect(mockShouldSendImmediately).not.toHaveBeenCalled();
+        expect(mockQueueNotification).not.toHaveBeenCalled();
+        expect(mockSendPush).toHaveBeenCalledOnce();
+      } finally {
+        vi.useRealTimers();
+      }
+    }
+  );
+
+  it('still respects push opt-out for time-critical alerts', async () => {
+    mockLoadPreferences.mockResolvedValue({
+      ...PERMISSIVE_PREFS,
+      push_enabled: false,
+    });
+    const id = await NotificationService.createNotification(
+      baseParams({ type: 'contractor_en_route' })
+    );
+    expect(id).toBe('notif-1');
+    expect(mockSendPush).not.toHaveBeenCalled();
+  });
+
   it('ignores a deferUntil in the past (fires immediately)', async () => {
     const deferUntil = new Date(Date.now() - 60 * 1000);
 

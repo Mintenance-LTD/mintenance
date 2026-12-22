@@ -6,6 +6,7 @@ import {
   type QueryKey,
 } from '@tanstack/react-query';
 import { useNetworkState } from './useNetworkState';
+import { useAuth } from '../contexts/AuthContext';
 import { OfflineManager, OfflineAction } from '../services/OfflineManager';
 import { LocalDatabase } from '../services/LocalDatabase';
 import { logger } from '../utils/logger';
@@ -32,6 +33,12 @@ interface OfflineMutationOptions<TVariables = unknown, TData = unknown> {
   retryCount?: number;
 }
 
+function isClientError(error: unknown): boolean {
+  const response = error as { statusCode?: number; status?: number } | null;
+  const status = response?.statusCode ?? response?.status;
+  return typeof status === 'number' && status >= 400 && status < 500;
+}
+
 export const useOfflineQuery = <T = unknown>({
   queryKey,
   queryFn,
@@ -42,6 +49,7 @@ export const useOfflineQuery = <T = unknown>({
   retry,
 }: OfflineQueryOptions) => {
   const { isOnline, connectionQuality } = useNetworkState();
+  const { user } = useAuth();
 
   // Calculate dynamic stale time based on network conditions
   const dynamicStaleTime = React.useMemo(() => {
@@ -59,9 +67,7 @@ export const useOfflineQuery = <T = unknown>({
         if (!isOnline || retry === false) return false;
 
         // Don't retry on client errors (4xx)
-        const status = ((error as Record<string, unknown>)?.statusCode ??
-          (error as Record<string, unknown>)?.status) as number | undefined;
-        if (status !== undefined && status >= 400 && status < 500) return false;
+        if (isClientError(error)) return false;
 
         // Limit retries on slow connections
         const configuredRetries =
@@ -85,7 +91,7 @@ export const useOfflineQuery = <T = unknown>({
       try {
         // Try local database first if offline or offlineFirst is enabled
         if (!isOnline || offlineFirst) {
-          const localData = await tryLocalQuery(queryKey);
+          const localData = await tryLocalQuery(queryKey, user?.id);
           if (localData !== null) {
             logger.debug('Returning local data', {
               queryKey: (queryKey as string[]).join('.'),
@@ -102,7 +108,7 @@ export const useOfflineQuery = <T = unknown>({
         const remoteData = await queryFn(signal);
 
         // Persist offline data without holding the screen behind sequential disk writes.
-        if (remoteData && isOnline) {
+        if (remoteData && isOnline && !signal.aborted) {
           void cacheLocalData(queryKey, remoteData).catch((error) => {
             logger.warn('Failed to cache local data:', error);
           });
@@ -123,9 +129,9 @@ export const useOfflineQuery = <T = unknown>({
           offlineFirst,
         });
 
-        // If online query failed, try local data as fallback
-        if (isOnline && !offlineFirst) {
-          const localData = await tryLocalQuery(queryKey);
+        // An explicit refusal or deleted record must not be replaced by stale data.
+        if (isOnline && !offlineFirst && !isClientError(error)) {
+          const localData = await tryLocalQuery(queryKey, user?.id);
           if (localData !== null) {
             logger.info('Using local data as fallback', {
               queryKey: (queryKey as string[]).join('.'),
@@ -281,8 +287,7 @@ export const useOfflineMutation = <TVariables = unknown, TData = unknown>({
     onError: (error, variables, context: unknown) => {
       // Rollback optimistic update on error
       const ctx = context as
-        | { previousData?: unknown; queryKey?: QueryKey }
-        | undefined;
+        { previousData?: unknown; queryKey?: QueryKey } | undefined;
       if (ctx?.previousData && ctx?.queryKey) {
         queryClient.setQueryData(ctx.queryKey, ctx.previousData);
       }
@@ -329,7 +334,11 @@ export const useOfflineMutation = <TVariables = unknown, TData = unknown>({
 };
 
 // Helper functions for local data handling
-const tryLocalQuery = async (queryKey: QueryKey): Promise<unknown> => {
+const tryLocalQuery = async (
+  queryKey: QueryKey,
+  accountId?: string
+): Promise<unknown> => {
+  if (!accountId) return null;
   try {
     await LocalDatabase.init();
 
@@ -337,11 +346,13 @@ const tryLocalQuery = async (queryKey: QueryKey): Promise<unknown> => {
 
     switch (entity) {
       case 'jobs':
-        return await handleJobsQuery(operation ?? '', params);
+        return await handleJobsQuery(operation ?? '', params, accountId);
       case 'user':
-        return await handleUserQuery(operation ?? '', params);
+        return params[0] === accountId
+          ? await handleUserQuery(operation ?? '', params)
+          : null;
       case 'messages':
-        return await handleMessagesQuery(operation ?? '', params);
+        return await handleMessagesQuery(operation ?? '', params, accountId);
       default:
         return null;
     }
@@ -353,25 +364,35 @@ const tryLocalQuery = async (queryKey: QueryKey): Promise<unknown> => {
 
 const handleJobsQuery = async (
   operation: string,
-  params: string[]
+  params: string[],
+  accountId: string
 ): Promise<unknown> => {
   switch (operation) {
     case 'list':
       if (params[0] === 'available') {
-        return await LocalDatabase.getJobsByStatus('posted');
+        return await LocalDatabase.getJobsByStatus('posted', accountId);
       } else if (params[0]?.startsWith('homeowner:')) {
         const homeownerId = params[0].split(':')[1] ?? '';
+        if (homeownerId !== accountId) return null;
         return await LocalDatabase.getJobsByHomeowner(homeownerId);
       } else if (params[0]?.startsWith('status:')) {
         const status = params[0].split(':')[1] ?? '';
         const userId = params[0].includes('user:')
           ? params[0].split('user:')[1]
           : undefined;
-        return await LocalDatabase.getJobsByStatus(status, userId);
+        if (userId && userId !== accountId) return null;
+        return await LocalDatabase.getJobsByStatus(status, accountId);
       }
       break;
-    case 'detail':
-      return await LocalDatabase.getJob(params[0] ?? '');
+    case 'detail': {
+      const job = await LocalDatabase.getJob(params[0] ?? '');
+      if (!job) return null;
+      return [job.homeowner_id, job.payer_user_id, job.contractor_id].includes(
+        accountId
+      )
+        ? job
+        : null;
+    }
     default:
       return null;
   }
@@ -392,11 +413,17 @@ const handleUserQuery = async (
 
 const handleMessagesQuery = async (
   operation: string,
-  params: string[]
+  params: string[],
+  accountId: string
 ): Promise<unknown> => {
   switch (operation) {
-    case 'conversation':
-      return await LocalDatabase.getMessagesByJob(params[0] ?? '');
+    case 'conversation': {
+      const messages = await LocalDatabase.getMessagesByJob(params[0] ?? '');
+      return messages.filter(
+        (message) =>
+          message.senderId === accountId || message.receiverId === accountId
+      );
+    }
     default:
       return null;
   }
@@ -413,13 +440,15 @@ const cacheLocalData = async (
 
     switch (entity) {
       case 'jobs':
-        await cacheJobsData(operation ?? '', params, data);
+        if (operation === 'detail' || operation === 'list') {
+          await cacheJobsData(data);
+        }
         break;
       case 'user':
         await cacheUserData(operation ?? '', params, data);
         break;
       case 'messages':
-        await cacheMessagesData(operation ?? '', params, data);
+        if (operation === 'conversation') await cacheMessagesData(data);
         break;
     }
   } catch (error) {
@@ -427,11 +456,7 @@ const cacheLocalData = async (
   }
 };
 
-const cacheJobsData = async (
-  operation: string,
-  params: string[],
-  data: unknown
-): Promise<void> => {
+const cacheJobsData = async (data: unknown): Promise<void> => {
   if (Array.isArray(data)) {
     for (const job of data) {
       await LocalDatabase.saveJob(job as Job, false);
@@ -451,11 +476,7 @@ const cacheUserData = async (
   }
 };
 
-const cacheMessagesData = async (
-  operation: string,
-  params: string[],
-  data: unknown
-): Promise<void> => {
+const cacheMessagesData = async (data: unknown): Promise<void> => {
   if (Array.isArray(data)) {
     for (const raw of data) {
       const m = raw as Record<string, unknown>;
@@ -469,17 +490,11 @@ const cacheMessagesData = async (
           senderId,
           receiverId: (m.receiverId ?? m.receiver_id) as string | undefined,
           messageText: (m.messageText ?? m.message_text ?? m.content) as
-            | string
-            | undefined,
+            string | undefined,
           messageType: (m.messageType ?? m.message_type) as
-            | 'text'
-            | 'image'
-            | 'file'
-            | 'system'
-            | undefined,
+            'text' | 'image' | 'file' | 'system' | undefined,
           attachmentUrl: (m.attachmentUrl ?? m.attachment_url) as
-            | string
-            | undefined,
+            string | undefined,
           read: Boolean(m.read),
           createdAt:
             ((m.createdAt ?? m.created_at) as string) ??

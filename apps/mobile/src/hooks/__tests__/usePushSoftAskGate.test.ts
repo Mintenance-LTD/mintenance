@@ -53,8 +53,15 @@ jest.mock('expo-notifications', () => ({
 }));
 
 const mockOpenSettings = jest.fn();
+let mockChange: (state: string) => void;
 jest.mock('react-native', () => ({
   __esModule: true,
+  AppState: {
+    addEventListener: (_: string, listener: typeof mockChange) => {
+      mockChange = listener;
+      return { remove: jest.fn() };
+    },
+  },
   Linking: {
     openSettings: (...args: unknown[]) => mockOpenSettings(...args),
   },
@@ -322,4 +329,19 @@ describe('usePushSoftAskGate — dismiss + openSystemSettings', () => {
       expect.any(String)
     );
   });
+});
+
+it('clears denied state on return from Settings without opening another prompt', async () => {
+  setOnboardedUser();
+  mockGetPermissionsAsync.mockResolvedValueOnce({ status: 'denied' });
+  const { result } = renderHook(() => usePushSoftAskGate());
+  await waitFor(() => expect(result.current.permissionStatus).toBe('denied'));
+  await act(async () => {
+    await result.current.openSystemSettings();
+  });
+  mockGetPermissionsAsync.mockResolvedValueOnce({ status: 'granted' });
+  await act(async () => mockChange('active'));
+  expect(result.current.permissionStatus).toBe('granted');
+  expect(result.current.shouldShow).toBe(false);
+  expect(mockRequestPermissionsAsync).not.toHaveBeenCalled();
 });
