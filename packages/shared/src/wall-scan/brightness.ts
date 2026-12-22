@@ -87,3 +87,54 @@ export function exposureOnly(
     coreError < coreCount * 0.035 ** 2 && outerError < outerCount * 0.035 ** 2
   );
 }
+
+// Under a uniform exposure change, independent sensor noise can defeat
+// a pixel-by-pixel tone fit. A real change of light should survive
+// averaging neighbouring pixels. Keep the tile grid inside the overlap.
+export function uniformGain(a: Uint8Array, b: Uint8Array, step: number) {
+  let pixels = 0,
+    tiles = 0,
+    sum = 0,
+    squares = 0,
+    tileSquares = 0;
+  let low = Infinity,
+    high = -Infinity;
+  for (let y = 14; y < WIDTH - 14; y += 12)
+    for (let x = 14; x < WIDTH - 14; x += 12) {
+      let n = 0,
+        total = 0,
+        energy = 0;
+      for (let row = y; row < y + 12; row++)
+        for (let col = x; col < x + 12; col++) {
+          const i = row * WIDTH + col;
+          const p = sampleAt(a, i),
+            q = sampleAt(b, i + step);
+          if (p < 16 || q < 16 || p > 240 || q > 240) continue;
+          const change = Math.log(q / p);
+          total += change;
+          energy += change * change;
+          n++;
+        }
+      if (n < 80) continue;
+      const mean = total / n;
+      low = Math.min(low, mean);
+      high = Math.max(high, mean);
+      // A localised change should be kept even on a noisy background.
+      if (high - low >= 0.18) return false;
+      tiles++;
+      pixels += n;
+      sum += total;
+      squares += energy;
+      tileSquares += n * mean * mean;
+    }
+  if (tiles < 90) return false;
+  const mean = sum / pixels;
+  const variance = squares / pixels - mean * mean;
+  const spatial = tileSquares / pixels - mean * mean;
+  // At most 2% RMS spatial variation and a quarter of the pixel RMS.
+  return (
+    Math.max(high - mean, mean - low) < 0.09 &&
+    spatial < 0.02 ** 2 &&
+    spatial < variance / 16
+  );
+}

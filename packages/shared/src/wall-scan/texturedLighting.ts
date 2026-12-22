@@ -10,7 +10,7 @@ import { WIDTH, contrastOf, medianOf } from './lightingSupport';
 
 // Each tile votes once. Compare positions with the same original
 // brightness, so a single global tone curve cannot supply those votes.
-function backgroundChange(
+export function backgroundChange(
   a: Uint8Array,
   b: Uint8Array,
   step: number,
@@ -74,8 +74,13 @@ function backgroundChange(
   );
 }
 
-function textureReading(a: Uint8Array, b: Uint8Array, dx: number, dy: number) {
-  const read = registeredLevels(a, b, dx, dy, undefined, true);
+function textureReading(
+  a: Uint8Array,
+  b: Uint8Array,
+  dx: number,
+  dy: number,
+  read: ReturnType<typeof registeredLevels>
+) {
   if (!read.result) return null;
   const {
     result,
@@ -175,12 +180,6 @@ function matchedEdges(a: Uint8Array, b: Uint8Array, strong = false) {
 
 export function texturedLighting(a: Uint8Array, b: Uint8Array) {
   const fine = texturedOffset(a, b);
-  if (fine) {
-    const forward = textureReading(a, b, fine.dx, fine.dy);
-    const reverse = textureReading(b, a, -fine.dx, -fine.dy);
-    if (forward && reverse && forward.status !== reverse.status) return null;
-    if (forward || reverse) return forward ?? reverse;
-  }
   const offset = fine ?? broadOffset(a, b) ?? matchedEdges(a, b);
   // Strong architectural lines can be lost among weak shadow edges.
   // Use the stronger-only search just to confirm persistence in both views.
@@ -200,6 +199,17 @@ export function texturedLighting(a: Uint8Array, b: Uint8Array) {
   const match = offset ?? consensus ?? lines;
   if (!match) return null;
   const { dx, dy } = match;
+  // Every fallback uses the same aligned pixels. Compute the medians
+  // once per direction and retain them only for this comparison.
+  const direct = registeredLevels(a, b, dx, dy, undefined, true);
+  const inverse = registeredLevels(b, a, -dx, -dy, undefined, true);
+  if (!direct.result && !inverse.result) return null;
+  if (fine) {
+    const forward = textureReading(a, b, dx, dy, direct);
+    const reverse = textureReading(b, a, -dx, -dy, inverse);
+    if (forward && reverse && forward.status !== reverse.status) return null;
+    if (forward || reverse) return forward ?? reverse;
+  }
   const step = dy * WIDTH + dx;
   if (
     !backgroundChange(a, b, step, true) ||
@@ -213,12 +223,12 @@ export function texturedLighting(a: Uint8Array, b: Uint8Array) {
       backgroundChange(a, b, step, true, true) &&
       backgroundChange(b, a, -step, true, true);
     if (!shifted && !regionalLight(a, b, step)) return null;
-    const f = adaptiveReading(a, b, dx, dy),
-      r = adaptiveReading(b, a, -dx, -dy);
+    const f = adaptiveReading(a, b, dx, dy, direct),
+      r = adaptiveReading(b, a, -dx, -dy, inverse);
     return f?.status === 'stable' && r?.status === 'stable' ? f : null;
   }
-  const first = adaptiveReading(a, b, dx, dy);
-  const second = adaptiveReading(b, a, -dx, -dy);
+  const first = adaptiveReading(a, b, dx, dy, direct);
+  const second = adaptiveReading(b, a, -dx, -dy, inverse);
   if (
     !offset &&
     (!consensus || first?.status === 'stable' || second?.status === 'stable')
@@ -232,22 +242,22 @@ export function texturedLighting(a: Uint8Array, b: Uint8Array) {
   // Require a lift in every direction for a mixed result. Any stable
   // result on this path already needed both adaptive readings above.
   if (!offset) {
-    const p = directionalReading(a, b, dx, dy),
-      q = directionalReading(b, a, -dx, -dy);
+    const p = directionalReading(a, b, dx, dy, direct),
+      q = directionalReading(b, a, -dx, -dy, inverse);
     if (p && q && p.status !== q.status) return null;
     const value = p ?? q;
     return value?.status === 'mixed' ? value : null;
   }
-  const forward = ringReading(a, b, dx, dy);
-  const reverse = ringReading(b, a, -dx, -dy);
+  const forward = ringReading(a, b, dx, dy, direct);
+  const reverse = ringReading(b, a, -dx, -dy, inverse);
   if (forward && reverse && forward.status !== reverse.status) return null;
   if (forward || reverse) return forward ?? reverse;
-  const f = lowContrastReading(a, b, dx, dy),
-    r = lowContrastReading(b, a, -dx, -dy);
+  const f = lowContrastReading(a, b, dx, dy, direct),
+    r = lowContrastReading(b, a, -dx, -dy, inverse);
   if (f && r && f.status !== r.status) return null;
   if (f || r) return f ?? r;
-  const left = directionalReading(a, b, dx, dy),
-    right = directionalReading(b, a, -dx, -dy);
+  const left = directionalReading(a, b, dx, dy, direct),
+    right = directionalReading(b, a, -dx, -dy, inverse);
   if (left && right && left.status !== right.status) return null;
   return left ?? right;
 }

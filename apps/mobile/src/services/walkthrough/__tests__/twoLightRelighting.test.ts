@@ -74,3 +74,77 @@ describe('directional lighting outside the guide', () => {
     expect(orderedLighting(second, first).status).toBe('align');
   });
 });
+
+// Grain is fixed to the wall. Sensor noise is independent on each capture.
+function noisyWall(
+  shift: number,
+  exposure: number,
+  seed: number,
+  directional = false,
+  cleared = false
+) {
+  function pattern(i: number, salt: number) {
+    const hash = Math.imul(i + 257 * salt, 0x45d9f3b);
+    return (Math.imul(hash ^ (hash >>> 16), 0x45d9f3b) >>> 24) / 255;
+  }
+  return Uint8Array.from({ length: 160 * 160 }, (_, i) => {
+    const x = (i % 160) - 80 - shift,
+      y = Math.floor(i / 160) - 80 + shift;
+    const paint = 110 + 32 * pattern(x + 231 * y, 11);
+    const mark = !cleared && Math.hypot(x, y) < 21 ? 0.63 : 1;
+    const lamp = directional ? 1 + 0.0035 * x : 1;
+    return Math.round(
+      paint * mark * exposure * lamp + 6 * (2 * pattern(i, seed) - 1)
+    );
+  });
+}
+
+describe.each([0, 4])('sensor noise with a diagonal shift of %i', (shift) => {
+  const first = noisyWall(0, 0.4, 20);
+  it.each([
+    [false, false, 'unchanged'],
+    [true, false, 'stable'],
+    [true, true, 'changed'],
+  ] as const)(
+    'with side light %s and clearing %s returns %s in both orders',
+    (side, cleared, expected) => {
+      const second = noisyWall(shift, 0.48, 23, side, cleared);
+      expect(orderedLighting(first, second).status).toBe(expected);
+      expect(orderedLighting(second, first).status).toBe(expected);
+    }
+  );
+});
+
+// Keep the central readings identical. Only the surrounding paint
+// distinguishes a clearing shadow, a remaining mark and a pool of light.
+function broadWall(mode: 'broad' | 'mark' | 'spot') {
+  const first = new Uint8Array(160 * 160),
+    second = new Uint8Array(first.length);
+  let seed = 123;
+  for (let i = 0; i < first.length; i++) {
+    const x = (i % 160) - 80,
+      y = Math.floor(i / 160) - 80,
+      r = Math.hypot(x, y);
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    const grain = 12 * (seed / 2147483648 - 1);
+    const paint = mode === 'mark' && r >= 17 ? 150 : 120;
+    const before = (r < 48 ? paint : 155) + grain;
+    const lift = mode === 'spot' && r >= 17 ? 15 : 24;
+    first[i] = Math.round(before);
+    second[i] = Math.round(before + 0.18 * x + (r < 48 ? lift : 0));
+  }
+  return [first, second] as const;
+}
+
+it.each([
+  ['broad', 'changed'],
+  ['mark', 'mixed'],
+  ['spot', 'uncertain'],
+] as const)(
+  'checks the wall around a broad shadow (%s) in both orders',
+  (mode, expected) => {
+    const [first, second] = broadWall(mode);
+    expect(orderedLighting(first, second).status).toBe(expected);
+    expect(orderedLighting(second, first).status).toBe(expected);
+  }
+);

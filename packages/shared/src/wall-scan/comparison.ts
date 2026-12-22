@@ -1,11 +1,11 @@
 import { smoothFalloff } from './lowContrast';
-import { radialContrast } from './ringLighting';
+import { broadLift, radialContrast } from './ringLighting';
 import { splitResponse } from './adaptiveLighting';
 import { localCorrection } from './localCorrection';
-import { texturedLighting } from './texturedLighting';
+import { backgroundChange, texturedLighting } from './texturedLighting';
 import { cornerShadow } from './cornerShadow';
 import { decide, lightModel } from './decision';
-import { dimmerSecond } from './brightness';
+import { dimmerSecond, uniformGain } from './brightness';
 import { retainedEdges } from './retainedEdges';
 import { pairedRims, sharedOutline } from './faintOutline';
 import { lightFeatures, type LightSample } from './lightFeatures';
@@ -348,6 +348,32 @@ function sameExposurePattern(a: Uint8Array, b: Uint8Array, step: number) {
   return true;
 }
 
+// Reuse only an already registered inconclusive reading. Keep conflicts
+// and all capture failures out of this fallback.
+function checkBroadLift(view: Comparison): Comparison {
+  if (view.status !== 'uncertain' || 'reason' in view.sample) return view;
+  const { a, b } = view;
+  const { dx, dy } = view.sample;
+  const step = dy * WIDTH + dx;
+  if (
+    !backgroundChange(a, b, step, true) ||
+    !backgroundChange(b, a, -step, true)
+  )
+    return view;
+  const forward = broadLift(a, b, dx, dy);
+  const reverse = broadLift(b, a, -dx, -dy);
+  if (forward && reverse) return view;
+  const result = forward ?? reverse;
+  if (!result) return view;
+  if (
+    result.status === 'mixed' &&
+    (!contourSupport(result.a, result.b, forward ? step : -step, 1).retained ||
+      !contourSupport(result.a, result.b, forward ? step : -step, 3).retained)
+  )
+    return view;
+  return result;
+}
+
 export function orderedLighting(
   first: Uint8Array,
   second: Uint8Array
@@ -358,7 +384,7 @@ export function orderedLighting(
   if (primary.status === 'exposure' || 'conflict' in primary) return primary;
   const view = definite(primary)
     ? primary
-    : (texturedLighting(first, second) ?? primary);
+    : (texturedLighting(first, second) ?? checkBroadLift(primary));
   if (definite(view) && !('reason' in view.sample)) {
     const { dx, dy } = view.sample;
     const step = dy * WIDTH + dx;
@@ -367,7 +393,10 @@ export function orderedLighting(
       sameExposurePattern(view.b, view.a, 0) ||
       (step !== 0 &&
         (sameExposurePattern(view.a, view.b, step) ||
-          sameExposurePattern(view.b, view.a, -step)))
+          sameExposurePattern(view.b, view.a, -step))) ||
+      (view.status === 'stable' &&
+        (uniformGain(view.a, view.b, step) ||
+          (step !== 0 && uniformGain(view.b, view.a, -step))))
     )
       return {
         a: view.a,
