@@ -143,9 +143,9 @@ export function directionalReading(
   a: Uint8Array,
   b: Uint8Array,
   dx: number,
-  dy: number
+  dy: number,
+  raw = registeredLevels(a, b, dx, dy, undefined, true)
 ) {
-  const raw = registeredLevels(a, b, dx, dy, undefined, true);
   if (!raw.result || raw.initial < 0.15) return null;
   const { initial, result, noise, scatter } = raw;
   const { remaining, relief } = result;

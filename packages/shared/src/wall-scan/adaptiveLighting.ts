@@ -111,9 +111,9 @@ export function adaptiveReading(
   a: Uint8Array,
   b: Uint8Array,
   dx: number,
-  dy: number
+  dy: number,
+  raw = registeredLevels(a, b, dx, dy, undefined, true)
 ) {
-  const raw = registeredLevels(a, b, dx, dy, undefined, true);
   if (!raw.result || raw.initial < 0.12) return null;
   const step = dy * WIDTH + dx;
   const near = lightField(a, b, step, 40),

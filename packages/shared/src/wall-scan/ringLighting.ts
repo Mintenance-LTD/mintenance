@@ -65,19 +65,16 @@ export function ringReading(
   a: Uint8Array,
   b: Uint8Array,
   dx: number,
-  dy: number
+  dy: number,
+  raw = registeredLevels(a, b, dx, dy, undefined, true)
 ) {
-  const raw = registeredLevels(a, b, dx, dy, undefined, true);
   if (!raw.result || raw.initial < 0.14) return null;
   const { initial, result, noise, scatter } = raw;
   const { remaining, relief } = result;
   const step = dy * WIDTH + dx;
-  const core = ringLevels(a, b, step, 0, 8),
-    rim = ringLevels(a, b, step, 8, 14);
-  const near = ringLevels(a, b, step, 24, 34),
-    middle = ringLevels(a, b, step, 34, 48),
-    far = ringLevels(a, b, step, 48, 68);
-  if (!core || !rim || !near || !middle || !far) return null;
+  const rings = alignedRings(a, b, step);
+  if (!rings) return null;
+  const { core, rim, near, middle, far } = rings;
   const wall = [near, middle, far];
   const error = medianOf(wall.map((t) => t.error));
   const levels = wall.map((t) => t.gain);
@@ -183,5 +180,64 @@ export function radialContrast(a: Uint8Array, b: Uint8Array, step: number) {
   // A single architectural edge cannot surround three quarters of the guide.
   if (retained >= 12) return 'stable';
   if (faded >= 12) return 'mixed';
+  return null;
+}
+
+function alignedRings(a: Uint8Array, b: Uint8Array, step: number) {
+  const core = ringLevels(a, b, step, 0, 8),
+    rim = ringLevels(a, b, step, 8, 14);
+  const near = ringLevels(a, b, step, 24, 34),
+    middle = ringLevels(a, b, step, 34, 48),
+    far = ringLevels(a, b, step, 48, 68);
+  if (!core || !rim || !near || !middle || !far) return null;
+  return { core, rim, near, middle, far };
+}
+
+// A broad shadow can brighten the area right around the guide too.
+// Require the lift to extend beyond the guide into both neighbouring
+// rings. A spot of light concentrated on the target is ambiguous.
+export function broadLift(
+  a: Uint8Array,
+  b: Uint8Array,
+  dx: number,
+  dy: number
+) {
+  const raw = registeredLevels(a, b, dx, dy, undefined, true);
+  if (
+    !raw.result ||
+    raw.initial <= 0.2 ||
+    raw.noise >= 0.19 ||
+    raw.scatter >= 0.05
+  )
+    return null;
+  const { remaining, relief } = raw.result;
+  if (remaining >= 0.1 || relief <= 0.03 || raw.initial - remaining <= 0.15)
+    return null;
+  const step = dy * WIDTH + dx;
+  const rings = alignedRings(a, b, step);
+  if (!rings) return null;
+  const { core, rim, near, middle, far } = rings;
+  const surrounding = Math.min(near.gain, middle.gain);
+  if (
+    Math.max(core.gain, rim.gain) - surrounding > 0.05 ||
+    surrounding - far.gain < 0.05
+  )
+    return null;
+  for (const part of [core, rim]) {
+    const before = far.first - part.first;
+    const after = far.second - part.second;
+    if (
+      before <= 0.15 ||
+      after >= 0.12 ||
+      before - after <= 0.08 ||
+      part.gain - far.gain <= 0.03
+    )
+      return null;
+  }
+  const target = Math.log(raw.targetB + 4);
+  if (Math.max(near.second, middle.second) - target < 0.1)
+    return { a, b, sample: raw.result, status: 'changed' as const };
+  if (Math.min(near.second, middle.second) - target > 0.14)
+    return { a, b, sample: raw.result, status: 'mixed' as const };
   return null;
 }

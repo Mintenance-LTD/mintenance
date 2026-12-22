@@ -6,13 +6,20 @@ guide, checks both photo orders and compares the centre and rim with several
 parts of the wall. Uncertain readings can still require another capture.
 The mobile flow continues to send only an explicitly selected photo.
 
-The local SyncLight regression run used 204 overlapping crop pairs from
-68 photographs in eight previously used rooms. It matched 177 of 204 fixed
-views and 175 of 204 simulated shifts of up to six pixels per axis. The
-preceding local iteration matched 168 and 166. The reference groups mixed
-and possible-shadow readings together as a change in contrast. These
-results measure coverage on this set. They cannot establish moisture or
-predict how often a diagnosis will be correct in a new home.
+The local SyncLight regression run used 204 overlapping crop pairs from 68 photographs in eight
+previously used rooms. It matched 179 of 204 fixed views and 178 of 204 simulated shifts of up to
+six pixels per axis. The previous version in PR #1563 matched 177 and 175. Checking for broad
+shadows resolved five inconclusive comparisons from three crop pairs in two rooms. All previous
+matches held. The reference groups mixed and possible-shadow readings together as a change in
+contrast. These results measure coverage on this set. They cannot establish moisture or predict how
+often a diagnosis will be correct in a new home.
+
+When a mark appears to persist, the detector checks whether a uniform exposure change plus sensor
+noise explains the two views. In a separate simulation with fixed and shifted views, raw and JPEG
+images, two light levels and three noise levels, false calls on exposure-only pairs fell from 14 of
+24 to zero. With directional light, 23 of 24 persistent marks and 23 of 24 clearing shadows matched
+in both versions. Two comparisons still needed better alignment. The simulation informed
+development.
 
 Run the `twoLight*` and `wallScan` suites in the mobile walkthrough tests.
 Before field use, check camera movement, low-light noise, compression and
