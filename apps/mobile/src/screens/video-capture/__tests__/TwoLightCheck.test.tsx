@@ -1,6 +1,7 @@
 import React from 'react';
 import { AppState } from 'react-native';
 import { fireEvent, render, act, waitFor } from '@testing-library/react-native';
+import * as comparison from '@mintenance/shared/wall-scan/comparison';
 import { TwoLightCheck } from '../TwoLightCheck';
 import {
   sampleSurface,
@@ -43,6 +44,9 @@ const picture = (n: number) => ({
   uri: 'test-' + n,
   width: 1200,
   height: 1600,
+});
+afterEach(() => {
+  jest.restoreAllMocks();
 });
 beforeEach(() => {
   jest.clearAllMocks();
@@ -152,46 +156,62 @@ it('clears a recording that finishes after the user leaves', async () => {
   expect(removeTemporary).toHaveBeenCalledWith('late');
   expect(mockThumb).not.toHaveBeenCalled();
 });
-it('requests both captures, offers a retake and clears owned photos', async () => {
-  mockSnap
-    .mockResolvedValueOnce(picture(1))
-    .mockResolvedValueOnce(picture(11))
-    .mockResolvedValueOnce(picture(2))
-    .mockResolvedValueOnce(picture(12))
-    .mockResolvedValueOnce(picture(22));
-  const view = render(<TwoLightCheck close={jest.fn()} />);
-  fireEvent(view.getByTestId('check-camera'), 'cameraReady');
-  fireEvent.press(view.getByText('Capture first view'));
-  await view.findByText('Change the lighting');
-  fireEvent.press(view.getByText('Stronger guide'));
-  expect(view.getByText('Fade guide')).toBeTruthy();
-  fireEvent.press(view.getByText('Fade guide'));
-  expect(sampleSurface).toHaveBeenCalledWith('test-1', {
-    originX: 0,
-    originY: 200,
-    width: 1200,
-    height: 1200,
-  });
-  fireEvent.press(view.getByText('Turn phone light on'));
-  expect(view.getByTestId('check-camera').props.enableTorch).toBe(true);
-  (sampleSurface as jest.Mock).mockResolvedValue({
-    luma: new Uint8Array(25600).fill(96),
-  });
-  fireEvent.press(view.getByText('Capture second view'));
-  await view.findByText('Match the wall detail', {}, { timeout: 8000 });
-  expect(view.queryByTestId('check-camera')).toBeNull();
-  for (const uri of ['test-11', 'test-12', 'test-22'])
-    expect(removeTemporary).toHaveBeenCalledWith(uri);
-  expect(removeTemporary).not.toHaveBeenCalledWith('test-2');
-  fireEvent.press(view.getByText('Retake second view'));
-  expect(view.getByText('Fade guide')).toBeTruthy();
-  expect(removeTemporary).toHaveBeenCalledWith('test-2');
-  expect(view.getByTestId('check-camera').props.enableTorch).toBe(false);
-  fireEvent.press(view.getByText('Clear both and restart'));
-  expect(removeTemporary).toHaveBeenCalledWith('test-1');
-  view.unmount();
-  expect(removeTemporary).toHaveBeenCalledTimes(5);
-});
+it.each([
+  ['Change the light direction', 'Stronger guide', false],
+  ['Match the wall detail', 'Fade guide', true],
+] as const)(
+  'offers a retake for "%s" and clears owned photos',
+  async (reason, guide, unmatchedEdge) => {
+    mockSnap
+      .mockResolvedValueOnce(picture(1))
+      .mockResolvedValueOnce(picture(11))
+      .mockResolvedValueOnce(picture(2))
+      .mockResolvedValueOnce(picture(12))
+      .mockResolvedValueOnce(picture(22));
+    const view = render(<TwoLightCheck close={jest.fn()} />);
+    fireEvent(view.getByTestId('check-camera'), 'cameraReady');
+    fireEvent.press(view.getByText('Capture first view'));
+    await view.findByText('Change the lighting');
+    fireEvent.press(view.getByText('Stronger guide'));
+    expect(view.getByText('Fade guide')).toBeTruthy();
+    fireEvent.press(view.getByText('Fade guide'));
+    expect(sampleSurface).toHaveBeenCalledWith('test-1', {
+      originX: 0,
+      originY: 200,
+      width: 1200,
+      height: 1200,
+    });
+    fireEvent.press(view.getByText('Turn phone light on'));
+    expect(view.getByTestId('check-camera').props.enableTorch).toBe(true);
+    // Run the real exposure check on uniform frames. Exercise the separate
+    // alignment guidance without requiring a full offset search per burst.
+    if (unmatchedEdge) {
+      jest.spyOn(comparison, 'orderedLighting').mockImplementation((a, b) => ({
+        a,
+        b,
+        sample: { reason: 'align' },
+        status: 'align',
+      }));
+    }
+    (sampleSurface as jest.Mock).mockResolvedValue({
+      luma: new Uint8Array(25600).fill(96),
+    });
+    fireEvent.press(view.getByText('Capture second view'));
+    await view.findByText(reason, {}, { timeout: 8000 });
+    expect(view.queryByTestId('check-camera')).toBeNull();
+    for (const uri of ['test-11', 'test-12', 'test-22'])
+      expect(removeTemporary).toHaveBeenCalledWith(uri);
+    expect(removeTemporary).not.toHaveBeenCalledWith('test-2');
+    fireEvent.press(view.getByText('Retake second view'));
+    expect(view.getByText(guide)).toBeTruthy();
+    expect(removeTemporary).toHaveBeenCalledWith('test-2');
+    expect(view.getByTestId('check-camera').props.enableTorch).toBe(false);
+    fireEvent.press(view.getByText('Clear both and restart'));
+    expect(removeTemporary).toHaveBeenCalledWith('test-1');
+    view.unmount();
+    expect(removeTemporary).toHaveBeenCalledTimes(5);
+  }
+);
 it('deletes a failed capture and allows retries', async () => {
   mockSnap.mockResolvedValueOnce(picture(3));
   (sampleSurface as jest.Mock).mockRejectedValueOnce(new Error());
