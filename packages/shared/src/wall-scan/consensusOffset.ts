@@ -1,12 +1,12 @@
 import { WIDTH } from './lightingSupport';
 
 // The log makes a multiplicative lighting change additive. Curvature at a
-// four-pixel spacing then cancels smooth ramps, without needing to decide
+// fixed spacing then cancels smooth ramps, without needing to decide
 // which exposure is "correct". Saturate very strong responses at trim.
-function wallCurvature(frame: Uint8Array) {
+function wallCurvature(frame: Uint8Array, d: number) {
   const a = Float32Array.from(frame, (v) => Math.log(v + 10) * 120),
     z = new Float32Array(frame.length);
-  const d = 4;
+
   for (let y = d; y < WIDTH - d; y++)
     for (let x = d; x < WIDTH - d; x++) {
       const i = WIDTH * y + x;
@@ -87,15 +87,24 @@ function consensusPeak(a: Float32Array, b: Float32Array) {
 
 export function consensusOffset(
   a: Uint8Array,
-  b: Uint8Array
+  b: Uint8Array,
+  spacing: 4 | 8 = 4
 ): { dx: number; dy: number } | null {
   if (a.length !== WIDTH * WIDTH || b.length !== a.length) return null;
-  const first = wallCurvature(a),
-    second = wallCurvature(b);
+  const first = wallCurvature(a, spacing),
+    second = wallCurvature(b, spacing);
   const f = consensusPeak(first, second);
   if (!f) return null;
   const r = consensusPeak(second, first);
   if (!r || Math.max(Math.abs(f.dx + r.dx), Math.abs(f.dy + r.dy)) > 1)
+    return null;
+  // At the wider spacing require a distinct peak in all four quadrants.
+  if (
+    spacing === 8 &&
+    [f, r].some(
+      (p) => p.score < 0.3 || p.mask !== 15 || p.strong < 8 || p.gap < 0.07
+    )
+  )
     return null;
   // Break a one-pixel tie in favour of the better isolated peak, independent
   // of which photo the user chose first.

@@ -1,5 +1,41 @@
 # Mint AI continuation and Roboflow annotation plan
 
+## 23 December 2026 · Internal Android build 66
+
+The two-light check can now outline a shared crop on both previews and
+detect a faint rim when most of a patch lightens. The full image still
+determines movement and exposure. A separate check for a global tone
+change accounts for noise in both photos.
+
+For uneven lighting, the detector can compare the positions of darker
+pixels within two guide areas. It requires agreement on camera motion at
+two scales, matching detail, and a consistent light change across two
+surrounding rings. For an aligned, inconclusive view, a small brightened
+area can support a mixed result only if enough of the dark patch remains.
+An alignment failure or two conflicting readings cannot use that fallback.
+
+### Device checks
+
+1. In the homeowner AI photo check, choose **Check a mark under two lights**.
+   Keep a fixed detail on each side of the guide. Take the second view
+   after moving a lamp. Record the phone model, time to result and any
+   delay while capturing the second view.
+2. Try a faint stain, a textured wall and a mark near the skirting board.
+   If a crop appears, verify both boxes include the intended mark at the
+   same location. Repeat with the lighting order reversed.
+3. Use a bare wall, an unchanged light and a moving cast shadow as controls.
+   A shadow that remains partly in place can look like a persistent mark.
+   Record whether the result changes when the shadow is removed completely.
+4. Check a large camera movement and an overexposed frame. Retry the second
+   view, then clear both. Check that old crop boxes and frames disappear.
+   The internal build uses the production backend. Local comparison does
+   not require sending a photo for assessment.
+
+The room replay measures persistent versus changed contrast on overlapping
+views, including furniture and lamps. A mixed result belongs to the changed
+group. It does not independently verify the cause of a mark. Keep field
+validation with independent labels separate from these development tests.
+
 22 December 2026. The optional two-light check uses the shared
 `wall-scan/comparison.ts` detector. It aligns background detail outside the
 guide, checks both photo orders and compares the centre and rim with several

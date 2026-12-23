@@ -146,6 +146,7 @@ temp-supabase-mock/
 # INFRASTRUCTURE AND DEPLOYMENT CONFIGS
 # ============================================================================
 infrastructure/
+.git
 .github/
 .vercel/
 .idea/

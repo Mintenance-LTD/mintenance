@@ -74,6 +74,10 @@ function searchEdges(
   regions: number[][],
   limit: number
 ) {
+  // These arrays are sampled millions of times on a rejected alignment.
+  // Keep the typed-array reads together and check bounds in the same loop.
+  const { x: ax, y: ay } = a;
+  const { x: bx, y: by, power: bp } = b;
   const reference = regions.map((sites) =>
     sites.reduce((n, i) => n + sampleAt(a.power, i), 0)
   );
@@ -91,13 +95,24 @@ function searchEdges(
         let dot = 0,
           energy = 0;
         for (let k = 0; k < sites.length; k++) {
-          const i = sampleAt(sites, k),
-            j = i + step;
-          dot += Math.abs(
-            sampleAt(a.x, i) * sampleAt(b.x, j) +
-              sampleAt(a.y, i) * sampleAt(b.y, j)
-          );
-          energy += sampleAt(b.power, j);
+          const i = sites[k];
+          if (i === undefined) throw new RangeError('Missing edge site');
+          const j = i + step;
+          const x = ax[i],
+            y = ay[i],
+            u = bx[j],
+            v = by[j],
+            w = bp[j];
+          if (
+            x === undefined ||
+            y === undefined ||
+            u === undefined ||
+            v === undefined ||
+            w === undefined
+          )
+            throw new RangeError('Invalid edge sample index');
+          dot += Math.abs(x * u + y * v);
+          energy += w;
         }
         agreement += dot;
         power += energy;

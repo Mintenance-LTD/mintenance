@@ -71,9 +71,12 @@ export function detailScore(
     bb = 0,
     ab = 0;
   for (let k = 0; k < sites.length; k++) {
-    const i = sampleAt(sites, k),
-      u = sampleAt(a, i),
-      v = sampleAt(b, i + step);
+    const i = sites[k];
+    if (i === undefined) throw new RangeError('Missing detail site');
+    const u = a[i],
+      v = b[i + step];
+    if (u === undefined || v === undefined)
+      throw new RangeError('Invalid detail sample index');
     aa += u * u;
     bb += v * v;
     ab += u * v;

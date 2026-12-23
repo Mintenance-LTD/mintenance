@@ -24,6 +24,7 @@ import {
 } from '../../services/walkthrough/sampleSurface';
 import {
   assessFrame,
+  GRID,
   selectFrame,
   type FrameRating,
 } from '@mintenance/shared/wall-scan/frameSelection';
@@ -32,7 +33,7 @@ import {
   type Outcome,
 } from '../../services/walkthrough/lightCheck';
 
-type Frame = { uri: string; pixels: Uint8Array };
+type Frame = { uri: string; pixels: Uint8Array; crop?: FrameRating['crop'] };
 function Button({
   title,
   action,
@@ -175,7 +176,10 @@ export function TwoLightCheck({
                 ? 'persistent'
                 : status
         );
-        setLast(frame);
+        setLast({
+          ...frame,
+          crop: choice.conflict ? undefined : frame.rating.crop,
+        });
         setReady(false);
       } else setFirst(frame);
       setTorch(false);
@@ -331,12 +335,26 @@ export function TwoLightCheck({
             <View style={s.row}>
               {[first, last].map((frame, i) => (
                 <View key={i} style={{ flex: 1 }}>
-                  <Image
-                    accessibilityLabel={i ? 'Second view' : 'First view'}
-                    source={{ uri: frame.uri }}
-                    style={s.thumbnail}
-                    resizeMode='cover'
-                  />
+                  <View style={s.previewSquare}>
+                    <Image
+                      accessibilityLabel={i ? 'Second view' : 'First view'}
+                      source={{ uri: frame.uri }}
+                      style={StyleSheet.absoluteFill}
+                      resizeMode='cover'
+                    />
+                    {last.crop && (
+                      <View
+                        style={[
+                          s.cropBox,
+                          {
+                            top: `${(100 * last.crop.top) / GRID}%`,
+                            left: `${(100 * last.crop.left) / GRID}%`,
+                            width: `${(100 * last.crop.size) / GRID}%`,
+                          },
+                        ]}
+                      />
+                    )}
+                  </View>
                   <Text style={s.note}>
                     {i ? 'Changed light' : 'First light'}
                   </Text>
@@ -345,6 +363,12 @@ export function TwoLightCheck({
             </View>
             <View accessibilityLiveRegion='polite' style={s.panel}>
               <Text style={s.head}>{explanations[result][0]}</Text>
+              {last.crop && (
+                <Text style={s.detail}>
+                  Mint AI compared the outlined area in both views. Check that
+                  it includes the spot you meant to scan.
+                </Text>
+              )}
               <Text style={s.detail}>{explanations[result][1]}</Text>
             </View>
             {onAssess && (
@@ -677,6 +701,20 @@ const s = StyleSheet.create({
     borderWidth: 2,
     borderRadius: 999,
     borderColor: me.surface,
+  },
+  previewSquare: {
+    width: '100%',
+    aspectRatio: 1,
+    borderRadius: 10,
+    overflow: 'hidden',
+    marginBottom: 6,
+  },
+  cropBox: {
+    position: 'absolute',
+    aspectRatio: 1,
+    borderWidth: 2,
+    borderColor: me.surface,
+    backgroundColor: 'transparent',
   },
   thumbnail: {
     width: '100%',

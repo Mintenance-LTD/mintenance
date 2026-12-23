@@ -206,8 +206,8 @@ module.exports = {
       // Bumped 2026-08-06: 22 and 23 are both already consumed on Play (22
       // rejected build 148c5786; 23 uploaded from chore/mobile-versioncode-23).
       // 24 carries the mobile Delete Job feature to the store.
-      // Internal 65 includes notification registration and account isolation fixes.
-      versionCode: androidStagingProject ? 60 : internalBuild ? 65 : betaLoginBuild ? 47 : 40,
+      // Internal 66 includes the two-light wall scan changes for device testing.
+      versionCode: androidStagingProject ? 60 : internalBuild ? 66 : betaLoginBuild ? 47 : 40,
       // See iOS googleServicesFile note: env var IS the file path on EAS.
       googleServicesFile,
       playStoreUrl:
