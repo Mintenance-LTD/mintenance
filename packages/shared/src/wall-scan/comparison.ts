@@ -1,3 +1,7 @@
+import { weakChange } from './weakChange';
+import { partialLift } from './partialLift';
+import { texturedGuide } from './texturedGuide';
+import { recoverMovement } from './recoverMovement';
 import { smoothFalloff } from './lowContrast';
 import { broadLift, radialContrast } from './ringLighting';
 import { splitResponse } from './adaptiveLighting';
@@ -7,8 +11,13 @@ import { cornerShadow } from './cornerShadow';
 import { decide, lightModel } from './decision';
 import { dimmerSecond, uniformGain } from './brightness';
 import { retainedEdges } from './retainedEdges';
-import { pairedRims, sharedOutline } from './faintOutline';
-import { lightFeatures, type LightSample } from './lightFeatures';
+import { flaredOutline, pairedRims, sharedOutline } from './faintOutline';
+import { cropPreview, wallCrop, type WallCrop } from './autoCrop';
+import {
+  insufficientLight,
+  lightFeatures,
+  type LightSample,
+} from './lightFeatures';
 import {
   sampleAt,
   WIDTH,
@@ -98,6 +107,8 @@ type Comparison = {
   b: Uint8Array;
   sample: LightSample;
   status: ReturnType<typeof decide>;
+  crop?: WallCrop;
+  faintRim?: true;
 };
 
 function inspectView(
@@ -348,6 +359,71 @@ function sameExposurePattern(a: Uint8Array, b: Uint8Array, step: number) {
   return true;
 }
 
+// A tone curve can change contrast while preserving the light direction.
+// For each observation allow for sensor noise and quantisation in BOTH
+// images. Intersect the feasible exponents in q/255 = (p/255)^gamma.
+// The bounds use -log so black and white have one-sided intervals.
+const opticalDepth = Array.from({ length: 256 }, (_, i) => -Math.log(i / 255));
+function sameToneWithNoise(a: Uint8Array, b: Uint8Array, step: number) {
+  const tolerance = 6;
+  let lower = 0.4,
+    upper = 2.5;
+  for (let y = 10; y < 150; y++)
+    for (let x = 10; x < 150; x++) {
+      const i = y * WIDTH + x;
+      const p = sampleAt(a, i),
+        q = sampleAt(b, i + step);
+      if (q < 255 - tolerance && p > tolerance)
+        lower = Math.max(
+          lower,
+          sampleAt(opticalDepth, q + tolerance) /
+            sampleAt(opticalDepth, p - tolerance)
+        );
+      if (p < 255 - tolerance && q > tolerance)
+        upper = Math.min(
+          upper,
+          sampleAt(opticalDepth, q - tolerance) /
+            sampleAt(opticalDepth, p + tolerance)
+        );
+      if (lower > upper) return false;
+    }
+  // Independent noise averages out, but a real change of light persists
+  // across neighbouring pixels. Check the same power law on 10x10 blocks
+  // in log space. Allow a grey level per frame after averaging, and ignore
+  // isolated outliers and blocks near clipping. Use both frames symmetrically.
+  const lows: number[] = [];
+  const highs: number[] = [];
+  for (let y = 10; y < 150; y += 10)
+    for (let x = 10; x < 150; x += 10) {
+      let aMin = 0,
+        aMax = 0,
+        bMin = 0,
+        bMax = 0;
+      let valid = true;
+      for (let v = y; valid && v < y + 10; v++)
+        for (let i = v * WIDTH + x; i < v * WIDTH + x + 10; i++) {
+          const p = sampleAt(a, i),
+            q = sampleAt(b, i + step);
+          if (Math.min(p, q) < 16 || Math.max(p, q) > 240) {
+            valid = false;
+            break;
+          }
+          aMin += sampleAt(opticalDepth, p + 1);
+          aMax += sampleAt(opticalDepth, p - 1);
+          bMin += sampleAt(opticalDepth, q + 1);
+          bMax += sampleAt(opticalDepth, q - 1);
+        }
+      if (valid) {
+        lows.push(bMin / aMax);
+        highs.push(bMax / aMin);
+      }
+    }
+  if (lows.length < 4) return true;
+  lows.sort((u, v) => v - u);
+  highs.sort((u, v) => u - v);
+  return sampleAt(lows, 1) <= sampleAt(highs, 1);
+}
+
 // Reuse only an already registered inconclusive reading. Keep conflicts
 // and all capture failures out of this fallback.
 function checkBroadLift(view: Comparison): Comparison {
@@ -374,9 +450,10 @@ function checkBroadLift(view: Comparison): Comparison {
   return result;
 }
 
-export function orderedLighting(
+function compareFullFrame(
   first: Uint8Array,
-  second: Uint8Array
+  second: Uint8Array,
+  cropped = false
 ): Comparison {
   const primary = compareViews(first, second);
   // A second registration may resolve weak or uneven illumination. Never
@@ -385,6 +462,19 @@ export function orderedLighting(
   const view = definite(primary)
     ? primary
     : (texturedLighting(first, second) ?? checkBroadLift(primary));
+  // Only inspect a registered, inconclusive full view. Do this before
+  // confirmReading so it cannot override any of the final safety checks.
+  if (!cropped && view.status === 'uncertain') {
+    const lift = partialLift(view.a, view.b, view.sample);
+    if (lift) {
+      const checked = confirmReading(lift);
+      if (definite(checked)) return checked;
+    }
+  }
+  return confirmReading(view);
+}
+
+function confirmReading(view: Comparison): Comparison {
   if (definite(view) && !('reason' in view.sample)) {
     const { dx, dy } = view.sample;
     const step = dy * WIDTH + dx;
@@ -392,7 +482,8 @@ export function orderedLighting(
       sameExposurePattern(view.a, view.b, 0) ||
       sameExposurePattern(view.b, view.a, 0) ||
       (step !== 0 &&
-        (sameExposurePattern(view.a, view.b, step) ||
+        (sameToneWithNoise(view.a, view.b, step) ||
+          sameExposurePattern(view.a, view.b, step) ||
           sameExposurePattern(view.b, view.a, -step))) ||
       (view.status === 'stable' &&
         (uniformGain(view.a, view.b, step) ||
@@ -404,6 +495,13 @@ export function orderedLighting(
         sample: { reason: 'unchanged' },
         status: 'unchanged',
       };
+    if (
+      view.status === 'changed' &&
+      view.sample.relief > 0.15 &&
+      view.sample.remaining > 0 &&
+      flaredOutline(view.a, view.b, step)
+    )
+      return { ...view, status: 'mixed', faintRim: true };
     // A nearby lamp can raise the patch to the brightness of the
     // distant wall while leaving a closed rim against the nearby paint.
     if (
@@ -422,6 +520,110 @@ export function orderedLighting(
       return { ...view, status: 'uncertain' };
   }
   return view;
+}
+
+// Try one shared crop only on a capture prompt. Never replace a definite
+// reading, an unresolved conflict or an exposure failure with a crop.
+function compareWithCrop(first: Uint8Array, second: Uint8Array): Comparison {
+  const original = compareFullFrame(first, second);
+  const { status } = original;
+  if (
+    status !== 'uneven' &&
+    status !== 'align' &&
+    status !== 'centre' &&
+    status !== 'unchanged'
+  )
+    return original;
+  if (insufficientLight(first) || insufficientLight(second)) return original;
+  const proposed = wallCrop(first, second, status);
+  if (!proposed) return original;
+  const { dx, dy, crop } = proposed;
+  const step = Math.trunc(dy) * WIDTH + Math.trunc(dx);
+  if (
+    !backgroundChange(first, second, step, true) ||
+    !backgroundChange(second, first, -step, true)
+  )
+    return original;
+  const a = cropPreview(first, crop),
+    b = cropPreview(second, crop);
+  if (insufficientLight(a) || insufficientLight(b)) return original;
+  const local = compareFullFrame(a, b, true);
+  if (!definite(local) || 'reason' in local.sample) return original;
+  if (
+    (status === 'unchanged' && local.status !== 'stable') ||
+    ((status === 'align' || status === 'centre') && local.status !== 'changed')
+  )
+    return original;
+  // The new measurement must agree with camera motion on the full wall.
+  // Report offsets in source coordinates, preserving original frame identity.
+  const sign = local.a === a ? 1 : -1;
+  const scale = crop.size / WIDTH;
+  if (
+    Math.max(
+      Math.abs(dx - sign * local.sample.dx * scale),
+      Math.abs(dy - sign * local.sample.dy * scale)
+    ) > 1
+  )
+    return original;
+  return {
+    ...local,
+    crop,
+    a: sign === 1 ? first : second,
+    b: sign === 1 ? second : first,
+    sample: {
+      ...local.sample,
+      dx: Math.round(local.sample.dx * scale),
+      dy: Math.round(local.sample.dy * scale),
+    },
+  };
+}
+
+export function orderedLighting(
+  first: Uint8Array,
+  second: Uint8Array
+): Comparison {
+  // Test the untouched frame before a crop can remove evidence of a
+  // global edit. Recheck at the measured offset in confirmReading.
+  if (
+    first.length === WIDTH * WIDTH &&
+    second.length === first.length &&
+    sameToneWithNoise(first, second, 0) &&
+    !insufficientLight(first) &&
+    !insufficientLight(second)
+  )
+    return {
+      a: first,
+      b: second,
+      sample: { reason: 'unchanged' },
+      status: 'unchanged',
+    };
+  const original = compareWithCrop(first, second);
+  const { status } = original;
+  if (
+    status !== 'align' &&
+    status !== 'centre' &&
+    status !== 'uneven' &&
+    status !== 'unchanged'
+  )
+    return original;
+  if (insufficientLight(first) || insufficientLight(second)) return original;
+  if (
+    status === 'unchanged' &&
+    (sameExposurePattern(first, second, 0) ||
+      sameExposurePattern(second, first, 0))
+  )
+    return original;
+  // Leave the original framing, conflicts and exposure rejections alone.
+  // Only a failed capture can reach this point. Recheck any new reading
+  // under the same exposure and spatial vetoes as a normal comparison.
+  const extra =
+    status === 'unchanged'
+      ? weakChange(first, second)
+      : ((status === 'align' ? recoverMovement(first, second) : null) ??
+        texturedGuide(first, second, status === 'align'));
+  if (!extra) return original;
+  const checked = confirmReading(extra);
+  return definite(checked) ? checked : original;
 }
 
 export function compareLighting(firstView: Uint8Array, secondView: Uint8Array) {

@@ -1,6 +1,7 @@
 import { sampleAt } from './lightingSupport';
 import { insufficientLight } from './lightFeatures';
-import { compareLighting } from './comparison';
+import { orderedLighting } from './comparison';
+import type { WallCrop } from './autoCrop';
 
 export const GRID = 160;
 
@@ -54,7 +55,8 @@ export function frameQuality(pixels: Uint8Array) {
 }
 
 export type FrameRating = ReturnType<typeof frameQuality> & {
-  status: ReturnType<typeof compareLighting> | null;
+  status: ReturnType<typeof orderedLighting>['status'] | null;
+  crop?: WallCrop;
   usable: boolean;
 };
 
@@ -65,22 +67,28 @@ export function assessFrame(
   const quality = frameQuality(pixels);
   if (quality.problem || !first)
     return { ...quality, status: null, usable: !quality.problem };
-  const status = first.every((v, i) => v === pixels[i])
-    ? 'unchanged'
-    : compareLighting(first, pixels);
+  if (first.every((v, i) => v === pixels[i]))
+    return { ...quality, status: 'unchanged', usable: false };
+  const { status, crop } = orderedLighting(first, pixels);
   const usable = ['changed', 'mixed', 'stable', 'uncertain'].includes(status);
-  return { ...quality, status, usable };
+  return { ...quality, status, usable, ...(crop ? { crop } : {}) };
 }
 
 // Eligibility before quality. No preference for any class or for a confident call.
 export function selectFrame(ratings: FrameRating[]) {
   let index = -1;
   const outcomes = new Set<string>();
+  let minX = GRID,
+    maxX = 0;
   for (let i = 0; i < ratings.length; i++) {
     const r = ratings[i];
     if (!r || r.problem) continue;
-    if (r.usable && r.status && r.status !== 'uncertain')
+    if (r.usable && r.status && r.status !== 'uncertain') {
       outcomes.add(r.status);
+      const x = r.crop ? r.crop.left + r.crop.size / 2 : GRID / 2;
+      minX = Math.min(minX, x);
+      maxX = Math.max(maxX, x);
+    }
     const best = ratings[index];
     if (
       !best ||
@@ -90,5 +98,6 @@ export function selectFrame(ratings: FrameRating[]) {
       index = i;
   }
   // A burst that disagrees about a remaining mark cannot support a definite call.
-  return { index, conflict: outcomes.size > 1 };
+  // Opposite sides of the wall can contain different marks.
+  return { index, conflict: outcomes.size > 1 || maxX - minX > 28 };
 }

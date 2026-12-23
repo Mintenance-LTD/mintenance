@@ -75,6 +75,7 @@ export function flankContrast(frame: Uint8Array, step: number, target: number) {
 
 type Run = {
   centreX?: number;
+  sixthX?: number;
   startX: number;
   startY: number;
   endY: number;
@@ -91,7 +92,8 @@ function traceSide(
   step: number,
   side: number,
   threshold: number,
-  radius = 1
+  radius = 1,
+  vertical = 1
 ) {
   let previous: (Run | undefined)[] = [],
     older: (Run | undefined)[] = [];
@@ -99,7 +101,7 @@ function traceSide(
   for (let y = -44; y <= 44; y++) {
     const row: (Run | undefined)[] = [];
     for (let x = 5; x <= 40; x++) {
-      const i = (80 + y) * WIDTH + 80 + side * x,
+      const i = (80 + y * vertical) * WIDTH + 80 + side * x,
         j = i + step;
       const first = rimAt(a, i, side, radius);
       if (first <= threshold) continue;
@@ -117,6 +119,7 @@ function traceSide(
       }
       const run = {
         centreX: y === 0 ? x : lead?.centreX,
+        sixthX: lead && y - lead.startY === 6 ? x : lead?.sixthX,
         startX: lead?.startX ?? x,
         drift: Math.abs(x - (lead?.startX ?? x)),
         anchors: (lead?.anchors ?? 0) + Number(Math.min(first, second) > 0.01),
@@ -134,6 +137,65 @@ function traceSide(
     previous = row;
   }
   return best;
+}
+
+// A narrow tip may be inside the guide but both rims can start beyond
+// the centre row. Follow them out from the guide in either vertical
+// direction. A straight V (trim joint) has no bend away from its chord.
+export function flaredOutline(a: Uint8Array, b: Uint8Array, step: number) {
+  if (!smoothPaint(a, 0) || !smoothPaint(b, step)) return false;
+  for (const vertical of [1, -1]) {
+    const flank = (side: number) => {
+      const run = traceSide(a, b, step, side, 0.008, 1, vertical)[1];
+      if (
+        !run ||
+        !run.sixthX ||
+        run.length < 15 ||
+        run.drift < 10 ||
+        run.startX ** 2 + run.startY ** 2 > 14 ** 2 ||
+        run.anchors * 3 < run.length * 2
+      )
+        return;
+      // The trace can follow one side of a wider line. Locate its centre
+      // with the shared contrast so pixel rounding cannot bend a joint.
+      const centre = (x: number, y: number) => {
+        let mass = 0,
+          moment = 0;
+        for (let k = x - 2; k <= x + 2; k++) {
+          const i = (80 + y * vertical) * WIDTH + 80 + k * side;
+          const j = i + step;
+          const w = Math.min(
+            rimAt(a, i, side, 1),
+            Math.max(
+              rimAt(b, j - 1, side, 1),
+              rimAt(b, j, side, 1),
+              rimAt(b, j + 1, side, 1)
+            )
+          );
+          mass += w;
+          moment += w * k;
+        }
+        return moment / mass; // the trace already has a positive vote at x
+      };
+      const start = centre(run.startX, run.startY);
+      const end = centre(run.startX + run.drift, run.endY);
+      const bend =
+        start +
+        (6 * (end - start)) / (run.endY - run.startY) -
+        centre(run.sixthX, run.startY + 6);
+      if (bend >= 0.75) return { startY: run.startY, bend };
+    };
+    const left = flank(-1);
+    if (!left) continue;
+    const right = flank(1);
+    if (
+      right &&
+      Math.abs(left.startY - right.startY) <= 4 &&
+      left.bend + right.bend >= 3
+    )
+      return true;
+  }
+  return false;
 }
 
 // A barely visible rim needs a long path through the guide. Require some
