@@ -13,6 +13,7 @@ output/
 ../../apps/web/
 
 # Test files
+e2e/
 __tests__/
 **/*.test.ts
 **/*.test.tsx

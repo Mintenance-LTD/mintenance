@@ -4,7 +4,11 @@ Use dedicated, synthetic homeowner and contractor identities in the staging Auth
 
 Use a marketplace-verified synthetic contractor for the map case. The unverified state has its own screen test and must continue to block discovery. Never grant a staff role or change verification in the test runner.
 
-Assign one job titled `[QA] Staging kitchen tap repair` to this pair with status `assigned`. Both roles must see that same job on the Jobs tab. Keep it separate from any disposable jobs used to test bidding. The payment tests use this pair with no saved cards, transactions or escrow balances. The photo suite uses another pair and an assigned job titled `[QA] Photo workflow`. Its staging records simulate an accepted contract past the cancellation window, escrow held without auto-release, no before photos and no active restriction. This checks the UI only. Test signatures, payment processing, real camera capture and later lifecycle transitions separately. Keep the photo IDs in the staging relay’s `STAGING_MOBILE_PHOTO_USER_IDS` list.
+Assign one job titled `[QA] Staging kitchen tap repair` to this pair with status `assigned`. Both roles must see that same job on the Jobs tab. Keep it separate from any disposable jobs used to test bidding. The payment tests use this pair with no saved cards, transactions or escrow balances.
+
+The signed-in photo suite uses a separate pair and the existing assigned job `[QA] Photo workflow` without a scheduled visit. Its unsigned agreement is on payment review. The contractor must see the hold and cannot upload or start. The homeowner must see the assigned job without completion approval or another payment. Keep the photo IDs in the staging relay’s `STAGING_MOBILE_PHOTO_USER_IDS` list. Never add signatures or clear the hold for these tests.
+
+The two GitHub-hosted Detox builds temporarily wrap the Expo entry with `with-photo-fixture.cjs`. A fresh signed-out install opens `photo-controls.test.ts` against an in-memory job. This exercises the production before and after controls, comparison slider display and cancellation of the change form. It does not establish that an authenticated upload, camera capture, approval, rework submission or payment succeeded. These require separate end-to-end checks. EAS builds exclude the fixture.
 
 Fresh installs can show onboarding even when the user has completed web onboarding. The tests use visible defer actions and then require both the dashboard and the correct role action. A successful Auth response alone cannot satisfy the device gate.
 
@@ -12,7 +16,7 @@ On a GitHub-hosted macOS staging runner, the Xcode `simctl keychain` reset targe
 
 Only the disposable GitHub-hosted Android staging emulator changes airplane mode. The network suite must see the Offline banner and then restore connectivity. On that emulator it uses bounded UI waits from launch through reconnection because registering the Detox AsyncStorage idling resource during cache writes has blocked the main thread. Each new process restores automatic synchronization. The iOS simulator shares its host's network and exercises the same navigation and resume paths online. Verify real iPhone disconnection, queued writes and reconnection separately. No test in this suite submits an offline job. A URL synchronisation exclusion in Detox cannot simulate a lost connection.
 
-The full Mobile App Testing workflow runs the authentication file first on each platform. If that file fails, the job stays red and the remaining suites are untested. After it passes, a second Detox invocation runs every other test file. Only a pass from both invocations counts. Failure diagnostics check a fixed list of screen markers in memory. Never attach signed-in screenshots, native hierarchies or raw device logs to a public workflow.
+Mobile App Testing normally runs authentication first. If that file fails, the job stays red and the remaining suites are untested. After it passes, a second Detox invocation runs every other test file. Manual iOS runs execute all files in one invocation. Every required invocation must pass. Failure diagnostics check a fixed list of screen markers in memory. Never attach signed-in screenshots, native hierarchies or raw device logs to a public workflow.
 
 Supply the following values to the Detox test process through the CI secret store or a local secret manager.
 

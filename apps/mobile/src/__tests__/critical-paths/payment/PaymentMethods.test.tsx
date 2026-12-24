@@ -19,9 +19,10 @@ jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
 }));
 
+let mockPaymentRole = 'homeowner';
 jest.mock('../../../contexts/AuthContext', () => ({
   useAuth: () => ({
-    user: { id: 'homeowner-1', role: 'homeowner' },
+    user: { id: 'user-1', role: mockPaymentRole },
   }),
 }));
 
@@ -38,6 +39,7 @@ const mockGetPaymentMethods = PaymentService.getPaymentMethods as jest.Mock;
 describe('Payment Methods Management - Critical Path', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    mockPaymentRole = 'homeowner';
     mockGetPaymentMethods.mockResolvedValue({ methods: [] });
   });
 
@@ -50,7 +52,9 @@ describe('Payment Methods Management - Critical Path', () => {
 
     expect(getByText('Payment Method')).toBeTruthy();
     expect(getByText('Your Cards')).toBeTruthy();
-    expect(getByText(/Used to pay into escrow/)).toBeTruthy();
+    expect(getByText(/job payments through Stripe/)).toBeTruthy();
+    expect(getByText(/signed agreement and payment release conditions/)).toBeTruthy();
+    expect(queryByText(/held by Mintenance|pay into escrow/i)).toBeNull();
 
     await waitFor(() => {
       expect(getByText('No cards saved yet')).toBeTruthy();
@@ -59,6 +63,16 @@ describe('Payment Methods Management - Critical Path', () => {
     expect(queryByText('Cash')).toBeNull();
     expect(queryByText('PayPal')).toBeNull();
     expect(queryByText('Apple Pay')).toBeNull();
+  });
+
+  it('distinguishes contractor card charges from payouts', async () => {
+    mockPaymentRole = 'contractor';
+    const { findByText, queryByText } = render(
+      <PaymentMethodsScreen navigation={createMockNavigation()} />
+    );
+    expect(await findByText('No cards saved yet')).toBeTruthy();
+    expect(queryByText(/Job payouts go to your Stripe Connect account/)).toBeTruthy();
+    expect(queryByText(/escrow payouts/i)).toBeNull();
   });
 
   it('navigates to the dedicated add-card screen', async () => {

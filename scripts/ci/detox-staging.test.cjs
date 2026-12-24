@@ -7,6 +7,40 @@ const { AndroidConfig } = require('@expo/config-plugins');
 const yaml = require('js-yaml');
 const { prepareAndroid } = require('../../apps/mobile/e2e/prepare-android.cjs');
 const { runAcceptance } = require('../../apps/mobile/e2e/with-fixtures.cjs');
+const { withPhotoFixture } = require('../../apps/mobile/e2e/with-photo-fixture.cjs');
+
+test('the standalone photo UI is injected only for hosted Detox and restored even on build failure', (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'detox-photo-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const file = path.join(root, 'index.ts');
+  const source = fs.readFileSync(path.join(__dirname, '../../apps/mobile/index.ts'), 'utf8');
+  assert.doesNotMatch(source, /PhotoFixture|detox-photo-fixture/);
+  fs.writeFileSync(file, source);
+  const env = {
+    GITHUB_ACTIONS: 'true',
+    GITHUB_WORKFLOW: 'Mobile App Testing',
+    RUNNER_ENVIRONMENT: 'github-hosted',
+    RUNNER_OS: 'Linux',
+    EXPO_PUBLIC_ENVIRONMENT: 'staging',
+    MINTENANCE_AGENCY_DEVICE_QA: '1',
+  };
+  const args = ['npx', 'detox', 'build', '-C', './e2e/detox.ci.cjs', '-c', 'android.att.release'];
+  const build = t.mock.fn(() => {
+    assert.match(fs.readFileSync(file, 'utf8'), /registerRootComponent\(withPhotoFixture\(App\)\)/);
+    throw new Error('simulated build failure');
+  });
+  for (const key of [...Object.keys(env), 'EAS_BUILD']) {
+    assert.throws(() => withPhotoFixture({ ...env, [key]: 'other' }, args, file, build), /isolated/);
+  }
+  assert.throws(() => withPhotoFixture(env, ['eas', 'build'], file, build), /isolated/);
+  assert.equal(build.mock.callCount(), 0);
+  assert.throws(() => withPhotoFixture(env, args, file, build), /simulated/);
+  assert.equal(fs.readFileSync(file, 'utf8'), source);
+  const ios = [...args.slice(0, -1), 'ios.sim.release'];
+  assert.throws(() => withPhotoFixture({ ...env, RUNNER_OS: 'macOS' }, ios, file, build), /simulated/);
+  assert.equal(fs.readFileSync(file, 'utf8'), source);
+  assert.equal(build.mock.callCount(), 2);
+});
 
 test('Node can load every Detox suite with the real Jest transform before building devices', () => {
   // Collect test definitions only. Never run the device actions outside Detox.

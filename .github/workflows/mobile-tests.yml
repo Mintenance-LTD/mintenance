@@ -347,7 +347,7 @@ jobs:
         run: |
           npx expo prebuild --no-install --platform android
           node e2e/prepare-android.cjs
-          npx detox build -C ./e2e/detox.ci.cjs -c android.att.release
+          node e2e/with-photo-fixture.cjs npx detox build -C ./e2e/detox.ci.cjs -c android.att.release
           (cd android && ./gradlew --stop)
       - name: Run E2E tests
         env:
@@ -438,7 +438,7 @@ jobs:
         working-directory: apps/mobile/ios
       - name: Build iOS app
         working-directory: apps/mobile
-        run: npx detox build -C ./e2e/detox.ci.cjs -c ios.sim.release
+        run: node e2e/with-photo-fixture.cjs npx detox build -C ./e2e/detox.ci.cjs -c ios.sim.release
       - name: Wait for the clean iPhone simulator before starting the Jest clock
         id: ios_boot
         timeout-minutes: 10

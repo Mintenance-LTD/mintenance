@@ -44,8 +44,8 @@ export const PaymentMethodsScreen: React.FC<PaymentMethodsScreenProps> = ({
   // "Your Cards" page with no explanation of what the cards are for.
   const purposeCopy =
     user?.role === 'contractor'
-      ? 'Used for your Mintenance subscription, DBS checks, and any platform fees. Homeowner escrow payouts go through your Stripe Connect account (set up under Business → Payouts).'
-      : 'Used to pay into escrow when you accept a contractor’s bid. Payment is held by Mintenance until you approve the finished work.';
+      ? 'Use these cards for your Mintenance subscription, DBS checks and platform fees. Job payouts go to your Stripe Connect account. Set it up under Business → Payouts.'
+      : 'Use these cards for job payments through Stripe. Review the signed agreement and payment release conditions before paying.';
 
   const handleDeleteCard = (cardId: string, last4: string) => {
     Alert.alert('Remove Card', `Remove card ending in ${last4}?`, [
