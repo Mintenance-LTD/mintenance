@@ -58,17 +58,17 @@ export default defineConfig({
   },
 
   resolve: {
-    alias: {
+    alias: [
       ...(process.env.PAYMENT_SANDBOX_TESTS === '1'
-        ? { '@/lib/stripe': path.resolve(__dirname, 'test/integration/isolated-stripe.ts') }
-        : {}),
-      '@': path.resolve(__dirname, './'),
-      '@mintenance/types': path.resolve(__dirname, '../../packages/types/src'),
-      '@mintenance/auth': path.resolve(__dirname, '../../packages/auth/src'),
-      '@mintenance/shared': path.resolve(
-        __dirname,
-        '../../packages/shared/src'
-      ),
-    },
+        ? [{
+            find: /^@\/lib\/stripe$/,
+            replacement: path.resolve(__dirname, 'test/integration/isolated-stripe.ts'),
+          }]
+        : []),
+      { find: '@', replacement: path.resolve(__dirname, './') },
+      { find: '@mintenance/types', replacement: path.resolve(__dirname, '../../packages/types/src') },
+      { find: '@mintenance/auth', replacement: path.resolve(__dirname, '../../packages/auth/src') },
+      { find: '@mintenance/shared', replacement: path.resolve(__dirname, '../../packages/shared/src') },
+    ],
   },
 });
