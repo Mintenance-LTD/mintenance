@@ -222,6 +222,80 @@ export interface TestPayment {
   cleanup: () => Promise<void>;
 }
 
+/** Synthetic accepted agreement for loopback payment tests only.
+ * Full signing journeys use the authenticated handlers instead. */
+export async function createTestFundingAgreement(opts: {
+  job_id: string;
+  payer_id: string;
+  payee_id: string;
+  amount: number;
+}) {
+  const admin = createServiceClient();
+  const job = await admin
+    .from('jobs')
+    .select('homeowner_id,contractor_id,title')
+    .eq('id', opts.job_id)
+    .single();
+  if (
+    job.error ||
+    !job.data?.title?.startsWith(TEST_PREFIX) ||
+    job.data.homeowner_id !== opts.payer_id ||
+    (job.data.contractor_id && job.data.contractor_id !== opts.payee_id)
+  ) {
+    throw new Error('Payment fixture requires matching synthetic job parties');
+  }
+  if (!job.data.contractor_id) {
+    const assigned = await admin
+      .from('jobs')
+      .update({ contractor_id: opts.payee_id })
+      .eq('id', opts.job_id)
+      .is('contractor_id', null)
+      .select('id')
+      .single();
+    if (assigned.error) throw assigned.error;
+  }
+  const bid = await createTestBid({
+    job_id: opts.job_id,
+    contractor_id: opts.payee_id,
+    amount: opts.amount,
+    status: 'accepted',
+  });
+  const signedAt = new Date().toISOString();
+  const { data, error } = await admin
+    .from('contracts')
+    .insert({
+      job_id: opts.job_id,
+      homeowner_id: opts.payer_id,
+      contractor_id: opts.payee_id,
+      amount: opts.amount,
+      title: 'itest_payment_agreement',
+      terms: {
+        bid_id: bid.id,
+        materials_terms: 'Synthetic test. No materials supplied.',
+        warranty_terms: 'Synthetic test. No additional warranty.',
+      },
+      contractor_signed_at: signedAt,
+      homeowner_signed_at: signedAt,
+      status: 'accepted',
+    })
+    .select('id,contract_version')
+    .single();
+  if (error || !data) {
+    await bid.cleanup();
+    throw new Error(`Failed to create test agreement: ${error?.message}`);
+  }
+  return {
+    contractId: data.id,
+    contractVersion: data.contract_version,
+    bidId: bid.id,
+    cleanup: async () => {
+      const removed = await admin.from('contracts').delete().eq('id', data.id);
+      if (removed.error) throw removed.error;
+      await bid.cleanup();
+    },
+  };
+}
+
 export interface TestEscrow {
   id: string;
   job_id: string;
@@ -290,20 +364,35 @@ export async function createTestEscrow(opts: {
     | 'cancelled';
 }): Promise<TestEscrow> {
   const admin = createServiceClient();
+  const amount = opts.amount ?? 250;
+  const status = opts.status ?? 'held';
+  const agreement =
+    status === 'held' || status === 'pending'
+      ? await createTestFundingAgreement({ ...opts, amount })
+      : null;
   const { data, error } = await admin
     .from('escrow_transactions')
     .insert({
       job_id: opts.job_id,
       payer_id: opts.payer_id,
       payee_id: opts.payee_id,
-      amount: opts.amount ?? 250,
-      status: opts.status ?? 'held',
+      amount,
+      status,
+      metadata: agreement
+        ? {
+            contract_id: agreement.contractId,
+            contract_version: agreement.contractVersion,
+            bid_id: agreement.bidId,
+          }
+        : {},
     })
-    .select('id')
+    .select('id,status')
     .single();
 
-  if (error || !data) {
-    throw new Error(`Failed to create test escrow: ${error?.message}`);
+  if (error || !data || data.status !== status) {
+    if (data) await admin.from('escrow_transactions').delete().eq('id', data.id);
+    await agreement?.cleanup();
+    throw new Error(`Failed to create ${status} test escrow: ${error?.message ?? data?.status}`);
   }
 
   const escrowId = data.id;
@@ -315,6 +404,7 @@ export async function createTestEscrow(opts: {
     payee_id: opts.payee_id,
     cleanup: async () => {
       await admin.from('escrow_transactions').delete().eq('id', escrowId);
+      await agreement?.cleanup();
     },
   };
 }

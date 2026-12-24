@@ -8,7 +8,7 @@ import { serverSupabase as db } from '@/lib/api/supabaseServer';
 import {
   createTestUser,
   createTestJob,
-  createTestBid,
+  createTestFundingAgreement,
 } from '../../test/integration/fixtures';
 import { createAnonClient } from '../../test/integration/supabase-test-client';
 import {
@@ -89,36 +89,12 @@ describe.skipIf(process.env.PAYMENT_SANDBOX_TESTS !== '1')(
         homeowner_id: owner.id,
         title: `itest_phase6_${randomUUID()}`,
       });
-      expect(
-        (
-          await db
-            .from('jobs')
-            .update({ contractor_id: contractor.id })
-            .eq('id', job.id)
-        ).error
-      ).toBeNull();
-      const bid = await createTestBid({
+      const { contractId, bidId } = await createTestFundingAgreement({
         job_id: job.id,
-        contractor_id: contractor.id,
+        payer_id: owner.id,
+        payee_id: contractor.id,
         amount: 5,
-        status: 'accepted',
       });
-      const contractId = randomUUID();
-      expect(
-        (
-          await db.from('contracts').insert({
-            id: contractId,
-            job_id: job.id,
-            homeowner_id: owner.id,
-            contractor_id: contractor.id,
-            amount: 5,
-            terms: { bid_id: bid.id },
-            contractor_signed_at: new Date().toISOString(),
-            homeowner_signed_at: new Date().toISOString(),
-            status: 'accepted',
-          })
-        ).error
-      ).toBeNull();
       if (credit)
         expect(
           (
@@ -130,7 +106,7 @@ describe.skipIf(process.env.PAYMENT_SANDBOX_TESTS !== '1')(
       const input = {
         actorId: owner.id,
         jobId: job.id,
-        bidId: bid.id,
+        bidId,
         contractId,
         requestKey: randomUUID(),
         grossMinor: 500,
@@ -148,7 +124,7 @@ describe.skipIf(process.env.PAYMENT_SANDBOX_TESTS !== '1')(
             jobId: job.id,
             payerId: owner.id,
             contractorId: contractor.id,
-            bidId: bid.id,
+            bidId,
             contractId,
             fundingReservationId: reservation.id,
             creditAppliedPence: String(credit),
@@ -388,34 +364,12 @@ describe.skipIf(process.env.PAYMENT_SANDBOX_TESTS !== '1')(
         status: 'assigned',
         title: 'itest_phase6_saved_card',
       });
-      expect(
-        (
-          await db
-            .from('jobs')
-            .update({ contractor_id: contractor.id })
-            .eq('id', job.id)
-        ).error
-      ).toBeNull();
-      const bid = await createTestBid({
+      await createTestFundingAgreement({
         job_id: job.id,
-        contractor_id: contractor.id,
+        payer_id: owner.id,
+        payee_id: contractor.id,
         amount: 5,
-        status: 'accepted',
       });
-      expect(
-        (
-          await db.from('contracts').insert({
-            job_id: job.id,
-            homeowner_id: owner.id,
-            contractor_id: contractor.id,
-            amount: 5,
-            terms: { bid_id: bid.id },
-            contractor_signed_at: new Date().toISOString(),
-            homeowner_signed_at: new Date().toISOString(),
-            status: 'accepted',
-          })
-        ).error
-      ).toBeNull();
       const customer = await stripe.customers.create({
         metadata: { readiness: 'phase6', userId: owner.id },
       });
