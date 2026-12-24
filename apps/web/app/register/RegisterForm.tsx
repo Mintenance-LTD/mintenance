@@ -183,7 +183,8 @@ export function RegisterForm() {
           className='t-body'
           style={{ marginBottom: 22, color: 'var(--me-ink-2)' }}
         >
-            Beta access is by invitation. Use the email address on your current invitation.
+          Beta access is by invitation. Use the email address on your current
+          invitation.
         </p>
 
         {/* Success */}
@@ -402,7 +403,7 @@ export function RegisterForm() {
               >
                 Privacy Policy
               </Link>
-              . Mintenance is a Stripe-backed escrow service.
+              . Payments are processed through Stripe.
             </span>
           </label>
           {errors.acceptTerms && (

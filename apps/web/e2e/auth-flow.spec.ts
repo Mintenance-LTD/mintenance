@@ -39,7 +39,11 @@ async function fillSignUpForm(
   await page.getByLabel(/phone/i).fill('+447700900123');
   await page.getByLabel(/^password$/i).fill(password);
   await page.getByLabel(/confirm password/i).fill(confirmPassword);
-  await page.getByRole('checkbox').check();
+  await page
+    .getByRole('checkbox', {
+      name: /I agree to the Terms and Privacy Policy\. Payments are processed through Stripe\./i,
+    })
+    .check();
 }
 
 test.describe('Authentication Flow', () => {
