@@ -93,7 +93,7 @@ Mintenance connects homeowners with trusted tradespeople. Here's how it works:
 - **Post Jobs**: Create detailed job postings
 - **Browse Tradespeople**: Discover local professionals
 - **Compare Quotes**: Review and compare multiple bids
-- **Secure Payments**: Use our escrow system for safe transactions
+- **Job payments** are processed by Stripe. Check release conditions on the job.
 - **Messaging**: Communicate directly with tradespeople
 
 ### For Tradespeople

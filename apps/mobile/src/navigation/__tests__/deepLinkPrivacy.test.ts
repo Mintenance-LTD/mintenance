@@ -1,3 +1,4 @@
+import { getStateFromPath } from '@react-navigation/native';
 import * as Linking from 'expo-linking';
 import { linking } from '../deepLinking';
 import { logger } from '../../utils/logger';
@@ -50,5 +51,37 @@ it('maps a shared inspection link to the exact native report', () => {
   );
   expect(paths.screens.ProfileTab.screens.PropertyDetail).toBe(
     'properties/:propertyId'
+  );
+});
+
+describe('real React Navigation URL destinations', () => {
+  it.each([
+    ['/jobs/create', 'JobPosting'],
+    ['/jobs/new', 'JobPosting'],
+    ['/jobs/quick-create', 'QuickJobPost'],
+    ['/jobs/tracking', 'JobsList'],
+    ['/jobs/1717255e-31e8-4467-ab45-f7f64b39efd8', 'JobDetails'],
+    ['/properties/add', 'AddProperty'],
+    ['/properties/new', 'AddProperty'],
+    ['/properties/invitations', 'Properties'],
+    ['/properties/work-queue', 'Properties'],
+    ['/properties/compliance', 'Properties'],
+    ['/properties/123', 'PropertyDetail'],
+    ['/properties/123/inspections/456', 'PropertyInspection'],
+    ['/disputes', 'RetainedDisputes'],
+  ])(
+    'resolves %s without treating static segments as IDs',
+    (path, destination) => {
+      const state = getStateFromPath(path, linking.config!);
+      let node = state?.routes.at(-1);
+      while (node?.state) node = node.state.routes.at(-1);
+      expect(node?.name).toBe(destination);
+      if (path.startsWith('/jobs/') && destination !== 'JobDetails')
+        expect(node?.params).toBeUndefined();
+      if (destination === 'JobPosting') {
+        const jobs = state?.routes.at(-1)?.state?.routes.at(-1)?.state;
+        expect(jobs?.routes[0]?.name).toBe('JobsList');
+      }
+    }
   );
 });

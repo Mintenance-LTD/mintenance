@@ -60,7 +60,8 @@ it.each(['monthly', 'yearly'])(
       'owner',
       'cus_owner',
       'landlord',
-      billingCycle
+      billingCycle,
+      undefined
     );
     expect(await response.json()).toMatchObject({
       requiresPayment: true,

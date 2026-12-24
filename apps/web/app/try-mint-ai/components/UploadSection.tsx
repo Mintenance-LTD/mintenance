@@ -9,7 +9,7 @@ import {
   CheckCircle2,
 } from 'lucide-react';
 import { MotionDiv } from '@/components/ui/MotionDiv';
-import toast from 'react-hot-toast';
+import { selectPhotos, DEMO_FORMATS } from './demo-images';
 import type { UploadState } from './TryMintAIClient';
 import { LocalPhoto, WallScanner } from './WallScanner';
 
@@ -33,6 +33,8 @@ export function UploadSection({
   onAnalyze,
   errorMessage,
 }: UploadSectionProps) {
+  const [skipped, setSkipped] = useState<string[]>([]);
+  const busy = uploadState === 'analyzing' || uploadState === 'uploading';
   const [isDragging, setIsDragging] = useState(false);
 
   const handleDragEnter = useCallback((e: React.DragEvent) => {
@@ -58,30 +60,13 @@ export function UploadSection({
   // handleDrop / handleFileInput stay memoizable on the dependency list.
   const processFiles = useCallback(
     (files: File[]) => {
-      // Filter for image files only
-      const imageFiles = files.filter(
-        (file) =>
-          file.type.startsWith('image/') ||
-          file.name.match(/\.(jpg|jpeg|png|heic)$/i)
-      );
-
-      // Limit to 3 images
-      const limitedFiles = imageFiles.slice(0, 3);
-
-      // Validate file sizes (max 10MB each)
-      const validFiles = limitedFiles.filter((file) => {
-        if (file.size > 10 * 1024 * 1024) {
-          toast.error(`${file.name} is too large. Maximum file size is 10MB.`);
-          return false;
-        }
-        return true;
-      });
-
-      if (validFiles.length === 0) return;
-
-      onImagesSelected(validFiles);
+      if (busy) return;
+      const selection = selectPhotos(uploadedImages, files);
+      setSkipped(selection.errors);
+      if (selection.photos.length > uploadedImages.length)
+        onImagesSelected(selection.photos);
     },
-    [onImagesSelected]
+    [onImagesSelected, uploadedImages, busy]
   );
 
   const handleDrop = useCallback(
@@ -99,6 +84,7 @@ export function UploadSection({
   const handleFileInput = useCallback(
     (e: React.ChangeEvent<HTMLInputElement>) => {
       const files = Array.from(e.target.files || []);
+      e.currentTarget.value = '';
       processFiles(files);
     },
     [processFiles]
@@ -106,6 +92,7 @@ export function UploadSection({
 
   const removeImage = (index: number) => {
     const newImages = uploadedImages.filter((_, i) => i !== index);
+    setSkipped([]);
     onImagesSelected(newImages);
   };
 
@@ -146,7 +133,7 @@ export function UploadSection({
           (uploadState === 'idle' || uploadState === 'error') && (
             <WallScanner
               remaining={3 - uploadedImages.length}
-              add={(frames) => processFiles([...uploadedImages, ...frames])}
+              add={(frames) => processFiles(frames)}
             />
           )}
 
@@ -175,7 +162,8 @@ export function UploadSection({
             id='file-input'
             aria-label='Choose property damage photos'
             type='file'
-            accept='image/jpeg,image/png,image/heic,.jpg,.jpeg,.png,.heic'
+            accept={DEMO_FORMATS.join(',')}
+            disabled={busy}
             multiple
             onChange={handleFileInput}
             className='sr-only'
@@ -201,6 +189,7 @@ export function UploadSection({
             </p>
             <button
               type='button'
+              disabled={busy}
               onClick={() => document.getElementById('file-input')?.click()}
               className='inline-flex items-center gap-2 px-6 py-3 font-semibold focus:outline-none focus:ring-2 focus:ring-offset-2 transition-colors'
               style={{
@@ -219,10 +208,16 @@ export function UploadSection({
             className='text-sm text-center mt-6'
             style={{ color: 'var(--me-ink-3)' }}
           >
-            Upload 1-3 photos • Supports JPG, PNG, HEIC (max 10MB each)
+            Choose 1–3 JPEG, PNG or WebP photos up to 10 MB each. Export HEIC as
+            JPEG first.
           </p>
         </div>
 
+        {skipped.length > 0 && (
+          <p role='alert' className='mt-4'>
+            {skipped.join(' ')}
+          </p>
+        )}
         {/* Image previews */}
         {uploadedImages.length > 0 && (
           <div className='mt-8'>
@@ -242,6 +237,7 @@ export function UploadSection({
                   />
                   <button
                     type='button'
+                    disabled={busy}
                     onClick={() => removeImage(index)}
                     className='absolute top-2 right-2 p-2 rounded-full focus:outline-none focus:ring-2'
                     style={{
@@ -268,8 +264,8 @@ export function UploadSection({
               <Loader2 className='w-6 h-6 animate-spin' aria-hidden='true' />
               <span className='text-lg font-medium'>
                 {uploadState === 'uploading'
-                  ? 'Uploading images...'
-                  : 'Analyzing with AI...'}
+                  ? 'Preparing photos on this device…'
+                  : 'Sending photos and checking with AI…'}
               </span>
             </div>
             <div
@@ -307,25 +303,42 @@ export function UploadSection({
         )}
 
         {/* Analyze button */}
-        {uploadedImages.length > 0 && uploadState === 'idle' && (
-          <div className='mt-8 flex justify-center'>
-            <button
-              type='button'
-              onClick={onAnalyze}
-              className='inline-flex items-center gap-2 px-8 py-4 font-semibold text-lg transform hover:-translate-y-0.5 transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-offset-2'
-              style={{
-                background:
-                  'linear-gradient(170deg, var(--me-brand-2) 0%, var(--me-brand) 100%)',
-                color: 'var(--me-on-brand)',
-                borderRadius: 'var(--me-radius-card)',
-                boxShadow: 'var(--me-shadow-pop)',
-              }}
-            >
-              <CheckCircle2 className='w-6 h-6' aria-hidden='true' />
-              Analyze with Mint AI
-            </button>
-          </div>
-        )}
+        {uploadedImages.length > 0 &&
+          (uploadState === 'idle' || uploadState === 'error') && (
+            <div className='mt-8 flex flex-col items-center gap-4'>
+              <p id='send-disclosure' className='max-w-2xl'>
+                By choosing Send for analysis you allow Mintenance to share
+                these photos with its AI providers, including OpenAI, for a
+                visual check. Processing may take place outside the UK. This
+                demo does not add a report to your account. Providers may keep
+                service and security logs. Remove faces, addresses and
+                documents. You can remove all photos or leave without sending
+                them. Read about{' '}
+                <a href='/privacy#photo-analysis' className='underline'>
+                  retention and your rights
+                </a>
+                .
+              </p>
+              <button
+                type='button'
+                aria-describedby='send-disclosure'
+                onClick={onAnalyze}
+                className='inline-flex items-center gap-2 px-8 py-4 font-semibold text-lg transform hover:-translate-y-0.5 transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-offset-2'
+                style={{
+                  background:
+                    'linear-gradient(170deg, var(--me-brand-2) 0%, var(--me-brand) 100%)',
+                  color: 'var(--me-on-brand)',
+                  borderRadius: 'var(--me-radius-card)',
+                  boxShadow: 'var(--me-shadow-pop)',
+                }}
+              >
+                <CheckCircle2 className='w-6 h-6' aria-hidden='true' />
+                {uploadState === 'error'
+                  ? 'Retry sending for analysis'
+                  : 'Send for analysis'}
+              </button>
+            </div>
+          )}
 
         {/* Example images link */}
         <div className='mt-6 text-center'>

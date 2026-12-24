@@ -28,7 +28,7 @@ export function getStatusBadge(status: StatementStatus) {
       return (
         <span className='inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-800'>
           <CheckCircle className='w-3 h-3' aria-hidden='true' />
-          Filed
+          Marked internally
         </span>
       );
   }
@@ -38,12 +38,12 @@ export function getTaxDetailsBadge(complete: boolean) {
   return complete ? (
     <span className='inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-800'>
       <ShieldCheck className='w-3 h-3' aria-hidden='true' />
-      Complete
+      Name and reference on file
     </span>
   ) : (
     <span className='inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-medium bg-red-100 text-red-800'>
       <ShieldAlert className='w-3 h-3' aria-hidden='true' />
-      Incomplete
+      Name or reference missing
     </span>
   );
 }

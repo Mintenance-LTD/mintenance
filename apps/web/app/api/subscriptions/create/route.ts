@@ -1,3 +1,4 @@
+import { ReviewRequired } from '@/lib/services/subscription/review-change';
 import { NextResponse } from 'next/server';
 import { serverSupabase } from '@/lib/api/supabaseServer';
 import { SubscriptionService } from '@/lib/services/subscription/SubscriptionService';
@@ -13,16 +14,16 @@ import { createSubscriptionSchema } from '@/lib/validation/schemas';
 import { withApiHandler } from '@/lib/api/with-api-handler';
 import { stripe } from '@/lib/stripe';
 
-// 2026-05-23 audit-18 P1: build the Stripe PaymentSheet bundle the
-// mobile SDK needs (clientSecret + ephemeralKeySecret + customerId).
-// Web Elements only need the clientSecret because the customer is
-// resolved from the intent metadata, but the native PaymentSheet on
-// iOS/Android refuses to render without all three. Extracted into a
-// helper so the homeowner / contractor / upgrade paths can each
-// surface the bundle when there's actually a payment to confirm.
-// Failures here are NON-fatal — we still return the clientSecret so
-// web continues to work; mobile just falls back to its current
-// "Payment required" alert if the bundle is missing.
+// Only the native PaymentSheet needs the ephemeral key. Web clients receive
+// a local reference and request verified invoice data on the payment screen.
+function respond(payload: object) {
+  return NextResponse.json(payload, {
+    headers: {
+      'Cache-Control': 'private, no-store',
+      Vary: 'Cookie, Authorization',
+    },
+  });
+}
 async function buildPaymentSheet(
   clientSecret: string | null | undefined,
   customerId: string | null | undefined
@@ -68,180 +69,193 @@ export const POST = withApiHandler(
     const { data: validatedData } = validationResult;
 
     const { planType, billingCycle } = validatedData;
-
-    // Homeowner subscription flow (landlord / agency tiers)
-    if (user.role === 'homeowner') {
-      if (planType !== 'landlord' && planType !== 'agency') {
-        throw new BadRequestError(
-          'Homeowners can subscribe to the landlord or agency plan'
-        );
-      }
-
-      const customerId =
-        await HomeownerSubscriptionService.getOrCreateStripeCustomer(
-          user.id,
-          user.email
-        );
-
-      const created = await HomeownerSubscriptionService.createSubscription(
-        user.id,
-        customerId,
-        planType as HomeownerPlanType,
-        billingCycle || 'monthly'
-      );
-
-      logger.info('Homeowner subscription created', {
-        service: 'subscriptions',
-        homeownerId: user.id,
-        planType,
-        stripeSubscriptionId: created.stripeSubscriptionId,
-      });
-
-      const homeownerPaymentSheet = await buildPaymentSheet(
-        created.clientSecret,
-        customerId
-      );
-      return NextResponse.json({
-        success: true,
-        subscriptionId: created.dbSubscriptionId,
-        stripeSubscriptionId: created.stripeSubscriptionId,
-        clientSecret: created.clientSecret,
-        requiresPayment: !!created.clientSecret,
-        checkoutPath: '/homeowner/subscription/checkout',
-        paymentSheet: homeownerPaymentSheet,
-      });
+    const forWeb = request.headers?.get('x-checkout-client') === 'web';
+    async function paymentData(
+      secret: string | null | undefined,
+      customer: string
+    ) {
+      if (forWeb) return {};
+      return {
+        clientSecret: secret,
+        paymentSheet: await buildPaymentSheet(secret, customer),
+      };
     }
 
-    // Contractor flow
-    if (planType === 'landlord' || planType === 'agency') {
-      throw new BadRequestError('Invalid contractor plan type');
-    }
-
-    const contractorPlan = planType === 'basic' ? 'free' : planType;
-    const cycle = billingCycle || 'monthly';
-    const existing = await SubscriptionService.getContractorSubscription(
-      user.id
-    );
-    if (contractorPlan === 'free') {
-      if (
-        existing &&
-        !['free', 'basic'].includes(existing.planType) &&
-        !existing.stripeSubscriptionId
-      ) {
-        throw new BadRequestError(
-          'Resume the pending checkout before cancelling it'
-        );
-      }
-      if (existing?.stripeSubscriptionId) {
-        const canceled = await stripe.subscriptions.cancel(
-          existing.stripeSubscriptionId
-        );
-        await syncContractorProviderState(canceled, user.id);
-      }
-      const id =
-        existing?.planType === 'free' && existing.status === 'free'
-          ? existing.id
-          : await SubscriptionService.createFreeTierSubscription(user.id);
-      return NextResponse.json({
-        success: true,
-        subscriptionId: id,
-        stripeSubscriptionId: null,
-        clientSecret: null,
-        requiresPayment: false,
-      });
-    }
-
-    const { data: profile, error: profileError } = await serverSupabase
-      .from('profiles')
-      .select('stripe_customer_id')
-      .eq('id', user.id)
-      .single();
-    if (profileError || !profile)
-      throw new InternalServerError('Could not load billing profile');
-    let customerId = profile.stripe_customer_id as string | null;
-    if (!customerId) {
-      const customer = await stripe.customers.create(
-        {
-          email: user.email,
-          metadata: { userId: user.id, role: 'contractor' },
-        },
-        { idempotencyKey: 'stripe_customer_' + user.id }
-      );
-      customerId = customer.id;
-      const { error } = await serverSupabase
-        .from('profiles')
-        .update({ stripe_customer_id: customerId })
-        .eq('id', user.id);
-      if (error)
-        throw new InternalServerError('Could not save billing customer');
-    }
-
-    if (existing?.stripeSubscriptionId) {
-      // Provider lookup failures must stop checkout rather than permit another charge.
-      const current = await stripe.subscriptions.retrieve(
-        existing.stripeSubscriptionId
-      );
-      const owner =
-        typeof current.customer === 'string'
-          ? current.customer
-          : current.customer.id;
-      if (owner !== customerId || current.metadata?.contractorId !== user.id)
-        throw new InternalServerError(
-          'Subscription ownership needs reconciliation'
-        );
-      if (['active', 'trialing', 'past_due'].includes(current.status)) {
-        const currentCycle =
-          current.items.data[0]?.price.recurring?.interval === 'year'
-            ? 'yearly'
-            : 'monthly';
-        if (existing.planType === contractorPlan && currentCycle === cycle)
+    try {
+      // Homeowner subscription flow (landlord / agency tiers)
+      if (user.role === 'homeowner') {
+        if (planType !== 'landlord' && planType !== 'agency') {
           throw new BadRequestError(
-            'You already have this plan and billing cycle'
+            'Homeowners can subscribe to the landlord or agency plan'
           );
-        const changed = await SubscriptionService.updateSubscriptionPlan(
+        }
+
+        const customerId =
+          await HomeownerSubscriptionService.getOrCreateStripeCustomer(
+            user.id,
+            user.email
+          );
+
+        const created = await HomeownerSubscriptionService.createSubscription(
           user.id,
-          contractorPlan,
-          current.id,
-          cycle
+          customerId,
+          planType as HomeownerPlanType,
+          billingCycle || 'monthly',
+          validatedData.confirmedChange
         );
-        return NextResponse.json({
+
+        logger.info('Homeowner subscription created', {
+          service: 'subscriptions',
+          homeownerId: user.id,
+          planType,
+          stripeSubscriptionId: created.stripeSubscriptionId,
+        });
+
+        return respond({
           success: true,
-          subscriptionId: existing.id,
-          stripeSubscriptionId: changed.subscriptionId,
-          clientSecret: changed.clientSecret,
-          requiresPayment: changed.requiresPayment,
-          isUpgrade: true,
-          paymentSheet: await buildPaymentSheet(
-            changed.clientSecret,
-            customerId
-          ),
+          subscriptionId: created.dbSubscriptionId,
+          stripeSubscriptionId: created.stripeSubscriptionId,
+          requiresPayment: !!created.clientSecret,
+          checkoutPath: '/homeowner/subscription/checkout',
+          ...(await paymentData(created.clientSecret, customerId)),
         });
       }
-      if (['canceled', 'incomplete_expired'].includes(current.status))
-        await syncContractorProviderState(current, user.id);
-      // An unpaid/incomplete checkout resumes through its durable reservation.
+
+      // Contractor flow
+      if (planType === 'landlord' || planType === 'agency') {
+        throw new BadRequestError('Invalid contractor plan type');
+      }
+
+      const contractorPlan = planType === 'basic' ? 'free' : planType;
+      const cycle = billingCycle || 'monthly';
+      const existing = await SubscriptionService.getContractorSubscription(
+        user.id
+      );
+      if (contractorPlan === 'free') {
+        if (
+          existing &&
+          !['free', 'basic'].includes(existing.planType) &&
+          !existing.stripeSubscriptionId
+        ) {
+          throw new BadRequestError(
+            'Resume the pending checkout before cancelling it'
+          );
+        }
+        if (existing?.stripeSubscriptionId) {
+          throw new BadRequestError(
+            'Manage cancellation from your current subscription.'
+          );
+        }
+        const id =
+          existing?.planType === 'free' && existing.status === 'free'
+            ? existing.id
+            : await SubscriptionService.createFreeTierSubscription(user.id);
+        return respond({
+          success: true,
+          subscriptionId: id,
+          stripeSubscriptionId: null,
+          clientSecret: null,
+          requiresPayment: false,
+        });
+      }
+
+      const { data: profile, error: profileError } = await serverSupabase
+        .from('profiles')
+        .select('stripe_customer_id')
+        .eq('id', user.id)
+        .single();
+      if (profileError || !profile)
+        throw new InternalServerError('Could not load billing profile');
+      let customerId = profile.stripe_customer_id as string | null;
+      if (!customerId) {
+        const customer = await stripe.customers.create(
+          {
+            email: user.email,
+            metadata: { userId: user.id, role: 'contractor' },
+          },
+          { idempotencyKey: 'stripe_customer_' + user.id }
+        );
+        customerId = customer.id;
+        const { error } = await serverSupabase
+          .from('profiles')
+          .update({ stripe_customer_id: customerId })
+          .eq('id', user.id);
+        if (error)
+          throw new InternalServerError('Could not save billing customer');
+      }
+
+      if (existing?.stripeSubscriptionId) {
+        // Provider lookup failures must stop checkout rather than permit another charge.
+        const current = await stripe.subscriptions.retrieve(
+          existing.stripeSubscriptionId
+        );
+        const owner =
+          typeof current.customer === 'string'
+            ? current.customer
+            : current.customer.id;
+        if (owner !== customerId || current.metadata?.contractorId !== user.id)
+          throw new InternalServerError(
+            'Subscription ownership needs reconciliation'
+          );
+        if (['active', 'trialing', 'past_due'].includes(current.status)) {
+          const currentCycle =
+            current.items.data[0]?.price.recurring?.interval === 'year'
+              ? 'yearly'
+              : 'monthly';
+          if (existing.planType === contractorPlan && currentCycle === cycle)
+            throw new BadRequestError(
+              'You already have this plan and billing cycle'
+            );
+          const changed = await SubscriptionService.updateSubscriptionPlan(
+            user.id,
+            contractorPlan,
+            current.id,
+            cycle,
+            validatedData.confirmedChange
+          );
+          return respond({
+            success: true,
+            subscriptionId: existing.id,
+            stripeSubscriptionId: changed.subscriptionId,
+            requiresPayment: changed.requiresPayment,
+            isUpgrade: true,
+            ...(await paymentData(changed.clientSecret, customerId)),
+          });
+        }
+        if (['canceled', 'incomplete_expired'].includes(current.status))
+          await syncContractorProviderState(current, user.id);
+        // An unpaid/incomplete checkout resumes through its durable reservation.
+      }
+      const created = await SubscriptionService.createStripeSubscription(
+        user.id,
+        contractorPlan,
+        customerId,
+        cycle
+      );
+      const { data: row, error: rowError } = await serverSupabase
+        .from('contractor_subscriptions')
+        .select('id')
+        .eq('contractor_id', user.id)
+        .eq('stripe_subscription_id', created.subscriptionId)
+        .single();
+      if (rowError || !row)
+        throw new InternalServerError(
+          'Could not load the reserved subscription'
+        );
+      return respond({
+        success: true,
+        subscriptionId: row.id,
+        stripeSubscriptionId: created.subscriptionId,
+        requiresPayment: !!created.clientSecret,
+        ...(await paymentData(created.clientSecret, customerId)),
+      });
+    } catch (error) {
+      if (!(error instanceof ReviewRequired)) throw error;
+      if (!validatedData.reviewChanges)
+        throw new BadRequestError(
+          'Update your app to review plan changes before payment.'
+        );
+      return respond({ requiresReview: true, review: error.review });
     }
-    const created = await SubscriptionService.createStripeSubscription(
-      user.id,
-      contractorPlan,
-      customerId,
-      cycle
-    );
-    const { data: row, error: rowError } = await serverSupabase
-      .from('contractor_subscriptions')
-      .select('id')
-      .eq('contractor_id', user.id)
-      .eq('stripe_subscription_id', created.subscriptionId)
-      .single();
-    if (rowError || !row)
-      throw new InternalServerError('Could not load the reserved subscription');
-    return NextResponse.json({
-      success: true,
-      subscriptionId: row.id,
-      stripeSubscriptionId: created.subscriptionId,
-      clientSecret: created.clientSecret,
-      requiresPayment: !!created.clientSecret,
-      paymentSheet: await buildPaymentSheet(created.clientSecret, customerId),
-    });
   }
 );

@@ -1,0 +1,225 @@
+-- Run only in a fresh disposable local PostgreSQL database:
+-- psql -X -v ON_ERROR_STOP=1 -f scripts/db-tests/agreement-funding.psql
+-- Real reservation, attachment, success webhook and approval functions. Stub
+-- only unrelated credit, support routing, notification delivery and profile data.
+\set ON_ERROR_STOP on
+BEGIN;
+CREATE ROLE anon;
+CREATE ROLE authenticated;
+CREATE ROLE service_role;
+CREATE TABLE public.profiles(id uuid PRIMARY KEY,email text,role text,deleted_at timestamptz);
+CREATE TABLE public.jobs(id uuid PRIMARY KEY,homeowner_id uuid,payer_user_id uuid,contractor_id uuid,
+ status text,completed_at timestamptz,payment_status text,updated_at timestamptz,
+ completion_confirmed_by_homeowner boolean DEFAULT false,completion_confirmed_at timestamptz,
+ CONSTRAINT jobs_payment_status_check CHECK(true));
+CREATE TABLE public.contracts(id uuid PRIMARY KEY,job_id uuid,homeowner_id uuid,contractor_id uuid,status text,
+ amount numeric,contract_version integer DEFAULT 1,contractor_signed_at timestamptz,homeowner_signed_at timestamptz,
+ terms jsonb,quote_id uuid,cancellation_requested_at timestamptz,title text);
+CREATE TABLE public.bids(id uuid PRIMARY KEY,job_id uuid,contractor_id uuid,status text,amount numeric,quote_id uuid);
+CREATE TABLE public.escrow_transactions(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),job_id uuid,payer_id uuid,payee_id uuid,
+ status text,amount numeric,metadata jsonb,payment_intent_id text,release_reason text,release_blocked_reason text,
+ admin_hold_status text,auto_release_enabled boolean DEFAULT true,updated_at timestamptz,created_at timestamptz DEFAULT now(),
+ homeowner_approval boolean DEFAULT false,homeowner_inspection_completed boolean DEFAULT false,homeowner_inspection_at timestamptz,
+ homeowner_approval_at timestamptz,auto_approval_date timestamptz,auto_release_date timestamptz,cooling_off_ends_at timestamptz,
+ photo_quality_passed boolean,geolocation_verified boolean,timestamp_verified boolean,photo_verification_score numeric,
+ photo_verification_status text,before_after_comparison_score numeric,transfer_attempted_at timestamptz,reconciliation_id uuid,
+ CONSTRAINT escrow_transactions_status_check CHECK(true));
+CREATE TABLE public.disputes(job_id uuid,status text);
+CREATE TABLE public.job_photos_metadata(id uuid DEFAULT gen_random_uuid(),job_id uuid,photo_type text,verified boolean,
+ photo_url text,created_at timestamptz DEFAULT now());
+CREATE TABLE public.job_rework_requests(job_id uuid,created_at timestamptz);
+CREATE TABLE public.notifications(id uuid DEFAULT gen_random_uuid(),user_id uuid,title text,message text,type text,action_url text,metadata jsonb);
+CREATE TABLE public.homeowner_approval_history(escrow_transaction_id uuid,homeowner_id uuid,action text,comments text,photos_reviewed jsonb);
+CREATE TABLE public.escrow_release_status_log(escrow_transaction_id uuid,status text,blocking_reason text,next_action text,
+ estimated_release_date timestamptz,created_by uuid);
+CREATE TABLE public.escrow_refund_balances(escrow_id uuid,gross_minor integer,remaining_minor integer,needs_review boolean);
+CREATE TABLE public.escrow_refund_operations(escrow_id uuid,state text);
+CREATE TABLE public.escrow_transfer_attempts(escrow_id uuid,transfer_id text);
+CREATE TABLE public.support_tickets(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),job_id uuid,category text,status text DEFAULT 'open',
+ revision int DEFAULT 1,assigned_to uuid,updated_at timestamptz,subject text);
+CREATE TABLE public.support_case_events(ticket_id uuid,actor_id uuid,action text,details jsonb);
+CREATE TABLE public.customer_communication_outbox(event_key text UNIQUE,recipient_id uuid,recipient_email text,channel text,
+ subject text,body text,action_url text);
+CREATE FUNCTION public.spend_user_credit(uuid,int,text,uuid) RETURNS integer LANGUAGE sql AS $$ SELECT 375 $$;
+CREATE FUNCTION public.create_support_case(uuid,text,text,text,text,text,uuid,uuid) RETURNS uuid LANGUAGE sql AS $$
+ INSERT INTO public.support_tickets(job_id,category,subject) VALUES($7,$5,$3) RETURNING id
+$$;
+\ir ../../supabase/migrations/20260909142420_reserved_payment_funding.sql
+\ir ../../supabase/migrations/20260915225551_atomic_webhook_payment_transition.sql
+\ir ../../supabase/migrations/20260915233945_atomic_completion_approval.sql
+\ir ../../supabase/migrations/20260924205332_resume_journaled_escrow_release.sql
+
+-- Rows created before either funding guard existed. Include an unsigned
+-- agreement whose payment references and amount otherwise match exactly.
+DO $$
+DECLARE worker uuid:=gen_random_uuid(); owner_id uuid:=gen_random_uuid(); j uuid; c uuid; b uuid; scenario text;
+BEGIN
+ FOREACH scenario IN ARRAY ARRAY['linked','unlinked','manual','signed','terminal','unfunded'] LOOP
+  j:=gen_random_uuid(); c:=gen_random_uuid(); b:=gen_random_uuid();
+  INSERT INTO public.jobs(id,homeowner_id,contractor_id,status) VALUES(j,owner_id,worker,'assigned');
+  INSERT INTO public.bids VALUES(b,j,worker,'accepted',100.05,NULL);
+  INSERT INTO public.contracts(id,job_id,homeowner_id,contractor_id,status,amount,terms,title,homeowner_signed_at,contractor_signed_at)
+   VALUES(c,j,owner_id,worker,'accepted',100.05,jsonb_build_object('bid_id',b),scenario,
+          CASE WHEN scenario IN ('signed','manual') THEN now() END, CASE WHEN scenario='signed' THEN now() END);
+  IF scenario='unfunded' THEN CONTINUE; END IF;
+  INSERT INTO public.escrow_transactions(job_id,payer_id,payee_id,status,amount,metadata,payment_intent_id,
+   admin_hold_status,auto_release_enabled,release_blocked_reason)
+  VALUES(j,owner_id,worker,
+   CASE scenario WHEN 'terminal' THEN 'released' WHEN 'manual' THEN 'awaiting_homeowner_approval' ELSE 'held' END,
+   100.05,CASE WHEN scenario<>'unlinked' THEN jsonb_build_object('contract_id',c,'bid_id',b) END,
+   CASE WHEN scenario<>'unlinked' THEN 'pi_fixture_'||scenario END,
+   CASE WHEN scenario='manual' THEN 'admin_hold' ELSE 'none' END,scenario<>'unlinked',
+   CASE WHEN scenario='manual' THEN 'Existing hold' END);
+ END LOOP;
+END $$;
+\ir ../../supabase/migrations/20261223181939_agreement_funding_and_approval_evidence.sql
+\ir ../../supabase/migrations/20261224001300_guard_unsigned_legacy_funding.sql
+
+DO $$
+DECLARE c public.contracts;
+BEGIN
+ ASSERT (SELECT count(*)=5 AND sum(amount)=500.25 FROM public.escrow_transactions);
+ ASSERT (SELECT count(*)=2 FROM public.escrow_transactions e JOIN public.contracts c1 ON c1.job_id=e.job_id
+   WHERE c1.title IN ('linked','unlinked') AND e.status='held' AND e.admin_hold_status='pending_review'
+   AND e.auto_release_enabled IS FALSE AND e.release_blocked_reason IS NOT NULL
+   AND c1.homeowner_signed_at IS NULL AND c1.contractor_signed_at IS NULL
+   AND CASE WHEN c1.title='linked' THEN e.payment_intent_id='pi_fixture_linked' AND e.metadata->>'contract_id'=c1.id::text
+            ELSE e.payment_intent_id IS NULL AND e.metadata IS NULL END);
+ ASSERT (SELECT admin_hold_status='admin_hold' AND release_blocked_reason='Existing hold' AND auto_release_enabled IS FALSE
+   AND status='awaiting_homeowner_approval' FROM public.escrow_transactions WHERE payment_intent_id='pi_fixture_manual');
+ ASSERT (SELECT count(*)=2 FROM public.escrow_transactions WHERE payment_intent_id IN ('pi_fixture_terminal','pi_fixture_signed')
+   AND auto_release_enabled AND admin_hold_status='none' AND release_blocked_reason IS NULL AND updated_at IS NULL);
+ BEGIN
+   UPDATE public.escrow_transactions SET status='release_pending',release_reason='admin_release_pending'
+     WHERE payment_intent_id='pi_fixture_linked';
+   RAISE EXCEPTION 'unsigned agreement released';
+ EXCEPTION WHEN check_violation THEN NULL; END;
+ SELECT * INTO STRICT c FROM public.contracts WHERE title='unfunded';
+ BEGIN
+  PERFORM public.reserve_payment_funding(c.homeowner_id,c.job_id,(c.terms->>'bid_id')::uuid,c.id,'unsigned',10005);
+  RAISE EXCEPTION 'unsigned agreement funded';
+ EXCEPTION WHEN check_violation THEN NULL; END;
+ UPDATE public.contracts SET cancellation_requested_at=now() WHERE id=c.id;
+ ASSERT (SELECT status='accepted' AND cancellation_requested_at IS NOT NULL FROM public.contracts WHERE id=c.id);
+ BEGIN
+  INSERT INTO public.contracts(id,job_id,homeowner_id,contractor_id,status,amount,terms)
+   VALUES(gen_random_uuid(),c.job_id,c.homeowner_id,c.contractor_id,'accepted',c.amount,c.terms);
+  RAISE EXCEPTION 'unsigned agreement inserted';
+ EXCEPTION WHEN check_violation THEN NULL; END;
+ BEGIN
+  UPDATE public.contracts SET homeowner_signed_at=NULL WHERE title='signed';
+  RAISE EXCEPTION 'signature removed from accepted agreement';
+ EXCEPTION WHEN check_violation THEN NULL; END;
+ RAISE NOTICE 'passed legacy payment holds and signature guard';
+END $$;
+
+DO $$
+DECLARE payer uuid:=gen_random_uuid(); owner_id uuid:=gen_random_uuid(); worker uuid:=gen_random_uuid(); admin_id uuid:=gen_random_uuid();
+ j uuid; c uuid; b uuid; ticket uuid; f public.payment_funding_reservations; e public.escrow_transactions;
+ scenario text; outcome jsonb; approved timestamptz; finished timestamptz:=now()-interval '9 days'; intent text;
+BEGIN
+ INSERT INTO public.profiles VALUES(payer,'payer@example.test','homeowner',NULL),(owner_id,'owner@example.test','homeowner',NULL),
+   (worker,'contractor@example.test','contractor',NULL),(admin_id,'admin@example.test','admin',NULL);
+ FOREACH scenario IN ARRAY ARRAY['before','during','after','awaiting','inspection','automatic','missing','stale'] LOOP
+  j:=gen_random_uuid(); c:=gen_random_uuid(); b:=gen_random_uuid(); intent:='pi_'||scenario;
+  INSERT INTO public.jobs(id,homeowner_id,payer_user_id,contractor_id,status) VALUES(j,owner_id,payer,worker,'assigned');
+  INSERT INTO public.bids VALUES(b,j,worker,'accepted',100.05,NULL);
+  INSERT INTO public.contracts(id,job_id,homeowner_id,contractor_id,status,amount,terms)
+    VALUES(c,j,owner_id,worker,'draft',100.05,jsonb_build_object('bid_id',b));
+  BEGIN
+   UPDATE public.contracts SET contractor_signed_at=now(),status='accepted' WHERE id=c;
+   RAISE EXCEPTION 'accepted single signature';
+  EXCEPTION WHEN check_violation THEN NULL; END;
+  BEGIN
+   UPDATE public.contracts SET amount=90.01 WHERE id=c;
+   RAISE EXCEPTION 'accepted underpriced agreement';
+  EXCEPTION WHEN check_violation THEN NULL; END;
+  BEGIN
+   UPDATE public.contracts SET amount=101.05,status='accepted' WHERE id=c;
+   RAISE EXCEPTION 'accepted overpriced agreement';
+  EXCEPTION WHEN check_violation THEN NULL; END;
+  UPDATE public.contracts SET status='accepted',homeowner_signed_at=now(),contractor_signed_at=now() WHERE id=c;
+  BEGIN
+   PERFORM public.reserve_payment_funding(owner_id,j,b,c,scenario,10005);
+   RAISE EXCEPTION 'wrong payer accepted';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  IF scenario='before' THEN
+   ticket:=public.request_contract_cancellation(c,payer,'Pause before funding',gen_random_uuid());
+   BEGIN
+    PERFORM public.reserve_payment_funding(payer,j,b,c,scenario,10005);
+    RAISE EXCEPTION 'accepted cancelled funding';
+   EXCEPTION WHEN check_violation THEN NULL; END;
+   RAISE NOTICE 'passed %',scenario;
+   CONTINUE;
+  END IF;
+  SELECT * INTO STRICT f FROM public.reserve_payment_funding(payer,j,b,c,scenario,10005);
+  ASSERT f.cash_minor=9630 AND f.credit_minor=375 AND f.gross_minor=10005 AND f.contract_version=1;
+  SELECT * INTO STRICT e FROM public.attach_payment_funding(f.id,intent);
+  ASSERT e.amount=100.05 AND e.status='pending' AND e.admin_hold_status IS NULL;
+  IF scenario='during' THEN PERFORM public.request_contract_cancellation(c,payer,'Pause during payment',gen_random_uuid()); END IF;
+  IF scenario='stale' THEN UPDATE public.bids SET amount=110 WHERE id=b; END IF;
+  SELECT * INTO STRICT e FROM public.apply_payment_intent_state(intent,'succeeded',9630,'gbp');
+  IF scenario IN('during','stale') THEN
+   ASSERT e.status='pending_review' AND e.admin_hold_status='pending_review' AND e.auto_release_enabled IS FALSE;
+   ASSERT NOT EXISTS(SELECT FROM public.apply_payment_intent_state(intent,'succeeded',9630,'gbp'));
+   RAISE NOTICE 'passed %',scenario; CONTINUE;
+  END IF;
+  ASSERT e.status='held' AND e.amount=100.05 AND e.admin_hold_status IS NULL;
+  IF scenario='awaiting' THEN UPDATE public.escrow_transactions SET status='awaiting_homeowner_approval' WHERE id=e.id; END IF;
+  IF scenario IN('after','awaiting') THEN
+   ticket:=public.request_contract_cancellation(c,payer,'Review the work supplied',gen_random_uuid());
+   ASSERT ticket=public.request_contract_cancellation(c,owner_id,'Repeat notice',gen_random_uuid());
+   ASSERT (SELECT count(*) FROM public.support_tickets WHERE job_id=j)=1;
+   ASSERT (SELECT count(*) FROM public.customer_communication_outbox WHERE event_key LIKE 'cancellation:'||c||':%')=3;
+   ASSERT (SELECT admin_hold_status='pending_review' AND auto_release_enabled IS FALSE FROM public.escrow_transactions WHERE id=e.id);
+   BEGIN
+    UPDATE public.escrow_transactions SET status='release_pending',release_reason='admin_release_pending' WHERE id=e.id;
+    RAISE EXCEPTION 'unclassified cancellation released';
+   EXCEPTION WHEN check_violation THEN NULL; END;
+   BEGIN
+    UPDATE public.support_tickets SET status='closed' WHERE id=ticket;
+    RAISE EXCEPTION 'closed unclassified cancellation';
+   EXCEPTION WHEN check_violation THEN NULL; END;
+   UPDATE public.support_tickets SET assigned_to=admin_id WHERE id=ticket;
+   PERFORM public.classify_cancellation(ticket,admin_id,1,'reviewed_settlement','Reviewed work already done');
+   ASSERT (SELECT status<>'release_pending' FROM public.escrow_transactions WHERE id=e.id);
+   UPDATE public.escrow_transactions SET status='release_pending',release_reason='admin_release_pending' WHERE id=e.id;
+   RAISE NOTICE 'passed %',scenario; CONTINUE;
+  END IF;
+  UPDATE public.jobs SET status='completed',completed_at=finished WHERE id=j;
+  ASSERT (SELECT auto_approval_date IS NOT NULL FROM public.escrow_transactions WHERE id=e.id);
+  UPDATE public.escrow_transactions SET auto_approval_date=now()-interval '1 hour',photo_verification_status='verified',
+    photo_quality_passed=true,geolocation_verified=true,timestamp_verified=true WHERE id=e.id;
+  INSERT INTO public.job_photos_metadata(job_id,photo_type,verified,photo_url) VALUES(j,'after',true,'fixture');
+  IF scenario='missing' THEN
+   INSERT INTO public.disputes VALUES(j,'open');
+   ASSERT NOT public.queue_completion_evidence_review(e.id);
+   DELETE FROM public.disputes WHERE job_id=j;
+   ASSERT public.queue_completion_evidence_review(e.id);
+   ASSERT NOT public.queue_completion_evidence_review(e.id);
+   ASSERT (SELECT count(*) FROM public.support_tickets WHERE job_id=j)=1;
+   ASSERT (SELECT auto_approval_date IS NULL AND auto_release_date IS NULL AND homeowner_approval IS FALSE
+    FROM public.escrow_transactions WHERE id=e.id);
+   RAISE NOTICE 'passed %',scenario; CONTINUE;
+  END IF;
+  IF scenario='automatic' THEN
+   UPDATE public.escrow_transactions SET photo_verification_score=0.8 WHERE id=e.id;
+   outcome:=public.approve_job_completion(j,payer,finished,e.id,NULL,true,false);
+   ASSERT (SELECT approval_source='automatic' AND approval_actor_id IS NULL AND approved_completed_at=finished
+    FROM public.escrow_transactions WHERE id=e.id);
+  ELSE
+   outcome:=public.approve_job_completion(j,payer,finished,e.id,NULL,false,true);
+   SELECT homeowner_approval_at INTO approved FROM public.escrow_transactions WHERE id=e.id;
+   PERFORM public.claim_escrow_release(e.id,'auto_release',gen_random_uuid());
+   UPDATE public.escrow_transactions SET status='held' WHERE id=e.id;
+   ASSERT (SELECT approval_source='inspection' AND approval_actor_id=payer AND approved_completed_at=finished AND
+     homeowner_approval_at=approved AND release_reason='auto_release' FROM public.escrow_transactions WHERE id=e.id);
+   PERFORM public.claim_escrow_release(e.id,'auto_release',gen_random_uuid());
+   ASSERT (SELECT count(*) FROM public.homeowner_approval_history WHERE escrow_transaction_id=e.id)=1;
+  END IF;
+  ASSERT outcome->>'applied'='true';
+  RAISE NOTICE 'passed %',scenario;
+ END LOOP;
+END $$;
+\ir ../../supabase/verification/20261223_agreement_and_approval_review.sql
+ROLLBACK;

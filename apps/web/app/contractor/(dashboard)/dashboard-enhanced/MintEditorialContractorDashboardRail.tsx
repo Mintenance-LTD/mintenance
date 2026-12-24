@@ -209,7 +209,7 @@ export function MintEditorialContractorDashboardRail({
             style={{ fontSize: 13, color: 'var(--me-ink-2)', margin: 0 }}
           >
             {held > 0 &&
-              `${formatMoney(held)} held in escrow. ${PAYMENT_RELEASE_COPY.details}`}
+              `${formatMoney(held)} held for release. ${PAYMENT_RELEASE_COPY.details}`}
             {disputed > 0 && (
               <span style={{ display: 'block', marginTop: held > 0 ? 8 : 0 }}>
                 {formatMoney(disputed)} held in dispute. Payment release is

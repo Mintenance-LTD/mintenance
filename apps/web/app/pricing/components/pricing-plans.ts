@@ -181,7 +181,7 @@ export const PRICING_FAQS = [
   {
     question: 'Can I switch plans at any time?',
     answer:
-      "Yes! You can upgrade, downgrade, or cancel your plan at any time. Changes take effect immediately, and we'll prorate any charges.",
+      'You can request a plan change in subscription settings. A change can trigger a prorated charge. Scheduled cancellation stops renewal at the end of the paid period.',
   },
   {
     question: 'Can I start without a paid subscription?',
@@ -206,6 +206,6 @@ export const PRICING_FAQS = [
   {
     question: 'Do you offer refunds?',
     answer:
-      "Yes, we offer a 30-day money-back guarantee on all annual plans if you're not satisfied.",
+      'Annual plans include a 30-day money-back guarantee. To request it, contact admin@mintenance.co.uk with your subscription reference. Cancelling renewal does not submit a refund request. Your statutory rights are unaffected.',
   },
 ];

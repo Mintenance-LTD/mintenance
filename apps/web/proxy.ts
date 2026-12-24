@@ -66,6 +66,28 @@ function persistDefaultThemeCookie(response: NextResponse): void {
 
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
+  // Stripe may append payment details after a bank redirect. Strip them
+  // before rendering, recording analytics, or forwarding a login redirect.
+  if (
+    /^\/(?:homeowner|contractor)\/subscription(?:\/checkout)?\/?$/.test(
+      pathname
+    )
+  ) {
+    const url = new URL(request.url);
+    const keys = [
+      'clientSecret',
+      'client_secret',
+      'payment_intent_client_secret',
+      'setup_intent_client_secret',
+    ];
+    if (keys.some((key) => url.searchParams.has(key))) {
+      for (const key of keys) url.searchParams.delete(key);
+      const clean = NextResponse.redirect(url, 303);
+      clean.headers.set('Referrer-Policy', 'no-referrer');
+      clean.headers.set('Cache-Control', 'private, no-store');
+      return clean;
+    }
+  }
 
   // AUDIT FIX: Single isDevelopment declaration — was previously redefined 3 times
   const isDevelopment = process.env.NODE_ENV !== 'production';

@@ -447,7 +447,7 @@ export const JobDetailsScreen: React.FC<Props> = ({ route, navigation }) => {
           style={[styles.shareButton, { top: 8 }]}
           onPress={() => {
             Share.share({
-              message: `${job.title} - Check out this job on Mintenance: https://mintenance.com/jobs/${job.id}`,
+              message: `${job.title} - Check out this job on Mintenance: https://www.mintenance.co.uk/jobs/${encodeURIComponent(job.id)}`,
             });
           }}
           accessibilityRole='button'

@@ -324,7 +324,9 @@ describe('useSendMessage', () => {
     );
     expect(returned?.id).toMatch(/^temp_message_/);
     expect(returned?.deliveryStatus).toBe('sending');
-    expect(logger.error).toHaveBeenCalled();
+    expect(OfflineManager.queueAction).toHaveBeenCalledWith(
+      expect.objectContaining({ review: true })
+    );
   });
 
   it('rolls back optimistic update and rethrows when queueing also fails (onError)', async () => {

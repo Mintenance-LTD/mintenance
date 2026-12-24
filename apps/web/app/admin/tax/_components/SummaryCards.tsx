@@ -76,7 +76,7 @@ export function SummaryCards({ summary }: SummaryCardsProps) {
             {summary.totalFiled}
           </div>
           <div className='text-sm text-gray-600 mt-1'>
-            Statements Filed with HMRC
+            Statements marked internally
           </div>
         </MotionDiv>
 

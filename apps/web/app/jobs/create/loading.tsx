@@ -1,4 +1,4 @@
-import { Card } from '@/components/ui';
+import { Card } from '@/components/ui/Card';
 
 /**
  * Loading state for job creation page

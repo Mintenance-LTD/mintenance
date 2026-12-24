@@ -44,23 +44,37 @@ export function CurrentPlanCard({
           </Text>
         </View>
       )}
+      {currentPlan?.billingCycle && typeof currentPlan.amount === 'number' && (
+        <Text style={styles.periodText}>
+          £{currentPlan.amount.toFixed(2)} {currentPlan.billingCycle}
+        </Text>
+      )}
       {currentPlan?.currentPeriodEnd && (
         <Text style={styles.periodText}>
-          {currentPlan.cancelAtPeriodEnd ? 'Cancels' : 'Renews'} on{' '}
+          {currentPlan.cancelAtPeriodEnd
+            ? 'Ends'
+            : currentPlan.status === 'active'
+              ? 'Renews'
+              : 'Period ends'}{' '}
+          on{' '}
           {new Date(currentPlan.currentPeriodEnd).toLocaleDateString('en-GB')}
         </Text>
       )}
-      {currentPlan?.status === 'active' && !currentPlan.cancelAtPeriodEnd && (
-        <Button
-          variant='ghost'
-          size='sm'
-          onPress={onCancel}
-          loading={cancelling}
-          style={styles.cancelBtn}
-        >
-          Cancel Subscription
-        </Button>
-      )}
+      {currentPlan &&
+        ['active', 'trial', 'trialing', 'past_due'].includes(
+          currentPlan.status
+        ) &&
+        !currentPlan.cancelAtPeriodEnd && (
+          <Button
+            variant='ghost'
+            size='sm'
+            onPress={onCancel}
+            loading={cancelling}
+            style={styles.cancelBtn}
+          >
+            Cancel Subscription
+          </Button>
+        )}
     </View>
   );
 }

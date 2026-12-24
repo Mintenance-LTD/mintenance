@@ -36,18 +36,6 @@ function request(email = 'Person@Example.com') {
   });
 }
 
-function existingLookup(result: { data: unknown; error: unknown }) {
-  return {
-    select: vi.fn().mockReturnValue({
-      eq: vi.fn().mockReturnValue({
-        eq: vi.fn().mockReturnValue({
-          maybeSingle: vi.fn().mockResolvedValue(result),
-        }),
-      }),
-    }),
-  };
-}
-
 function insertResult(result: { data: unknown; error: unknown }) {
   return {
     insert: vi.fn().mockReturnValue({
@@ -66,14 +54,12 @@ describe('POST /api/newsletter', () => {
   });
 
   it('passes the persisted unsubscribe token to the welcome email', async () => {
-    mocks.from
-      .mockReturnValueOnce(existingLookup({ data: null, error: null }))
-      .mockReturnValueOnce(
-        insertResult({
-          data: { id: 'subscription-1', unsubscribe_token: TOKEN },
-          error: null,
-        })
-      );
+    mocks.from.mockReturnValueOnce(
+      insertResult({
+        data: { id: 'subscription-1', unsubscribe_token: TOKEN },
+        error: null,
+      })
+    );
 
     const response = await POST(request(), { params: Promise.resolve({}) });
 
@@ -81,15 +67,24 @@ describe('POST /api/newsletter', () => {
     expect(mocks.sendWelcome).toHaveBeenCalledWith('person@example.com', TOKEN);
   });
 
+  it('does not reactivate, send, or identify a previous subscriber', async () => {
+    mocks.from.mockReturnValueOnce(
+      insertResult({ data: null, error: { code: '23505' } })
+    );
+    const response = await POST(request(), { params: Promise.resolve({}) });
+    expect(response.status).toBe(200);
+    expect(mocks.from).toHaveBeenCalledTimes(1);
+    expect(mocks.sendWelcome).not.toHaveBeenCalled();
+    expect(await response.json()).not.toHaveProperty('subscribed');
+  });
+
   it('returns 503 instead of claiming success when persistence fails', async () => {
-    mocks.from
-      .mockReturnValueOnce(existingLookup({ data: null, error: null }))
-      .mockReturnValueOnce(
-        insertResult({
-          data: null,
-          error: { code: 'XX000', message: 'database unavailable' },
-        })
-      );
+    mocks.from.mockReturnValueOnce(
+      insertResult({
+        data: null,
+        error: { code: 'XX000', message: 'database unavailable' },
+      })
+    );
 
     const response = await POST(request(), { params: Promise.resolve({}) });
 

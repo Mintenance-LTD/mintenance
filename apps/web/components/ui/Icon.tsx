@@ -3,7 +3,96 @@
 import type { JSX } from 'react';
 import React, { useMemo } from 'react';
 import { logger } from '@mintenance/shared';
-import * as LucideIcons from 'lucide-react';
+import {
+  Activity,
+  AlertTriangle,
+  ArrowDown,
+  ArrowLeft,
+  ArrowRight,
+  ArrowUp,
+  BadgeCheck,
+  Banknote,
+  BarChart3,
+  Bell,
+  Bookmark,
+  Brain,
+  Briefcase,
+  Building,
+  Calendar,
+  Camera,
+  Check,
+  CheckCircle,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  ChevronUp,
+  Circle,
+  Clipboard,
+  Clock,
+  Compass,
+  Contact,
+  Copy,
+  CreditCard,
+  DollarSign,
+  Download,
+  Eye,
+  FileCheck,
+  FileText,
+  Filter,
+  Grid3x3,
+  Heart,
+  HelpCircle,
+  Home,
+  Image,
+  Info,
+  Landmark,
+  LayoutDashboard,
+  Leaf,
+  Lightbulb,
+  Loader2,
+  Lock,
+  LogOut,
+  Map,
+  MapPin,
+  Megaphone,
+  Menu,
+  MessageCircle,
+  Minus,
+  Notebook,
+  Package,
+  Pause,
+  Pencil,
+  Phone,
+  PieChart,
+  Plus,
+  PoundSterling,
+  Printer,
+  Radar,
+  ReceiptText,
+  RefreshCw,
+  RotateCcw,
+  Save,
+  Scale,
+  Search,
+  Settings,
+  Share2,
+  Shield,
+  Sparkles,
+  Star,
+  Target,
+  Trash2,
+  TrendingUp,
+  Undo2,
+  Unlock,
+  Upload,
+  User,
+  UserCheck,
+  UserPlus,
+  Users,
+  Video,
+  X,
+  XCircle,
+} from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 
 /**
@@ -21,126 +110,126 @@ interface IconProps {
 }
 
 /**
- * Mapping from existing icon names to Lucide icon component names
+ * Use named imports to keep the full Lucide catalogue out of the root layout.
  * This ensures backward compatibility with existing code
  */
-const ICON_NAME_MAP: Readonly<Record<string, keyof typeof LucideIcons>> = {
+const ICON_NAME_MAP: Readonly<Record<string, LucideIcon>> = {
   // Navigation
-  home: 'Home',
-  dashboard: 'LayoutDashboard',
-  jobs: 'Briefcase',
-  package: 'Package',
-  discover: 'Compass',
-  search: 'Search',
-  messages: 'MessageCircle',
-  profile: 'User',
-  settings: 'Settings',
-  users: 'Users',
+  home: Home,
+  dashboard: LayoutDashboard,
+  jobs: Briefcase,
+  package: Package,
+  discover: Compass,
+  search: Search,
+  messages: MessageCircle,
+  profile: User,
+  settings: Settings,
+  users: Users,
 
   // Status & Actions
-  star: 'Star',
-  starFilled: 'Star',
-  check: 'Check',
-  checkCircle: 'CheckCircle',
-  userCheck: 'UserCheck',
-  xCircle: 'XCircle',
-  alert: 'AlertTriangle',
-  info: 'Info',
-  help: 'HelpCircle',
-  helpCircle: 'HelpCircle',
-  warning: 'AlertTriangle',
-  dot: 'Circle',
+  star: Star,
+  starFilled: Star,
+  check: Check,
+  checkCircle: CheckCircle,
+  userCheck: UserCheck,
+  xCircle: XCircle,
+  alert: AlertTriangle,
+  info: Info,
+  help: HelpCircle,
+  helpCircle: HelpCircle,
+  warning: AlertTriangle,
+  dot: Circle,
 
   // Location & Map
-  mapPin: 'MapPin',
-  map: 'Map',
-  navigation: 'MapPin',
+  mapPin: MapPin,
+  map: Map,
+  navigation: MapPin,
 
   // Business Icons
-  briefcase: 'Briefcase',
-  document: 'FileText',
-  clipboard: 'Clipboard',
-  currencyDollar: 'DollarSign',
-  dollarSign: 'DollarSign',
-  currencyPound: 'PoundSterling',
-  creditCard: 'CreditCard',
-  bank: 'Landmark',
-  banking: 'Landmark',
-  chart: 'BarChart3',
-  pieChart: 'PieChart',
-  target: 'Target',
-  radar: 'Radar',
-  calendar: 'Calendar',
-  camera: 'Camera',
-  image: 'Image',
-  fileText: 'FileText',
-  fileCheck: 'FileCheck',
-  collection: 'Grid3x3',
-  idCard: 'Contact',
-  video: 'Video',
-  megaphone: 'Megaphone',
-  activity: 'Activity',
-  notebook: 'Notebook',
-  progress: 'TrendingUp',
-  lightBulb: 'Lightbulb',
+  briefcase: Briefcase,
+  document: FileText,
+  clipboard: Clipboard,
+  currencyDollar: DollarSign,
+  dollarSign: DollarSign,
+  currencyPound: PoundSterling,
+  creditCard: CreditCard,
+  bank: Landmark,
+  banking: Landmark,
+  chart: BarChart3,
+  pieChart: PieChart,
+  target: Target,
+  radar: Radar,
+  calendar: Calendar,
+  camera: Camera,
+  image: Image,
+  fileText: FileText,
+  fileCheck: FileCheck,
+  collection: Grid3x3,
+  idCard: Contact,
+  video: Video,
+  megaphone: Megaphone,
+  activity: Activity,
+  notebook: Notebook,
+  progress: TrendingUp,
+  lightBulb: Lightbulb,
 
   // UI Actions
-  x: 'X',
-  menu: 'Menu',
-  clock: 'Clock',
-  plus: 'Plus',
-  minus: 'Minus',
-  edit: 'Pencil',
-  refresh: 'RefreshCw',
-  loader: 'Loader2',
-  trash: 'Trash2',
-  eye: 'Eye',
-  download: 'Download',
-  upload: 'Upload',
-  printer: 'Printer',
-  filter: 'Filter',
-  bell: 'Bell',
-  phone: 'Phone',
+  x: X,
+  menu: Menu,
+  clock: Clock,
+  plus: Plus,
+  minus: Minus,
+  edit: Pencil,
+  refresh: RefreshCw,
+  loader: Loader2,
+  trash: Trash2,
+  eye: Eye,
+  download: Download,
+  upload: Upload,
+  printer: Printer,
+  filter: Filter,
+  bell: Bell,
+  phone: Phone,
 
   // Arrows & Navigation
-  arrowRight: 'ArrowRight',
-  arrowLeft: 'ArrowLeft',
-  arrowUp: 'ArrowUp',
-  arrowDown: 'ArrowDown',
-  chevronRight: 'ChevronRight',
-  chevronLeft: 'ChevronLeft',
-  chevronDown: 'ChevronDown',
-  chevronUp: 'ChevronUp',
-  sparkles: 'Sparkles',
+  arrowRight: ArrowRight,
+  arrowLeft: ArrowLeft,
+  arrowUp: ArrowUp,
+  arrowDown: ArrowDown,
+  chevronRight: ChevronRight,
+  chevronLeft: ChevronLeft,
+  chevronDown: ChevronDown,
+  chevronUp: ChevronUp,
+  sparkles: Sparkles,
 
   // Social
-  share: 'Share2',
-  heart: 'Heart',
-  bookmark: 'Bookmark',
-  bookmarkOutline: 'Bookmark',
-  userPlus: 'UserPlus',
-  copy: 'Copy',
+  share: Share2,
+  heart: Heart,
+  bookmark: Bookmark,
+  bookmarkOutline: Bookmark,
+  userPlus: UserPlus,
+  copy: Copy,
 
   // Verification
-  badge: 'BadgeCheck',
+  badge: BadgeCheck,
 
   // Additional Icons
-  logOut: 'LogOut',
-  building: 'Building',
-  trendingUp: 'TrendingUp',
-  shield: 'Shield',
-  lock: 'Lock',
-  user: 'User',
-  leaf: 'Leaf',
-  brain: 'Brain',
-  save: 'Save',
-  unlock: 'Unlock',
-  undo: 'Undo2',
-  rotateCcw: 'RotateCcw',
-  pause: 'Pause',
-  banknote: 'Banknote',
-  scale: 'Scale',
-  receiptText: 'ReceiptText',
+  logOut: LogOut,
+  building: Building,
+  trendingUp: TrendingUp,
+  shield: Shield,
+  lock: Lock,
+  user: User,
+  leaf: Leaf,
+  brain: Brain,
+  save: Save,
+  unlock: Unlock,
+  undo: Undo2,
+  rotateCcw: RotateCcw,
+  pause: Pause,
+  banknote: Banknote,
+  scale: Scale,
+  receiptText: ReceiptText,
 } as const;
 
 /**
@@ -177,14 +266,19 @@ const CUSTOM_ICONS: Readonly<Record<string, JSX.Element>> = {
  */
 function getLucideIcon(iconName: string): LucideIcon | null {
   // Try exact match first (for camelCase like "starFilled")
-  let mappedName = ICON_NAME_MAP[iconName];
+  let mappedIcon = Object.prototype.hasOwnProperty.call(ICON_NAME_MAP, iconName)
+    ? ICON_NAME_MAP[iconName]
+    : undefined;
 
   // If not found, try lowercase variant
-  if (!mappedName) {
-    mappedName = ICON_NAME_MAP[iconName.toLowerCase()];
+  if (
+    !mappedIcon &&
+    Object.prototype.hasOwnProperty.call(ICON_NAME_MAP, iconName.toLowerCase())
+  ) {
+    mappedIcon = ICON_NAME_MAP[iconName.toLowerCase()];
   }
 
-  if (!mappedName) {
+  if (!mappedIcon) {
     // Log missing icon in development to help debug
     if (
       typeof window !== 'undefined' &&
@@ -195,22 +289,7 @@ function getLucideIcon(iconName: string): LucideIcon | null {
     return null;
   }
 
-  const IconComponent = LucideIcons[mappedName];
-  if (!IconComponent) {
-    // Log missing Lucide icon in development
-    if (
-      typeof window !== 'undefined' &&
-      process.env.NODE_ENV === 'development'
-    ) {
-      logger.warn(`Lucide icon "${mappedName}" not found in lucide-react`, {
-        availableIcons: Object.keys(LucideIcons).slice(0, 10),
-      });
-    }
-    return null;
-  }
-
-  // Lucide icons may be function components or forwardRef objects
-  return IconComponent ? (IconComponent as LucideIcon) : null;
+  return mappedIcon;
 }
 
 /**
@@ -238,14 +317,20 @@ export function Icon({
     if (!trimmedName) {
       return {
         type: 'fallback' as const,
-        icon: LucideIcons.Info as LucideIcon,
+        icon: Info,
         key: 'fallback-empty',
       };
     }
 
     // Check for custom icons first (e.g., mintLeaf) - exact match then lowercase
-    const customIcon =
-      CUSTOM_ICONS[trimmedName] || CUSTOM_ICONS[normalizedName];
+    const customIcon = Object.prototype.hasOwnProperty.call(
+      CUSTOM_ICONS,
+      trimmedName
+    )
+      ? CUSTOM_ICONS[trimmedName]
+      : Object.prototype.hasOwnProperty.call(CUSTOM_ICONS, normalizedName)
+        ? CUSTOM_ICONS[normalizedName]
+        : undefined;
     if (customIcon) {
       return {
         type: 'custom' as const,
@@ -259,7 +344,7 @@ export function Icon({
     if (!IconComponent) {
       return {
         type: 'fallback' as const,
-        icon: LucideIcons.Info as LucideIcon,
+        icon: Info,
         key: `fallback-${trimmedName}`,
       };
     }

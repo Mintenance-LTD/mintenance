@@ -67,7 +67,7 @@ describe('contract and review access boundaries (real DB)', () => {
         amount: 450,
         description: 'itest contractor quote',
         message: 'itest quote message',
-        status: 'pending',
+        status: 'accepted',
         estimated_duration_days: 3,
       })
       .select('id')
@@ -98,7 +98,7 @@ describe('contract and review access boundaries (real DB)', () => {
         title: 'itest contract',
         description: 'itest contract description',
         amount: 450,
-        terms: { source: 'itest' },
+        terms: { source: 'itest', bid_id: bidId },
       })
       .select('id')
       .single();

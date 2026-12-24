@@ -1,3 +1,5 @@
+import { reviewChange } from './review-change';
+import type { PlanChange } from '@mintenance/api-contracts';
 import { ConflictError } from '@/lib/errors/api-error';
 import { syncHomeownerProviderState } from './homeowner-provider-state';
 import { serverSupabase } from '@/lib/api/supabaseServer';
@@ -14,7 +16,7 @@ function getStripe() {
 export type HomeownerPlanType = 'landlord' | 'agency';
 
 export class HomeownerSubscriptionService {
-  private static readonly PLAN_PRICING: Record<
+  static readonly PLAN_PRICING: Record<
     HomeownerPlanType,
     { monthly: number; yearly: number; name: string }
   > = {
@@ -85,7 +87,8 @@ export class HomeownerSubscriptionService {
     homeownerId: string,
     customerId: string,
     planType: HomeownerPlanType,
-    billingCycle: 'monthly' | 'yearly' = 'monthly'
+    billingCycle: 'monthly' | 'yearly' = 'monthly',
+    confirmedChange?: PlanChange
   ) {
     const stripe = getStripe();
     const pricing = this.PLAN_PRICING[planType];
@@ -257,6 +260,17 @@ export class HomeownerSubscriptionService {
             'Resolve or cancel the existing subscription before changing plans'
           );
         }
+        const prorationDate = await reviewChange(
+          stripe,
+          subscription,
+          price.id,
+          {
+            plan: planType === 'landlord' ? 'Landlord' : 'Agency',
+            recurringPence: Math.round(amount * 100),
+            interval: billingCycle === 'yearly' ? 'year' : 'month',
+          },
+          confirmedChange
+        );
         const invoiceId =
           typeof subscription.latest_invoice === 'string'
             ? subscription.latest_invoice
@@ -269,11 +283,13 @@ export class HomeownerSubscriptionService {
             ],
             payment_behavior: 'pending_if_incomplete',
             proration_behavior: 'always_invoice',
+            proration_date: prorationDate,
             expand: ['latest_invoice.confirmation_secret'],
           },
           {
             idempotencyKey: [
               'homeowner_change',
+              prorationDate,
               subscription.id,
               item.price.id,
               price.id,

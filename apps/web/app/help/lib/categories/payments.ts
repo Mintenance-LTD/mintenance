@@ -14,7 +14,7 @@ export const paymentsCategory: Category = {
   articles: [
     { 
       title: 'How payments work', 
-      content: 'Understanding our secure escrow payment system.',
+      content: 'How Stripe processes payments and when a transfer can be released.',
       fullContent: `# How payments work
 
 1. Agree the quote and both sign the job agreement.

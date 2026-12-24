@@ -1,6 +1,70 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const {
+  required,
+  duties,
+  checkStage,
+} = require('./public-release-evidence.cjs');
+test('public release needs strict enforcement, current evidence, distinct cover, and measured recovery', () => {
+  const sha = 'a'.repeat(40);
+  const evidence = {
+    commit: sha,
+    checks: Object.fromEntries(
+      required.map((name) => [
+        name,
+        {
+          at: new Date().toISOString(),
+          reviewer: 'review-1',
+          result: 'passed',
+          record: 'check-' + name,
+        },
+      ])
+    ),
+    owners: Object.fromEntries(
+      duties.map((name) => [name, { primary: 'duty-1', backup: 'duty-2' }])
+    ),
+    minimumClient: { ios: '1.0.0', android: '1.0.0' },
+    rpoMinutes: { target: 60, observed: 5 },
+    rtoMinutes: { target: 120, observed: 15 },
+  };
+  const check = (change = {}, mode = 'strict') =>
+    checkStage(mode, {
+      MINTENANCE_RELEASE_STAGE: 'public',
+      GITHUB_SHA: sha,
+      PUBLIC_RELEASE_EVIDENCE: JSON.stringify({ ...evidence, ...change }),
+    });
+  check();
+  checkStage('compatibility', { MINTENANCE_RELEASE_STAGE: 'beta' });
+  assert.throws(() => check({}, 'compatibility'), /strict/);
+  assert.throws(() => check({ commit: 'b'.repeat(40) }), /matching commit/);
+  assert.throws(
+    () => check({ rpoMinutes: { target: 2, observed: 9 } }),
+    /rpoMinutes/
+  );
+  assert.throws(
+    () =>
+      check({
+        owners: {
+          ...evidence.owners,
+          privacy: { primary: 'duty-1', backup: 'duty-1' },
+        },
+      }),
+    /privacy cover/
+  );
+  for (const key of required) {
+    assert.throws(
+      () => check({ checks: { ...evidence.checks, [key]: undefined } }),
+      /blocked/
+    );
+  }
+  evidence.checks.alertReceived.at = '2020-01-01';
+  assert.throws(() => check(), /alertReceived/);
+  assert.throws(
+    () => checkStage('strict', { MINTENANCE_RELEASE_STAGE: 'open' }),
+    /Unknown/
+  );
+});
+const {
   checkHostedAuth,
   checkBreachService,
 } = require('./verify-hosted-auth.cjs');

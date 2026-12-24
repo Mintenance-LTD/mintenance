@@ -1,3 +1,4 @@
+import { currentLease } from '../services/offline/outboxSession';
 import { mobileApiClient } from './mobileApiClient';
 
 /**
@@ -34,8 +35,11 @@ import { mobileApiClient } from './mobileApiClient';
 export async function uploadJobPhotos(localUris: string[]): Promise<string[]> {
   if (localUris.length === 0) return [];
 
+  const lease = currentLease();
   const uploaded: string[] = [];
   for (const photoUri of localUris) {
+    if (lease !== currentLease())
+      throw new Error('Your sign-in changed. Please try again.');
     const fileName = `${Date.now()}_${Math.random().toString(36).slice(2)}.jpg`;
     const formData = new FormData();
     formData.append('photos', {
@@ -52,7 +56,11 @@ export async function uploadJobPhotos(localUris: string[]): Promise<string[]> {
 
     const photoUrl =
       response.urls?.[0] ?? response.public_url ?? response.url ?? '';
-    if (photoUrl) uploaded.push(photoUrl);
+    if (!photoUrl)
+      throw new Error(
+        'A photo upload was not confirmed. Try again before posting.'
+      );
+    uploaded.push(photoUrl);
   }
   return uploaded;
 }

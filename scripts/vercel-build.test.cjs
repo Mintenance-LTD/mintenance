@@ -15,7 +15,7 @@ test('legacy dashboard shell command delegates to the checked entrypoint', () =>
   assert.match(wrapper, /exec node scripts\/vercel-build\.js/);
   assert.doesNotMatch(wrapper, /next build|non-fatal/);
 });
-function simulate(fail, target = 'preview') {
+function simulate(fail, target = 'preview', overrides = {}) {
   const commands = [];
   const options = [];
   let exitCode;
@@ -44,6 +44,7 @@ function simulate(fail, target = 'preview') {
           OPENAI_API_KEY: 'synthetic-deployment-key',
           AUTO_VALIDATION_ENABLED: 'true',
           SUPABASE_SERVICE_ROLE_KEY: 'synthetic-database-key',
+          ...overrides,
         },
         exit(code) {
           exitCode = code;
@@ -56,6 +57,24 @@ function simulate(fail, target = 'preview') {
   }
   return { commands, options, exitCode };
 }
+
+test('QA requires preview, schema verification, staging URLs and two test keys', () => {
+  const qa = {
+    MINTENANCE_QA_PREVIEW: 'true',
+    REQUIRE_SCHEMA_CHECK: 'true',
+    NEXT_PUBLIC_APP_URL: 'https://mintenance-native-qa-mintenance.vercel.app/',
+    NEXT_PUBLIC_SUPABASE_URL: 'https://pzothyoipifjwnypzcuv.supabase.co',
+    STRIPE_SECRET_KEY: 'sk_test_synthetic',
+    NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY: 'pk_test_synthetic',
+  };
+  const start = (env, target = 'preview') => simulate(undefined, target, env);
+  assert.equal(start(qa).commands.at(-1), 'npx next build');
+  assert.throws(() => start(qa, 'production'), /QA preview/);
+  for (const key of Object.keys(qa).slice(1)) {
+    assert.throws(() => start({ ...qa, [key]: undefined }), /QA preview/);
+    assert.throws(() => start({ ...qa, [key]: 'invalid' }), /QA preview/);
+  }
+});
 
 test('unit tests use test mode while Next compilation inherits the deployment environment', () => {
   const { commands, options } = simulate();

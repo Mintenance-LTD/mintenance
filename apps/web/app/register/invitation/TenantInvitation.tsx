@@ -73,9 +73,13 @@ export function TenantInvitation() {
       ) : (
         <>
           <p>
-            Use the email address your property manager invited. If you have
-            just registered, verify your email before accepting. You can reopen
-            this link after verification.
+            Use the email address your property manager invited. New accounts
+            also need a Mintenance beta invitation for that address. If you need
+            one,{' '}
+            <Link href='/support' className='underline'>
+              contact support
+            </Link>
+            . Verify your email, then reopen this link to accept.
           </p>
           <div className='flex flex-wrap gap-4'>
             <Link

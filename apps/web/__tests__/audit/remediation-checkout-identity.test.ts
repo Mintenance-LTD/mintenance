@@ -63,7 +63,12 @@ beforeEach(() => {
       table === 'jobs'
         ? job
         : table === 'contracts'
-          ? { id: 'contract', status: 'accepted' }
+          ? {
+              id: 'contract',
+              status: 'accepted',
+              amount: 500,
+              contract_version: 1,
+            }
           : table === 'bids'
             ? { id: 'bid', amount: 500, status: 'accepted' }
             : table === 'profiles'

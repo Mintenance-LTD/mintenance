@@ -301,7 +301,7 @@ export function MintEditorialJobTimeline({
           : postedTs + 1,
       hasRealTs: !!lifecycle.escrowFundedAt,
       icon: <ShieldCheck size={14} strokeWidth={1.75} />,
-      title: 'Payment held in escrow',
+      title: 'Payment held for release',
       meta: lifecycle.escrowFundedAt
         ? formatEventDate(lifecycle.escrowFundedAt)
         : 'Funding time not recorded; showing the current held status.',

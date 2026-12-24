@@ -208,7 +208,7 @@ it('shows only assigned work and released gross payments, never budgets or anoth
     screen.queryByText('Other contractor private job')
   ).not.toBeInTheDocument();
   expect(screen.getByText(/12.50 released/)).toBeInTheDocument();
-  expect(screen.getByText('Held in escrow')).toBeInTheDocument();
+  expect(screen.getByText('Held for release')).toBeInTheDocument();
   expect(screen.queryByText(/700\.00|900\.00/)).toBeNull();
   const financial = s.queries.find((q) => q.table === 'escrow_transactions');
   expect(financial?.filters).toEqual({

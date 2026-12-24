@@ -87,6 +87,42 @@ it.each(['monthly', 'yearly'])(
     });
   }
 );
+it('cannot cancel a paid subscription by subscribing to Basic', async () => {
+  m.current.mockResolvedValue({
+    planType: 'professional',
+    stripeSubscriptionId: 'sub_paid',
+  });
+  await expect(
+    POST(
+      new NextRequest('http://localhost/api/subscriptions/create', {
+        method: 'POST',
+        body: JSON.stringify({ planType: 'basic' }),
+      }),
+      {} as never
+    )
+  ).rejects.toThrow(/Manage cancellation/);
+  expect(m.create).not.toHaveBeenCalled();
+  expect(m.change).not.toHaveBeenCalled();
+});
+it('only sends a local checkout reference to the web client for payment', async () => {
+  const response = await POST(
+    new NextRequest('http://localhost/api/subscriptions/create', {
+      method: 'POST',
+      headers: { 'x-checkout-client': 'web' },
+      body: JSON.stringify({ planType: 'professional' }),
+    }),
+    {} as never
+  );
+  const data = await response.json();
+  expect(data).toMatchObject({
+    requiresPayment: true,
+    subscriptionId: 'reservation',
+  });
+  expect(data).not.toHaveProperty('clientSecret');
+  expect(data).not.toHaveProperty('paymentSheet');
+  expect(m.ephemeral).not.toHaveBeenCalled();
+  expect(response.headers.get('cache-control')).toContain('no-store');
+});
 it('allows a billing-cycle change on the same active plan', async () => {
   m.current.mockResolvedValue({
     planType: 'professional',
@@ -119,7 +155,8 @@ it('allows a billing-cycle change on the same active plan', async () => {
     'contractor',
     'professional',
     'sub_existing',
-    'yearly'
+    'yearly',
+    undefined
   );
   expect(m.create).not.toHaveBeenCalled();
 });

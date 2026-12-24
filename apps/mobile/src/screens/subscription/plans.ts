@@ -8,7 +8,7 @@ import type { SubscriptionPlan } from './types';
 
 export const HOMEOWNER_PLANS: SubscriptionPlan[] = [
   {
-    id: 'homeowner_free',
+    id: 'free',
     name: 'Free',
     price: 0,
     billingCycle: 'monthly',
@@ -22,7 +22,7 @@ export const HOMEOWNER_PLANS: SubscriptionPlan[] = [
     recommended: false,
   },
   {
-    id: 'homeowner_landlord',
+    id: 'landlord',
     name: 'Landlord',
     price: 24.99,
     billingCycle: 'monthly',
@@ -36,7 +36,7 @@ export const HOMEOWNER_PLANS: SubscriptionPlan[] = [
     recommended: true,
   },
   {
-    id: 'homeowner_agency',
+    id: 'agency',
     name: 'Agency',
     price: 49.99,
     billingCycle: 'monthly',
@@ -53,7 +53,7 @@ export const HOMEOWNER_PLANS: SubscriptionPlan[] = [
 
 export const CONTRACTOR_PLANS: SubscriptionPlan[] = [
   {
-    id: 'basic',
+    id: 'free',
     name: 'Basic',
     price: 0,
     billingCycle: 'monthly',
@@ -75,7 +75,7 @@ export const CONTRACTOR_PLANS: SubscriptionPlan[] = [
     recommended: true,
   },
   {
-    id: 'business',
+    id: 'enterprise',
     name: 'Business',
     price: 99,
     billingCycle: 'monthly',

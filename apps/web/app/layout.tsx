@@ -1,5 +1,4 @@
 import './globals.css';
-import { DeferredFontStylesheet } from './DeferredFontStylesheet';
 import '../styles/professional-design-system.css';
 import '../styles/responsive.css';
 import '../styles/print.css';
@@ -13,10 +12,6 @@ import { Providers } from './providers';
 import { WebVitalsMonitor } from '../components/monitoring/WebVitalsMonitor';
 import { ChunkRetryHandler } from './chunk-retry-handler';
 import { SessionMonitor } from '../components/session/SessionMonitor';
-
-// Material Symbols font — async loading to avoid render-blocking
-const materialSymbolsUrl =
-  'https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200&display=swap';
 
 // Optimize font loading. 2026-07-17 — Mint Editorial typography
 // switched from the Instrument Serif editorial display face to Inter
@@ -50,7 +45,7 @@ export const metadata = {
   ),
   title: 'Mintenance — Hire Local Tradespeople For Home Projects',
   description:
-    'Connect with local tradespeople, compare quotes, and manage home maintenance projects with escrow-protected payments.',
+    'Connect with local tradespeople, compare quotes, and manage home maintenance projects with payments processed by Stripe.',
   icons: {
     icon: '/assets/favicon.png',
     apple: '/assets/icon.png',
@@ -79,29 +74,9 @@ export default async function RootLayout({
           name='google-site-verification'
           content='zfWFG_NoXycV7PpDWfyay0pGd43LOhPtHuevhTkwpnE'
         />
-        {/* Preconnect to frequently-used origins for faster resource fetch */}
-        <link rel='preconnect' href='https://fonts.googleapis.com' />
-        <link
-          rel='preconnect'
-          href='https://fonts.gstatic.com'
-          crossOrigin='anonymous'
-        />
         {process.env.NEXT_PUBLIC_SUPABASE_URL && (
           <link rel='preconnect' href={process.env.NEXT_PUBLIC_SUPABASE_URL} />
         )}
-        <link rel='preconnect' href='https://js.stripe.com' />
-        {/* Preload the stylesheet so the browser fetches it early without blocking render */}
-        <link
-          rel='preload'
-          href={materialSymbolsUrl}
-          as='style'
-          crossOrigin='anonymous'
-        />
-        <DeferredFontStylesheet href={materialSymbolsUrl} />
-        {/* Fallback for users with JS disabled */}
-        <noscript>
-          <link rel='stylesheet' href={materialSymbolsUrl} />
-        </noscript>
       </head>
       <body className={`${inter.variable} ${geist.variable}`}>
         {/* Skip-to-content link for keyboard and screen reader users */}

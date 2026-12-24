@@ -12,6 +12,7 @@ import {
 import { validateRequest } from '@/lib/validation/validator';
 import { withApiHandler } from '@/lib/api/with-api-handler';
 import { MAX_JOB_PAYMENT_GBP } from '@mintenance/api-contracts';
+import { fundingAgreement } from '@/lib/services/payment/agreement-funding';
 import {
   checkIdempotency,
   getDeterministicIdempotencyKeyFromRequest,
@@ -74,6 +75,7 @@ export const POST = withApiHandler(
     // — is what gets charged and recorded in escrow.
     let authoritativeAmount: number | null = null;
     let acceptedBidId: string | null = null;
+    let acceptedVersion: number | null = null;
     let acceptedContractId: string | null = null;
 
     if (jobId) {
@@ -137,8 +139,11 @@ export const POST = withApiHandler(
 
       const { data: contract, error: contractError } = await serverSupabase
         .from('contracts')
-        .select('id, status')
+        .select(
+          'id, status, amount, contract_version, cancellation_requested_at, terms'
+        )
         .eq('job_id', jobId)
+        .eq('contractor_id', jobData.contractor_id)
         .eq('status', 'accepted')
         .single();
 
@@ -191,6 +196,10 @@ export const POST = withApiHandler(
       const BLOCKING_ESCROW_STATUSES = [
         'pending',
         'held',
+        'awaiting_homeowner_approval',
+        'pending_review',
+        'disputed',
+        'released',
         'release_pending',
         'completed',
       ];
@@ -221,8 +230,9 @@ export const POST = withApiHandler(
         );
       }
 
-      // From here the accepted bid amount is THE amount.
-      authoritativeAmount = acceptedBidAmount;
+      const agreement = fundingAgreement(contract, acceptedBid);
+      acceptedVersion = agreement.contractVersion;
+      authoritativeAmount = agreement.grossMinor / 100;
       acceptedBidId = acceptedBid.id;
       acceptedContractId = contract.id;
       if (
@@ -293,6 +303,8 @@ export const POST = withApiHandler(
       jobId || 'non-marketplace',
       acceptedBidId || priceId,
       acceptedContractId || '',
+      String(acceptedVersion ?? ''),
+      String(authoritativeAmount ?? ''),
       contractorId || '',
       paymentType || 'final',
       String(quantity ?? 1),
@@ -301,7 +313,6 @@ export const POST = withApiHandler(
       request,
       checkoutOperation,
       user.id,
-      jobId || priceId,
       checkoutResource
     );
     const idempotencyCheck = await checkIdempotency(
@@ -368,6 +379,8 @@ export const POST = withApiHandler(
           metadata.totalAmount = totalAmount.toString();
           if (acceptedBidId) metadata.bidId = acceptedBidId;
           if (acceptedContractId) metadata.contractId = acceptedContractId;
+          if (acceptedVersion)
+            metadata.contractVersion = String(acceptedVersion);
         }
 
         const lineItems: Stripe.Checkout.SessionCreateParams.LineItem[] =
@@ -471,6 +484,7 @@ export const POST = withApiHandler(
               metadata: {
                 bid_id: acceptedBidId,
                 contract_id: acceptedContractId,
+                contract_version: acceptedVersion,
                 source: 'embedded-checkout',
               },
               created_at: new Date().toISOString(),

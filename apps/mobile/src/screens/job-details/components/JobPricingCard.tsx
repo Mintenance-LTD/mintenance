@@ -28,7 +28,7 @@ export const JobPricingCard: React.FC<Props> = ({ budget, onEscrowInfo }) => (
           <TouchableOpacity
             onPress={onEscrowInfo}
             accessibilityRole='button'
-            accessibilityLabel='Learn how escrow protection works'
+            accessibilityLabel='Learn how payment release works'
             hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
           >
             <Ionicons

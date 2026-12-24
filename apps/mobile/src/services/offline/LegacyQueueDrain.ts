@@ -1,33 +1,8 @@
 import { logger } from '../../utils/logger';
 import type { DatabaseOfflineActionRow } from '../sync/types';
 
-/**
- * Legacy SQLite offline-queue drain shim (offline-consolidation Phase 1,
- * 2026-07-27).
- *
- * The platform has two offline write systems; OfflineManager (AsyncStorage
- * action queue) is canonical. The SQLite side (offline_actions table +
- * dirty-record flags consumed by SyncManager) has NO production writers
- * today, but the retirement plan requires PROOF that no install in the wild
- * still carries residue from a historical build before the tables and the
- * SyncManager upload path are deleted.
- *
- * This shim runs once per launch, after a session exists:
- *   1. MEASURES both legacy stores and emits telemetry — this is the
- *      Phase-0 signal that retirement watches (expected: all zeros).
- *   2. DRAINS any residue into OfflineManager.queueAction so a user who
- *      upgraded with pending writes in the legacy queue does not lose them.
- *      Rows are deleted from SQLite only AFTER the corresponding
- *      queueAction resolves (insert-then-delete; a crash in the window can
- *      duplicate a MESSAGE — accepted for a queue that has provably never
- *      been written; job/profile replays are server-idempotent enough).
- *
- * Ownership guard: SQLite rows carry no user id, so anything whose owner
- * IS locally verifiable (message senderId, profile row id) is dropped when
- * it belongs to a different account. Job rows cannot be verified locally —
- * they are drained and the server's ownership checks are the backstop (a
- * foreign-account job write 403s and dead-letters in OfflineManager).
- */
+/** Migrate historical SQLite rows into encrypted, account-bound review items.
+ * Stable source IDs keep re-running an interrupted migration idempotent. */
 
 const VALID_ACTION_TYPES = ['CREATE', 'UPDATE', 'DELETE'] as const;
 type ValidActionType = (typeof VALID_ACTION_TYPES)[number];
@@ -55,14 +30,10 @@ export function __resetLegacyDrainForTests(): void {
 }
 
 function breadcrumb(message: string): void {
-  try {
-    // Same best-effort pattern as OfflineManager: telemetry must never
-    // block or break the drain.
-    const sentry = require('../../config/sentry');
-    sentry.addBreadcrumb?.(message, 'offline');
-  } catch {
-    /* best-effort */
-  }
+  // Optional telemetry must never delay or interrupt recovery.
+  void import('../../config/sentry')
+    .then(({ addBreadcrumb }) => addBreadcrumb?.(message, 'offline'))
+    .catch(() => undefined);
 }
 
 export async function drainLegacySqliteQueue(
@@ -173,22 +144,30 @@ export async function drainLegacySqliteQueue(
             continue;
           }
           await OfflineManager.queueAction({
+            sourceId: 'legacy-action:' + row.id,
             type: actionType,
             entity: 'message',
             data: {
               jobId: data.jobId,
               receiverId: data.receiverId,
-              // Legacy SyncManager rows use `messageText`; the canonical
-              // ActionExecutor expects `message`.
               message: data.messageText ?? data.message,
+              messageType: data.messageType,
+              attachmentUrl: data.attachmentUrl,
               senderId: data.senderId,
             },
             maxRetries: row.max_retries,
           });
         } else if (row.entity === 'job') {
-          // No local owner field; the server's ownership checks are the
-          // backstop for foreign-account rows.
+          if (
+            actionType !== 'CREATE' ||
+            (data.homeowner_id ?? data.homeownerId) !== currentUserId
+          ) {
+            await LocalDatabase.removeOfflineAction(row.id);
+            result.dropped++;
+            continue;
+          }
           await OfflineManager.queueAction({
+            sourceId: 'legacy-action:' + row.id,
             type: actionType,
             entity: 'job',
             data,
@@ -224,6 +203,7 @@ export async function drainLegacySqliteQueue(
       try {
         if (row.id === currentUserId) {
           await OfflineManager.queueAction({
+            sourceId: 'legacy-user:' + row.id,
             type: 'UPDATE',
             entity: 'profile',
             data: { userId: row.id, updates: raw },
@@ -258,16 +238,21 @@ export async function drainLegacySqliteQueue(
         sender_id: string;
         receiver_id: string;
         message_text: string;
+        message_type?: string;
+        attachment_url?: string;
       };
       try {
         if (row.sender_id === currentUserId) {
           await OfflineManager.queueAction({
+            sourceId: 'legacy-message:' + row.id,
             type: 'CREATE',
             entity: 'message',
             data: {
               jobId: row.job_id,
               receiverId: row.receiver_id,
               message: row.message_text,
+              messageType: row.message_type,
+              attachmentUrl: row.attachment_url,
               senderId: row.sender_id,
             },
             maxRetries: 3,

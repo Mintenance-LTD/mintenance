@@ -5,30 +5,30 @@ import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { TryMintAIClient } from './components/TryMintAIClient';
 
 export const metadata: Metadata = {
-  title: 'Try Mint AI - Free Property Damage Assessment | Mintenance',
+  title: 'Try Mint AI - Free Property Photo Check | Mintenance',
   description:
-    'Upload photos and get instant AI-powered damage assessment with cost estimates. Try our building surveyor AI for free - no login required.',
+    'Check selected photos for visible signs and prepare for an in-person property inspection.',
   keywords:
-    'mint ai, ai damage assessment, property damage ai, building surveyor ai, free assessment, instant cost estimate, property inspection ai',
+    'mint ai, ai damage assessment, property damage ai, building surveyor ai, free assessment, property inspection ai',
   openGraph: {
-    title: 'Try Mint AI - Free Property Damage Assessment | Mintenance',
+    title: 'Try Mint AI - Free Property Photo Check | Mintenance',
     description:
-      'Upload photos of property damage and get instant AI-powered cost estimates. Powered by advanced computer vision technology.',
+      'Check selected photos for visible signs and prepare for an in-person property inspection.',
     type: 'website',
     images: [
       {
         url: '/opengraph-image',
         width: 1200,
         height: 630,
-        alt: 'Mint AI - AI-Powered Property Assessment',
+        alt: 'Mint AI - Property Photo Check',
       },
     ],
   },
   twitter: {
     card: 'summary_large_image',
-    title: 'Try Mint AI | Free Property Assessment',
+    title: 'Try Mint AI | Free Property Photo Check',
     description:
-      'Upload photos and get instant AI-powered damage assessment with cost estimates.',
+      'Check selected photos for visible signs and prepare for an in-person property inspection.',
   },
 };
 

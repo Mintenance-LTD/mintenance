@@ -1,3 +1,4 @@
+import { savedCardsResponse } from '@mintenance/api-contracts';
 import {
   confirmPayment as stripeConfirmPayment,
   createPaymentMethod as stripeCreatePaymentMethod,
@@ -119,25 +120,11 @@ export class PaymentMethodService {
     error?: string;
   }> {
     try {
-      const data = await mobileApiClient.get<{
-        paymentMethods?: Record<string, unknown>[];
-        defaultPaymentMethodId?: string | null;
-      }>('/api/payments/methods');
-
-      const methods = (
-        (data.paymentMethods ?? []) as {
-          id: string;
-          type: string;
-          isDefault?: boolean;
-          created?: number;
-          card?: {
-            brand: string;
-            last4: string;
-            expMonth: number;
-            expYear: number;
-          } | null;
-        }[]
-      ).map((method) => ({
+      const data = savedCardsResponse.safeParse(
+        await mobileApiClient.get<unknown>('/api/payments/methods')
+      );
+      if (!data.success) throw new Error('Could not verify payment methods');
+      const methods = data.data.paymentMethods.map((method) => ({
         id: method.id,
         type: method.type,
         isDefault: !!method.isDefault,

@@ -86,7 +86,8 @@ describe('JobCRUDService', () => {
           description: 'Fix leaky faucet',
           location: 'New York',
           budget: 1000,
-        })
+        }),
+        expect.objectContaining({ expectedUserId: 'homeowner-123' })
       );
       expect(result).toBeDefined();
     });
@@ -188,7 +189,8 @@ describe('JobCRUDService', () => {
           category: 'plumbing',
           urgency: 'high',
           photoUrls: ['photo1.jpg', 'photo2.jpg'],
-        })
+        }),
+        expect.objectContaining({ expectedUserId: 'homeowner-123' })
       );
     });
 

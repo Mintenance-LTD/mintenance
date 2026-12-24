@@ -1,4 +1,5 @@
 'use client';
+import { personName } from '@mintenance/api-contracts';
 
 import React from 'react';
 import { z } from 'zod';
@@ -31,8 +32,8 @@ export const registerFormSchema = z
         'Password must contain at least one special character'
       ),
     confirmPassword: z.string(),
-    firstName: z.string().min(2, 'First name must be at least 2 characters'),
-    lastName: z.string().min(2, 'Last name must be at least 2 characters'),
+    firstName: personName('First'),
+    lastName: personName('Last'),
     phone: z
       .string()
       .regex(/^\+?[\d\s-()]+$/, 'Invalid phone number')

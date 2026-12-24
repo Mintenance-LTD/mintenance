@@ -1,3 +1,4 @@
+import { savedCardsResponse } from '@mintenance/api-contracts';
 import { NextResponse } from 'next/server';
 import type Stripe from 'stripe';
 import { serverSupabase } from '@/lib/api/supabaseServer';
@@ -58,9 +59,7 @@ export const GET = withApiHandler(
 
     const stripeCustomerId =
       ((userData as Record<string, unknown>).stripe_customer_id as
-        | string
-        | null
-        | undefined) ?? null;
+        string | null | undefined) ?? null;
 
     // Build the "no saved methods" response once — used both when the user
     // has no customer yet AND when the stored id turns out to be stale.
@@ -81,6 +80,7 @@ export const GET = withApiHandler(
         'X-RateLimit-Reset',
         rateLimitResult.resetTime.toString()
       );
+      emptyResponse.headers.set('Cache-Control', 'private, no-store');
       return emptyResponse;
     };
 
@@ -151,10 +151,13 @@ export const GET = withApiHandler(
       defaultPaymentMethodId,
     });
 
-    const response = NextResponse.json({
-      paymentMethods: formattedMethods,
-      defaultPaymentMethodId,
-    });
+    const response = NextResponse.json(
+      savedCardsResponse.parse({
+        paymentMethods: formattedMethods,
+        defaultPaymentMethodId,
+      }),
+      { headers: { 'Cache-Control': 'private, no-store' } }
+    );
 
     response.headers.set(
       'X-RateLimit-Limit',

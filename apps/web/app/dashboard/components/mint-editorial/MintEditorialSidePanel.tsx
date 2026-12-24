@@ -276,7 +276,7 @@ function PaymentProtectedCard({ escrow }: { escrow: number }) {
         <h2>Payment protected</h2>
       </div>
       <p>
-        <strong>{formatGBP(escrow)}</strong> held in escrow
+        <strong>{formatGBP(escrow)}</strong> held for release
       </p>
       <details>
         <summary>How payment release works</summary>

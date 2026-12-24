@@ -1,5 +1,8 @@
 import { toAnalysisResult, toMobileResult } from '../analyzeWithMintAI';
 
+jest.mock('expo-image-manipulator', () => ({}));
+jest.mock('../../../services/walkthrough/sampleSurface', () => ({}));
+
 describe('toAnalysisResult', () => {
   it('uses canonical assessment confidence, repair cost, and advice', () => {
     const result = toAnalysisResult({
@@ -116,4 +119,27 @@ it('does not invent findings for incomplete or uncertain evidence', () => {
   });
   expect(value.severity).toBeUndefined();
   expect(value.estimatedCostMax).toBeUndefined();
+});
+
+it('withholds diagnosis, certainty, costs and advice on escalation', () => {
+  const value = toAnalysisResult({
+    decisionResult: { decision: 'escalate' },
+    damageAssessment: {
+      damageType: 'water_damage',
+      confidence: 98,
+      severity: 'dangerous',
+    },
+    contractorAdvice: {
+      estimatedCost: { min: 200, max: 300 },
+      repairNeeded: ['Speculative repair'],
+    },
+  });
+  expect(value).toMatchObject({
+    urgent: true,
+    needsOnsiteInspection: true,
+    damageType: 'Needs inspection',
+    recommendedActions: [],
+  });
+  expect(value.estimatedCostMax).toBeUndefined();
+  expect(value.confidence).toBeUndefined();
 });

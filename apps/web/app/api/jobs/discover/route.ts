@@ -42,6 +42,7 @@
 import { NextResponse } from 'next/server';
 import {
   hasMarketplaceVerification,
+  visibleMarketplaceBudget,
   marketplaceCoordinate,
   MARKETPLACE_SEARCH_MARGIN_KM,
 } from '@/lib/services/jobs/marketplace-privacy';
@@ -205,6 +206,7 @@ export const GET = withApiHandler(
       .eq('status', 'posted')
       .is('contractor_id', null)
       .is('archived_at', null)
+      .is('deleted_at', null)
       .not('latitude', 'is', null)
       .not('longitude', 'is', null);
 
@@ -288,16 +290,18 @@ export const GET = withApiHandler(
         title: row.title ?? '',
         category: row.category ?? 'general',
         urgency: row.urgency ?? 'medium',
-        budget:
-          row.show_budget_to_contractors === false ? null : toNum(row.budget),
-        budget_min:
-          row.show_budget_to_contractors === false
-            ? null
-            : toNum(row.budget_min),
-        budget_max:
-          row.show_budget_to_contractors === false
-            ? null
-            : toNum(row.budget_max),
+        budget: visibleMarketplaceBudget(
+          row.show_budget_to_contractors,
+          toNum(row.budget)
+        ),
+        budget_min: visibleMarketplaceBudget(
+          row.show_budget_to_contractors,
+          toNum(row.budget_min)
+        ),
+        budget_max: visibleMarketplaceBudget(
+          row.show_budget_to_contractors,
+          toNum(row.budget_max)
+        ),
         latitude: marketplaceCoordinate(row.latitude),
         longitude: marketplaceCoordinate(row.longitude),
         created_at: row.created_at,

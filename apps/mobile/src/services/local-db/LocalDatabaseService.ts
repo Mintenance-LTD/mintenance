@@ -70,6 +70,7 @@ class LocalDatabaseService {
       `CREATE TABLE IF NOT EXISTS messages (id TEXT PRIMARY KEY, job_id TEXT, sender_id TEXT NOT NULL, receiver_id TEXT, message_text TEXT, message_type TEXT DEFAULT 'text', attachment_url TEXT, read BOOLEAN DEFAULT FALSE, created_at TEXT NOT NULL, synced_at TEXT, is_dirty BOOLEAN DEFAULT FALSE)`,
       `CREATE TABLE IF NOT EXISTS bids (id TEXT PRIMARY KEY, job_id TEXT NOT NULL, contractor_id TEXT NOT NULL, amount REAL NOT NULL, description TEXT NOT NULL, status TEXT DEFAULT 'pending', created_at TEXT NOT NULL, updated_at TEXT, synced_at TEXT, is_dirty BOOLEAN DEFAULT FALSE)`,
       `CREATE TABLE IF NOT EXISTS sync_metadata (table_name TEXT PRIMARY KEY, last_sync_timestamp INTEGER NOT NULL DEFAULT 0, record_count INTEGER DEFAULT 0, is_dirty BOOLEAN DEFAULT FALSE)`,
+      `CREATE TABLE IF NOT EXISTS mobile_outbox (owner TEXT NOT NULL, id TEXT NOT NULL, payload TEXT NOT NULL, PRIMARY KEY(owner, id))`,
       `CREATE TABLE IF NOT EXISTS offline_actions (id TEXT PRIMARY KEY, type TEXT NOT NULL, entity TEXT NOT NULL, data TEXT NOT NULL, retry_count INTEGER DEFAULT 0, max_retries INTEGER DEFAULT 3, query_key TEXT, created_at INTEGER NOT NULL, synced_at INTEGER)`,
     ];
     for (const tableSQL of tables) await this.db.execAsync(tableSQL);
@@ -143,6 +144,45 @@ class LocalDatabaseService {
   }
   async getMessagesByJob(jobId: string, limit = 50): Promise<Message[]> {
     return getMessagesByJob(this.requireDb(), jobId, limit);
+  }
+
+  // Native DB startup verifies SQLCipher before any outbox payload is read.
+  async readOutbox(owner: string): Promise<string[]> {
+    const records = await this.requireDb().getAllAsync<{ payload: string }>(
+      'SELECT payload FROM mobile_outbox WHERE owner = ? ORDER BY rowid',
+      [owner]
+    );
+    return records.map((row) => row.payload);
+  }
+
+  async putOutbox(
+    owner: string,
+    id: string,
+    payload: string,
+    migrate = false
+  ): Promise<void> {
+    const sql = migrate
+      ? 'INSERT OR IGNORE INTO mobile_outbox (owner,id,payload) VALUES (?,?,?)'
+      : 'INSERT INTO mobile_outbox (owner,id,payload) VALUES (?,?,?) ON CONFLICT(owner,id) DO UPDATE SET payload=excluded.payload';
+    await this.requireDb().runAsync(sql, [owner, id, payload]);
+  }
+
+  async removeOutbox(owner: string, id: string): Promise<void> {
+    await this.requireDb().runAsync(
+      'DELETE FROM mobile_outbox WHERE owner=? AND id=?',
+      [owner, id]
+    );
+  }
+
+  async purgeOutbox(keepOwner?: string): Promise<void> {
+    if (keepOwner) {
+      await this.requireDb().runAsync(
+        'DELETE FROM mobile_outbox WHERE owner<>?',
+        [keepOwner]
+      );
+      return;
+    }
+    await this.requireDb().runAsync('DELETE FROM mobile_outbox');
   }
 
   // Sync operations

@@ -1,6 +1,7 @@
 import type Stripe from 'stripe';
 
 const mocks = vi.hoisted(() => ({
+  preview: vi.fn(),
   from: vi.fn(),
   rpc: vi.fn(),
   retrieve: vi.fn(),
@@ -16,6 +17,7 @@ vi.mock('@/lib/api/supabaseServer', () => ({
 }));
 vi.mock('@/lib/stripe', () => ({
   stripe: {
+    invoices: { createPreview: mocks.preview },
     subscriptions: {
       retrieve: mocks.retrieve,
       list: mocks.list,
@@ -110,6 +112,19 @@ beforeEach(() => {
     data: { id: 'row_one', current: true },
     error: null,
   });
+  mocks.preview.mockResolvedValue({
+    currency: 'gbp',
+    amount_due: 22000,
+    lines: {
+      data: [
+        {
+          amount: 22000,
+          pricing: { price_details: { price: 'price_year' } },
+          period: { end: 2051222400 },
+        },
+      ],
+    },
+  });
   mocks.list.mockResolvedValue({ data: [provider()], has_more: false });
   mocks.retrieve.mockResolvedValue(provider());
   mocks.products.mockResolvedValue({
@@ -122,8 +137,45 @@ beforeEach(() => {
   mocks.create.mockResolvedValue(provider({ status: 'incomplete' }));
 });
 
+const quote = () => ({
+  plan: 'Landlord' as const,
+  priceId: 'price_year',
+  itemId: 'si_one',
+  interval: 'year' as const,
+  prorationDate: Math.floor(Date.now() / 1000),
+  renewsAt: 2051222400,
+  duePence: 22000,
+  taxPence: 0,
+  recurringPence: 24900,
+});
+it('requires a current, matching invoice review before automatically charging a saved card', async () => {
+  for (const claim of [
+    undefined,
+    { ...quote(), duePence: 1 },
+    { ...quote(), prorationDate: 123 },
+  ]) {
+    await expect(
+      service.createSubscription(
+        'owner',
+        'cus_one',
+        'landlord',
+        'yearly',
+        claim
+      )
+    ).rejects.toMatchObject({
+      review: expect.objectContaining({ duePence: 22000 }),
+    });
+  }
+  expect(mocks.update).not.toHaveBeenCalled();
+});
 it('changes monthly to yearly on the same subscription with payment-gated prorations', async () => {
-  await service.createSubscription('owner', 'cus_one', 'landlord', 'yearly');
+  await service.createSubscription(
+    'owner',
+    'cus_one',
+    'landlord',
+    'yearly',
+    quote()
+  );
   expect(mocks.update).toHaveBeenCalledWith(
     'sub_one',
     expect.objectContaining({
@@ -155,7 +207,8 @@ it('keeps the old tier and cycle until a pending change is paid', async () => {
     'owner',
     'cus_one',
     'landlord',
-    'yearly'
+    'yearly',
+    quote()
   );
   expect(result.clientSecret).toBe('synthetic');
   expect(mocks.rpc).toHaveBeenCalledWith(

@@ -14,22 +14,15 @@ import { validateRequest } from '@/lib/validation/validator';
 import { withApiHandler } from '@/lib/api/with-api-handler';
 import { isPhoneVerificationWaivedFor } from '@/lib/services/verification/EarlyAccessCohort';
 import { InternalServerError } from '@/lib/errors/api-error';
+import { personName } from '@mintenance/api-contracts';
 
 /**
  * Zod schema for profile update validation.
  * All fields are optional so users can do partial updates.
  */
 const profileUpdateSchema = z.object({
-  first_name: z
-    .string()
-    .min(1, 'First name is required')
-    .max(50, 'First name must be less than 50 characters')
-    .optional(),
-  last_name: z
-    .string()
-    .min(1, 'Last name is required')
-    .max(50, 'Last name must be less than 50 characters')
-    .optional(),
+  first_name: personName('First').optional(),
+  last_name: personName('Last').optional(),
   bio: z.string().max(1000, 'Bio must be less than 1000 characters').optional(),
   city: z.string().max(100, 'City must be less than 100 characters').optional(),
   country: z
@@ -136,10 +129,10 @@ export const PUT = withApiHandler(
     const updateData: Record<string, unknown> = {};
 
     if (validatedData.first_name !== undefined) {
-      updateData.first_name = sanitizeText(validatedData.first_name, 50);
+      updateData.first_name = validatedData.first_name;
     }
     if (validatedData.last_name !== undefined) {
-      updateData.last_name = sanitizeText(validatedData.last_name, 50);
+      updateData.last_name = validatedData.last_name;
     }
     if (validatedData.bio !== undefined) {
       updateData.bio = sanitizeText(validatedData.bio, 1000);
@@ -234,7 +227,9 @@ export const PUT = withApiHandler(
       .from('profiles')
       .update(updateData)
       .eq('id', user.id)
-      .select()
+      .select(
+        'id, first_name, last_name, email, bio, city, country, phone, location, profile_image_url, avatar_url, onboarding_completed, role, created_at, updated_at, address, postcode, latitude, longitude, verified, phone_verified, company_name, skills, settings'
+      )
       .single();
 
     if (error) {

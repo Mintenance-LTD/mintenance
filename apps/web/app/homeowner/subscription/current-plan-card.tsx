@@ -147,9 +147,23 @@ function CurrentPlanBody({
         </span>
       </div>
 
-      {subscription.currentPeriodEnd && (
+      {subscription.status === 'incomplete' && (
+        <a
+          href={
+            '/homeowner/subscription/checkout?ref=' +
+            encodeURIComponent(subscription.id)
+          }
+        >
+          Review invoice and resume checkout
+        </a>
+      )}
+      {!isIncomplete && subscription.currentPeriodEnd && (
         <p className='text-sm text-gray-500'>
-          Next billing date:{' '}
+          {subscription.cancelAtPeriodEnd
+            ? 'Access ends'
+            : subscription.status === 'active'
+              ? 'Next billing date'
+              : 'Period ends'}{' '}
           <span className='font-medium text-gray-700'>
             {new Date(subscription.currentPeriodEnd).toLocaleDateString(
               'en-GB',
@@ -166,7 +180,7 @@ function CurrentPlanBody({
         </div>
       )}
 
-      {!isIncomplete && (
+      {!isIncomplete && !subscription.cancelAtPeriodEnd && (
         <div className='flex flex-wrap gap-3 pt-2 border-t border-gray-100'>
           <button
             type='button'

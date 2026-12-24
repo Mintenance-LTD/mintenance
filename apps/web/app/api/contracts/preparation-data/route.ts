@@ -42,62 +42,58 @@ export const GET = withApiHandler(
     }
     const { jobId } = parsed.data;
 
-    const [
-      profileRes,
-      insuranceRes,
-      licenseRes,
-      contractsRes,
-      bidRes,
-      quoteRes,
-    ] = await Promise.all([
-      serverSupabase
-        .from('profiles')
-        .select('company_name, license_number, first_name, last_name')
-        .eq('id', user.id)
-        .maybeSingle(),
-      serverSupabase
-        .from('contractor_insurance')
-        .select('provider, policy_number')
-        .eq('contractor_id', user.id)
-        .eq('status', 'active')
-        .order('created_at', { ascending: false })
-        .limit(1)
-        .maybeSingle(),
-      serverSupabase
-        .from('contractor_licenses')
-        .select('name, number')
-        .eq('contractor_id', user.id)
-        .eq('status', 'active')
-        .order('created_at', { ascending: false })
-        .limit(1)
-        .maybeSingle(),
-      serverSupabase
-        .from('contracts')
-        .select(
-          'id, amount, title, description, terms, status, start_date, end_date, contractor_company_name, contractor_license_registration, contractor_license_type'
-        )
-        .eq('job_id', jobId)
-        .eq('contractor_id', user.id)
-        .neq('status', 'cancelled')
-        .order('created_at', { ascending: false })
-        .limit(1),
-      serverSupabase
-        .from('bids')
-        .select('amount, description, message')
-        .eq('job_id', jobId)
-        .eq('contractor_id', user.id)
-        .eq('status', 'accepted')
-        .limit(1)
-        .maybeSingle(),
-      serverSupabase
-        .from('contractor_quotes')
-        .select('id, line_items, total_amount, tax_rate, tax_amount, terms')
-        .eq('job_id', jobId)
-        .eq('contractor_id', user.id)
-        .order('created_at', { ascending: false })
-        .limit(1)
-        .maybeSingle(),
-    ]);
+    const [profileRes, insuranceRes, licenseRes, contractsRes, bidRes] =
+      await Promise.all([
+        serverSupabase
+          .from('profiles')
+          .select('company_name, license_number, first_name, last_name')
+          .eq('id', user.id)
+          .maybeSingle(),
+        serverSupabase
+          .from('contractor_insurance')
+          .select('provider, policy_number')
+          .eq('contractor_id', user.id)
+          .eq('status', 'active')
+          .order('created_at', { ascending: false })
+          .limit(1)
+          .maybeSingle(),
+        serverSupabase
+          .from('contractor_licenses')
+          .select('name, number')
+          .eq('contractor_id', user.id)
+          .eq('status', 'active')
+          .order('created_at', { ascending: false })
+          .limit(1)
+          .maybeSingle(),
+        serverSupabase
+          .from('contracts')
+          .select(
+            'id, amount, title, description, terms, status, start_date, end_date, contractor_company_name, contractor_license_registration, contractor_license_type'
+          )
+          .eq('job_id', jobId)
+          .eq('contractor_id', user.id)
+          .neq('status', 'cancelled')
+          .order('created_at', { ascending: false })
+          .limit(1),
+        serverSupabase
+          .from('bids')
+          .select('amount, description, message, quote_id')
+          .eq('job_id', jobId)
+          .eq('contractor_id', user.id)
+          .eq('status', 'accepted')
+          .limit(1)
+          .maybeSingle(),
+      ]);
+
+    const quoteRes = bidRes.data?.quote_id
+      ? await serverSupabase
+          .from('contractor_quotes')
+          .select('id, line_items, total_amount, tax_rate, tax_amount, terms')
+          .eq('id', bidRes.data.quote_id)
+          .eq('job_id', jobId)
+          .eq('contractor_id', user.id)
+          .maybeSingle()
+      : { data: null };
 
     // Surface read failures — but do not throw on individual misses
     // since the screen treats every field as optional pre-fill data.

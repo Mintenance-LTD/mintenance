@@ -26,7 +26,7 @@ import React from 'react';
  */
 
 const SAFEGUARDS = [
-  'Escrow-protected payments',
+  'Payments processed by Stripe',
   'Photo proof before & after',
   'You approve before payment releases',
   'Stripe-powered payouts',

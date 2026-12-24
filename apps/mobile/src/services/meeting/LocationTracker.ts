@@ -235,7 +235,8 @@ export async function startTravelTracking(
     latitude: number;
     longitude: number;
     eta: number;
-  }) => void
+  }) => void,
+  options?: { signal: AbortSignal; onStopped: () => void }
 ): Promise<JobContextLocationService> {
   try {
     const meeting = await getMeetingById(meetingId);
@@ -267,7 +268,8 @@ export async function startTravelTracking(
             longitude: location.coords.longitude,
             eta,
           });
-      }
+      },
+      ...(options ? [options] : [])
     );
     logger.info('Started travel tracking for meeting', {
       meetingId,

@@ -22,9 +22,8 @@ import {
 // ── Validation ──────────────────────────────────────────────────────────
 //
 // UK contractor tax identity. Replaces the former US tax form capture.
-// Collects the seller identity HMRC's "Reporting rules for digital
-// platforms" requires (name, address, DOB, NINO or UTR, VAT number where held)
-// plus the VAT-registration flag that Task 3 defaults the VAT toggle from.
+// Stores contractor-entered information for identity checks, earnings
+// statements and reporting review. Submission does not verify this information.
 
 const submitTaxInfoSchema = z
   .object({
@@ -38,8 +37,7 @@ const submitTaxInfoSchema = z
       .max(255)
       .optional()
       .transform((val) => (val ? sanitizeText(val, 255) : val)),
-    // Date of birth (ISO yyyy-mm-dd). Required — unblocks DBS checks and is a
-    // mandatory HMRC seller identifier. Stored encrypted on `profiles`.
+    // Date of birth (ISO yyyy-mm-dd) is encrypted for identity checks.
     dateOfBirth: z
       .string()
       .regex(
@@ -54,9 +52,7 @@ const submitTaxInfoSchema = z
           (now.getTime() - d.getTime()) / (365.25 * 24 * 60 * 60 * 1000);
         return age >= 16 && age <= 120;
       }, 'Enter a valid date of birth (must be 16 or older)'),
-    // UTR (10 digits) and/or NINO — at least one is required for HMRC seller
-    // reporting. Sole traders typically have a NINO; those in Self Assessment
-    // have a UTR.
+    // This form requires at least one UK tax reference.
     utr: z
       .string()
       .transform((v) => v.replace(/\s+/g, ''))
@@ -144,7 +140,7 @@ export const GET = withApiHandler(
       .single();
 
     if (error && error.code !== 'PGRST116') {
-      logger.error('Failed to fetch tax profile', error, {
+      logger.error('Failed to fetch tax profile', {
         service: 'tax-info',
         userId: user.id,
       });
@@ -164,25 +160,28 @@ export const GET = withApiHandler(
       .eq('id', user.id)
       .single();
 
-    return NextResponse.json({
-      success: true,
-      data: {
-        legalName: profile.tax_name,
-        tradingName: profile.business_name,
-        vatRegistered: profile.vat_registered ?? false,
-        vatNumber: profile.vat_number,
-        companyNumber: profile.company_number,
-        addressLine1: profile.address_line1,
-        addressLine2: profile.address_line2,
-        city: profile.city,
-        county: profile.county,
-        postcode: profile.postcode,
-        hasUtr: Boolean(profile.utr_encrypted),
-        hasNino: Boolean(profile.nino_encrypted),
-        hasDateOfBirth: Boolean(dobRow?.date_of_birth_encrypted),
-        updatedAt: profile.updated_at,
+    return NextResponse.json(
+      {
+        success: true,
+        data: {
+          legalName: profile.tax_name,
+          tradingName: profile.business_name,
+          vatRegistered: profile.vat_registered ?? false,
+          vatNumber: profile.vat_number,
+          companyNumber: profile.company_number,
+          addressLine1: profile.address_line1,
+          addressLine2: profile.address_line2,
+          city: profile.city,
+          county: profile.county,
+          postcode: profile.postcode,
+          hasUtr: Boolean(profile.utr_encrypted),
+          hasNino: Boolean(profile.nino_encrypted),
+          hasDateOfBirth: Boolean(dobRow?.date_of_birth_encrypted),
+          updatedAt: profile.updated_at,
+        },
       },
-    });
+      { headers: { 'Cache-Control': 'private, no-store' } }
+    );
   }
 );
 
@@ -212,7 +211,7 @@ export const POST = withApiHandler(
       .eq('id', user.id);
 
     if (dobError) {
-      logger.error('Failed to store date of birth', dobError, {
+      logger.error('Failed to store date of birth', {
         service: 'tax-info',
         userId: user.id,
       });
@@ -248,20 +247,17 @@ export const POST = withApiHandler(
       .single();
 
     if (upsertError) {
-      logger.error('Failed to save tax profile', upsertError, {
+      logger.error('Failed to save tax profile', {
         service: 'tax-info',
         userId: user.id,
       });
       throw new InternalServerError('Failed to save tax information');
     }
 
-    // NEVER log the identifiers themselves — only which were provided.
+    // Keep tax identifiers and presence flags out of logs.
     logger.info('UK tax info submitted', {
       service: 'tax-info',
       userId: user.id,
-      vatRegistered: data.vatRegistered,
-      providedUtr: Boolean(data.utr),
-      providedNino: Boolean(data.nino),
     });
 
     return NextResponse.json(
@@ -270,7 +266,7 @@ export const POST = withApiHandler(
         message: 'Tax information saved successfully',
         data: upserted,
       },
-      { status: 201 }
+      { status: 201, headers: { 'Cache-Control': 'private, no-store' } }
     );
   }
 );

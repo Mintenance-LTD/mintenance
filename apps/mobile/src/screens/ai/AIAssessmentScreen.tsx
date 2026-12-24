@@ -1,3 +1,4 @@
+import { PhotoAnalysisNotice } from '../../components/ai/PhotoAnalysisNotice';
 import { type ObservationResult } from '../../components/ai/VisibleEvidenceCard';
 import React, { useEffect, useRef, useState } from 'react';
 import {
@@ -47,7 +48,7 @@ export const AIAssessmentScreen: React.FC = () => {
   const focused = useIsFocused();
   const [scanMode, setScanMode] = useState<'video' | 'light' | null>(null);
   const [requestingCamera, setRequestingCamera] = useState(false);
-  const cameraRequest = useRef(0);
+  const cameraRequest = useRef<symbol | null>(null);
   const scanPhoto = useRef<string | null>(null);
 
   function discardScanPhoto() {
@@ -65,14 +66,15 @@ export const AIAssessmentScreen: React.FC = () => {
       if (state !== 'active') setScanMode(null);
     });
     return () => {
-      cameraRequest.current++;
+      cameraRequest.current = null;
       listener.remove();
     };
   }, [focused]);
 
   async function openScanner(mode: 'video' | 'light') {
     if (!focused || requestingCamera || scanMode) return;
-    const id = ++cameraRequest.current;
+    const id = Symbol('camera permission');
+    cameraRequest.current = id;
     setRequestingCamera(true);
     try {
       const permission = await ImagePicker.requestCameraPermissionsAsync();
@@ -92,7 +94,10 @@ export const AIAssessmentScreen: React.FC = () => {
           'Try again or choose a photo from Gallery.'
         );
     } finally {
-      if (cameraRequest.current === id) setRequestingCamera(false);
+      if (cameraRequest.current === id) {
+        cameraRequest.current = null;
+        setRequestingCamera(false);
+      }
     }
   }
 
@@ -139,7 +144,6 @@ export const AIAssessmentScreen: React.FC = () => {
       const uri = pickerResult.assets[0].uri;
       setImageUri(uri);
       setResult(null);
-      analyzeMutation.mutate(uri);
     }
   };
 
@@ -162,7 +166,6 @@ export const AIAssessmentScreen: React.FC = () => {
       const uri = pickerResult.assets[0].uri;
       setImageUri(uri);
       setResult(null);
-      analyzeMutation.mutate(uri);
     }
   };
 
@@ -194,7 +197,6 @@ export const AIAssessmentScreen: React.FC = () => {
               setScanMode(null);
               setImageUri(uri);
               setResult(null);
-              analyzeMutation.mutate(uri);
             }}
           />
         </Modal>
@@ -278,6 +280,20 @@ export const AIAssessmentScreen: React.FC = () => {
               </Button>
             </Card>
 
+            {!result && !analyzeMutation.isPending && (
+              <Card variant='elevated' padding='md' style={styles.resultCard}>
+                <PhotoAnalysisNotice />
+                {!analyzeMutation.isError && (
+                  <Button
+                    variant='primary'
+                    fullWidth
+                    title='Send for analysis'
+                    onPress={() => analyzeMutation.mutate(imageUri)}
+                  />
+                )}
+              </Card>
+            )}
+
             {analyzeMutation.isPending && (
               <Card variant='elevated' padding='md' style={styles.loadingCard}>
                 <Ionicons name='sparkles' size={24} color={me.brand} />
@@ -311,7 +327,7 @@ export const AIAssessmentScreen: React.FC = () => {
             )}
             {!analyzeMutation.isPending && (
               <Button
-                variant='primary'
+                variant={result ? 'primary' : 'secondary'}
                 fullWidth
                 onPress={handleCreateJob}
                 title={

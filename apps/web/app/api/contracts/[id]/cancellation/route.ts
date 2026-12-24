@@ -4,6 +4,7 @@ import { withApiHandler } from '@/lib/api/with-api-handler';
 import { serverSupabase } from '@/lib/api/supabaseServer';
 import {
   BadRequestError,
+  ConflictError,
   NotFoundError,
   InternalServerError,
 } from '@/lib/errors/api-error';
@@ -31,6 +32,10 @@ export const POST = withApiHandler(
       }
     );
     if (error?.code === '42501') throw new NotFoundError('Contract not found');
+    if (error?.code === '23514')
+      throw new ConflictError(
+        'Check the current agreement and cancellation case before retrying.'
+      );
     if (error)
       throw new InternalServerError(
         'Could not record cancellation. You can also notify the contractor and email admin@mintenance.co.uk.'

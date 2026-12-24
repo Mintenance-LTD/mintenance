@@ -264,6 +264,79 @@ test('a fresh session defers optional prompts and requires the right dashboard',
   assert.deepEqual(selected, prompts);
 });
 
+test('offline Android login keeps polling through cache writes and verifies the role', async (t) => {
+  const { require: loadTs } = require('tsx/cjs/api');
+  const { submitFixtureLogin } = loadTs(
+    '../../apps/mobile/e2e/helpers.ts',
+    __filename
+  );
+  const sync = [];
+  const checks = [];
+  const visible = new Set([
+    'login-submit',
+    'dashboard-heading',
+    'tab-primary-action',
+  ]);
+  const globals = {
+    device: {
+      getPlatform: () => 'android',
+      disableSynchronization: () => sync.push('disable'),
+      enableSynchronization: () => sync.push('enable'),
+    },
+    by: { id: (id) => id, text: (text) => text, label: (label) => label },
+    element: (id) => ({
+      id,
+      clearText() {},
+      typeText() {},
+      tap() {
+        assert.equal(id, 'login-submit');
+      },
+    }),
+    waitFor: ({ id }) => ({
+      toBeVisible: () => ({
+        whileElement: () => ({ scroll: () => assert.equal(id, 'login-submit') }),
+        withTimeout() {
+          if (!visible.has(id)) throw new Error('Not visible');
+          checks.push(id);
+        },
+      }),
+      toExist: () => ({ withTimeout: () => checks.push(id) }),
+      toHaveLabel: (label) => ({
+        withTimeout: () => checks.push([id, label]),
+      }),
+    }),
+  };
+  for (const [key, value] of Object.entries(globals)) {
+    const original = Object.getOwnPropertyDescriptor(global, key);
+    global[key] = value;
+    t.after(() =>
+      original
+        ? Object.defineProperty(global, key, original)
+        : delete global[key]
+    );
+  }
+  const previous = process.env;
+  process.env = {
+    ...previous,
+    MOBILE_E2E_HOMEOWNER_EMAIL: 'synthetic@example.test',
+    MOBILE_E2E_HOMEOWNER_PASSWORD: 'synthetic',
+  };
+  t.after(() => {
+    process.env = previous;
+  });
+  t.mock.method(console, 'info', () => {});
+  await submitFixtureLogin('HOMEOWNER', 'standard', 'already-disabled');
+  assert.deepEqual(sync, []);
+  assert.deepEqual(checks.slice(-4), [
+    'home-screen',
+    'dashboard-heading',
+    'tab-primary-action',
+    ['tab-primary-action', 'Post a job'],
+  ]);
+  await submitFixtureLogin('HOMEOWNER');
+  assert.deepEqual(sync, ['disable', 'enable']);
+});
+
 test('tab badges and card titles select the intended native control', async (t) => {
   const { require: loadTs } = require('tsx/cjs/api');
   const { tabButton, expectAssignedJob } = loadTs(
@@ -539,4 +612,19 @@ test('Metro selects the native signup editor on iOS and shared input on Android'
     path.basename(resolve(context, './SignupEditor', platform).filePath);
   assert.equal(editor('ios'), 'SignupEditor.ios.tsx');
   assert.equal(editor('android'), 'SignupEditor.tsx');
+});
+
+
+test('offline setup isolates timeouts and redacts failed credentials',async(t)=>{
+  const { require:loadTs }=require('tsx/cjs/api');
+  const {offlineStage}=loadTs('../../apps/mobile/e2e/fresh-install.ts',__filename);
+  const log=t.mock.method(console,'info',()=>{});
+  const report=t.mock.fn();
+  const once=t.mock.fn(async()=>{throw new Error('private-input');});
+  await assert.rejects(offlineStage('login',500,once,report),/^Error: Offline setup login failed after \d+ ms$/);
+  await assert.rejects(offlineStage('launch',5,()=>new Promise(()=>{}),report),/launch timed out/);
+  await offlineStage('reachability',500,async()=>{},report);
+  assert.equal(once.mock.callCount(),1);
+  assert.equal(report.mock.callCount(),2);
+  assert.doesNotMatch(JSON.stringify(log.mock.calls),/private-input/);
 });

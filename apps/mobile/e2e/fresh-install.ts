@@ -89,3 +89,41 @@ export async function freshInstall(permissions?: {
         : {}),
   });
 }
+
+type OfflineStage = 'install' | 'launch' | 'welcome' | 'login' | 'reachability';
+export async function offlineStage(
+  stage: OfflineStage,
+  limitMs: number,
+  action: () => Promise<void>,
+  report: () => void = reportAndroidFocus
+) {
+  const start = Date.now();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let expired = false;
+  console.info('Offline setup started', stage);
+  try {
+    await Promise.race([
+      action(),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => {
+          expired = true;
+          reject(new Error('timeout'));
+        }, limitMs);
+      }),
+    ]);
+    console.info('Offline setup complete', stage, Date.now() - start, 'ms');
+  } catch {
+    report();
+    // Detox errors may contain entered text. Never forward them to CI.
+    throw new Error(
+      'Offline setup ' +
+        stage +
+        (expired ? ' timed out' : ' failed') +
+        ' after ' +
+        (Date.now() - start) +
+        ' ms'
+    );
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}

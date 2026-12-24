@@ -12,24 +12,15 @@ import {
   InternalServerError,
 } from '@/lib/errors/api-error';
 import { validateRequest } from '@/lib/validation/validator';
-import { sanitizeText, sanitizeEmail } from '@/lib/sanitizer';
+import { personName } from '@mintenance/api-contracts';
 
-const createAdminSchema = z.object({
-  email: z
-    .string()
-    .email('Invalid email')
-    .transform((val) => sanitizeEmail(val)),
-  firstName: z
-    .string()
-    .min(1, 'First name required')
-    .max(100)
-    .transform((val) => sanitizeText(val, 100)),
-  lastName: z
-    .string()
-    .min(1, 'Last name required')
-    .max(100)
-    .transform((val) => sanitizeText(val, 100)),
-});
+const createAdminSchema = z
+  .object({
+    email: z.string().trim().max(320).email('Invalid email').toLowerCase(),
+    firstName: personName('First'),
+    lastName: personName('Last'),
+  })
+  .strict();
 
 /**
  * POST /api/admin/users/create-admin
@@ -39,6 +30,7 @@ const createAdminSchema = z.object({
 export const POST = withApiHandler(
   {
     roles: ['admin'],
+    requireDbAdmin: true,
     rateLimit: { maxRequests: 5, windowMs: 60_000 },
     // Creating an admin is a privilege-escalation primitive: a stolen
     // session alone must not be enough to mint another admin account.
@@ -68,8 +60,7 @@ export const POST = withApiHandler(
     if (existingLookupError) {
       logger.error('Failed to check for an existing admin account', {
         service: 'admin',
-        email,
-        error: existingLookupError.message,
+        code: existingLookupError.code,
       });
       throw new InternalServerError(
         'Could not verify whether the account exists'
@@ -97,18 +88,33 @@ export const POST = withApiHandler(
         ).join('!'),
       { email }
     );
+    // Reserve this one GoTrue ID. An ordinary signup for the same email
+    // must never consume the staff approval or acquire an admin role.
+    const approval = await serverSupabase.rpc('issue_registration_admission', {
+      p_email: email,
+      p_purpose: 'staff',
+      p_admin: requestingAdmin.id,
+    });
+    const admission = z.string().uuid().safeParse(approval.data);
+    if (approval.error || !admission.success) {
+      throw new InternalServerError('Could not approve admin setup');
+    }
     const { data: authData, error: authError } =
       await serverSupabase.auth.admin.createUser({
+        id: admission.data,
         email,
         password,
         email_confirm: false,
         user_metadata: { first_name: firstName, last_name: lastName },
       });
 
-    if (authError || !authData.user) {
+    if (
+      authError ||
+      authData.user?.id !== admission.data ||
+      authData.user.email?.toLowerCase() !== email
+    ) {
       logger.error('Failed to create admin user via Supabase Auth', {
         service: 'admin',
-        email,
         code: authError?.code,
       });
       throw new InternalServerError('Failed to create admin account');
@@ -150,17 +156,13 @@ export const POST = withApiHandler(
           logger.error('Failed to clean up partially provisioned admin user', {
             service: 'admin',
             userId: authData.user.id,
-            error: deleteError.message,
+            code: deleteError.code,
           });
         }
-      } catch (cleanupError) {
+      } catch {
         logger.error('Failed to clean up partially provisioned admin user', {
           service: 'admin',
           userId: authData.user.id,
-          error:
-            cleanupError instanceof Error
-              ? cleanupError.message
-              : String(cleanupError),
         });
       }
       throw new InternalServerError('Failed to provision admin account');
@@ -171,16 +173,14 @@ export const POST = withApiHandler(
       requestingAdmin.id,
       'create_admin',
       'user_management',
-      `Admin account created for ${email}`,
+      'Admin account created',
       'user',
-      authData.user.id,
-      { email, firstName, lastName }
+      authData.user.id
     );
 
     logger.info('Admin account created successfully', {
       service: 'admin',
       newAdminId: authData.user.id,
-      email,
       createdBy: requestingAdmin.id,
     });
 

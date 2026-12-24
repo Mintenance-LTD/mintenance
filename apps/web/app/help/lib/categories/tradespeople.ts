@@ -236,7 +236,7 @@ Understanding how and when you'll receive payments for completed work.
 ### How It Works
 1. **Work Completed**: Finish the job
 2. **Customer Approval**: Customer reviews work
-3. **Payment Released**: Funds released from escrow
+3. **Payment released** after the job’s approval and release checks
 4. **Transfer**: Money sent to your account
 5. **Confirmation**: You receive notification
 

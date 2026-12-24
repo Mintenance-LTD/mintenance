@@ -1957,7 +1957,13 @@ describe('POST /api/payments/create-intent', () => {
         },
         contracts: {
           selectReturn: {
-            data: { id: 'contract-max-1', status: 'accepted', quote_id: null },
+            data: {
+              id: 'contract-max-1',
+              status: 'accepted',
+              quote_id: null,
+              amount: 100000,
+              contract_version: 1,
+            },
             error: null,
           },
         },

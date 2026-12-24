@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useCSRF } from '@/lib/hooks/useCSRF';
 import { MfaStepUpDialog } from '@/components/auth/MfaStepUpDialog';
+import { SafetyReview } from './SafetyReview';
 type Ticket = {
   id: string;
   subject: string;
@@ -14,6 +15,8 @@ type Ticket = {
   response_due_at: string;
   escalated_at: string | null;
   revision: number;
+  cancellation_contract_id?: string | null;
+  cancellation_decision?: 'stop' | 'reviewed_settlement' | null;
 };
 type Operator = {
   admin_id: string;
@@ -36,7 +39,9 @@ type Inbox = {
   operators: Operator[];
   currentAdminId: string;
 };
-export function AdminSupportInbox({ initialCaseId }: { initialCaseId?: string } = {}) {
+export function AdminSupportInbox({
+  initialCaseId,
+}: { initialCaseId?: string } = {}) {
   const { csrfToken } = useCSRF();
   const [data, setData] = useState<Inbox | null>(null);
   const [ticket, setTicket] = useState<Ticket | null>(null);
@@ -81,18 +86,21 @@ export function AdminSupportInbox({ initialCaseId }: { initialCaseId?: string } 
   useEffect(() => {
     void load().catch((e) => setNotice(e.message));
   }, [load]);
-  const open = useCallback(async (id: string, resetDrafts = true) => {
-    const d = await api<{ ticket: Ticket; messages: Reply[] }>(
-      `/api/admin/support/${id}`
-    );
-    setTicket(d.ticket);
-    setReplies(d.messages);
-    if (resetDrafts) {
-      setBody('');
-      setReason('');
-      setRequestId(crypto.randomUUID());
-    }
-  }, [api]);
+  const open = useCallback(
+    async (id: string, resetDrafts = true) => {
+      const d = await api<{ ticket: Ticket; messages: Reply[] }>(
+        `/api/admin/support/${id}`
+      );
+      setTicket(d.ticket);
+      setReplies(d.messages);
+      if (resetDrafts) {
+        setBody('');
+        setReason('');
+        setRequestId(crypto.randomUUID());
+      }
+    },
+    [api]
+  );
   const openedInitialCase = useRef<string | null>(null);
   useEffect(() => {
     if (!initialCaseId || openedInitialCase.current === initialCaseId) return;
@@ -349,10 +357,89 @@ export function AdminSupportInbox({ initialCaseId }: { initialCaseId?: string } 
               >
                 Save case changes
               </button>
-              <p className='text-sm'>
-                Closing a cancellation case does not release a payment hold. Use
-                the existing MFA-protected payment review separately.
-              </p>
+              {ticket.category === 'safety' &&
+                ticket.assigned_to === data?.currentAdminId && (
+                  <SafetyReview
+                    key={ticket.id + '-' + ticket.revision}
+                    id={ticket.id}
+                    busy={busy}
+                    reason={reason}
+                    decide={(action) =>
+                      void act(async () => {
+                        await api(
+                          `/api/admin/support/${ticket.id}/safety`,
+                          'POST',
+                          { revision: ticket.revision, reason, action }
+                        );
+                        await open(ticket.id);
+                        setNotice('Safety case updated.');
+                      })
+                    }
+                  />
+                )}
+              {ticket.cancellation_contract_id && (
+                <fieldset className='space-y-3 rounded-lg border p-4'>
+                  <legend>Cancellation review</legend>
+                  <p className='text-sm'>
+                    Payment and work remain paused. Record the decision before
+                    closing this case. This sends both parties an update. A
+                    refund or settlement requires a separate payment review.
+                  </p>
+                  {ticket.cancellation_decision ? (
+                    <p>
+                      {ticket.cancellation_decision === 'stop'
+                        ? 'Release stopped'
+                        : 'Settlement review permitted'}
+                    </p>
+                  ) : ticket.assigned_to !== data?.currentAdminId ? (
+                    <p>
+                      Only the assigned administrator can record a decision.
+                    </p>
+                  ) : (
+                    <>
+                      <p>
+                        Enter the decision reason in the notes above (at least
+                        10 characters). Once recorded, the decision is final for
+                        this case.
+                      </p>
+                      {(['stop', 'reviewed_settlement'] as const).map(
+                        (decision) => (
+                          <button
+                            type='button'
+                            key={decision}
+                            disabled={
+                              busy ||
+                              reason.trim().length < 10 ||
+                              !['open', 'in_progress'].includes(ticket.status)
+                            }
+                            onClick={() =>
+                              void act(async () => {
+                                await api(
+                                  `/api/admin/support/${ticket.id}/cancellation`,
+                                  'POST',
+                                  {
+                                    revision: ticket.revision,
+                                    reason,
+                                    decision,
+                                  }
+                                );
+                                await open(ticket.id);
+                                setNotice(
+                                  'Cancellation decision recorded. No funds moved.'
+                                );
+                              })
+                            }
+                          >
+                            {decision === 'stop'
+                              ? 'Keep release stopped'
+                              : 'Allow settlement review'}
+                          </button>
+                        )
+                      )}
+                    </>
+                  )}
+                </fieldset>
+              )}
             </>
           ) : (
             <p>Select a case to read and reply.</p>

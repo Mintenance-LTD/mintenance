@@ -9,7 +9,10 @@
  */
 
 import type { Job } from '@mintenance/types';
-import { jobResponseSchema } from '@mintenance/api-contracts';
+import {
+  jobResponseSchema,
+  jobCreationReceipt,
+} from '@mintenance/api-contracts';
 import { safeValidateResponse } from '@mintenance/api-client';
 import { logger } from '../utils/logger';
 import { mobileApiClient } from '../utils/mobileApiClient';
@@ -66,6 +69,7 @@ export class JobCRUDService {
     // themselves and the homeowner picks from the bids.
     budget?: number;
     homeownerId?: string;
+    submissionId?: string;
     homeowner_id?: string;
     category?: string;
     subcategory?: string;
@@ -151,10 +155,19 @@ export class JobCRUDService {
             ...(jobData.requirements
               ? { requirements: jobData.requirements }
               : {}),
+          },
+          {
+            headers: jobData.submissionId
+              ? {
+                  'x-job-submission-id': jobData.submissionId,
+                  'Idempotency-Key': jobData.submissionId,
+                }
+              : undefined,
+            expectedUserId: homeowner_id,
           }
         );
 
-        if (!response.job) {
+        if (!jobCreationReceipt.safeParse(response).success) {
           throw new Error('No job returned from API');
         }
 

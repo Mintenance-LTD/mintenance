@@ -1,4 +1,5 @@
 'use client';
+import { startSubscription } from '@/components/checkout/start-subscription';
 
 import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
@@ -39,6 +40,7 @@ interface HomeownerStatusResponse {
     currency: string;
     currentPeriodEnd: string | null;
     cancelAtPeriodEnd: boolean;
+    billingCycle?: 'monthly' | 'yearly';
     metadata?: Record<string, unknown>;
   } | null;
   requiresSubscription: boolean;
@@ -170,14 +172,18 @@ export function HomeownerSubscriptionClient({
   useEffect(() => {
     if (success === 'true') {
       setMessage(
-        'Subscription activated successfully! Your new features are now available.'
+        'Check your current plan below. A payment can take a few minutes to be confirmed.'
       );
     }
   }, [success]);
 
   const currentTier: TierKey = useMemo(() => {
     if (data?.earlyAccess?.eligible) return 'agency';
-    if (!data?.subscription) return 'free';
+    if (
+      !data?.subscription ||
+      !['active', 'trial'].includes(data.subscription.status)
+    )
+      return 'free';
     const pt = data.subscription.planType;
     if (pt === 'landlord') return 'landlord';
     if (pt === 'agency') return 'agency';
@@ -185,7 +191,9 @@ export function HomeownerSubscriptionClient({
   }, [data]);
 
   const billingCycle = useMemo(() => {
-    const raw = data?.subscription?.metadata?.billingCycle;
+    const raw =
+      data?.subscription?.billingCycle ??
+      data?.subscription?.metadata?.billingCycle;
     if (raw === 'yearly') return 'year';
     if (raw === 'monthly') return 'month';
     if (
@@ -235,9 +243,10 @@ export function HomeownerSubscriptionClient({
     setUpgradingPlan(planId);
     setError(null);
     try {
-      const response = await fetch('/api/subscriptions/create', {
+      const response = await startSubscription({
         method: 'POST',
         headers: {
+          'x-checkout-client': 'web',
           'Content-Type': 'application/json',
           'x-csrf-token': csrfToken,
         },
@@ -246,15 +255,17 @@ export function HomeownerSubscriptionClient({
           billingCycle: isAnnual ? 'yearly' : 'monthly',
         }),
       });
+      if (!response) return;
       const result = await response.json();
       if (!response.ok)
         throw new Error(result.error || `Failed to start ${planId} checkout`);
 
-      if (result.requiresPayment && result.clientSecret) {
-        const subscriptionRef =
-          result.stripeSubscriptionId || result.subscriptionId;
+      if (result.requiresPayment) {
+        if (!result.subscriptionId)
+          throw new Error('Please review your subscription before retrying.');
         router.push(
-          `/homeowner/subscription/checkout?clientSecret=${encodeURIComponent(result.clientSecret)}&subscriptionId=${encodeURIComponent(subscriptionRef)}&planType=${encodeURIComponent(planId)}`
+          '/homeowner/subscription/checkout?ref=' +
+            encodeURIComponent(result.subscriptionId)
         );
         return;
       }
@@ -306,7 +317,10 @@ export function HomeownerSubscriptionClient({
             editorial; legacy rounded-xl border header otherwise. */}
         {isMintEditorial ? (
           <div className='card card-pad'>
-            <div className='row max-sm:flex-col' style={{ gap: 14, alignItems: 'center' }}>
+            <div
+              className='row max-sm:flex-col'
+              style={{ gap: 14, alignItems: 'center' }}
+            >
               <span
                 style={{
                   width: 48,
@@ -323,7 +337,10 @@ export function HomeownerSubscriptionClient({
                 <TierIcon className='h-6 w-6' />
               </span>
               <div className='col' style={{ gap: 4, flex: 1, minWidth: 0 }}>
-                <div className='row flex-wrap' style={{ gap: 10, alignItems: 'center' }}>
+                <div
+                  className='row flex-wrap'
+                  style={{ gap: 10, alignItems: 'center' }}
+                >
                   <h1 className='t-h1' style={{ margin: 0 }}>
                     Subscription
                   </h1>

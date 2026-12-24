@@ -6,6 +6,10 @@
  * and triggers YOLO model retraining when thresholds are met.
  */
 
+import {
+  assertTrainingReuseAllowed,
+  isTrainingReuseAllowed,
+} from './training-reuse-policy';
 import { serverSupabase } from '@/lib/api/supabaseServer';
 import { logger } from '@mintenance/shared';
 import { YOLORetrainingService } from './YOLORetrainingService';
@@ -69,6 +73,16 @@ export class ModelRetrainingService {
    * Run the full retraining check cycle (for cron GET handler).
    */
   static async runRetrainingCycle(): Promise<CronJobResult> {
+    if (!isTrainingReuseAllowed())
+      return {
+        retrainingTriggered: false,
+        alerts: [],
+        checkResult: {
+          shouldRetrain: false,
+          reasons: ['Training reuse is on hold'],
+          metrics: { correctionsCount: 0, daysSinceLastTraining: 0 },
+        },
+      };
     const checkResult = await this.checkRetrainingConditions();
     const alerts: Alert[] = [];
     let jobId: string | undefined;
@@ -186,6 +200,7 @@ export class ModelRetrainingService {
     force: boolean;
     dryRun?: boolean;
   }): Promise<ManualTriggerResult> {
+    assertTrainingReuseAllowed();
     const isDryRun = options.dryRun ?? CONFIG.DRY_RUN;
 
     if (options.force) {

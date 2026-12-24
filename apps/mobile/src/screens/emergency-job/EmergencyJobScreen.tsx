@@ -1,3 +1,5 @@
+import { jobSubmission } from '../../utils/jobSubmission';
+import { uploadJobPhotos } from '../../utils/uploadJobPhotos';
 import React, { useState, useCallback, useMemo } from 'react';
 import {
   View,
@@ -164,40 +166,49 @@ export const EmergencyJobScreen: React.FC<Props> = ({ navigation, route }) => {
     }
   }, []);
 
+  const submission =
+    React.useRef(
+      jobSubmission<{
+        photos: string[];
+        latitude?: number;
+        longitude?: number;
+      }>()
+    );
   const postMutation = useMutation({
+    networkMode: 'always',
+    retry: false,
     mutationFn: async () => {
       if (!selectedType) throw new Error('Choose a repair first.');
       if (!user) throw new Error('You need to sign in first.');
       if (!selectedProperty) {
         throw new Error('Add a property first so contractors know where.');
       }
-      let latitude: number | undefined;
-      let longitude: number | undefined;
-      try {
-        const loc = await LocationService.getCurrentLocation();
-        if (loc) {
-          latitude = loc.latitude;
-          longitude = loc.longitude;
-        }
-      } catch {
-        // optional
-      }
       const where = displayAddress(selectedProperty);
+      const prepared = await submission.current(
+        [user.id, selectedType.key, selectedProperty.id, where, photoUri],
+        async () => {
+          const photos = photoUri ? await uploadJobPhotos([photoUri]) : [];
+          const fix = await LocationService.getCurrentLocation().catch(
+            () => null
+          );
+          return { photos, latitude: fix?.latitude, longitude: fix?.longitude };
+        }
+      );
       return JobService.createJob({
+        ...prepared,
         title: selectedType.title,
         description: photoUri
           ? `${selectedType.label}. Photo taken on-site at ${where}.`
           : `${selectedType.label}. Posted from the in-app emergency flow — homeowner needs a verified tradesperson on-site as soon as possible.`,
         location: where,
-        budget: 0,
         homeownerId: user.id,
         category: selectedType.category,
         subcategory: selectedType.subcategory,
         urgency: 'emergency',
-        photos: photoUri ? [photoUri] : [],
+        ...(!prepared.photos.length
+          ? { requirements: { contractor_before_photos: true } }
+          : {}),
         property_id: selectedProperty.id,
-        latitude,
-        longitude,
       });
     },
     onSuccess: () => {

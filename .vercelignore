@@ -3,7 +3,10 @@ node_modules
 .git
 apps/sam3-service
 apps/sam2-video-service
-apps/mobile
+# npm ci needs every workspace manifest to install the reviewed lockfile.
+# Keep the native code and device artifacts out of the web deployment.
+apps/mobile/*
+!apps/mobile/package.json
 all_images_merged
 colab_upload
 colab_upload_v3

@@ -4,6 +4,10 @@ import { render, fireEvent, act } from '@testing-library/react-native';
 import { QuickJobPostScreen } from '../QuickJobPostScreen';
 import { submitQuickJob } from '../quick-job-post/submitQuickJob';
 
+jest.mock('expo-crypto', () => ({
+  randomUUID: () => '00000000-0000-4000-8000-000000000067',
+}));
+
 const mockPush = jest.fn(),
   mockInvalidate = jest.fn(),
   mockDirty = jest.fn(),
@@ -80,7 +84,13 @@ it('keeps a preselected category editable and protects typed text from an accide
   expect(mockPush).toHaveBeenCalledWith('ServiceRequest', {
     propertyId: 'a',
     priority: 'medium',
-    draft: { category: 'plumbing', title: 'Dripping bath tap', description: '', roomIds: [], timing: 'tomorrow' },
+    draft: {
+      category: 'plumbing',
+      title: 'Dripping bath tap',
+      description: '',
+      roomIds: [],
+      timing: 'tomorrow',
+    },
   });
 });
 

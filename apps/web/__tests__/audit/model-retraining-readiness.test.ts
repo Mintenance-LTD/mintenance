@@ -1,3 +1,9 @@
+// Exercise the downstream scheduler independently of the beta hold.
+// training-reuse-hold.test.ts verifies all production entry points stay closed.
+vi.mock('@/lib/services/building-surveyor/training-reuse-policy', () => ({
+  isTrainingReuseAllowed: () => true,
+  assertTrainingReuseAllowed: () => {},
+}));
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 const m = vi.hoisted(() => ({
   stats: vi.fn(),

@@ -47,6 +47,11 @@ const OPENAI_KEY_SHAPE = /sk-[A-Za-z0-9_-]{20,}/g;
 
 function scrubString(value: string): string {
   return value
+    .replace(/(?:pi|seti)_[\w-]+_secret_[\w-]+/g, '[REDACTED_PAYMENT]')
+    .replace(
+      /([?&](?:payment_intent_|setup_intent_)?client_?secret=)[^&#\s]*/gi,
+      '$1[REDACTED]'
+    )
     .replace(JWT_SHAPE, '[REDACTED_JWT]')
     .replace(STRIPE_SECRET_SHAPE, 'sk_[REDACTED]')
     .replace(STRIPE_RESTRICTED_SHAPE, 'rk_[REDACTED]')
@@ -150,6 +155,8 @@ if (SENTRY_DSN) {
           }
         }
         // Strip query params that may contain tokens
+        if (event.request.url)
+          event.request.url = scrubString(event.request.url);
         if (event.request.query_string) {
           event.request.query_string = '[REDACTED]';
         }
@@ -180,21 +187,37 @@ if (SENTRY_DSN) {
       tags: { component: 'web-client' },
     },
   });
-  let replayAdded = false;
-  let wasAllowed = false;
-  observeAnalyticsConsent((allowed) => {
-    if (allowed === wasAllowed) return;
-    wasAllowed = allowed;
+  let replay: ReturnType<
+    typeof import('./lib/monitoring/session-replay').enableReplay
+  >;
+  let allowed = false;
+  let loading = false;
+  observeAnalyticsConsent((consent) => {
+    if (allowed === consent) return;
+    allowed = consent;
     if (!allowed) {
-      void Sentry.getReplay()?.stop();
-    } else if (!replayAdded) {
-      Sentry.addIntegration(
-        Sentry.replayIntegration({ maskAllText: true, blockAllMedia: true })
-      );
-      replayAdded = true;
-    } else {
-      Sentry.getReplay()?.start();
+      void replay?.stop();
+      return;
     }
+    if (replay) {
+      replay.start();
+      return;
+    }
+    // Delay the recorder download until consent. Recheck consent after the
+    // chunk resolves so a withdrawal during a slow request also takes effect.
+    if (loading) return;
+    loading = true;
+    void import('./lib/monitoring/session-replay')
+      .then(({ enableReplay }) => {
+        if (!allowed) return;
+        replay = enableReplay();
+      })
+      .catch(() => {
+        // A blocked optional script must not disrupt navigation.
+      })
+      .finally(() => {
+        loading = false;
+      });
   });
 }
 

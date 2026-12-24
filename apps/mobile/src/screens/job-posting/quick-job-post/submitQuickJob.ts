@@ -19,6 +19,7 @@ export interface SubmitQuickJobInput {
   homeownerId: string;
   // Property Rooms Slice 1 — optional room scope, snapshotted server-side.
   roomIds?: string[];
+  submissionId?: string;
 }
 
 export async function submitQuickJob(
@@ -71,6 +72,7 @@ export async function submitQuickJob(
 
   try {
     const job = await JobService.createJob({
+      submissionId: input.submissionId,
       title: sanitize.text(title, 200),
       description: sanitize.jobDescription(fullDescription),
       location: propertyAddress || '',

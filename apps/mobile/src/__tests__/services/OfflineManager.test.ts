@@ -1,324 +1,107 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
-import NetInfo from '@react-native-community/netinfo';
-import { OfflineManager, OfflineAction } from '../../services/OfflineManager';
-import { queryClient } from '../../lib/queryClient';
+import { setup, message, OfflineManagerClass } from '../mocks/outboxFixture';
 
-// Mock dependencies
-jest.mock('@react-native-async-storage/async-storage');
-jest.mock('@react-native-community/netinfo');
-jest.mock('../../lib/queryClient');
-jest.mock('../../services/JobService');
-jest.mock('../../services/MessagingService');
-jest.mock('../../services/UserService');
-jest.mock('../../utils/logger');
-
-const mockAsyncStorage = AsyncStorage as jest.Mocked<typeof AsyncStorage>;
-const mockNetInfo = NetInfo as jest.Mocked<typeof NetInfo>;
-const mockQueryClient = queryClient as jest.Mocked<typeof queryClient>;
-
-describe('OfflineManager', () => {
-  beforeEach(() => {
-    jest.clearAllMocks();
-    mockAsyncStorage.getItem.mockResolvedValue(null);
-    mockAsyncStorage.setItem.mockResolvedValue();
-    mockAsyncStorage.removeItem.mockResolvedValue();
-    mockNetInfo.fetch.mockResolvedValue({
-      isConnected: true,
-      isInternetReachable: true,
-    } as any);
-  });
-
-  describe('queueAction', () => {
-    it('queues an action successfully', async () => {
-      const action = {
-        type: 'CREATE' as const,
-        entity: 'job',
-        data: { title: 'Test Job' },
-        maxRetries: 3,
-      };
-
-      const actionId = await OfflineManager.queueAction(action);
-
-      expect(actionId).toBeDefined();
-      expect(mockAsyncStorage.setItem).toHaveBeenCalledWith(
-        'OFFLINE_QUEUE',
-        expect.stringContaining('"type":"CREATE"')
-      );
-    });
-
-    it('attempts immediate sync when online', async () => {
-      mockNetInfo.fetch.mockResolvedValue({
-        isConnected: true,
-        isInternetReachable: true,
-      } as any);
-
-      const action = {
-        type: 'CREATE' as const,
-        entity: 'job',
-        data: { title: 'Test Job' },
-      };
-
-      await OfflineManager.queueAction(action);
-
-      expect(mockNetInfo.fetch).toHaveBeenCalled();
-    });
-
-    it('handles queue storage errors gracefully', async () => {
-      mockAsyncStorage.setItem.mockRejectedValue(new Error('Storage error'));
-
-      const action = {
-        type: 'CREATE' as const,
-        entity: 'job',
-        data: { title: 'Test Job' },
-      };
-
-      await expect(OfflineManager.queueAction(action)).rejects.toThrow(
-        'Storage error'
-      );
-    });
-  });
-
-  describe('getQueue', () => {
-    it('returns empty array when no queue exists', async () => {
-      mockAsyncStorage.getItem.mockResolvedValue(null);
-
-      const queue = await OfflineManager.getQueue();
-
-      expect(queue).toEqual([]);
-    });
-
-    it('returns parsed queue when it exists', async () => {
-      const mockQueue: OfflineAction[] = [
-        {
-          id: '1',
-          type: 'CREATE',
-          entity: 'job',
-          data: { title: 'Test' },
-          timestamp: Date.now(),
-          retryCount: 0,
-          maxRetries: 3,
+describe('Encrypted outbox delivery', () => {
+  it.each(['text', 'image', 'file'])(
+    'preserves %s and attachment metadata across a restart',
+    async (messageType) => {
+      const { manager, send, storage } = setup();
+      const attachment =
+        messageType === 'text' ? undefined : 'https://example.org/item';
+      const messageText = attachment ? '' : 'hello';
+      const id = await manager.queueAction({
+        ...message,
+        data: {
+          ...message.data,
+          messageType,
+          messageText,
+          attachmentUrl: attachment,
         },
-      ];
-
-      mockAsyncStorage.getItem.mockResolvedValue(JSON.stringify(mockQueue));
-
-      const queue = await OfflineManager.getQueue();
-
-      expect(queue).toEqual(mockQueue);
-    });
-
-    it('handles JSON parse errors gracefully', async () => {
-      mockAsyncStorage.getItem.mockResolvedValue('invalid json');
-
-      const queue = await OfflineManager.getQueue();
-
-      expect(queue).toEqual([]);
-    });
-  });
-
-  describe('syncQueue', () => {
-    it('skips sync when already in progress', async () => {
-      // Start a sync operation
-      const syncPromise1 = OfflineManager.syncQueue();
-      const syncPromise2 = OfflineManager.syncQueue();
-
-      await Promise.all([syncPromise1, syncPromise2]);
-
-      // Second call should have been skipped
-      expect(mockNetInfo.fetch).toHaveBeenCalledTimes(2); // Once per call
-    });
-
-    it('skips sync when offline', async () => {
-      mockNetInfo.fetch.mockResolvedValue({
-        isConnected: false,
-        isInternetReachable: false,
-      } as any);
-
-      await OfflineManager.syncQueue();
-
-      expect(mockAsyncStorage.getItem).not.toHaveBeenCalledWith(
-        'OFFLINE_QUEUE'
-      );
-    });
-
-    it('syncs empty queue successfully', async () => {
-      mockAsyncStorage.getItem.mockResolvedValue('[]');
-
-      await OfflineManager.syncQueue();
-
-      expect(mockAsyncStorage.getItem).toHaveBeenCalledWith('OFFLINE_QUEUE');
-    });
-
-    it('processes actions in queue', async () => {
-      const mockQueue: OfflineAction[] = [
-        {
-          id: '1',
-          type: 'CREATE',
-          entity: 'job',
-          data: { title: 'Test Job' },
-          timestamp: Date.now(),
-          retryCount: 0,
-          maxRetries: 3,
-          queryKey: ['jobs', 'list'],
-        },
-      ];
-
-      mockAsyncStorage.getItem.mockResolvedValue(JSON.stringify(mockQueue));
-
-      // Mock successful job service
-      const { JobService } = require('../../services/JobService');
-      JobService.createJob = jest.fn().mockResolvedValue({ id: 'new-job' });
-
-      await OfflineManager.syncQueue();
-
-      expect(JobService.createJob).toHaveBeenCalledWith({ title: 'Test Job' });
-      expect(mockQueryClient.invalidateQueries).toHaveBeenCalledWith({
-        queryKey: ['jobs', 'list'],
       });
-    });
-
-    it('retries failed actions up to max retries', async () => {
-      const mockQueue: OfflineAction[] = [
-        {
-          id: '1',
-          type: 'CREATE',
-          entity: 'job',
-          data: { title: 'Test Job' },
-          timestamp: Date.now(),
-          retryCount: 0,
-          maxRetries: 2,
-        },
-      ];
-
-      mockAsyncStorage.getItem.mockResolvedValue(JSON.stringify(mockQueue));
-
-      // Mock failing job service
-      const { JobService } = require('../../services/JobService');
-      JobService.createJob = jest
-        .fn()
-        .mockRejectedValue(new Error('Network error'));
-
-      await OfflineManager.syncQueue();
-
-      // Should update queue with increased retry count
-      expect(mockAsyncStorage.setItem).toHaveBeenCalledWith(
-        'OFFLINE_QUEUE',
-        expect.stringContaining('"retryCount":1')
+      expect(storage.setItem).not.toHaveBeenCalled();
+      expect(await manager.hasPendingActions()).toBe(true);
+      expect(await manager.getQueue()).toMatchObject([{ id, review: false }]);
+      const reopened = new OfflineManagerClass();
+      await reopened.syncQueue();
+      expect(send).toHaveBeenCalledWith(
+        'j',
+        'r',
+        messageText,
+        'a',
+        messageType,
+        attachment
       );
-    });
+      expect(await reopened.getPendingActionsCount()).toBe(0);
+    }
+  );
 
-    it('removes actions that exceed max retries', async () => {
-      const mockQueue: OfflineAction[] = [
+  it('migrates attributable legacy fields once and waits for review', async () => {
+    const { manager, lease, send, storage } = setup();
+    storage.getItem.mockResolvedValue(
+      JSON.stringify([
         {
-          id: '1',
+          ...message,
+          id: 'old',
+          data: JSON.stringify({
+            senderId: 'a',
+            receiverId: 'r',
+            jobId: 'j',
+            message: 'old text',
+          }),
+        },
+        { ...message, id: 'other', data: { ...message.data, senderId: 'b' } },
+        {
+          id: 'anonymous',
           type: 'CREATE',
           entity: 'job',
-          data: { title: 'Test Job' },
-          timestamp: Date.now(),
-          retryCount: 3,
-          maxRetries: 3,
+          data: { title: 'private' },
         },
-      ];
-
-      mockAsyncStorage.getItem.mockResolvedValue(JSON.stringify(mockQueue));
-
-      // Mock failing job service
-      const { JobService } = require('../../services/JobService');
-      JobService.createJob = jest
-        .fn()
-        .mockRejectedValue(new Error('Permanent error'));
-
-      await OfflineManager.syncQueue();
-
-      // Should remove failed action from queue
-      expect(mockAsyncStorage.setItem).toHaveBeenCalledWith(
-        'OFFLINE_QUEUE',
-        '[]'
-      );
-    });
+        { id: 'corrupt', data: '{' },
+      ])
+    );
+    await manager.activate(lease);
+    await manager.activate(lease);
+    expect(storage.multiRemove).toHaveBeenCalledWith(
+      expect.arrayContaining(['OFFLINE_QUEUE'])
+    );
+    expect(await manager.getQueue()).toMatchObject([
+      { id: 'old', review: true },
+    ]);
+    expect(send).not.toHaveBeenCalled();
+    await manager.syncQueue('old');
+    expect(send).toHaveBeenCalledWith(
+      'j',
+      'r',
+      'old text',
+      'a',
+      'text',
+      undefined
+    );
+    expect(await manager.getQueue()).toEqual([]);
   });
 
-  describe('clearQueue', () => {
-    it('clears the offline queue', async () => {
-      await OfflineManager.clearQueue();
-
-      expect(mockAsyncStorage.removeItem).toHaveBeenCalledWith('OFFLINE_QUEUE');
-    });
+  it('does not erase legacy storage before the encrypted insert succeeds', async () => {
+    const { manager, lease, db, storage } = setup();
+    storage.getItem.mockResolvedValue(
+      JSON.stringify([{ ...message, id: 'old' }])
+    );
+    db.putOutbox.mockRejectedValueOnce(new Error('locked'));
+    await expect(manager.activate(lease)).rejects.toThrow('locked');
+    expect(storage.multiRemove).not.toHaveBeenCalled();
+    expect(storage.setItem).not.toHaveBeenCalled();
   });
 
-  describe('sync status listeners', () => {
-    it('notifies listeners of sync status changes', async () => {
-      const mockListener = jest.fn();
-      const unsubscribe = OfflineManager.onSyncStatusChange(mockListener);
-
-      // Clear queue to trigger sync status change
-      await OfflineManager.clearQueue();
-
-      expect(mockListener).toHaveBeenCalledWith('synced', 0);
-
-      unsubscribe();
-    });
-
-    it('handles listener errors gracefully', async () => {
-      const mockListener = jest.fn().mockImplementation(() => {
-        throw new Error('Listener error');
-      });
-
-      OfflineManager.onSyncStatusChange(mockListener);
-
-      // This should not throw
-      await OfflineManager.clearQueue();
-
-      expect(mockListener).toHaveBeenCalled();
-    });
-  });
-
-  describe('utility methods', () => {
-    it('gets pending actions count', async () => {
-      const mockQueue: OfflineAction[] = [
-        {
-          id: '1',
-          type: 'CREATE',
-          entity: 'job',
-          data: {},
-          timestamp: Date.now(),
-          retryCount: 0,
-          maxRetries: 3,
-        },
-        {
-          id: '2',
-          type: 'UPDATE',
-          entity: 'job',
-          data: {},
-          timestamp: Date.now(),
-          retryCount: 0,
-          maxRetries: 3,
-        },
-      ];
-
-      mockAsyncStorage.getItem.mockResolvedValue(JSON.stringify(mockQueue));
-
-      const count = await OfflineManager.getPendingActionsCount();
-      expect(count).toBe(2);
-    });
-
-    it('checks if has pending actions', async () => {
-      const mockQueue: OfflineAction[] = [
-        {
-          id: '1',
-          type: 'CREATE',
-          entity: 'job',
-          data: {},
-          timestamp: Date.now(),
-          retryCount: 0,
-          maxRetries: 3,
-        },
-      ];
-
-      mockAsyncStorage.getItem.mockResolvedValue(JSON.stringify(mockQueue));
-
-      const hasPending = await OfflineManager.hasPendingActions();
-      expect(hasPending).toBe(true);
-    });
+  it('removes only the selected pending item and emits accurate counts', async () => {
+    const { manager } = setup();
+    const listener = jest.fn();
+    const stop = manager.onSyncStatusChange(listener);
+    const id = await manager.queueAction({ ...message, review: true });
+    const other = await manager.queueAction({ ...message, review: true });
+    expect(listener).toHaveBeenLastCalledWith('error', 2);
+    await manager.discard(id);
+    expect(await manager.getQueue()).toMatchObject([{ id: other }]);
+    expect(listener).toHaveBeenLastCalledWith('error', 1);
+    stop();
+    await manager.discard(other);
+    expect(listener).toHaveBeenLastCalledWith('error', 1);
   });
 });

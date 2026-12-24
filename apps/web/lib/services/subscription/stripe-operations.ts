@@ -1,3 +1,5 @@
+import { reviewChange, ReviewRequired } from './review-change';
+import type { PlanChange } from '@mintenance/api-contracts';
 /**
  * Stripe-side subscription operations.
  *
@@ -16,6 +18,8 @@ import type Stripe from 'stripe';
 import { logger } from '@mintenance/shared';
 import { getInvoiceClientSecret } from '@/lib/stripe';
 import { stripe } from './stripe-client';
+import { ConflictError } from '@/lib/errors/api-error';
+import { serverSupabase } from '@/lib/api/supabaseServer';
 import { PLAN_PRICING } from './plan-pricing';
 import type { SubscriptionPlan } from './types';
 import {
@@ -58,7 +62,8 @@ export async function updateSubscriptionPlan(
   contractorId: string,
   newPlanType: SubscriptionPlan,
   existingStripeSubscriptionId: string,
-  billingCycle: BillingCycle = 'monthly'
+  billingCycle: BillingCycle = 'monthly',
+  confirmedChange?: PlanChange
 ): Promise<{
   subscriptionId: string;
   clientSecret: string | null;
@@ -149,6 +154,15 @@ export async function updateSubscriptionPlan(
       );
       await syncContractorProviderState(pending, contractorId);
       const secret = getInvoiceClientSecret(pending.latest_invoice);
+      if (
+        !secret ||
+        !pending.latest_invoice ||
+        typeof pending.latest_invoice === 'string' ||
+        pending.latest_invoice.status !== 'open'
+      )
+        throw new ConflictError(
+          'The pending invoice is unavailable. Review your subscription before retrying.'
+        );
       return {
         subscriptionId: pending.id,
         clientSecret: secret,
@@ -164,6 +178,18 @@ export async function updateSubscriptionPlan(
       };
     }
 
+    const prorationDate = await reviewChange(
+      stripe,
+      currentSubscription,
+      newPriceId,
+      {
+        plan: newPlanType === 'professional' ? 'Professional' : 'Business',
+        recurringPence:
+          planPricing.amount * (billingCycle === 'yearly' ? 10 : 1),
+        interval: billingCycle === 'yearly' ? 'year' : 'month',
+      },
+      confirmedChange
+    );
     let updatedSubscription: Stripe.Subscription;
     try {
       updatedSubscription = await stripe.subscriptions.update(
@@ -171,8 +197,18 @@ export async function updateSubscriptionPlan(
         {
           items: [{ id: currentItemId, price: newPriceId }],
           proration_behavior: 'always_invoice',
+          proration_date: prorationDate,
           payment_behavior: 'pending_if_incomplete',
           expand: ['latest_invoice.confirmation_secret'],
+        },
+        {
+          idempotencyKey: [
+            'contractor_change',
+            existingStripeSubscriptionId,
+            currentItemId,
+            newPriceId,
+            prorationDate,
+          ].join('_'),
         }
       );
     } catch (updateError: unknown) {
@@ -206,6 +242,23 @@ export async function updateSubscriptionPlan(
     }
 
     await syncContractorProviderState(updatedSubscription, contractorId);
+    if (updatedSubscription.pending_update || requiresPayment) {
+      if (
+        !clientSecret ||
+        !invoice ||
+        typeof invoice === 'string' ||
+        invoice.status !== 'open'
+      )
+        throw new ConflictError(
+          'Your invoice still needs confirmation. Review your subscription before retrying.'
+        );
+      requiresPayment = true;
+    } else if (
+      updatedSubscription.items.data[0]?.price.id !== newPriceId ||
+      !['active', 'trialing'].includes(updatedSubscription.status)
+    ) {
+      throw new ConflictError('Your plan change is still being confirmed.');
+    }
 
     return {
       subscriptionId: existingStripeSubscriptionId,
@@ -213,6 +266,7 @@ export async function updateSubscriptionPlan(
       requiresPayment: !!requiresPayment,
     };
   } catch (err) {
+    if (err instanceof ReviewRequired) throw err;
     logger.error('Error updating subscription plan', {
       service: 'SubscriptionService',
       contractorId,
@@ -237,12 +291,27 @@ export async function updateSubscriptionPlan(
  */
 export async function cancelSubscription(
   subscriptionId: string,
+  expectedContractorId: string,
   cancelAtPeriodEnd: boolean = true
 ): Promise<boolean> {
   try {
     const current = await stripe.subscriptions.retrieve(subscriptionId);
     const contractorId = current.metadata?.contractorId;
-    if (!contractorId) throw new Error('Subscription owner is missing');
+    const customerId =
+      typeof current.customer === 'string'
+        ? current.customer
+        : current.customer.id;
+    if (!contractorId || contractorId !== expectedContractorId || !customerId)
+      throw new ConflictError('Subscription owner mismatch');
+    const { data: owner, error } = await serverSupabase
+      .from('contractor_subscriptions')
+      .select('id')
+      .eq('contractor_id', expectedContractorId)
+      .eq('stripe_subscription_id', subscriptionId)
+      .eq('stripe_customer_id', customerId)
+      .single();
+    if (error || !owner)
+      throw new ConflictError('Subscription customer mismatch');
     const updated = cancelAtPeriodEnd
       ? await stripe.subscriptions.update(subscriptionId, {
           cancel_at_period_end: true,

@@ -19,8 +19,7 @@ if "%PROFILE%"=="development" goto valid_profile
 if "%PROFILE%"=="staging" goto valid_profile  
 if "%PROFILE%"=="preview" goto valid_profile
 if "%PROFILE%"=="production" goto valid_profile
-if "%PROFILE%"=="production-store" goto valid_profile
-echo ❌ Invalid profile. Use: development, staging, preview, production, or production-store
+echo ❌ Invalid profile. Use: development, staging, preview, or production
 pause
 exit /b 1
 
@@ -49,7 +48,6 @@ if %errorlevel% neq 0 (
 REM Set environment based on profile
 set ENV_FILE=.env
 if "%PROFILE%"=="production" set ENV_FILE=.env.production
-if "%PROFILE%"=="production-store" set ENV_FILE=.env.production
 if "%PROFILE%"=="staging" set ENV_FILE=.env.staging
 
 echo 📝 Using environment file: %ENV_FILE%

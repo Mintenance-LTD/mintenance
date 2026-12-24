@@ -1,0 +1,132 @@
+-- Fresh disposable PostgreSQL only. Run psql -X -v ON_ERROR_STOP=1 -f scripts/db-tests/user-safety.psql.
+\set ON_ERROR_STOP on
+BEGIN;
+\ir fixtures/safety-tables.psql
+DO $$
+DECLARE a uuid:=gen_random_uuid(); b uuid:=gen_random_uuid(); stranger uuid:=gen_random_uuid(); j uuid:=gen_random_uuid(); m uuid:=gen_random_uuid();
+ rv uuid:=gen_random_uuid(); moderator uuid:=gen_random_uuid(); independent uuid:=gen_random_uuid(); ticket uuid; rid uuid; other uuid;
+BEGIN
+ INSERT INTO public.profiles VALUES(a,'a@example.test','homeowner',NULL),(b,'b@example.test','contractor',NULL),
+  (moderator,'m@example.test','admin',NULL),(independent,'i@example.test','admin',NULL);
+ INSERT INTO public.jobs VALUES(j,a,NULL,b,'in_progress');
+ INSERT INTO public.messages(id,job_id,sender_id,receiver_id,content) VALUES(m,j,b,a,'Private evidence');
+ INSERT INTO public.notification_queue(user_id,notification_type,metadata) VALUES(a,'message_received',jsonb_build_object('senderId',b)),
+   (a,'payment_received',jsonb_build_object('senderId',b));
+ INSERT INTO public.video_calls(initiator_id,participant_id) VALUES(a,b);
+ INSERT INTO public.video_call_invitations(from_user_id,to_user_id) VALUES(b,a);
+ ASSERT NOT has_table_privilege('authenticated','public.safety_reports','SELECT');
+ ASSERT NOT has_function_privilege('authenticated','public.contact_blocked(uuid,uuid)','EXECUTE');
+ BEGIN
+  PERFORM public.set_contact_block(stranger,b,j,true); RAISE EXCEPTION 'stranger blocked someone';
+ EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ BEGIN
+  PERFORM public.report_safety_content(stranger,'message',m,'unsafe','unrelated content'); RAISE EXCEPTION 'stranger saw private message';
+ EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ RAISE NOTICE 'passed participant and role guards';
+ ticket:=public.set_contact_block(a,b,j,true);
+ ASSERT ticket IS NOT NULL AND public.set_contact_block(a,b,j,true) IS NULL;
+ ASSERT public.contact_blocked(a,b) AND public.contact_blocked(b,a);
+ ASSERT (SELECT status='cancelled' FROM public.notification_queue WHERE notification_type='message_received');
+ ASSERT (SELECT status='pending' FROM public.notification_queue WHERE notification_type='payment_received');
+ ASSERT (SELECT status='cancelled' FROM public.video_calls);
+ ASSERT (SELECT status='declined' FROM public.video_call_invitations);
+ ASSERT (SELECT status='in_progress' FROM public.jobs WHERE id=j);
+ ASSERT (SELECT count(*) FROM public.support_tickets WHERE job_id=j AND category='safety' AND priority='urgent')=1;
+ RAISE NOTICE 'passed work coordination and notification suppression';
+ BEGIN
+   INSERT INTO public.messages VALUES(gen_random_uuid(),j,b,a,'new message'); RAISE EXCEPTION 'blocked send';
+ EXCEPTION WHEN SQLSTATE 'PT403' THEN NULL; END;
+ BEGIN
+   INSERT INTO public.messages VALUES(gen_random_uuid(),j,a,b,'reply'); RAISE EXCEPTION 'reverse send';
+ EXCEPTION WHEN SQLSTATE 'PT403' THEN NULL; END;
+ BEGIN
+   INSERT INTO public.message_reactions VALUES(m,b); RAISE EXCEPTION 'blocked reaction';
+ EXCEPTION WHEN SQLSTATE 'PT403' THEN NULL; END;
+ BEGIN
+   INSERT INTO public.video_call_invitations VALUES(a,b);RAISE EXCEPTION 'blocked invitation';
+ EXCEPTION WHEN SQLSTATE 'PT403' THEN NULL; END;
+ RAISE NOTICE 'passed symmetric blocking';
+ ticket:=public.report_safety_content(a,'message',m,'harassment','A concern for support');
+ ASSERT ticket=public.report_safety_content(a,'message',m,'harassment','A repeated concern');
+ UPDATE public.support_tickets SET assigned_to=moderator WHERE id=ticket;
+ BEGIN
+  UPDATE public.support_tickets SET status='closed' WHERE id=ticket;RAISE EXCEPTION 'bypassed review';
+ EXCEPTION WHEN check_violation THEN NULL; END;
+ PERFORM public.moderate_safety_report(ticket,moderator,1,'escalate','Need a more detailed assessment');
+ ASSERT (SELECT escalated_at IS NOT NULL AND revision=2 FROM public.support_tickets WHERE id=ticket);
+ BEGIN
+  PERFORM public.moderate_safety_report(ticket,moderator,1,'removed','stale decision rejected');RAISE EXCEPTION 'stale decision';
+ EXCEPTION WHEN check_violation THEN NULL; END;
+ PERFORM public.moderate_safety_report(ticket,moderator,2,'removed','Checked the message evidence');
+ ASSERT (SELECT content<>'Private evidence' AND message_type='system' FROM public.messages WHERE id=m);
+ SELECT id INTO STRICT rid FROM public.safety_reports WHERE ticket_id=ticket AND evidence->>'content'='Private evidence';
+ ASSERT (SELECT count(*) FROM public.support_case_events WHERE ticket_id=ticket)=2;
+ RAISE NOTICE 'passed report, escalation, decision, immutable evidence';
+ BEGIN
+  PERFORM public.appeal_safety_decision(stranger,rid,'Not my message');RAISE EXCEPTION 'unrelated appeal';
+ EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ other:=public.appeal_safety_decision(b,rid,'Check supplied context');
+ UPDATE public.support_tickets SET assigned_to=moderator WHERE id=other;
+ BEGIN
+  PERFORM public.moderate_safety_report(other,moderator,1,'reversed','Original reviewer');RAISE EXCEPTION 'self-reviewed appeal';
+ EXCEPTION WHEN check_violation THEN NULL; END;
+ UPDATE public.support_tickets SET assigned_to=independent WHERE id=other;
+ PERFORM public.moderate_safety_report(other,independent,1,'reversed','Verified additional context');
+ ASSERT (SELECT content='Private evidence' FROM public.messages WHERE id=m);
+ ASSERT public.contact_blocked(a,b);
+ RAISE NOTICE 'passed independent appeal without unblocking';
+ INSERT INTO public.reviews(id,job_id,reviewer_id,reviewee_id,rating,comment) VALUES(rv,j,a,b,5,'Synthetic review');
+ ticket:=public.report_safety_content(b,'review',rv,'incentive','Undisclosed incentive');
+ UPDATE public.support_tickets SET assigned_to=moderator WHERE id=ticket;
+ PERFORM public.moderate_safety_report(ticket,moderator,1,'removed','Verified fake review');
+ ASSERT NOT EXISTS(SELECT 1 FROM public.reviews WHERE id=rv);
+ BEGIN
+  INSERT INTO public.reviews(id,job_id,reviewer_id,reviewee_id,rating,comment) VALUES(gen_random_uuid(),j,a,b,5,'Replacement');
+  RAISE EXCEPTION 'reposted removed review';
+ EXCEPTION WHEN check_violation THEN NULL; END;
+ SELECT id INTO STRICT rid FROM public.safety_reports WHERE ticket_id=ticket;
+ other:=public.appeal_safety_decision(a,rid,'New evidence supplied');
+ UPDATE public.support_tickets SET assigned_to=independent WHERE id=other;
+ PERFORM public.moderate_safety_report(other,independent,1,'reversed','Reviewed additional evidence');
+ ASSERT (SELECT comment='Synthetic review' AND rating=5 FROM public.reviews WHERE id=rv);
+ RAISE NOTICE 'passed fake review removal and restoration';
+ UPDATE public.reviews SET response='Reply under review',response_published_at=now() WHERE id=rv;
+ ticket:=public.report_safety_content(a,'reply',rv,'unsafe','Unsafe contractor reply');
+ UPDATE public.support_tickets SET assigned_to=moderator WHERE id=ticket;
+ PERFORM public.moderate_safety_report(ticket,moderator,1,'removed','Verified the contractor reply');
+ ASSERT (SELECT response IS NULL AND response_blocked_by_admin AND rating=5 FROM public.reviews WHERE id=rv);
+ RAISE NOTICE 'passed reply removal without changing review';
+ PERFORM public.set_contact_block(b,a,j,true);
+ PERFORM public.set_contact_block(a,b,j,false);
+ ASSERT public.contact_blocked(a,b);
+ PERFORM public.set_contact_block(b,a,j,false);
+ ASSERT NOT public.contact_blocked(a,b);
+ RAISE NOTICE 'passed independent unblock';
+END $$;
+DO $historical$
+DECLARE owner_id uuid:=gen_random_uuid(); former uuid:=gen_random_uuid(); bidder uuid:=gen_random_uuid();
+ current_contractor uuid:=gen_random_uuid(); job uuid:=gen_random_uuid(); recipient uuid; message uuid; ticket uuid;
+BEGIN
+ INSERT INTO public.profiles(id) VALUES(owner_id),(former),(bidder),(current_contractor);
+ INSERT INTO public.jobs VALUES(job,owner_id,NULL,former,'assigned');
+ INSERT INTO public.messages(id,job_id,sender_id,receiver_id,content)
+   VALUES(gen_random_uuid(),job,owner_id,former,'Previous assignment'),
+         (gen_random_uuid(),job,owner_id,bidder,'Proposal question');
+ UPDATE public.jobs SET contractor_id=current_contractor WHERE id=job;
+ INSERT INTO public.messages(id,job_id,sender_id,receiver_id,content)
+   VALUES(gen_random_uuid(),job,owner_id,current_contractor,'Current assignment');
+ FOREACH recipient IN ARRAY ARRAY[former,bidder,current_contractor] LOOP
+   SELECT id INTO STRICT message FROM public.messages WHERE receiver_id=recipient;
+   ticket:=public.report_safety_content(recipient,'message',message,'harassment','Review this historical message');
+   ASSERT EXISTS (SELECT FROM public.support_tickets WHERE id=ticket AND
+     job_id IS NOT DISTINCT FROM CASE WHEN recipient=current_contractor THEN job END);
+   ASSERT EXISTS (SELECT FROM public.safety_reports WHERE ticket_id=ticket AND reporter_id=recipient
+     AND evidence->>'job_id'=job::text AND author_id=owner_id);
+   BEGIN
+     PERFORM public.report_safety_content(owner_id,'message',message,'unsafe','Trying to report own message');
+     RAISE EXCEPTION 'Non-recipient reported a private message';
+   EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ END LOOP;
+ RAISE NOTICE 'passed former contractor, unassigned bidder and current participant report routing';
+END $historical$;
+ROLLBACK;

@@ -580,13 +580,15 @@ function validateEnv(): Env {
           SUPABASE_SERVICE_ROLE_KEY:
             process.env.SUPABASE_SERVICE_ROLE_KEY ||
             'preview-placeholder-service-key',
-          STRIPE_SECRET_KEY:
-            process.env.STRIPE_SECRET_KEY || 'sk_test_preview_placeholder',
+          // Leave payment credentials absent when the preview is incomplete.
+          // A placeholder must never be used to verify a webhook signature.
+          STRIPE_SECRET_KEY: process.env.STRIPE_SECRET_KEY || '',
           STRIPE_WEBHOOK_SECRET:
-            process.env.STRIPE_WEBHOOK_SECRET || 'whsec_preview_placeholder',
+            process.env.STRIPE_WEBHOOK_SECRET?.startsWith('whsec_')
+              ? process.env.STRIPE_WEBHOOK_SECRET
+              : undefined,
           NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY:
-            process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY ||
-            'pk_test_preview_placeholder',
+            process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY || '',
           ROBOFLOW_MODEL_ID:
             process.env.ROBOFLOW_MODEL_ID ||
             'building-defect-detection-7-ks0im',

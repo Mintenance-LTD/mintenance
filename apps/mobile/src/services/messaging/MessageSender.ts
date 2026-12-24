@@ -69,15 +69,17 @@ export async function sendMessage(
             ? messageType
             : 'text',
         attachments: attachmentUrl ? [attachmentUrl] : undefined,
-      }
+      },
+      { expectedUserId: senderId }
     );
 
-    if (!response.message) throw new Error('No message returned from API');
+    if (!response.message?.id || response.message.id.startsWith('temp_'))
+      throw new Error('No message returned from API');
     return response.message;
   }, context);
 
   if (!result.success || !result.data)
-    throw new Error('Failed to send message');
+    throw result.error ?? new Error('Failed to send message');
   return result.data;
 }
 

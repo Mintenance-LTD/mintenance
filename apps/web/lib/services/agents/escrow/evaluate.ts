@@ -4,6 +4,7 @@
  */
 import { serverSupabase } from '@/lib/api/supabaseServer';
 import { logger } from '@mintenance/shared';
+import { hasPayerInspection } from '../../escrow/approval-evidence';
 import { AgentLogger } from '../AgentLogger';
 import { PredictiveAgent } from '../PredictiveAgent';
 import type { AgentResult } from '../types';
@@ -56,6 +57,9 @@ export async function evaluateAutoRelease(
           admin_hold_status,
           homeowner_approval,
           homeowner_approval_at,
+          approval_source,
+          approval_actor_id,
+          approved_completed_at,
           release_reason,
           homeowner_inspection_completed,
           cooling_off_ends_at,
@@ -68,6 +72,7 @@ export async function evaluateAutoRelease(
           jobs (
             id,
             status,
+            completed_at,
             contractor_id,
             homeowner_id
           )
@@ -85,11 +90,17 @@ export async function evaluateAutoRelease(
 
     const jobsResult = escrow.jobs;
     const job = (Array.isArray(jobsResult) ? jobsResult[0] : jobsResult) as
-      | EscrowJobInfo
-      | undefined;
+      EscrowJobInfo | undefined;
     if (!job || job.status !== 'completed') {
       return null;
     }
+    if (
+      escrow.approved_completed_at &&
+      (!job.completed_at ||
+        Date.parse(escrow.approved_completed_at) !==
+          Date.parse(job.completed_at))
+    )
+      return null;
 
     // 1. Admin approval gate
     if (
@@ -99,6 +110,7 @@ export async function evaluateAutoRelease(
       return null;
     }
     if (
+      escrow.admin_hold_status !== null &&
       escrow.admin_hold_status !== 'admin_approved' &&
       escrow.admin_hold_status !== 'none'
     ) {
@@ -111,10 +123,7 @@ export async function evaluateAutoRelease(
     // is a stronger signal than the automated photo checks, so it satisfies
     // the photo-verification gate below (gate 3). The automated photo gate is
     // the stand-in for human review only on the 7-day auto-approval path.
-    const explicitHomeownerApproval =
-      escrow.homeowner_approval === true &&
-      escrow.release_reason === 'homeowner_approved' &&
-      escrow.homeowner_inspection_completed === true;
+    const explicitHomeownerApproval = hasPayerInspection(escrow);
     if (!escrow.homeowner_approval) {
       const autoApprovalEligible =
         await HomeownerApprovalService.checkAutoApprovalEligibility(escrowId);
@@ -142,6 +151,11 @@ export async function evaluateAutoRelease(
     // would deadlock the release (the columns stay null on the approval path).
     if (!explicitHomeownerApproval) {
       if (escrow.photo_verification_status !== 'verified') return null;
+      if (!(
+        escrow.photo_verification_score >= 0.7 &&
+        escrow.photo_verification_score <= 1
+      ))
+        return null;
       if (!escrow.photo_quality_passed) return null;
       if (!escrow.geolocation_verified) return null;
       if (!escrow.timestamp_verified) return null;
@@ -166,7 +180,7 @@ export async function evaluateAutoRelease(
       .from('disputes')
       .select('id', { count: 'exact', head: true })
       .eq('job_id', job.id)
-      .in('status', ['open', 'pending', 'under_review']);
+      .in('status', ['open', 'pending', 'under_review', 'escalated']);
     if (disputeError || (disputeCount || 0) > 0) {
       return null;
     }
@@ -322,7 +336,9 @@ export async function evaluateAutoRelease(
       decisionType: 'auto_release_approved',
       actionTaken: 'approved_auto_release',
       confidence: 95,
-      reasoning: `Auto-release approved: All conditions met - admin approved, homeowner approved, photo verified (quality/geolocation/timestamp/before-after), cooling-off passed, no disputes, applicable release deadline passed`,
+      reasoning: explicitHomeownerApproval
+        ? 'Payer inspection recorded. Release deadline, dispute and risk checks passed.'
+        : 'Automatic evidence, release deadline, dispute and risk checks passed.',
       jobId: job.id,
       userId: job.homeowner_id,
       metadata: {

@@ -18,6 +18,7 @@ import {
   CURRENT_YEAR,
   formatTaxYearLabel,
   statementStatus,
+  statementCsv,
 } from './_components/types';
 import { SummaryCards } from './_components/SummaryCards';
 import { FiltersBar } from './_components/FiltersBar';
@@ -140,14 +141,16 @@ export default function AdminTaxDashboardPage() {
         if (!res.ok) {
           const body = await res
             .json()
-            .catch(() => ({ error: 'Filing failed' }));
-          throw new Error(body.error || 'Failed to mark as filed');
+            .catch(() => ({ error: 'Update failed' }));
+          throw new Error(body.error || 'Unable to record the internal mark');
         }
-        toast.success('Earnings statement marked as filed');
+        toast.success('Internal statement mark saved');
         refetch();
       } catch (err) {
         toast.error(
-          err instanceof Error ? err.message : 'Failed to mark as filed'
+          err instanceof Error
+            ? err.message
+            : 'Unable to record the internal mark'
         );
       } finally {
         setFilingId(null);
@@ -192,16 +195,9 @@ export default function AdminTaxDashboardPage() {
       return;
     }
 
-    const header =
-      'Contractor Name,Email,Gross Earnings,Net Paid,Statement Status\n';
-    const rows = filteredContractors
-      .map(
-        (c) =>
-          `"${c.contractorName}","${c.email}","${c.grossEarnings.toFixed(2)}","${c.netPaid.toFixed(2)}","${statementStatus(c)}"`
-      )
-      .join('\n');
-
-    const blob = new Blob([header + rows], { type: 'text/csv;charset=utf-8;' });
+    const blob = new Blob([statementCsv(filteredContractors)], {
+      type: 'text/csv;charset=utf-8;',
+    });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
@@ -253,7 +249,9 @@ export default function AdminTaxDashboardPage() {
                   Earnings Statement Management
                 </h1>
                 <p className='text-slate-300 text-lg mt-1'>
-                  Generate and file contractor earnings statements for HMRC
+                  Manage internal earnings statements for 6 April to 5 April.
+                  HMRC platform reporting uses a separate calendar-year process.
+                  This page does not submit returns or confirm receipt.
                 </p>
               </div>
             </div>

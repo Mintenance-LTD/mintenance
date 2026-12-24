@@ -1,3 +1,4 @@
+import { personName } from '@mintenance/api-contracts';
 import { hasExplicitObligations } from '@/lib/services/contracts/explicit-obligations';
 /**
  * User Profile, Admin, Contract, Message, Property & Settings Validation Schemas
@@ -14,21 +15,8 @@ import { sanitizeText } from '@/lib/sanitizer';
 // here; adding a new editable field is a one-line addition.
 export const updateProfileSchema = z
   .object({
-    firstName: z
-      .string()
-      .min(1, 'First name required')
-      .max(100, 'First name too long')
-      // Allow Unicode letters (accents, non-Latin), spaces, hyphens, apostrophes
-      .regex(/^[\p{L}\s'-]+$/u, 'First name contains invalid characters')
-      .transform((val) => sanitizeText(val, 100))
-      .optional(),
-    lastName: z
-      .string()
-      .min(1, 'Last name required')
-      .max(100, 'Last name too long')
-      .regex(/^[\p{L}\s'-]+$/u, 'Last name contains invalid characters')
-      .transform((val) => sanitizeText(val, 100))
-      .optional(),
+    firstName: personName('First').optional(),
+    lastName: personName('Last').optional(),
     phone: z
       .string()
       .transform((val) => {

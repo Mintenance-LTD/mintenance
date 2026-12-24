@@ -13,6 +13,7 @@ import { serverSupabase } from '@/lib/api/supabaseServer';
 import { logger } from '@mintenance/shared';
 import { EscrowReleaseAgent } from '@/lib/services/agents/EscrowReleaseAgent';
 import { notifyAutoRelease } from './escrow-release-notifications';
+import { releaseBasis, type ApprovalEvidence } from './approval-evidence';
 import {
   getChargeId,
   notifyMissingStripeAccount,
@@ -40,7 +41,7 @@ interface AutoReleaseResults {
   delayed: number;
 }
 
-interface EligibleEscrow {
+interface EligibleEscrow extends ApprovalEvidence {
   id: string;
   job_id: string;
   payer_id: string;
@@ -87,6 +88,8 @@ export class EscrowAutoReleaseService {
         payment_type, payment_intent_id, metadata,
         auto_release_enabled, auto_release_date,
         admin_hold_status, homeowner_approval, cooling_off_ends_at,
+        approval_source, approval_actor_id, homeowner_approval_at,
+        homeowner_inspection_completed, release_reason,
         jobs (id, status, contractor_id, homeowner_id, title)
       `
       )
@@ -396,7 +399,8 @@ export class EscrowAutoReleaseService {
         jobId: job.id,
         jobTitle: job.title,
         contractorId: escrow.payee_id,
-        homeownerId: job.homeowner_id,
+        homeownerId: escrow.payer_id,
+        basis: releaseBasis(escrow),
         contractorAmount: feeBreakdown.contractorAmount,
         mode: 'accumulated',
       });
@@ -527,7 +531,8 @@ export class EscrowAutoReleaseService {
       jobId: job.id,
       jobTitle: job.title,
       contractorId: escrow.payee_id,
-      homeownerId: job.homeowner_id,
+      homeownerId: escrow.payer_id,
+      basis: releaseBasis(escrow),
       contractorAmount: feeBreakdown.contractorAmount,
       mode: 'direct',
     });

@@ -1,3 +1,4 @@
+import { inspectionParity } from '../../../../../../packages/shared/test-fixtures/inspectionParity';
 import React from 'react';
 import { Share } from 'react-native';
 import { render, fireEvent, waitFor } from '@testing-library/react-native';
@@ -111,6 +112,7 @@ it('creates a written report inside the chosen folder', async () => {
     )
   );
   fireEvent.changeText(ui.getByLabelText('Observations'), 'Clean kitchen');
+  await waitFor(() => expect(ui.getByText('Save shared report')).toBeEnabled());
   fireEvent.press(ui.getByText('Save shared report'));
   await waitFor(() =>
     expect(mobileApiClient.post).toHaveBeenCalledWith(
@@ -155,6 +157,7 @@ it('reuses the same report save request when the first response is lost', async 
     '2026-11-24'
   );
   fireEvent.changeText(ui.getByLabelText('Observations'), 'Kitchen checked');
+  await waitFor(() => expect(ui.getByText('Save shared report')).toBeEnabled());
   fireEvent.press(ui.getByText('Save shared report'));
   await ui.findByText(/Unable to save/);
   jest
@@ -187,6 +190,7 @@ it('requires evidence review before recording a clean check-out', async () => {
   fireEvent.press(ui.getByText('Save shared report'));
   expect(mobileApiClient.post).not.toHaveBeenCalled();
   fireEvent.press(ui.getByLabelText('No issues found'));
+  await waitFor(() => expect(ui.getByText('Save shared report')).toBeEnabled());
   fireEvent.press(ui.getByText('Save shared report'));
   await waitFor(() =>
     expect(mobileApiClient.post).toHaveBeenCalledWith(
@@ -240,6 +244,7 @@ it('keeps inspection shortcuts disabled until a tenancy is selected and preserve
   fireEvent.press(ui.getAllByText('Check-out').slice(-1)[0]);
   expect(ui.getByLabelText('Report title').props.value).toBe('Keep my draft');
   fireEvent.changeText(ui.getByLabelText('Observations'), 'Clean kitchen');
+  await waitFor(() => expect(ui.getByText('Save shared report')).toBeEnabled());
   fireEvent.press(ui.getByText('Save shared report'));
   await waitFor(() =>
     expect(mobileApiClient.post).toHaveBeenCalledWith(
@@ -323,7 +328,10 @@ it('opens an exact report, preserves its source and reuses the request on a link
   );
   fireEvent.changeText(ui.getByLabelText('Report title'), revised.title);
   fireEvent.changeText(ui.getByLabelText('Observations'), revised.notes);
-  fireEvent.press(await ui.findByText('Save linked correction'));
+  await waitFor(() =>
+    expect(ui.getByText('Save linked correction')).toBeEnabled()
+  );
+  fireEvent.press(ui.getByText('Save linked correction'));
   await ui.findByText(/Unable to save/);
   fireEvent.press(ui.getByText('Save linked correction'));
   await ui.findByText('View previous version');
@@ -377,3 +385,5 @@ it('shares the exact report at the configured web origin and leaves PDF export a
     else process.env.EXPO_PUBLIC_WEB_URL = saved;
   }
 });
+
+inspectionParity(it, expect);

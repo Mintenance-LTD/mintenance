@@ -5,6 +5,7 @@ const mocks = vi.hoisted(() => ({
   rpc: vi.fn(),
   update: vi.fn(),
   failedTable: '',
+  failCompletion: false,
 }));
 vi.mock('@/lib/api/with-api-handler', () => ({
   withApiHandler: (_: unknown, handler: unknown) => handler,
@@ -34,12 +35,13 @@ const call = () =>
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.failedTable = '';
+  mocks.failCompletion = false;
   mocks.rpc.mockResolvedValue({
-    data: [{ table_name: 'profiles', data: { id: 'synthetic-user' } }],
+    data: 'synthetic-request',
     error: null,
   });
   mocks.from.mockImplementation((table: string) => {
-    let inserted = false;
+    let status: string | undefined;
     const chain = {
       select: () => chain,
       order: () => chain,
@@ -48,21 +50,21 @@ beforeEach(() => {
       eq: () => chain,
       in: () => chain,
       or: () => chain,
-      insert: () => {
-        inserted = true;
-        return chain;
-      },
-      update: (value: unknown) => {
+      update: (value: { status: string }) => {
+        status = value.status;
         mocks.update(value);
         return chain;
       },
       single: async () => ({
-        data: inserted
+        data: status
           ? { id: 'synthetic-request' }
           : table === 'profiles'
             ? { id: 'synthetic-user' }
             : null,
-        error: null,
+        error:
+          status === 'completed' && mocks.failCompletion
+            ? { message: 'Unavailable' }
+            : null,
       }),
       then: (resolve: (result: unknown) => unknown) =>
         Promise.resolve(
@@ -97,4 +99,25 @@ it('only marks completed after all categories are read successfully', async () =
   expect(mocks.update).toHaveBeenCalledWith(
     expect.objectContaining({ status: 'completed' })
   );
+});
+
+it('fences interrupted finalisation and releases the synchronous lease before retry', async () => {
+  mocks.failCompletion = true;
+  await expect(call()).rejects.toThrow('complete export is unavailable');
+  expect(mocks.update).toHaveBeenLastCalledWith(
+    expect.objectContaining({ status: 'rejected' })
+  );
+  mocks.failCompletion = false;
+  const response = await call();
+  expect(response.status).toBe(200);
+  expect(response.headers.get('cache-control')).toContain('no-store');
+  expect(mocks.rpc).toHaveBeenCalledWith(
+    'start_synchronous_portability_export',
+    { p_user_id: 'synthetic-user' }
+  );
+});
+it('does not change a pending request when another process owns the lease', async () => {
+  mocks.rpc.mockResolvedValueOnce({ data: null, error: null });
+  await expect(call()).rejects.toThrow('15 minutes');
+  expect(mocks.update).not.toHaveBeenCalled();
 });

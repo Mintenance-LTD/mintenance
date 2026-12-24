@@ -6,6 +6,7 @@ interface PaymentEscrow {
   payer_id: string;
   payee_id: string;
   status: string;
+  admin_hold_status?: string | null;
   amount: number;
 }
 
@@ -28,5 +29,12 @@ export async function applyPaymentIntentState(
   if (error || !Array.isArray(data)) {
     throw new Error('Failed to persist atomic payment state');
   }
-  return (data[0] as PaymentEscrow | undefined) ?? null;
+  const escrow = data[0] as PaymentEscrow | undefined;
+  if (
+    escrow?.status === 'held' &&
+    ['admin_hold', 'pending_review'].includes(escrow.admin_hold_status ?? '')
+  ) {
+    return { ...escrow, status: 'pending_review' };
+  }
+  return escrow ?? null;
 }

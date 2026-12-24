@@ -1,4 +1,5 @@
 import { theme } from '@/lib/theme';
+import { ReportContent } from '@/components/support/ContentSafety';
 import { Icon } from '@/components/ui/Icon';
 import { ThumbsUp, ThumbsDown } from 'lucide-react';
 import type { Review } from '../types';
@@ -189,6 +190,7 @@ function ReviewCard({ review }: { review: Review }) {
         </p>
       )}
 
+      <ReportContent kind='review' subjectId={review.id} />
       {typeof review.would_recommend === 'boolean' && (
         <div
           style={{

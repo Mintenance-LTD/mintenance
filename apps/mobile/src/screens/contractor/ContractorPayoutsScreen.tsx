@@ -368,9 +368,9 @@ const PayoutInfoSection: React.FC = () => (
         <Ionicons name='shield-checkmark' size={18} color={me.brand} />
       </View>
       <View style={styles.infoTextWrap}>
-        <Text style={styles.infoItemTitle}>Escrow-protected</Text>
+        <Text style={styles.infoItemTitle}>Stripe payment</Text>
         <Text style={styles.infoItemDesc}>
-          Homeowner payment is held in escrow before you start. Release follows
+          Homeowner payment is held for release before you start. Release follows
           job approval and any dispute resolution.
         </Text>
       </View>

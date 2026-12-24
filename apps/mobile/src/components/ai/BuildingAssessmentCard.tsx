@@ -1,3 +1,4 @@
+import { PhotoAnalysisNotice } from './PhotoAnalysisNotice';
 import React, { useState, useRef } from 'react';
 import {
   Text,
@@ -58,6 +59,9 @@ export function BuildingAssessmentCard({
               ? `${failed} You can still post without a check.`
               : 'Optional. Check what is visible before you post. You can still describe the job yourself.'}
           </Text>
+          {!busy && (
+            <PhotoAnalysisNotice includeDescription={!!description.trim()} />
+          )}
           <TouchableOpacity
             accessibilityRole='button'
             disabled={busy}
@@ -70,7 +74,7 @@ export function BuildingAssessmentCard({
                 ? 'Checking photos…'
                 : failed
                   ? 'Retry photo check'
-                  : 'Check photos'}
+                  : 'Send for analysis'}
             </Text>
           </TouchableOpacity>
         </>
@@ -85,6 +89,12 @@ export function PhotoFindings({ result }: { result: Result }) {
         <VisibleEvidenceCard assessment={result} />
       ) : (
         <>
+          {result.urgent && (
+            <Text accessibilityRole='alert' style={s.title}>
+              Keep away and get urgent professional help. In immediate danger,
+              move to safety and call 999 in the UK.
+            </Text>
+          )}
           {result.warnings?.map((warning, i) => (
             <Text key={i} accessibilityRole='alert' style={s.title}>
               Safety concern · {warning}

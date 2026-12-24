@@ -1,4 +1,5 @@
 {
+  "moderate": true,
   "high": true,
   "critical": true,
   "skip-dev": true,

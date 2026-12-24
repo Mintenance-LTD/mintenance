@@ -112,6 +112,9 @@ describe.skipIf(process.env.PAYMENT_SANDBOX_TESTS !== '1')(
             homeowner_id: owner.id,
             contractor_id: contractor.id,
             amount: 5,
+            terms: { bid_id: bid.id },
+            contractor_signed_at: new Date().toISOString(),
+            homeowner_signed_at: new Date().toISOString(),
             status: 'accepted',
           })
         ).error
@@ -393,7 +396,7 @@ describe.skipIf(process.env.PAYMENT_SANDBOX_TESTS !== '1')(
             .eq('id', job.id)
         ).error
       ).toBeNull();
-      await createTestBid({
+      const bid = await createTestBid({
         job_id: job.id,
         contractor_id: contractor.id,
         amount: 5,
@@ -406,6 +409,9 @@ describe.skipIf(process.env.PAYMENT_SANDBOX_TESTS !== '1')(
             homeowner_id: owner.id,
             contractor_id: contractor.id,
             amount: 5,
+            terms: { bid_id: bid.id },
+            contractor_signed_at: new Date().toISOString(),
+            homeowner_signed_at: new Date().toISOString(),
             status: 'accepted',
           })
         ).error

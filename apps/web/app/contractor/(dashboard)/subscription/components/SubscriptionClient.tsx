@@ -1,4 +1,5 @@
 'use client';
+import { startSubscription } from '@/components/checkout/start-subscription';
 
 import { useRouter } from 'next/navigation';
 
@@ -79,6 +80,14 @@ export function SubscriptionClient({
   const handleSubscribe = async (
     planType: SubscriptionPlanDetails['planType']
   ) => {
+    if (
+      ['free', 'basic'].includes(planType) &&
+      currentSubscription &&
+      currentSubscription.amount > 0
+    ) {
+      setCancelDialog(true);
+      return;
+    }
     if (!csrfToken) {
       setAlertDialog({
         open: true,
@@ -90,35 +99,31 @@ export function SubscriptionClient({
 
     setIsLoading(true);
     try {
-      const response = await fetch('/api/subscriptions/create', {
+      const response = await startSubscription({
         method: 'POST',
         headers: {
+          'x-checkout-client': 'web',
           'Content-Type': 'application/json',
           'x-csrf-token': csrfToken,
         },
         credentials: 'same-origin',
         body: JSON.stringify({ planType }),
       });
+      if (!response) return;
 
       const data = await response.json();
 
       if (!response.ok) {
-        // Include details if available for better debugging
-        const errorMessage = data.error || 'Failed to create subscription';
-        const details = data.details ? `: ${data.details}` : '';
-        const debugInfo = data.debug
-          ? ` (Debug: ${JSON.stringify(data.debug)})`
-          : '';
-        throw new Error(`${errorMessage}${details}${debugInfo}`);
+        throw new Error(data.error || 'Failed to create subscription');
       }
 
-      if (data.clientSecret && data.requiresPayment) {
-        // Redirect to checkout page to complete payment
-        if (typeof window !== 'undefined') {
-          router.push(
-            `/contractor/subscription/checkout?clientSecret=${encodeURIComponent(data.clientSecret)}&subscriptionId=${encodeURIComponent(data.stripeSubscriptionId)}&planType=${encodeURIComponent(planType)}`
-          );
-        }
+      if (data.requiresPayment) {
+        if (!data.subscriptionId)
+          throw new Error('Please review your subscription before retrying.');
+        router.push(
+          '/contractor/subscription/checkout?ref=' +
+            encodeURIComponent(data.subscriptionId)
+        );
         return;
       } else {
         // Refresh subscription status
@@ -288,6 +293,20 @@ export function SubscriptionClient({
 
       {/* Current Subscription — only render card + cancel UI for paid plans */}
       {currentSubscription &&
+        ['incomplete', 'unpaid'].includes(currentSubscription.status) && (
+          <p>
+            <a
+              href={
+                '/contractor/subscription/checkout?ref=' +
+                encodeURIComponent(currentSubscription.id)
+              }
+            >
+              Review invoice and resume checkout
+            </a>
+          </p>
+        )}
+      {currentSubscription &&
+        !['incomplete', 'unpaid'].includes(currentSubscription.status) &&
         currentSubscription.planType !== 'basic' &&
         currentSubscription.amount > 0 && (
           <div
@@ -324,10 +343,12 @@ export function SubscriptionClient({
                     color: theme.colors.textSecondary,
                   }}
                 >
-                  {formatCurrency(currentSubscription.amount)}/
+                  {formatCurrency(currentSubscription.amount)}
                   {currentSubscription.billingCycle === 'yearly'
-                    ? 'year'
-                    : 'month'}
+                    ? '/year'
+                    : currentSubscription.billingCycle === 'monthly'
+                      ? '/month'
+                      : ''}
                 </p>
               </div>
               <div
@@ -359,7 +380,11 @@ export function SubscriptionClient({
                   marginBottom: theme.spacing[4],
                 }}
               >
-                Next billing date:{' '}
+                {currentSubscription.cancelAtPeriodEnd
+                  ? 'Access ends'
+                  : currentSubscription.status === 'active'
+                    ? 'Next billing date'
+                    : 'Period ends'}{' '}
                 {new Date(
                   currentSubscription.currentPeriodEnd
                 ).toLocaleDateString('en-GB')}

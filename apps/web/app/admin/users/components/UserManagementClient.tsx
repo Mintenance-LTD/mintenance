@@ -10,6 +10,7 @@ import { AdminMetricCard } from '@/components/admin/AdminMetricCard';
 import { UserDetailDialog } from './UserDetailDialog';
 import { BulkActionDialog } from './BulkActionDialog';
 import toast from 'react-hot-toast';
+import { RegistrationInvitations } from './RegistrationInvitations';
 import { UserManagementFilters } from './UserManagementFilters';
 import { UserManagementTable } from './UserManagementTable';
 import type { User, Pagination } from './UserManagementTypes';
@@ -312,6 +313,8 @@ export function UserManagementClient({
           iconColor='#605c78'
         />
       </div>
+
+      <RegistrationInvitations onStaffCreated={invalidateUsers} />
 
       {/* Filters */}
       <div className='bg-white rounded-[1.5rem] p-4'>

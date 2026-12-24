@@ -1,3 +1,4 @@
+import { assertTrainingReuseAllowed } from '@/lib/services/building-surveyor/training-reuse-policy';
 /**
  * Maintenance Feedback API Endpoint
  * Collects contractor feedback for continuous learning
@@ -10,124 +11,144 @@ import { maintenanceFeedbackSchema } from '@/lib/validation/schemas';
 import { ForbiddenError, NotFoundError } from '@/lib/errors/api-error';
 import { withApiHandler } from '@/lib/api/with-api-handler';
 
-export const POST = withApiHandler({ roles: ['contractor'], rateLimit: { maxRequests: 30 } }, async (request, { user }) => {
-  // Parse and validate request using centralized Zod schema
-  const body = await request.json();
-  const validationResult = maintenanceFeedbackSchema.safeParse(body);
+export const POST = withApiHandler(
+  { roles: ['contractor'], rateLimit: { maxRequests: 30 } },
+  async (request, { user }) => {
+    assertTrainingReuseAllowed();
+    // Parse and validate request using centralized Zod schema
+    const body = await request.json();
+    const validationResult = maintenanceFeedbackSchema.safeParse(body);
 
-  if (!validationResult.success) {
-    return NextResponse.json(
-      { error: 'Invalid feedback data', details: validationResult.error.issues },
-      { status: 400 }
-    );
-  }
+    if (!validationResult.success) {
+      return NextResponse.json(
+        {
+          error: 'Invalid feedback data',
+          details: validationResult.error.issues,
+        },
+        { status: 400 }
+      );
+    }
 
-  const feedback = validationResult.data;
+    const feedback = validationResult.data;
 
-  // Get the original assessment
-  const { data: assessment, error: assessmentError } = await serverSupabase
-    .from('maintenance_assessments')
-    .select('*')
-    .eq('id', feedback.assessmentId)
-    .single();
-
-  if (assessmentError || !assessment) {
-    throw new NotFoundError('Assessment not found');
-  }
-
-  // Verify contractor has access to this assessment
-  if (assessment.job_id) {
-    const { data: job } = await serverSupabase
-      .from('jobs')
-      .select('contractor_id')
-      .eq('id', assessment.job_id)
+    // Get the original assessment
+    const { data: assessment, error: assessmentError } = await serverSupabase
+      .from('maintenance_assessments')
+      .select('*')
+      .eq('id', feedback.assessmentId)
       .single();
 
-    if (!job || job.contractor_id !== user.id) {
-      throw new ForbiddenError('Unauthorized to provide feedback for this assessment');
+    if (assessmentError || !assessment) {
+      throw new NotFoundError('Assessment not found');
     }
+
+    // Verify contractor has access to this assessment
+    if (assessment.job_id) {
+      const { data: job } = await serverSupabase
+        .from('jobs')
+        .select('contractor_id')
+        .eq('id', assessment.job_id)
+        .single();
+
+      if (!job || job.contractor_id !== user.id) {
+        throw new ForbiddenError(
+          'Unauthorized to provide feedback for this assessment'
+        );
+      }
+    }
+
+    // Update assessment with feedback
+    const { error: updateError } = await serverSupabase
+      .from('maintenance_assessments')
+      .update({
+        contractor_found_helpful: feedback.wasAccurate,
+        actual_issue: feedback.actualIssue,
+        actual_time_hours: feedback.actualTimeHours,
+        actual_materials_used: feedback.actualMaterials,
+        contractor_notes: feedback.contractorNotes,
+        updated_at: new Date().toISOString(),
+      })
+      .eq('id', feedback.assessmentId);
+
+    if (updateError) {
+      throw updateError;
+    }
+
+    // Create correction record if assessment was wrong
+    if (!feedback.wasAccurate && feedback.actualIssue) {
+      await createCorrection(assessment, feedback, user.id);
+    }
+
+    // Update contractor contribution stats
+    await updateContributorStats(user.id, feedback.wasAccurate);
+
+    // Check if retraining threshold is met
+    const shouldRetrain = await checkRetrainingThreshold();
+
+    // Calculate rewards
+    const rewards = calculateRewards(feedback);
+
+    return NextResponse.json({
+      success: true,
+      message: feedback.wasAccurate
+        ? 'Thank you for confirming the AI assessment!'
+        : 'Thank you for the correction. This helps improve our AI!',
+      rewards,
+      retrainingScheduled: shouldRetrain,
+    });
   }
-
-  // Update assessment with feedback
-  const { error: updateError } = await serverSupabase
-    .from('maintenance_assessments')
-    .update({
-      contractor_found_helpful: feedback.wasAccurate,
-      actual_issue: feedback.actualIssue,
-      actual_time_hours: feedback.actualTimeHours,
-      actual_materials_used: feedback.actualMaterials,
-      contractor_notes: feedback.contractorNotes,
-      updated_at: new Date().toISOString(),
-    })
-    .eq('id', feedback.assessmentId);
-
-  if (updateError) {
-    throw updateError;
-  }
-
-  // Create correction record if assessment was wrong
-  if (!feedback.wasAccurate && feedback.actualIssue) {
-    await createCorrection(assessment, feedback, user.id);
-  }
-
-  // Update contractor contribution stats
-  await updateContributorStats(user.id, feedback.wasAccurate);
-
-  // Check if retraining threshold is met
-  const shouldRetrain = await checkRetrainingThreshold();
-
-  // Calculate rewards
-  const rewards = calculateRewards(feedback);
-
-  return NextResponse.json({
-    success: true,
-    message: feedback.wasAccurate
-      ? 'Thank you for confirming the AI assessment!'
-      : 'Thank you for the correction. This helps improve our AI!',
-    rewards,
-    retrainingScheduled: shouldRetrain,
-  });
-});
+);
 
 /**
  * Get feedback statistics
  */
-export const GET = withApiHandler({ rateLimit: { maxRequests: 30 } }, async (request, { user }) => {
-  // Get contractor's feedback statistics
-  const { data: stats, error } = await serverSupabase
-    .from('contractor_feedback_summary')
-    .select('*')
-    .eq('contractor_id', user.id);
+export const GET = withApiHandler(
+  { rateLimit: { maxRequests: 30 } },
+  async (request, { user }) => {
+    // Get contractor's feedback statistics
+    const { data: stats, error } = await serverSupabase
+      .from('contractor_feedback_summary')
+      .select('*')
+      .eq('contractor_id', user.id);
 
-  if (error) {
-    throw error;
+    if (error) {
+      throw error;
+    }
+
+    // Get contribution stats
+    const { data: contributions } = await serverSupabase
+      .from('contractor_contributions')
+      .select('*')
+      .eq('contractor_id', user.id)
+      .single();
+
+    return NextResponse.json({
+      success: true,
+      feedbackStats: stats,
+      contributions,
+    });
   }
-
-  // Get contribution stats
-  const { data: contributions } = await serverSupabase
-    .from('contractor_contributions')
-    .select('*')
-    .eq('contractor_id', user.id)
-    .single();
-
-  return NextResponse.json({
-    success: true,
-    feedbackStats: stats,
-    contributions,
-  });
-});
+);
 
 /**
  * Create correction record for wrong assessment
  */
 async function createCorrection(
   assessment: Record<string, unknown>,
-  feedback: { actualIssue?: string; actualSeverity?: string; contractorNotes?: string; wasAccurate: boolean },
+  feedback: {
+    actualIssue?: string;
+    actualSeverity?: string;
+    contractorNotes?: string;
+    wasAccurate: boolean;
+  },
   contractorId: string
 ): Promise<void> {
   try {
     // Create correction record
-    const assessmentData = assessment.assessment_data as Record<string, unknown> | null;
+    const assessmentData = assessment.assessment_data as Record<
+      string,
+      unknown
+    > | null;
     const assessmentImages = assessmentData?.images as string[] | undefined;
     await serverSupabase.from('maintenance_corrections').insert({
       assessment_id: assessment.id,
@@ -191,7 +212,9 @@ async function updateContributorStats(
     // Update contributor level
     await updateContributorLevel(contractorId);
   } catch (error) {
-    logger.error('Failed to update contributor stats:', error, { service: 'api' });
+    logger.error('Failed to update contributor stats:', error, {
+      service: 'api',
+    });
   }
 }
 
@@ -208,9 +231,7 @@ async function updateContributorLevel(contractorId: string): Promise<void> {
   if (!stats) return;
 
   const totalContributions =
-    stats.images_contributed +
-    stats.corrections_made +
-    stats.images_verified;
+    stats.images_contributed + stats.corrections_made + stats.images_verified;
 
   let newLevel = 'bronze';
   if (totalContributions >= 500 && stats.average_quality_score >= 0.9) {
@@ -236,7 +257,9 @@ async function updateContributorLevel(contractorId: string): Promise<void> {
  * Check if retraining threshold is met
  */
 async function checkRetrainingThreshold(): Promise<boolean> {
-  const { data: result } = await serverSupabase.rpc('check_retraining_threshold');
+  const { data: result } = await serverSupabase.rpc(
+    'check_retraining_threshold'
+  );
 
   if (result) {
     // Trigger retraining job
@@ -258,7 +281,10 @@ async function checkRetrainingThreshold(): Promise<boolean> {
 /**
  * Calculate rewards for feedback
  */
-function calculateRewards(feedback: { wasAccurate: boolean; contractorNotes?: string }): {
+function calculateRewards(feedback: {
+  wasAccurate: boolean;
+  contractorNotes?: string;
+}): {
   credits: number;
   message: string;
 } {

@@ -1,3 +1,4 @@
+import { inspectionParity } from '../../../../packages/shared/test-fixtures/inspectionParity';
 import React from 'react';
 import { randomUUID } from 'node:crypto';
 import { beforeEach, expect, it, vi } from 'vitest';
@@ -779,3 +780,5 @@ it('edits a folder using its current revision', async () => {
     )
   );
 });
+
+inspectionParity(it, expect);

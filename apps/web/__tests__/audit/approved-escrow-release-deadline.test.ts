@@ -108,6 +108,7 @@ it('retains the trust hold for a previously automatic approval', async () => {
     release_reason: 'auto_approved',
     homeowner_inspection_completed: false,
     photo_verification_status: 'verified',
+    photo_verification_score: 0.8,
     photo_quality_passed: true,
     geolocation_verified: true,
     timestamp_verified: true,
@@ -136,6 +137,45 @@ it('fails closed when dispute state cannot be checked', async () => {
 import { EscrowStatusService } from '@/lib/services/escrow/EscrowStatusService';
 it('does not show stale photo blockers after explicit homeowner inspection', async () => {
   expect(await EscrowStatusService.getBlockingReasons('escrow')).toEqual([]);
+});
+it('recognises inspected approval after a legacy transfer failure rewrites release_reason', async () => {
+  Object.assign(escrow, {
+    release_reason: 'auto_release',
+    admin_hold_status: null,
+  });
+  expect(await evaluateAutoRelease('escrow')).toMatchObject({ success: true });
+  expect(await EscrowStatusService.getBlockingReasons('escrow')).toEqual([]);
+  expect(m.hold).not.toHaveBeenCalled();
+});
+it('binds inspection to the stored payer and current completion', async () => {
+  const at = '2026-10-04T17:00:00Z';
+  Object.assign(escrow, {
+    approval_source: 'inspection',
+    release_reason: 'auto_release',
+    payer_id: 'payer',
+    approval_actor_id: 'payer',
+    approved_completed_at: at,
+    jobs: {
+      id: 'job',
+      status: 'completed',
+      contractor_id: 'contractor',
+      homeowner_id: 'owner',
+      completed_at: at,
+    },
+  });
+  expect(await evaluateAutoRelease('escrow')).toMatchObject({ success: true });
+  escrow.approval_actor_id = 'owner';
+  expect(await evaluateAutoRelease('escrow')).toBeNull();
+  escrow.approval_actor_id = 'payer';
+  escrow.approved_completed_at = '2026-10-03T17:00:00Z';
+  expect(await evaluateAutoRelease('escrow')).toBeNull();
+});
+it('never converts automatic approval into an inspection on transfer retry', async () => {
+  Object.assign(escrow, {
+    approval_source: 'automatic',
+    release_reason: 'auto_release',
+  });
+  expect(await evaluateAutoRelease('escrow')).toBeNull();
 });
 it('still shows photo blockers without human inspection', async () => {
   escrow.homeowner_inspection_completed = false;

@@ -288,8 +288,8 @@ export function TaxInfoForm() {
               Tax information
             </h1>
             <p className='t-body'>
-              Provide your tax details for HMRC reporting. All fields marked
-              with * are required.
+              Provide your details for earnings statements and applicable
+              reporting. All fields marked with * are required.
             </p>
           </div>
         </div>
@@ -313,8 +313,8 @@ export function TaxInfoForm() {
                   Tax Information
                 </h1>
                 <p className='text-gray-600 mt-1'>
-                  Provide your tax details for HMRC reporting. All fields marked
-                  with * are required.
+                  Provide your details for earnings statements and applicable
+                  reporting. All fields marked with * are required.
                 </p>
               </div>
             </div>
@@ -375,8 +375,9 @@ export function TaxInfoForm() {
           {/* Disclaimer */}
           <p className='mt-6 text-xs text-gray-500 text-center'>
             Your tax information is transmitted securely and encrypted at rest.
-            We use it solely for HMRC reporting and to produce your annual
-            earnings statements. For questions, contact{' '}
+            We use it for identity checks, annual earnings statements and any
+            applicable reporting. Saving your details does not submit a tax
+            return. For questions, contact{' '}
             <a
               href='mailto:support@mintenance.co.uk'
               className='text-teal-600 hover:underline'

@@ -30,7 +30,10 @@ export const POST = withApiHandler(
     const { cancelAtPeriodEnd } = validation.data;
 
     if (user.role === 'homeowner') {
-      const result = await HomeownerSubscriptionService.cancelSubscription(user.id, cancelAtPeriodEnd);
+      const result = await HomeownerSubscriptionService.cancelSubscription(
+        user.id,
+        cancelAtPeriodEnd
+      );
       if (!result.success) {
         throw new NotFoundError(result.message);
       }
@@ -48,13 +51,16 @@ export const POST = withApiHandler(
     }
 
     // Contractor flow
-    const subscription = await SubscriptionService.getContractorSubscription(user.id);
+    const subscription = await SubscriptionService.getContractorSubscription(
+      user.id
+    );
     if (!subscription || !subscription.stripeSubscriptionId) {
       throw new NotFoundError('No active subscription found');
     }
 
     const success = await SubscriptionService.cancelSubscription(
       subscription.stripeSubscriptionId,
+      user.id,
       cancelAtPeriodEnd
     );
 

@@ -9,6 +9,8 @@ import { render, waitFor } from '../test-utils';
 import { NavigationContainer } from '@react-navigation/native';
 import { AppNavigator } from '../../navigation/AppNavigator';
 import { useAuth } from '../../contexts/AuthContext';
+import { acquireJobTrackingService } from '../../services/jobTrackingRegistry';
+import { linking } from '../../navigation/deepLinking';
 
 jest.mock('react-native-safe-area-context', () => ({
   SafeAreaProvider: ({ children }) => children,
@@ -16,15 +18,17 @@ jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
 }));
 jest.mock('@react-native-async-storage/async-storage', () =>
-  require('@react-native-async-storage/async-storage/jest/async-storage-mock')
+  jest.requireActual(
+    '@react-native-async-storage/async-storage/jest/async-storage-mock'
+  )
 );
 
 // AppNavigator imports the @expo/vector-icons SUBPATH (`@expo/vector-icons/Ionicons`),
 // which is not covered by the package-root mock in jest-setup.js. Mocking the subpath
 // here avoids pulling in expo-modules-core (which crashes under the node test env).
 jest.mock('@expo/vector-icons/Ionicons', () => {
-  const React = require('react');
-  const { Text } = require('react-native');
+  const React = jest.requireActual('react');
+  const { Text } = jest.requireActual('react-native');
   return (props: Record<string, unknown>) =>
     React.createElement(Text, props, props.name as string);
 });
@@ -55,7 +59,7 @@ jest.mock('expo-task-manager', () => ({
 // this reanimated version loads native specs and crashes under the node env. Override with
 // an inline pure-JS passthrough mock (animation primitives become no-ops).
 jest.mock('react-native-reanimated', () => {
-  const RN = require('react-native');
+  const RN = jest.requireActual('react-native');
   const passthroughEasing = new Proxy({}, { get: () => jest.fn() });
   return {
     __esModule: true,
@@ -94,8 +98,8 @@ jest.mock('react-native-reanimated', () => {
 // to render route-appropriate mock content (mirrors the jest-setup `@react-navigation/stack`
 // approach so the assertions on role-based screen text still hold).
 jest.mock('@react-navigation/native-stack', () => {
-  const React = require('react');
-  const { View, Text } = require('react-native');
+  const React = jest.requireActual('react');
+  const { View, Text } = jest.requireActual('react-native');
   return {
     createNativeStackNavigator: jest.fn(() => ({
       Navigator: ({ children }: { children: React.ReactNode }) => {
@@ -129,8 +133,8 @@ jest.mock('@react-navigation/native-stack', () => {
 });
 
 jest.mock('@react-navigation/bottom-tabs', () => {
-  const React = require('react');
-  const { View, Text } = require('react-native');
+  const React = jest.requireActual('react');
+  const { View, Text } = jest.requireActual('react-native');
   return {
     createBottomTabNavigator: jest.fn(() => ({
       // Authenticated home: render dashboard + the tab labels the assertions look for.
@@ -154,14 +158,14 @@ jest.mock('@react-navigation/bottom-tabs', () => {
 // maps, gesture-handler) crash the node test env and are irrelevant to these smoke tests —
 // the stubbed navigator factories above already render the route-appropriate mock content.
 const stubDefault = () => {
-  const React = require('react');
+  const React = jest.requireActual('react');
   return {
     __esModule: true,
     default: () => React.createElement(React.Fragment),
   };
 };
 const stubNamed = (...names: string[]) => {
-  const React = require('react');
+  const React = jest.requireActual('react');
   const mod: Record<string, unknown> = { __esModule: true };
   for (const n of names) mod[n] = () => React.createElement(React.Fragment);
   return mod;
@@ -213,7 +217,7 @@ jest.mock('../../design-system/theme', () => {
 });
 
 // The authenticated TabNavigator body runs data/lifecycle hooks before rendering — these
-// need a QueryClient / native push + location infra that the smoke tests don't provide.
+// need a QueryClient / native push infrastructure that the smoke tests don't provide.
 // Stub them so TabNavigator mounts; the stubbed bottom-tab Navigator above supplies content.
 jest.mock('../../hooks/useMessaging', () => ({
   useUnreadMessageCount: () => ({ data: 0 }),
@@ -221,8 +225,9 @@ jest.mock('../../hooks/useMessaging', () => ({
 jest.mock('../../hooks/useEnsurePushTokenRegistered', () => ({
   useEnsurePushTokenRegistered: jest.fn(),
 }));
-jest.mock('../../hooks/useAssignedJobLocationAutoStart', () => ({
-  useAssignedJobLocationAutoStart: jest.fn(),
+jest.mock('../../services/jobTrackingRegistry', () => ({
+  acquireJobTrackingService: jest.fn(),
+  releaseJobTrackingService: jest.fn(),
 }));
 jest.mock('../../services/NotificationService', () => ({
   NotificationService: {
@@ -367,54 +372,43 @@ describe('Navigation Flows - Critical Paths', () => {
     });
   });
 
-  it('should handle deep linking to job details', async () => {
-    const mockUser = {
-      id: 'user-1',
-      email: 'test@example.com',
-      role: 'homeowner' as const,
-    };
-
+  it('connects the signed-in navigation container to the deep-link config', () => {
     mockUseAuth.mockReturnValue({
-      user: mockUser,
+      user: { id: 'user-1', role: 'homeowner' },
       loading: false,
-      signIn: jest.fn(),
-      signOut: jest.fn(),
-      signUp: jest.fn(),
-    } as any);
+    } as ReturnType<typeof useAuth>);
 
-    // Test deep link handling
-    const { getByText } = render(
-      <NavigationContainer>
-        <AppNavigator />
-      </NavigationContainer>
+    const view = render(<AppNavigator />);
+    expect(view.UNSAFE_getByType(NavigationContainer).props.linking).toBe(
+      linking
     );
-
-    // Should handle deep link gracefully
-    expect(true).toBe(true);
   });
 
-  it('should handle back navigation', async () => {
-    const mockUser = {
-      id: 'user-1',
-      email: 'test@example.com',
-      role: 'homeowner' as const,
-    };
+  it('does not start tracking when the contractor opens the app', async () => {
+    mockUseAuth.mockReturnValue({
+      user: { id: 'contractor-1', role: 'contractor' },
+      loading: false,
+    } as ReturnType<typeof useAuth>);
+
+    const view = render(<AppNavigator />);
+    expect(await view.findByTestId('home-screen')).toBeTruthy();
+    expect(acquireJobTrackingService).not.toHaveBeenCalled();
+  });
+
+  it('removes the signed-in stack when logging out so back cannot reopen it', () => {
+    mockUseAuth.mockReturnValue({
+      user: { id: 'user-1', role: 'homeowner' },
+      loading: false,
+    } as ReturnType<typeof useAuth>);
+    const view = render(<AppNavigator />);
+    expect(view.getByTestId('home-screen')).toBeTruthy();
 
     mockUseAuth.mockReturnValue({
-      user: mockUser,
+      user: null,
       loading: false,
-      signIn: jest.fn(),
-      signOut: jest.fn(),
-      signUp: jest.fn(),
-    } as any);
-
-    const { getByText } = render(
-      <NavigationContainer>
-        <AppNavigator />
-      </NavigationContainer>
-    );
-
-    // Should support back navigation
-    expect(true).toBe(true);
+    } as ReturnType<typeof useAuth>);
+    view.rerender(<AppNavigator />);
+    expect(view.queryByTestId('home-screen')).toBeNull();
+    expect(view.getByTestId('login-screen')).toBeTruthy();
   });
 });

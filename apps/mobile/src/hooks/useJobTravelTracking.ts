@@ -10,8 +10,7 @@
  */
 
 import { useState, useEffect, useRef, useCallback } from 'react';
-import { Alert } from 'react-native';
-import * as Location from 'expo-location';
+import { Alert, AppState } from 'react-native';
 import {
   JobContextLocationService,
   acquireJobTrackingService,
@@ -40,15 +39,11 @@ export function useJobTravelTracking({
   destination,
   onLocationUpdate,
   onArrival,
-  autoStartIfPermitted = false,
+  isVisible = true,
 }: UseJobTravelTrackingOptions): UseJobTravelTrackingReturn {
   const { user } = useAuth();
   const [isTracking, setIsTracking] = useState(false);
   const [hasArrived, setHasArrived] = useState(false);
-  // Gates auto-start until the on-mount DB check for a prior arrival has
-  // resolved — prevents a race where auto-start re-opens en-route
-  // tracking before we learn the contractor already marked arrived.
-  const [arrivedChecked, setArrivedChecked] = useState(false);
   const [currentLocation, setCurrentLocation] = useState<TravelLocation | null>(
     null
   );
@@ -56,7 +51,7 @@ export function useJobTravelTracking({
   const [error, setError] = useState<string | null>(null);
 
   const startingRef = useRef(false);
-  const stoppedRef = useRef(false);
+  const pending = useRef<AbortController | null>(null);
   const locationServiceRef = useRef<JobContextLocationService | null>(null);
   const subscriptionRef = useRef<{ unsubscribe: () => void } | null>(null);
 
@@ -70,20 +65,37 @@ export function useJobTravelTracking({
         return;
       }
 
-      if (startingRef.current || locationServiceRef.current) return;
+      if (!isVisible || startingRef.current || locationServiceRef.current)
+        return;
       startingRef.current = true;
+      const controller = new AbortController();
+      pending.current = controller;
+      const onStopped = () => {
+        if (pending.current !== controller || controller.signal.aborted) return;
+        pending.current = null;
+        if (jobId && !meetingId) void releaseJobTrackingService(user.id, jobId);
+        subscriptionRef.current?.unsubscribe();
+        subscriptionRef.current = null;
+        locationServiceRef.current = null;
+        setIsTracking(false);
+        setCurrentLocation(null);
+        setEta(null);
+        setError(
+          'Location sharing has stopped. Check your trip, permissions and connection before restarting.'
+        );
+      };
+      const lifecycle = { signal: controller.signal, onStopped };
       try {
         setError(null);
-        if (opts.createTrip) stoppedRef.current = false;
-        // A fresh start (manual tap or auto-start) means a new journey —
-        // clear any prior arrived state for this job session.
         setHasArrived(false);
+        setIsTracking(true);
 
         const handleLocationUpdate = (locationUpdate: {
           latitude: number;
           longitude: number;
           eta: number;
         }) => {
+          if (controller.signal.aborted) return;
           const travelLocation: TravelLocation = {
             latitude: locationUpdate.latitude,
             longitude: locationUpdate.longitude,
@@ -105,7 +117,8 @@ export function useJobTravelTracking({
           locationService = await MeetingService.startTravelTracking(
             meetingId,
             user.id,
-            handleLocationUpdate
+            handleLocationUpdate,
+            lifecycle
           );
         } else if (jobId) {
           // Job-detail tracking: use the job's own destination coordinates.
@@ -120,7 +133,11 @@ export function useJobTravelTracking({
           // Only an explicit tap creates a trip; screen mounts may resume
           // an existing trip for this exact job, never silently create one.
           if (opts.createTrip) {
-            await mobileApiClient.post('/api/contractor/trips', { jobId });
+            await mobileApiClient.post(
+              '/api/contractor/trips',
+              { jobId },
+              { expectedUserId: user.id }
+            );
           } else {
             const response = await mobileApiClient.get<{
               trips?: { job_id: string; status: string; started_at?: string }[];
@@ -139,13 +156,7 @@ export function useJobTravelTracking({
             }
           }
 
-          // 2026-05-26 audit-50 P1: route through the (contractor, job)
-          // singleton registry so the AppNavigator-level auto-start hook
-          // and this job-detail consumer share the same underlying
-          // service + one contractor_locations row instead of racing.
-          // If a watcher is already running for this pair (the global
-          // auto-start beat us to it) we skip a second startJobTracking
-          // and just attach the callback so the section UI updates.
+          if (controller.signal.aborted) return;
           locationService = acquireJobTrackingService(user.id, jobId);
           locationServiceRef.current = locationService;
           const status = locationService.getTrackingStatus();
@@ -162,13 +173,17 @@ export function useJobTravelTracking({
                   eta,
                 });
               },
-              { skipShareNotify: true }
+              { skipShareNotify: true, ...lifecycle }
             );
           }
         } else {
           throw new Error('A job or meeting is required to start tracking');
         }
 
+        if (controller.signal.aborted) {
+          if (meetingId) await locationService.stopJobTracking();
+          return;
+        }
         locationServiceRef.current = locationService;
         setIsTracking(true);
 
@@ -205,6 +220,8 @@ export function useJobTravelTracking({
           contractorId: user.id,
         });
       } catch (err) {
+        if (controller.signal.aborted) return;
+        pending.current = null;
         if (jobId && !meetingId && locationServiceRef.current) {
           await releaseJobTrackingService(user.id, jobId).catch(
             () => undefined
@@ -237,50 +254,45 @@ export function useJobTravelTracking({
         startingRef.current = false;
       }
     },
-    [destination, jobId, meetingId, user, onLocationUpdate]
+    [destination, jobId, meetingId, user, onLocationUpdate, isVisible]
   );
 
   /** Explicit stop cancels the journey; unmount only releases this consumer. */
   const stopTracking = useCallback(
     async (cancelTrip = true) => {
+      const service = locationServiceRef.current;
+      locationServiceRef.current = null;
+      setIsTracking(false);
+      setCurrentLocation(null);
+      setEta(null);
+      subscriptionRef.current?.unsubscribe();
+      subscriptionRef.current = null;
+      const controller = pending.current;
+      pending.current = null;
+      controller?.abort();
       try {
-        if (locationServiceRef.current) {
-          if (cancelTrip && jobId && !meetingId) {
-            stoppedRef.current = true;
-            // Stop the shared watcher itself, not just this screen's reference.
-            await locationServiceRef.current.stopJobTracking();
-            const response = await mobileApiClient.get<{
+        if (service && jobId && !meetingId && user?.id) {
+          try {
+            if (cancelTrip) await service.stopJobTracking();
+          } finally {
+            await releaseJobTrackingService(user.id, jobId);
+          }
+          if (cancelTrip) {
+            const { trips } = await mobileApiClient.get<{
               trips?: { id: string; job_id: string }[];
-            }>(`/api/contractor/trips?status=en_route&jobId=${jobId}`);
-            for (const trip of response.trips ?? []) {
-              if (trip.id && trip.job_id === jobId) {
+            }>(
+              '/api/contractor/trips?status=en_route&jobId=' +
+                encodeURIComponent(jobId)
+            );
+            for (const trip of trips ?? [])
+              if (trip.id && trip.job_id === jobId)
                 await mobileApiClient.patch(
-                  `/api/contractor/trips/${trip.id}`,
+                  '/api/contractor/trips/' + trip.id,
                   { status: 'cancelled' }
                 );
-              }
-            }
           }
-          if (jobId && !meetingId && user?.id) {
-            await releaseJobTrackingService(user.id, jobId);
-          } else {
-            // Meeting-based path retains its own lifecycle; the registry
-            // is jobId-keyed and doesn't apply.
-            await locationServiceRef.current.stopJobTracking();
-          }
-          locationServiceRef.current = null;
-        }
-
-        if (subscriptionRef.current) {
-          subscriptionRef.current.unsubscribe();
-          subscriptionRef.current = null;
-        }
-
-        setIsTracking(false);
-        setCurrentLocation(null);
-        setEta(null);
+        } else if (service) await service.stopJobTracking();
         setError(null);
-
         logger.info('Stopped travel tracking', { meetingId, jobId });
       } catch (err) {
         const errorMessage =
@@ -369,16 +381,26 @@ export function useJobTravelTracking({
     onLocation: applyRealtimeLocation,
   });
 
+  // Location is shared only while the contractor can see and use Stop.
+  useEffect(() => {
+    if (!isVisible) void stopTracking(false);
+    const listener = AppState.addEventListener('change', (state) => {
+      if (state !== 'active' && (pending.current || locationServiceRef.current))
+        void stopTracking(false);
+    });
+    return () => listener.remove();
+  }, [isVisible, stopTracking]);
+
   // Cleanup on unmount
   useEffect(() => {
     return () => {
+      const controller = pending.current;
+      pending.current = null;
+      controller?.abort();
       if (subscriptionRef.current) {
         subscriptionRef.current.unsubscribe();
       }
       if (locationServiceRef.current) {
-        // 2026-05-26 audit-50 P1: release instead of stop so the
-        // global auto-start hook keeps its reference. The service is
-        // only torn down when refcount hits 0.
         if (jobId && !meetingId && user?.id) {
           releaseJobTrackingService(user.id, jobId).catch((err) => {
             logger.error('Error releasing location service', err);
@@ -389,20 +411,15 @@ export function useJobTravelTracking({
           });
         }
       }
+      locationServiceRef.current = null;
+      subscriptionRef.current = null;
     };
   }, [jobId, meetingId, user?.id]);
 
-  // On mount, restore the arrived state from the DB. If a prior session
-  // already marked this job as arrived (context='on_job', row still
-  // is_active because arrivalCommitted preserved it), we must NOT let
-  // auto-start re-open en-route tracking — that's the bounce-back bug.
-  // `arrivedChecked` gates the auto-start effect until this resolves so
-  // the two don't race on mount. Job-detail path only (jobId, no
-  // meeting); other paths short-circuit the gate immediately.
+  // A restored arrival is display state only.
   useEffect(() => {
     let cancelled = false;
     if (meetingId || !jobId || !user || user.role !== 'contractor') {
-      setArrivedChecked(true);
       return;
     }
     void (async () => {
@@ -426,62 +443,12 @@ export function useJobTravelTracking({
           jobId,
           error: err instanceof Error ? err.message : String(err),
         });
-      } finally {
-        if (!cancelled) setArrivedChecked(true);
       }
     })();
     return () => {
       cancelled = true;
     };
   }, [jobId, meetingId, user]);
-
-  // Auto-start when caller opted in AND location permission is already
-  // granted. Mirrors the push-token retry pattern: silent recovery for
-  // users who've already given consent via a prior session or the
-  // AlwaysLocationSoftAsk modal. We never trigger the OS prompt from
-  // here — that path stays manual via the "Share My Location" button.
-  useEffect(() => {
-    if (!autoStartIfPermitted || stoppedRef.current) return;
-    // Wait for the arrived-state restore, then never auto-start once the
-    // contractor has arrived (terminal for the job session).
-    if (!arrivedChecked) return;
-    if (hasArrived) return;
-    if (!user || user.role !== 'contractor') return;
-    if (isTracking) return;
-    if (!Number.isFinite(destination.latitude)) return;
-    if (!Number.isFinite(destination.longitude)) return;
-
-    let cancelled = false;
-    void (async () => {
-      try {
-        const { status } = await Location.getForegroundPermissionsAsync();
-        if (cancelled) return;
-        if (status === 'granted') {
-          void startTracking();
-        }
-      } catch (err) {
-        // Silent — user can still tap the manual button.
-        logger.warn(
-          'useJobTravelTracking: auto-start permission check failed',
-          {
-            error: err instanceof Error ? err.message : String(err),
-          }
-        );
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [
-    autoStartIfPermitted,
-    arrivedChecked,
-    hasArrived,
-    user,
-    isTracking,
-    destination.latitude,
-    destination.longitude,
-    startTracking,
-  ]);
 
   return {
     isTracking,

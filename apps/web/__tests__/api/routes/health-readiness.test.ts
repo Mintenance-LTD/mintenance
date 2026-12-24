@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
     UPSTASH_REDIS_REST_URL: 'https://redis.example.test/',
     UPSTASH_REDIS_REST_TOKEN: 'test-only',
     STRIPE_SECRET_KEY: 'sk_test_mock',
+    NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY: 'pk_test_mock',
     STRIPE_WEBHOOK_SECRET: 'whsec_mock',
   },
   fetch: vi.fn(),
@@ -23,6 +24,8 @@ import { GET } from '@/app/api/health/route';
 beforeEach(() => {
   vi.useFakeTimers();
   mocks.env.NODE_ENV = 'production';
+  mocks.env.STRIPE_SECRET_KEY = 'sk_test_mock';
+  mocks.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY = 'pk_test_mock';
   mocks.env.STRIPE_WEBHOOK_SECRET = 'whsec_mock';
   mocks.env.UPSTASH_REDIS_REST_TOKEN = 'test-only';
   mocks.fetch.mockReset();
@@ -42,6 +45,22 @@ afterEach(() => {
 async function probe() {
   return GET({} as never, {} as never);
 }
+
+it.each([
+  ['sk_live_fixture', 'pk_test_fixture'],
+  ['sk_test_fixture', 'pk_live_fixture'],
+  ['sk_test_fixture', ''],
+])('rejects unsafe preview payment configuration before contacting Stripe (%#)', async (secret, publishable) => {
+  vi.stubEnv('VERCEL_ENV', 'preview');
+  mocks.env.STRIPE_SECRET_KEY = secret;
+  mocks.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY = publishable;
+  const response = await probe();
+  expect(response.status).toBe(503);
+  expect(mocks.fetch).not.toHaveBeenCalledWith(
+    'https://api.stripe.com/v1/balance',
+    expect.anything()
+  );
+});
 
 it('uses a direct uncached bounded Redis probe and exposes no service details', async () => {
   const response = await probe();

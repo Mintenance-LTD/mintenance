@@ -91,11 +91,47 @@ it.each([
 it.each([
   ['EXPO_PUBLIC_SUPABASE_URL', 'https://ukrjudtlvapiajkjbcrd.supabase.co'],
   ['EXPO_PUBLIC_API_BASE_URL', 'https://www.mintenance.co.uk./api'],
-  ['EXPO_PUBLIC_MOBILE_API_GATEWAY_URL', 'https://ukrjudtlvapiajkjbcrd.supabase.co/functions/v1/mobile-api-relay'],
+  [
+    'EXPO_PUBLIC_MOBILE_API_GATEWAY_URL',
+    'https://ukrjudtlvapiajkjbcrd.supabase.co/functions/v1/mobile-api-relay',
+  ],
 ])('blocks production %s in the staging build profile', (name, value) => {
-  expect(() => validate({
-    ...valid,
-    EXPO_PUBLIC_ENVIRONMENT: 'production',
-    [name]: value,
-  })).toThrow(`${name} points to production`);
+  expect(() =>
+    validate({
+      ...valid,
+      EXPO_PUBLIC_ENVIRONMENT: 'production',
+      [name]: value,
+    })
+  ).toThrow(`${name} points to production`);
+});
+
+const store = {
+  ...valid,
+  EAS_BUILD_PROFILE: 'production',
+  EXPO_PUBLIC_ENVIRONMENT: 'production',
+  EXPO_PUBLIC_API_BASE_URL: 'https://www.mintenance.co.uk',
+  EXPO_PUBLIC_SUPABASE_URL: 'https://ukrjudtlvapiajkjbcrd.supabase.co',
+  EXPO_PUBLIC_STRIPE_PUBLISHABLE_KEY: 'pk_live_synthetic',
+};
+it('accepts the reviewed production settings', () =>
+  expect(() => validate(store)).not.toThrow());
+it.each([
+  ['EAS_BUILD_PROFILE', 'production-store'],
+  ['EXPO_PUBLIC_ENVIRONMENT', 'staging'],
+  ['EXPO_PUBLIC_STRIPE_PUBLISHABLE_KEY', 'pk_test_synthetic'],
+  ['EXPO_PUBLIC_API_BASE_URL', 'https://api.example.test'],
+  ['EXPO_PUBLIC_WEB_URL', 'https://web.example.test'],
+  ['EXPO_PUBLIC_SUPABASE_URL', 'https://database.example.test'],
+  [
+    'EXPO_PUBLIC_MOBILE_API_GATEWAY_URL',
+    'https://database.example.test/functions/v1/mobile-api-relay',
+  ],
+  ['MINTENANCE_INTERNAL_BUILD', '1'],
+  ['MINTENANCE_BETA_LOGIN_BUILD', '1'],
+  ['MINTENANCE_ANDROID_STAGING_PROJECT', '1'],
+  ['MINTENANCE_AGENCY_DEVICE_QA', '1'],
+])('rejects production profile mismatch in %s', (name, value) => {
+  expect(() => validate({ ...store, [name]: value })).toThrow(
+    /configuration invalid/
+  );
 });

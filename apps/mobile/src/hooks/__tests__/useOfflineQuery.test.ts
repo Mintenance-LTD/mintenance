@@ -736,39 +736,32 @@ describe('useOfflineMutation', () => {
     expect(mockOfflineManager.queueAction).not.toHaveBeenCalled();
   });
 
-  it('queues a failed online mutation and returns optimistic data', async () => {
-    setNetwork(true, 'good');
-    const mutationFn = jest.fn().mockRejectedValue(new Error('500'));
-    const optimisticUpdate = jest.fn().mockReturnValue({ id: 'temp_1' });
-    const { wrapper } = makeWrapper();
-
-    const { result } = renderHook(
-      () =>
-        useOfflineMutation({
-          mutationFn,
-          entity: 'job',
-          actionType: 'CREATE',
-          optimisticUpdate,
-          retryCount: 5,
-        }),
-      { wrapper }
-    );
-
-    let returned: unknown;
-    await act(async () => {
-      returned = await result.current.mutateAsync({ title: 'New' } as never);
-    });
-
-    expect(mockOfflineManager.queueAction).toHaveBeenCalledWith(
-      expect.objectContaining({
-        type: 'CREATE',
-        entity: 'job',
-        data: { title: 'New' },
-        maxRetries: 5,
-      })
-    );
-    expect(returned).toEqual({ id: 'temp_1' });
-  });
+  it.each([403, 500])(
+    'does not publish or replay a job after a %s',
+    async (statusCode) => {
+      setNetwork(true, 'good');
+      const error = Object.assign(new Error('not confirmed'), { statusCode });
+      const mutationFn = jest.fn().mockRejectedValue(error);
+      const { wrapper } = makeWrapper();
+      const { result } = renderHook(
+        () =>
+          useOfflineMutation({
+            mutationFn,
+            entity: 'job',
+            actionType: 'CREATE',
+            retryCount: 5,
+          }),
+        { wrapper }
+      );
+      await act(async () => {
+        await expect(
+          result.current.mutateAsync({ title: 'New' } as never)
+        ).rejects.toBe(error);
+      });
+      expect(mutationFn).toHaveBeenCalledTimes(1);
+      expect(mockOfflineManager.queueAction).not.toHaveBeenCalled();
+    }
+  );
 
   it('rethrows a failed online mutation when no optimistic update and not queued (onlineOnly)', async () => {
     setNetwork(true, 'good');
@@ -795,37 +788,26 @@ describe('useOfflineMutation', () => {
     expect(mockOfflineManager.queueAction).not.toHaveBeenCalled();
   });
 
-  it('queues mutation while offline and returns optimistic data', async () => {
+  it('does not queue an offline job or label it posted', async () => {
     setNetwork(false, 'offline');
     const mutationFn = jest.fn();
-    const optimisticUpdate = jest.fn().mockReturnValue({ id: 'temp_off' });
-    const getQueryKey = jest
-      .fn()
-      .mockReturnValue(['jobs', 'list', 'available']);
     const { wrapper } = makeWrapper();
-
     const { result } = renderHook(
       () =>
         useOfflineMutation({
           mutationFn,
           entity: 'job',
           actionType: 'CREATE',
-          optimisticUpdate,
-          getQueryKey,
         }),
       { wrapper }
     );
-
-    let returned: unknown;
     await act(async () => {
-      returned = await result.current.mutateAsync({ title: 'X' } as never);
+      await expect(
+        result.current.mutateAsync({ title: 'New' } as never)
+      ).rejects.toThrow(/requires an internet/);
     });
-
     expect(mutationFn).not.toHaveBeenCalled();
-    expect(mockOfflineManager.queueAction).toHaveBeenCalledWith(
-      expect.objectContaining({ type: 'CREATE', entity: 'job' })
-    );
-    expect(returned).toEqual({ id: 'temp_off' });
+    expect(mockOfflineManager.queueAction).not.toHaveBeenCalled();
   });
 
   it('throws OfflineQueuedError when offline with no optimistic update', async () => {
@@ -846,7 +828,7 @@ describe('useOfflineMutation', () => {
     await act(async () => {
       await expect(
         result.current.mutateAsync({ text: 'hi' } as never)
-      ).rejects.toThrow(/has been queued and will sync/);
+      ).rejects.toThrow(/saved on this device/);
     });
     expect(mockOfflineManager.queueAction).toHaveBeenCalled();
   });

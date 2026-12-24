@@ -18,6 +18,7 @@ import { render, fireEvent, waitFor, act } from '@testing-library/react-native';
 import MessagingScreen from '../MessagingScreen';
 import * as ImagePicker from 'expo-image-picker';
 import { Alert } from 'react-native';
+import { setOutboxAccount } from '../../services/offline/outboxSession';
 
 // ---------------------------------------------------------------------------
 // Single shared bag for all factory-referenced state (mock-prefixed → allowed)
@@ -838,6 +839,52 @@ describe('MessagingScreen — realtime incoming message', () => {
 });
 
 describe('MessagingScreen — attach image', () => {
+  beforeEach(() => {
+    setOutboxAccount(HOMEOWNER.id);
+  });
+
+  afterEach(() => {
+    setOutboxAccount(null);
+  });
+
+  it('does not upload a photo selected under an earlier session', async () => {
+    (ImagePicker.launchImageLibraryAsync as jest.Mock).mockImplementationOnce(
+      async () => {
+        setOutboxAccount(HOMEOWNER.id, true);
+        return { canceled: false, assets: [{ uri: 'file:///photo.png' }] };
+      }
+    );
+    const { getByTestId } = renderScreen();
+    await act(async () => {
+      fireEvent.press(getByTestId('composer-attach'));
+    });
+    expect(mockShared.postFormData).not.toHaveBeenCalled();
+    expect(mockShared.mutateAsync).not.toHaveBeenCalled();
+  });
+
+  it('does not send a pending upload after an account switch', async () => {
+    mockShared.postFormData.mockImplementationOnce(async () => {
+      setOutboxAccount('another-user');
+      return { urls: ['http://img/1.jpg'] };
+    });
+    const { getByTestId } = renderScreen();
+    await act(async () => {
+      fireEvent.press(getByTestId('composer-attach'));
+    });
+    expect(mockShared.postFormData).toHaveBeenCalled();
+    expect(mockShared.mutateAsync).not.toHaveBeenCalled();
+  });
+
+  it('shows a composer error instead of sending a missing image', async () => {
+    mockShared.postFormData.mockResolvedValueOnce({ urls: [] });
+    const { getByTestId } = renderScreen();
+    await act(async () => {
+      fireEvent.press(getByTestId('composer-attach'));
+    });
+    await waitFor(() => expect(getByTestId('composer-error')).toBeTruthy());
+    expect(mockShared.mutateAsync).not.toHaveBeenCalled();
+  });
+
   it('uploads and sends an image message (urls path)', async () => {
     const { getByTestId } = renderScreen();
     await act(async () => {
@@ -1141,5 +1188,5 @@ describe('MessagingScreen — no authenticated user', () => {
 
 jest.mock('../../hooks/usePagedJobMessages', () => ({
   usePagedJobMessages: (...args: unknown[]) =>
-    require('../../hooks/useMessaging').useJobMessages(...args),
+    jest.requireMock('../../hooks/useMessaging').useJobMessages(...args),
 }));

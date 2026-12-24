@@ -1,0 +1,27 @@
+-- Synthetic schema shared by the disposable safety and erasure regression checks.
+CREATE ROLE anon;
+CREATE ROLE authenticated;
+CREATE ROLE service_role;
+CREATE TABLE public.profiles(id uuid PRIMARY KEY,email text,role text,deleted_at timestamptz);
+CREATE TABLE public.jobs(id uuid PRIMARY KEY,homeowner_id uuid,payer_user_id uuid,contractor_id uuid,status text);
+CREATE TABLE public.messages(id uuid PRIMARY KEY,job_id uuid,sender_id uuid,receiver_id uuid,content text,message_type text DEFAULT 'text',attachment_url text);
+CREATE TABLE public.message_reactions(message_id uuid,user_id uuid);
+CREATE TABLE public.reviews(id uuid PRIMARY KEY,job_id uuid,reviewer_id uuid,reviewee_id uuid,rating integer,comment text,response text,
+ response_published_at timestamptz,response_blocked_by_admin boolean DEFAULT false);
+CREATE TABLE public.notification_queue(user_id uuid,notification_type text,metadata jsonb,status text DEFAULT 'pending',updated_at timestamptz);
+CREATE TABLE public.video_calls(initiator_id uuid,participant_id uuid,status text DEFAULT 'scheduled',updated_at timestamptz);
+CREATE TABLE public.video_call_invitations(from_user_id uuid,to_user_id uuid,status text DEFAULT 'pending',responded_at timestamptz);
+CREATE TABLE public.support_tickets(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),user_id uuid REFERENCES public.profiles(id) ON DELETE CASCADE,job_id uuid REFERENCES public.jobs(id),category text,status text DEFAULT 'open',
+ revision int DEFAULT 1,assigned_to uuid,updated_at timestamptz,subject text,priority text,escalated_at timestamptz);
+CREATE TABLE public.support_case_events(ticket_id uuid REFERENCES public.support_tickets(id),actor_id uuid,action text,details jsonb);
+CREATE TABLE public.customer_communication_outbox(event_key text UNIQUE,recipient_id uuid,recipient_email text,channel text,subject text,body text,action_url text);
+CREATE FUNCTION public.create_support_case(uuid,text,text,text,text,text,uuid,uuid) RETURNS uuid LANGUAGE plpgsql AS $$
+DECLARE ticket uuid;
+BEGIN
+ IF $7 IS NOT NULL AND NOT EXISTS (SELECT FROM public.jobs WHERE id=$7 AND $1 IN (homeowner_id,contractor_id,payer_user_id))
+ THEN RAISE EXCEPTION 'Job access denied' USING ERRCODE='42501'; END IF;
+ INSERT INTO public.support_tickets(user_id,job_id,category,subject,priority) VALUES($1,$7,$5,$3,$6) RETURNING id INTO ticket;
+ RETURN ticket;
+END
+$$;
+\ir ../../../supabase/migrations/20261223183809_user_safety_moderation.sql

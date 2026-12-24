@@ -170,6 +170,17 @@ export async function createContractorCheckout(
     );
   }
   const invoice = subscription.latest_invoice;
+  if (
+    (subscription.status === 'incomplete' || subscription.pending_update) &&
+    (!invoice ||
+      typeof invoice === 'string' ||
+      invoice.status !== 'open' ||
+      !getInvoiceClientSecret(invoice))
+  ) {
+    throw new ConflictError(
+      'Checkout still needs confirmation. Review the invoice before retrying.'
+    );
+  }
   return {
     subscriptionId: subscription.id,
     clientSecret:

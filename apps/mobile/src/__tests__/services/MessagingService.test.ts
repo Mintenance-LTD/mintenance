@@ -109,7 +109,8 @@ describe('MessagingService', () => {
           content: 'Hello, I can help with this job!',
           receiverId: 'user-2',
           messageType: 'text',
-        })
+        }),
+        expect.objectContaining({ expectedUserId: 'user-1' })
       );
       expect(result.id).toBe('msg-1');
       expect(result.messageText).toBe('Hello, I can help with this job!');
@@ -158,7 +159,8 @@ describe('MessagingService', () => {
         expect.objectContaining({
           messageType: 'image',
           attachments: ['https://example.com/image.jpg'],
-        })
+        }),
+        expect.objectContaining({ expectedUserId: 'user-1' })
       );
       expect(result.messageType).toBe('image');
       expect(result.attachmentUrl).toBe('https://example.com/image.jpg');

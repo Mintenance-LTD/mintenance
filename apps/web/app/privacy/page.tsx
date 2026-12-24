@@ -8,7 +8,7 @@ export const metadata = {
 };
 
 // Date of the last committed document revision, not the build date.
-const POLICY_REVISION_DATE = '29 October 2026';
+const POLICY_REVISION_DATE = '23 December 2026';
 
 const h2Style: React.CSSProperties = {
   fontFamily: 'var(--me-font-display)',
@@ -56,9 +56,10 @@ export default function PrivacyPolicyPage() {
             application.
           </p>
           <p style={{ ...pStyle, marginBottom: 0 }}>
-            By using Mintenance, you agree to the collection and use of
-            information in accordance with this policy. If you do not agree with
-            our policies and practices, please do not use our services.
+            Mintenance Ltd decides how to use your account and marketplace
+            information. This notice explains your choices. You can use our
+            marketplace without opting into marketing or the optional photo
+            check.
           </p>
         </section>
 
@@ -116,7 +117,11 @@ export default function PrivacyPolicyPage() {
               Device information (IP address, browser type, operating system)
             </li>
             <li>Usage data (pages viewed, time spent, features used)</li>
-            <li>Location data (with your consent)</li>
+            <li>
+              When you allow location access, we may use your device location
+              for nearby search or to share travel progress for a job. You can
+              turn off device access in Settings.
+            </li>
             <li>Cookies and similar tracking technologies</li>
             <li>Analytics and performance data</li>
           </ul>
@@ -163,6 +168,28 @@ export default function PrivacyPolicyPage() {
         </section>
 
         <section className='mb-8'>
+          <h3 id='photo-analysis' style={h3Style}>
+            Optional photo analysis
+          </h3>
+          <p style={pStyle}>
+            When you choose Send for analysis, Mintenance and its AI providers,
+            including OpenAI, process the photos you select and any accompanying
+            repair description to check visible details and suggest next steps.
+            Processing may take place outside the UK. Use photos you have
+            permission to share, without people, addresses or documents. Local
+            wall comparisons run on your device. Sending a selected frame for
+            analysis is a separate choice.
+          </p>
+          <p style={pStyle}>
+            The public demo does not add a report to your account. Signed-in
+            uploads may remain in private storage even if a check fails. We use
+            saved photos, reports and corrections for your assessment and any
+            requested review. We do not use them to train our assessment models
+            during beta. Providers may retain service and security logs. Contact
+            admin@mintenance.co.uk for access, correction, withdrawal or
+            deletion, including after leaving the service. For a guest check,
+            tell us when you used it without resending the image.
+          </p>
           <h2 style={h2Style}>4. Legal Basis for Processing (UK GDPR)</h2>
           <p style={pStyle}>Under UK GDPR, we process your data based on:</p>
           <ul
@@ -193,12 +220,16 @@ export default function PrivacyPolicyPage() {
           <p style={pStyle}>We may share your information with:</p>
           <ul className='list-disc pl-6 mb-4 space-y-2' style={listStyle}>
             <li>
-              <strong>Other users:</strong> Your profile is visible to
-              facilitate connections (you control what is shared)
+              Contractor listings, profile details, ratings and portfolio items
+              may be visible to other users or the public. A map preference
+              affects map discovery only. Jobs, messages and supporting evidence
+              may be available to other participants and authorised managers.
             </li>
             <li>
-              <strong>Service providers:</strong> Payment processors (Stripe),
-              cloud hosting (Supabase), analytics tools
+              Providers help us process payments (Stripe), host data and files
+              (Supabase), run the website (Vercel), analyse selected photos
+              (including OpenAI), deliver emails, monitor errors and provide
+              optional analytics.
             </li>
             <li>
               <strong>Legal authorities:</strong> When required by law or to
@@ -223,9 +254,9 @@ export default function PrivacyPolicyPage() {
           <ul className='list-disc pl-6 mb-4 space-y-2' style={listStyle}>
             <li>Encryption of data in transit (SSL/TLS) and at rest</li>
             <li>Secure authentication and access controls</li>
-            <li>Regular security audits and updates</li>
-            <li>Staff training on data protection</li>
-            <li>Incident response procedures</li>
+            <li>
+              Restricted access to private uploads and time-limited file links
+            </li>
           </ul>
           <p style={{ ...pStyle, marginBottom: 0 }}>
             However, no method of transmission over the Internet is 100% secure.
@@ -269,7 +300,13 @@ export default function PrivacyPolicyPage() {
             </li>
           </ul>
           <p style={{ ...pStyle, marginBottom: 0 }}>
-            To exercise these rights, contact us at admin@mintenance.co.uk
+            To exercise these rights, contact us at admin@mintenance.co.uk. We
+            may ask you to confirm your identity. The download in Settings
+            contains selected account and marketplace records, payment details,
+            assessment dates and review status, privacy requests and
+            preferences. For files, complete assessments, tenant records or
+            information outside the download, ask us for assisted access. We may
+            need to protect information about others.
           </p>
         </section>
 
@@ -284,15 +321,32 @@ export default function PrivacyPolicyPage() {
             style={{ ...listStyle, marginBottom: 0 }}
           >
             <li>
-              Account data: Until you delete your account, then up to 90 days
-              for recovery
+              We keep account and service information while you use the service.
+              Account closure can require a review before erasure, particularly
+              for shared jobs, organisations, disputes and transactions.
             </li>
             <li>
-              Transaction records: 7 years (legal requirement for financial
-              records)
+              We use uploaded photos and reports while needed for the requested
+              service or a review. A temporary file link expiring does not erase
+              the stored file. Contact us to request removal, including for
+              interrupted uploads.
             </li>
-            <li>Marketing data: Until you unsubscribe or withdraw consent</li>
-            <li>Analytics data: Aggregated and anonymised after 24 months</li>
+            <li>
+              We may retain contracts, financial records, messages and dispute
+              evidence for applicable accounting obligations, claims, disputes
+              and the rights of other participants. The period depends on the
+              record and when those obligations end.
+            </li>
+            <li>
+              We keep opt-out records to respect your preferences. We may retain
+              security and request records to investigate incidents and document
+              how we handled your requests.
+            </li>
+            <li>
+              Copies can remain in backups and provider systems until their
+              retention cycles end. Contact us about a specific record or any
+              remaining hold.
+            </li>
           </ul>
         </section>
 
@@ -300,7 +354,7 @@ export default function PrivacyPolicyPage() {
           <h2 style={h2Style}>9. Cookies and Tracking Technologies</h2>
           <p style={pStyle}>
             You can change optional analytics choices, including session replay,
-            at any time. Withdrawing consent stops replay; essential security
+            at any time. Withdrawing consent stops replay. Essential security
             and error reporting remain enabled.
           </p>
           <CookiePreferencesButton />
@@ -330,17 +384,11 @@ export default function PrivacyPolicyPage() {
         <section className='mb-8'>
           <h2 style={h2Style}>11. International Data Transfers</h2>
           <p style={pStyle}>
-            Your data may be transferred to and processed in countries outside
-            the UK. We ensure appropriate safeguards are in place, including:
+            Our providers may process data outside the UK. The destination and
+            transfer arrangements depend on the service. To request information
+            about a provider, country or applicable safeguards, including how to
+            obtain a copy, email admin@mintenance.co.uk.
           </p>
-          <ul
-            className='list-disc pl-6 mb-4 space-y-2'
-            style={{ ...listStyle, marginBottom: 0 }}
-          >
-            <li>EU Standard Contractual Clauses</li>
-            <li>Adequacy decisions by the UK government</li>
-            <li>Appropriate technical and organisational measures</li>
-          </ul>
         </section>
 
         <section className='mb-8'>
@@ -348,8 +396,7 @@ export default function PrivacyPolicyPage() {
           <p style={{ ...pStyle, marginBottom: 0 }}>
             We may update this Privacy Policy from time to time. We will notify
             you of significant changes by email or through a prominent notice on
-            our platform. Your continued use of Mintenance after changes
-            constitutes acceptance of the updated policy.
+            our platform. We will seek permission where required for new uses.
           </p>
         </section>
 
@@ -377,14 +424,8 @@ export default function PrivacyPolicyPage() {
               <strong>Email:</strong> admin@mintenance.co.uk
             </p>
             <p>
-              <strong>Post:</strong> Data Protection Officer, Mintenance Ltd,
-              Suite 2 J2 Business Park, Bridge Hall Lane, Bury, England, BL9 7NY
-            </p>
-            <p>
-              <strong>ICO Registration:</strong> Pending: Mintenance Ltd has
-              applied to the ICO and will update this page with the registration
-              number once confirmed. Processing of personal data is conducted in
-              compliance with UK GDPR in the interim.
+              <strong>Post:</strong> Privacy team, Mintenance Ltd, Suite 2 J2
+              Business Park, Bridge Hall Lane, Bury, England, BL9 7NY
             </p>
           </div>
         </section>

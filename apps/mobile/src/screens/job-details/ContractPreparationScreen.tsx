@@ -194,7 +194,6 @@ export const ContractPreparationScreen: React.FC<Props> = ({
             setLicenseNumber(c.contractor_license_registration);
           if (c.contractor_license_type)
             setLicenseType(c.contractor_license_type);
-          if (c.amount != null) setAmount(String(c.amount));
           if (c.terms && typeof c.terms === 'object') {
             setMaterialsTerms(
               typeof c.terms.materials_terms === 'string'
@@ -221,8 +220,7 @@ export const ContractPreparationScreen: React.FC<Props> = ({
         }
         if (data.acceptedBid) {
           const b = data.acceptedBid;
-          if (b.amount && data.contract?.amount == null)
-            setAmount(String(b.amount));
+          if (b.amount) setAmount(String(b.amount));
           if ((b.description || b.message) && !data.contract?.description)
             setDescription(b.description || b.message || '');
         }
@@ -251,7 +249,7 @@ export const ContractPreparationScreen: React.FC<Props> = ({
     if (!description || description.length < 10)
       e.description = 'Description must be at least 10 characters';
     if (!amount || isNaN(Number(amount)) || Number(amount) <= 0)
-      e.amount = 'Enter a valid amount';
+      e.amount = 'Reload the accepted bid before preparing this contract.';
     if (!startDate) e.startDate = 'Start date is required';
     if (!endDate) e.endDate = 'End date is required';
     if (startDate && endDate && endDate <= startDate)
@@ -513,16 +511,14 @@ export const ContractPreparationScreen: React.FC<Props> = ({
           <TextInput
             style={[styles.input, errors.amount && styles.inputError]}
             value={amount}
-            onChangeText={(v) => {
-              setAmount(v);
-              markDirty();
-            }}
+            editable={false}
             placeholder='0.00'
             placeholderTextColor={me.ink3}
             keyboardType='decimal-pad'
           />
           <Text style={styles.escrowNote}>
-            Payment will be held securely in escrow via Mintenance
+            The accepted bid sets the price. Agree a quote amendment before
+            changing it.
           </Text>
           <FErr f='amount' />
 

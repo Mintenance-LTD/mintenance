@@ -28,24 +28,29 @@ const getStripe = () => {
   return stripePromise;
 };
 
-interface SubscriptionCheckoutClientProps {
-  clientSecret: string;
-  subscriptionId: string;
-  planType: string;
-  returnUrl?: string;
-  successRedirectPath?: string;
-}
+import type { SubscriptionCheckout } from '@mintenance/api-contracts';
 
-function CheckoutForm({
-  planType,
-  returnUrl,
-  successRedirectPath,
-}: {
-  subscriptionId: string;
-  planType: string;
+type SubscriptionCheckoutClientProps = SubscriptionCheckout & {
   returnUrl: string;
   successRedirectPath: string;
-}) {
+};
+const money = (pence: number) =>
+  new Intl.NumberFormat('en-GB', {
+    style: 'currency',
+    currency: 'GBP',
+  }).format(pence / 100);
+
+function CheckoutForm({
+  plan,
+  interval,
+  duePence,
+  taxPence,
+  recurringPence,
+  renewsAt,
+  adjustment,
+  returnUrl,
+  successRedirectPath,
+}: SubscriptionCheckoutClientProps) {
   const stripe = useStripe();
   const elements = useElements();
   const router = useRouter();
@@ -66,7 +71,7 @@ function CheckoutForm({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
-    if (!stripe || !elements) {
+    if (!stripe || !elements || isProcessing) {
       return;
     }
 
@@ -131,39 +136,34 @@ function CheckoutForm({
               }
         }
       >
-        {isMintEditorial ? (
-          <>
-            <h2 className='t-h2' style={{ marginBottom: 8 }}>
-              Complete your subscription
-            </h2>
-            <p className='t-body' style={{ marginBottom: 24 }}>
-              Enter your payment details to activate your {planType} plan.
-            </p>
-          </>
-        ) : (
-          <>
-            <h2
-              style={{
-                fontSize: theme.typography.fontSize['2xl'],
-                fontWeight: theme.typography.fontWeight.bold,
-                color: theme.colors.textPrimary,
-                marginBottom: theme.spacing[4],
-              }}
-            >
-              Complete Your Subscription
-            </h2>
-            <p
-              style={{
-                fontSize: theme.typography.fontSize.base,
-                color: theme.colors.textSecondary,
-                marginBottom: theme.spacing[6],
-              }}
-            >
-              Enter your payment details to activate your {planType} plan.
-            </p>
-          </>
+        <h1 className='t-h2'>{plan} subscription</h1>
+        <p>
+          Due now <strong>{money(duePence)}</strong>. Tax on this invoice{' '}
+          {money(taxPence)}.
+        </p>
+        {adjustment && (
+          <p>This invoice includes the adjustment for changing your plan.</p>
         )}
-
+        <p>
+          Renews automatically at {money(recurringPence)} per {interval} from{' '}
+          {new Date(renewsAt * 1000).toLocaleDateString('en-GB', {
+            dateStyle: 'long',
+            timeZone: 'Europe/London',
+          })}
+          . Cancel renewal in subscription settings before this date to stop the
+          next charge.
+        </p>
+        {interval === 'year' && (
+          <p>
+            Annual plans include a 30-day money-back guarantee. Request a refund
+            through <a href='/support'>Support</a>.
+          </p>
+        )}
+        <p>
+          <a href='/terms' target='_blank' rel='noopener noreferrer'>
+            Read the customer terms and cancellation rights
+          </a>
+        </p>
         <div style={{ marginBottom: theme.spacing[6] }}>
           <PaymentElement />
         </div>
@@ -177,7 +177,7 @@ function CheckoutForm({
 
         <Button
           type='submit'
-          disabled={!stripe || isProcessing}
+          disabled={!stripe || !elements || isProcessing}
           variant='primary'
           fullWidth
           leftIcon={
@@ -186,7 +186,9 @@ function CheckoutForm({
             ) : undefined
           }
         >
-          {isProcessing ? 'Processing...' : 'Complete Subscription'}
+          {isProcessing
+            ? 'Processing...'
+            : `Pay ${money(duePence)} and subscribe`}
         </Button>
 
         <p
@@ -197,23 +199,10 @@ function CheckoutForm({
             textAlign: 'center',
           }}
         >
-          Your payment is secure and encrypted. You can cancel anytime.
+          Stripe processes your payment. Cancelling renewal does not request a
+          refund.
         </p>
       </div>
-
-      <style jsx>{`
-        @keyframes spin {
-          from {
-            transform: rotate(0deg);
-          }
-          to {
-            transform: rotate(360deg);
-          }
-        }
-        .animate-spin {
-          animation: spin 1s linear infinite;
-        }
-      `}</style>
     </form>
   );
 }
@@ -221,20 +210,14 @@ function CheckoutForm({
 export function SubscriptionCheckoutClient(
   props: SubscriptionCheckoutClientProps
 ) {
-  const {
-    clientSecret,
-    subscriptionId,
-    planType,
-    returnUrl = `${typeof window !== 'undefined' ? window.location.origin : ''}/contractor/subscription?success=true`,
-    successRedirectPath = '/contractor/subscription?success=true',
-  } = props || {};
+  const { clientSecret } = props;
   const [mounted, setMounted] = useState(false);
 
   useEffect(() => {
     setMounted(true);
   }, []);
 
-  if (!mounted || !clientSecret || !subscriptionId || !planType) {
+  if (!mounted || !clientSecret) {
     return (
       <div
         style={{
@@ -276,12 +259,7 @@ export function SubscriptionCheckoutClient(
       }}
     >
       <Elements stripe={getStripe()} options={options}>
-        <CheckoutForm
-          subscriptionId={subscriptionId}
-          planType={planType}
-          returnUrl={returnUrl}
-          successRedirectPath={successRedirectPath}
-        />
+        <CheckoutForm {...props} />
       </Elements>
     </div>
   );

@@ -12,6 +12,43 @@ function validateReleaseEnvironment(env = process.env) {
   if (!release) return;
 
   const errors = [];
+  const store =
+    env.EAS_BUILD_PROFILE === 'production' ||
+    (!env.EAS_BUILD_PROFILE && env.EXPO_PUBLIC_ENVIRONMENT === 'production');
+  if (env.EAS_BUILD_PROFILE === 'production-store')
+    errors.push('The retired profile is invalid. Select production.');
+  if (store) {
+    const auth = 'https://ukrjudtlvapiajkjbcrd.supabase.co';
+    const api = 'https://www.mintenance.co.uk';
+    if (env.EXPO_PUBLIC_ENVIRONMENT !== 'production')
+      errors.push(
+        'EXPO_PUBLIC_ENVIRONMENT must be production for store builds'
+      );
+    for (const [name, expected] of Object.entries({
+      EXPO_PUBLIC_API_BASE_URL: api,
+      EXPO_PUBLIC_API_URL: api,
+      EXPO_PUBLIC_WEB_URL: api,
+      EXPO_PUBLIC_SUPABASE_URL: auth,
+      EXPO_PUBLIC_MOBILE_API_GATEWAY_URL:
+        auth + '/functions/v1/mobile-api-relay',
+    })) {
+      if (env[name] && env[name].replace(/\/$/, '') !== expected)
+        errors.push(name + ' must match the reviewed production origin');
+    }
+    if (!env.EXPO_PUBLIC_STRIPE_PUBLISHABLE_KEY?.startsWith('pk_live_'))
+      errors.push(
+        'Store builds require a live EXPO_PUBLIC_STRIPE_PUBLISHABLE_KEY'
+      );
+    for (const name of [
+      'MINTENANCE_BETA_LOGIN_BUILD',
+      'MINTENANCE_INTERNAL_BUILD',
+      'MINTENANCE_AGENCY_DEVICE_QA',
+      'MINTENANCE_ANDROID_STAGING_PROJECT',
+    ]) {
+      if (env[name] === '1')
+        errors.push(name + ' cannot be enabled for store builds');
+    }
+  }
   for (const name of [
     'EXPO_PUBLIC_SUPABASE_URL',
     'EXPO_PUBLIC_SUPABASE_ANON_KEY',
@@ -31,6 +68,7 @@ function validateReleaseEnvironment(env = process.env) {
     'EXPO_PUBLIC_SUPABASE_URL',
     'EXPO_PUBLIC_API_BASE_URL',
     'EXPO_PUBLIC_API_URL',
+    'EXPO_PUBLIC_WEB_URL',
     'EXPO_PUBLIC_MOBILE_API_GATEWAY_URL',
   ]) {
     if (!env[name]) continue;
@@ -68,18 +106,18 @@ function validateReleaseEnvironment(env = process.env) {
   const key = env.EXPO_PUBLIC_STRIPE_PUBLISHABLE_KEY;
   if (key && !/^pk_(test|live)_[A-Za-z0-9]+$/.test(key))
     errors.push('Stripe publishable key is malformed');
-  if (
-    staging &&
-    key &&
-    !key.startsWith('pk_test_')
-  ) {
-    errors.push('Staging builds require a sandbox EXPO_PUBLIC_STRIPE_PUBLISHABLE_KEY');
+  if (staging && key && !key.startsWith('pk_test_')) {
+    errors.push(
+      'Staging builds require a sandbox EXPO_PUBLIC_STRIPE_PUBLISHABLE_KEY'
+    );
   }
   if (env.EXPO_PUBLIC_USE_MOCK === 'true')
     errors.push('Release builds cannot use mock data');
   if (
     env.MINTENANCE_AGENCY_DEVICE_QA === '1' ||
-    ['agency-qa-android', 'agency-qa-ios-simulator'].includes(env.EAS_BUILD_PROFILE)
+    ['agency-qa-android', 'agency-qa-ios-simulator'].includes(
+      env.EAS_BUILD_PROFILE
+    )
   ) {
     const stage = 'https://mintenance-native-qa-mintenance.vercel.app';
     const auth = 'https://pzothyoipifjwnypzcuv.supabase.co';
@@ -95,10 +133,16 @@ function validateReleaseEnvironment(env = process.env) {
       EXPO_PUBLIC_ENABLE_CRASH_REPORTING: 'false',
     };
     for (const [name, expected] of Object.entries(required)) {
-      if (env[name] !== expected) errors.push(`${name} must match isolated Agency QA settings`);
+      if (env[name] !== expected)
+        errors.push(`${name} must match isolated Agency QA settings`);
     }
-    if (env.MINTENANCE_INTERNAL_BUILD === '1' || env.MINTENANCE_BETA_LOGIN_BUILD === '1') {
-      errors.push('Agency QA cannot use internal or beta production configuration');
+    if (
+      env.MINTENANCE_INTERNAL_BUILD === '1' ||
+      env.MINTENANCE_BETA_LOGIN_BUILD === '1'
+    ) {
+      errors.push(
+        'Agency QA cannot use internal or beta production configuration'
+      );
     }
   }
   // Never include setting values in build logs.

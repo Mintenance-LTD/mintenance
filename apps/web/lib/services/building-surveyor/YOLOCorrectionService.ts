@@ -141,6 +141,7 @@ export class YOLOCorrectionService {
     reviewedBy: string,
     notes?: string
   ): Promise<void> {
+    assertTrainingReuseAllowed();
     try {
       const { error } = await serverSupabase
         .from('yolo_corrections')
@@ -176,6 +177,7 @@ export class YOLOCorrectionService {
   static async getApprovedCorrections(
     limit?: number
   ): Promise<YOLOCorrection[]> {
+    assertTrainingReuseAllowed();
     try {
       let query = serverSupabase
         .from('yolo_corrections')
@@ -210,6 +212,7 @@ export class YOLOCorrectionService {
     correctionIds: string[],
     trainingVersion: string
   ): Promise<void> {
+    assertTrainingReuseAllowed();
     try {
       const { error } = await serverSupabase
         .from('yolo_corrections')
@@ -450,10 +453,7 @@ export class YOLOCorrectionService {
           totalAffectedArea,
           yoloCorrectionId,
           segmentationQuality: segmentationQuality as
-            | 'excellent'
-            | 'good'
-            | 'fair'
-            | 'poor',
+            'excellent' | 'good' | 'fair' | 'poor',
         });
 
         maskIds.push(maskId);

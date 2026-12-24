@@ -21,7 +21,7 @@ export const features = [
     icon: ShieldCheck,
     title: 'Secure Payments',
     description:
-      'Escrow-protected payments that are only released when the work is completed and approved.',
+      'Stripe processes payments. Release depends on the recorded approval and applicable checks.',
   },
   {
     icon: Camera,

@@ -1,3 +1,4 @@
+import { jobSubmission } from '../../utils/jobSubmission';
 /**
  * QuickJobPostScreen — "Post a Quick Job" page.
  *
@@ -22,7 +23,11 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import type { ModalStackParamList } from '../../navigation/types';
-import { StackActions, useNavigation, useRoute } from '@react-navigation/native';
+import {
+  StackActions,
+  useNavigation,
+  useRoute,
+} from '@react-navigation/native';
 import { useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '../../contexts/AuthContext';
 import { useUnsavedChanges } from '../../hooks/useUnsavedChanges';
@@ -58,12 +63,15 @@ export const QuickJobPostScreen: React.FC = () => {
   const { user } = useAuth();
   const queryClient = useQueryClient();
 
-  const params = route.params as (QuickJobRouteParams & { postedId?: string }) | undefined;
+  const params = route.params as
+    (QuickJobRouteParams & { postedId?: string }) | undefined;
   const initialCategory = params?.category ?? '';
 
   // Pre-fill from QuickJobModal selections (WHERE/WHEN/WHAT)
   const categoryLabel = initialCategory
-    ? initialCategory === 'hvac' ? 'HVAC' : initialCategory.charAt(0).toUpperCase() + initialCategory.slice(1)
+    ? initialCategory === 'hvac'
+      ? 'HVAC'
+      : initialCategory.charAt(0).toUpperCase() + initialCategory.slice(1)
     : '';
   const initialTitle = categoryLabel ? `${categoryLabel} issue` : '';
   const [title, setTitle] = useState(initialTitle);
@@ -72,6 +80,7 @@ export const QuickJobPostScreen: React.FC = () => {
   const [category, setCategory] = useState(initialCategory);
   const [selectedTemplate, setSelectedTemplate] = useState<string | null>(null);
   const posting = useRef(false);
+  const submission = useRef(jobSubmission<Record<string, never>>());
   const [submitting, setSubmitting] = useState(false);
   // Property Rooms Slice 1 — optional room scope.
   const [roomIds, setRoomIds] = useState<string[]>([]);
@@ -85,12 +94,17 @@ export const QuickJobPostScreen: React.FC = () => {
       category !== initialCategory
   );
 
-  const openCreatedJob = useCallback((jobId: string) => {
-    navigation.getParent()?.dispatch(StackActions.popTo('Main', {
-      screen: 'JobsTab',
-      params: { screen: 'JobDetails', params: { jobId, justPosted: true } },
-    }));
-  }, [navigation]);
+  const openCreatedJob = useCallback(
+    (jobId: string) => {
+      navigation.getParent()?.dispatch(
+        StackActions.popTo('Main', {
+          screen: 'JobsTab',
+          params: { screen: 'JobDetails', params: { jobId, justPosted: true } },
+        })
+      );
+    },
+    [navigation]
+  );
   React.useEffect(() => {
     if (params?.postedId) {
       allowExit();
@@ -128,7 +142,7 @@ export const QuickJobPostScreen: React.FC = () => {
     }
     posting.current = true;
     setSubmitting(true);
-    const result = await submitQuickJob({
+    const draft = {
       title,
       description,
       urgency,
@@ -137,12 +151,16 @@ export const QuickJobPostScreen: React.FC = () => {
       propertyAddress: params?.propertyAddress,
       homeownerId: user.id,
       roomIds: roomIds.length > 0 ? roomIds : undefined,
-    }).catch(() => ({
-      ok: false as const,
-      code: 'API_ERROR' as const,
-      message:
-        'Couldn’t post your job. Your details are still here. Please try again.',
-    }));
+    };
+    const result = await submission
+      .current(draft, async () => ({}))
+      .then(({ submissionId }) => submitQuickJob({ ...draft, submissionId }))
+      .catch(() => ({
+        ok: false as const,
+        code: 'API_ERROR' as const,
+        message:
+          'Couldn’t post your job. Your details are still here. Please try again.',
+      }));
     if (!result.ok) {
       posting.current = false;
       setSubmitting(false);

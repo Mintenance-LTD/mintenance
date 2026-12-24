@@ -12,6 +12,21 @@ import { createServiceClient } from './supabase-test-client';
 
 const TEST_PREFIX = 'itest_';
 
+/** Reserve a single Auth ID on the disposable local stack. */
+export async function reserveFixtureId(
+  admin: SupabaseClient,
+  email: string
+): Promise<string> {
+  const { data, error } = await admin.rpc('issue_registration_admission', {
+    p_email: email,
+    p_purpose: 'fixture',
+  });
+  if (error || typeof data !== 'string' || !data) {
+    throw new Error('Synthetic registration reservation failed');
+  }
+  return data;
+}
+
 export interface TestUser {
   id: string;
   email: string;
@@ -39,14 +54,16 @@ export async function createTestUser(opts: {
   // UUID hex can contain only letters: guarantee every required character class.
   const password = `TestPass9_${randomUUID().slice(0, 8)}!`;
 
+  const approvedId = await reserveFixtureId(admin, email);
   const { data, error } = await admin.auth.admin.createUser({
+    id: approvedId,
     email,
     password,
     email_confirm: true,
     user_metadata: { role: opts.role, test_user: true },
   });
 
-  if (error || !data.user) {
+  if (error || data.user?.id !== approvedId || data.user.email !== email) {
     throw new Error(`Failed to create test user: ${error?.message}`);
   }
 

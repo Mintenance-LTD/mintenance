@@ -29,7 +29,21 @@ it('loads no replay until opt-in and stops it on revocation', async () => {
       JSON.stringify({ version: '2.0', preferences: { analytics: true } })
     );
     window.dispatchEvent(new Event(COOKIE_CONSENT_EVENT));
-    expect(m.add).toHaveBeenCalledTimes(1);
+    // Withdraw while the optional recorder chunk is still loading.
+    localStorage.removeItem(COOKIE_CONSENT_KEY);
+    window.dispatchEvent(new Event(COOKIE_CONSENT_EVENT));
+    await vi.dynamicImportSettled();
+    expect(m.add).not.toHaveBeenCalled();
+    localStorage.setItem(
+      COOKIE_CONSENT_KEY,
+      JSON.stringify({ version: '2.0', preferences: { analytics: true } })
+    );
+    window.dispatchEvent(new Event(COOKIE_CONSENT_EVENT));
+    await vi.waitFor(() => expect(m.add).toHaveBeenCalledTimes(1));
+    expect(m.integration).toHaveBeenCalledWith({
+      maskAllText: true,
+      blockAllMedia: true,
+    });
     localStorage.removeItem(COOKIE_CONSENT_KEY);
     window.dispatchEvent(new Event(COOKIE_CONSENT_EVENT));
     expect(m.stop).toHaveBeenCalledTimes(1);

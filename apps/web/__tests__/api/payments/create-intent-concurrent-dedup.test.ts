@@ -170,7 +170,13 @@ const JOB = {
   budget: 500,
   status: 'assigned',
 };
-const CONTRACT = { id: 'contract-1', status: 'accepted', quote_id: null };
+const CONTRACT = {
+  id: 'contract-1',
+  status: 'accepted',
+  quote_id: null,
+  amount: 500,
+  contract_version: 1,
+};
 const ACCEPTED_BID = {
   id: 'bid-1',
   amount: 500,
@@ -596,7 +602,7 @@ describe('create-intent header-less duplicate protection', () => {
         request,
         'create_payment_intent',
         'user-1',
-        'job-1:bid-1'
+        'job-1:bid-1:contract-1:1:50000'
       )
     ).toMatch(/^client-v3:[a-f0-9]{64}$/);
   });
@@ -610,7 +616,7 @@ describe('create-intent header-less duplicate protection', () => {
         ),
         'create_payment_intent',
         'user-1',
-        'job-1:bid-1'
+        'job-1:bid-1:contract-1:1:50000'
       );
     const a = make();
     const b = make();

@@ -6,7 +6,7 @@ export function HeroSection() {
       photo='visit'
       eyebrow='Mint AI'
       title='Turn a photo into a clearer repair brief.'
-      description='Get a starting point for describing damage and estimating the work. Have a qualified contractor confirm the diagnosis and price.'
+      description='Check photos before an in-person inspection. This beta cannot diagnose damage, rule out danger or estimate a repair price.'
     >
       <Actions
         primary={{ href: '#upload-section', label: 'Choose photos' }}

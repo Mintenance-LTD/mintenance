@@ -31,6 +31,10 @@ jest.mock('@react-native-async-storage/async-storage', () =>
   require('@react-native-async-storage/async-storage/jest/async-storage-mock')
 );
 
+jest.mock('expo-crypto', () => {
+  let n = 0;
+  return { randomUUID: () => 'submission-' + ++n };
+});
 // Mock dependencies
 jest.mock('../../services/JobService');
 jest.mock('../../contexts/AuthContext');
@@ -330,6 +334,29 @@ describe('JobPostingScreen', () => {
         })
       );
     });
+  });
+
+  it('reuses the submission ID only for an unedited retry', async () => {
+    const mutateAsync = jest.fn().mockRejectedValue(new Error('timeout'));
+    mockUseCreateJob.mockReturnValue(buildMutationMock({ mutateAsync }));
+    const { getByTestId, getByText } = renderJobPostingScreen();
+    await fillRequiredText(getByTestId);
+    await addPhoto(getByTestId);
+    const post = async () =>
+      act(async () => {
+        fireEvent.press(getByText('Post Job'));
+      });
+    await post();
+    await post();
+    await act(async () => {
+      fireEvent.press(getByText('High'));
+    });
+    await post();
+    const ids = mutateAsync.mock.calls.map(([draft]) => draft.submissionId);
+    expect(ids).toHaveLength(3);
+    expect(ids[0]).toBeTruthy();
+    expect(ids[1]).toBe(ids[0]);
+    expect(ids[2]).not.toBe(ids[0]);
   });
 
   it('shows success message and navigates on successful job creation', async () => {

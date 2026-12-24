@@ -68,7 +68,7 @@ export function PlanCard({
         </View>
       ))}
 
-      {!isCurrent && (
+      {!isCurrent && plan.price > 0 && (
         <Button
           variant='primary'
           fullWidth

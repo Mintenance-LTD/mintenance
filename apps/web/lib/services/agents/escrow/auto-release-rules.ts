@@ -100,6 +100,9 @@ async function assessJobRisk(
       .from('escrow_transactions')
       .select('id', { count: 'exact', head: true })
       .eq('payee_id', contractorId)
+      .eq('auto_release_enabled', true)
+      .eq('homeowner_approval', false)
+      .is('evidence_review_ticket_id', null)
       .eq('status', 'disputed');
 
     if ((disputeCount || 0) > 2) {
@@ -167,13 +170,16 @@ export async function calculateAutoReleaseDate(
       .maybeSingle();
 
     if (escrowError || !escrowRow || escrowRow.payee_id !== contractorId) {
-      logger.warn('Auto-release scheduling rejected for invalid escrow binding', {
-        service: 'EscrowReleaseAgent',
-        escrowId,
-        jobId,
-        contractorId,
-        error: escrowError?.message,
-      });
+      logger.warn(
+        'Auto-release scheduling rejected for invalid escrow binding',
+        {
+          service: 'EscrowReleaseAgent',
+          escrowId,
+          jobId,
+          contractorId,
+          error: escrowError?.message,
+        }
+      );
       return null;
     }
 
@@ -251,7 +257,6 @@ export async function calculateAutoReleaseDate(
       .from('escrow_transactions')
       .update({
         auto_release_date: releaseDate.toISOString(),
-        auto_release_enabled: true,
         trust_score: trustScore,
         updated_at: new Date().toISOString(),
       })
@@ -263,12 +268,15 @@ export async function calculateAutoReleaseDate(
       .maybeSingle();
 
     if (updateError || !updatedEscrow) {
-      logger.warn('Auto-release date was not persisted because escrow changed', {
-        service: 'EscrowReleaseAgent',
-        escrowId,
-        jobId,
-        error: updateError?.message,
-      });
+      logger.warn(
+        'Auto-release date was not persisted because escrow changed',
+        {
+          service: 'EscrowReleaseAgent',
+          escrowId,
+          jobId,
+          error: updateError?.message,
+        }
+      );
       return null;
     }
 

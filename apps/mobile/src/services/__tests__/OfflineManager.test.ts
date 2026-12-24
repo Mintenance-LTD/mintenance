@@ -47,7 +47,7 @@ describe('OfflineManager', () => {
       expect(typeof OfflineManager.syncQueue).toBe('function');
     });
 
-    it('should queue operations when offline', async () => {
+    it('rejects unattributed writes before opening storage', async () => {
       const action = {
         type: 'CREATE',
         entity: 'jobs',
@@ -55,10 +55,8 @@ describe('OfflineManager', () => {
         timestamp: Date.now(),
       };
 
-      await OfflineManager.queueAction(action);
-
-      // Verify the operation was queued
-      expect(OfflineManager.getQueue).toBeDefined();
+      await expect(OfflineManager.queueAction(action as never)).rejects.toThrow('sign-in changed');
+      await expect(OfflineManager.getQueue()).resolves.toEqual([]);
     });
 
     it('should handle sync operations', async () => {

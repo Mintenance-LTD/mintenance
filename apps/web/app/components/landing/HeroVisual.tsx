@@ -145,7 +145,7 @@ export function HeroVisual() {
               Payment secured
             </p>
             <p className='text-[11px] text-slate-500 mt-0.5'>
-              Held in escrow until you approve
+              Held pending review and release checks
             </p>
           </div>
         </div>

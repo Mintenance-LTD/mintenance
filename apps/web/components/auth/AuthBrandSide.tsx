@@ -22,7 +22,7 @@ export function AuthBrandSide({ title, description, role }: AuthBrandSideProps) 
     {
       icon: Shield,
       title: 'Secure Payments',
-      description: 'Get paid safely with escrow protection',
+      description: 'Track payment and release through Stripe',
     },
     {
       icon: Zap,

@@ -1,4 +1,5 @@
 'use client';
+import { startSubscription } from '@/components/checkout/start-subscription';
 
 import styles from './plans.module.css';
 import { PageHead } from '@/components/marketing/Sections';
@@ -81,9 +82,10 @@ export function PricingClient({
 
       setLoadingPlan(planId);
       try {
-        const response = await fetch('/api/subscriptions/create', {
+        const response = await startSubscription({
           method: 'POST',
           headers: {
+            'x-checkout-client': 'web',
             'Content-Type': 'application/json',
             'x-csrf-token': csrfToken || '',
           },
@@ -92,19 +94,19 @@ export function PricingClient({
             billingCycle: isAnnual ? 'yearly' : 'monthly',
           }),
         });
+        if (!response) return;
 
         const result = await response.json();
         if (!response.ok) {
           throw new Error(result.error || `Failed to start ${planId} checkout`);
         }
 
-        if (result.requiresPayment && result.clientSecret) {
-          const checkoutPath =
-            result.checkoutPath || '/homeowner/subscription/checkout';
-          const subscriptionRef =
-            result.stripeSubscriptionId || result.subscriptionId;
+        if (result.requiresPayment) {
+          if (!result.subscriptionId)
+            throw new Error('Please review your subscription before retrying.');
           router.push(
-            `${checkoutPath}?clientSecret=${encodeURIComponent(result.clientSecret)}&subscriptionId=${encodeURIComponent(subscriptionRef)}&planType=${encodeURIComponent(planId)}`
+            '/homeowner/subscription/checkout?ref=' +
+              encodeURIComponent(result.subscriptionId)
           );
           return;
         }
@@ -154,9 +156,10 @@ export function PricingClient({
     // Create subscription for paid plans
     setLoadingPlan(planId);
     try {
-      const response = await fetch('/api/subscriptions/create', {
+      const response = await startSubscription({
         method: 'POST',
         headers: {
+          'x-checkout-client': 'web',
           'Content-Type': 'application/json',
           'x-csrf-token': csrfToken || '',
         },
@@ -165,16 +168,17 @@ export function PricingClient({
           billingCycle: isAnnual ? 'yearly' : 'monthly',
         }),
       });
+      if (!response) return;
 
       const result = await response.json();
 
       if (response.ok) {
-        if (result.requiresPayment && result.clientSecret) {
-          // Redirect to checkout page with client secret
-          const subscriptionRef =
-            result.stripeSubscriptionId || result.subscriptionId;
+        if (result.requiresPayment) {
+          if (!result.subscriptionId)
+            throw new Error('Please review your subscription before retrying.');
           router.push(
-            `/contractor/subscription/checkout?clientSecret=${encodeURIComponent(result.clientSecret)}&subscriptionId=${encodeURIComponent(subscriptionRef)}&planType=${encodeURIComponent(planId)}`
+            '/contractor/subscription/checkout?ref=' +
+              encodeURIComponent(result.subscriptionId)
           );
         } else if (result.subscriptionId) {
           // Subscription activated without payment (trial or free)

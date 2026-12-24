@@ -119,7 +119,7 @@ export default function LandingPage() {
         <FAQSection />
         <Closing
           title='What needs fixing?'
-          description='Create a free account to add a property and post your first job.'
+          description='Already invited to the beta? Create a free account with your invited email to post your first job.'
           primary={{ href: '/register?role=homeowner', label: 'Post a job' }}
           secondary={{
             href: '/register?role=contractor',

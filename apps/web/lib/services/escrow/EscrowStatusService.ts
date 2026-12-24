@@ -2,6 +2,7 @@ import { serverSupabase } from '@/lib/api/supabaseServer';
 import { logger } from '@mintenance/shared';
 import { NotFoundError } from '@/lib/errors/api-error';
 import { formatUKSchedule } from '@/lib/scheduling/uk-date-time';
+import { hasPayerInspection } from './approval-evidence';
 
 interface EscrowStatus {
   status: string;
@@ -133,6 +134,8 @@ export class EscrowStatusService {
           release_reason,
           homeowner_inspection_completed,
           photo_verification_status,
+          payer_id, homeowner_approval_at, approval_source, approval_actor_id,
+          evidence_review_ticket_id, photo_verification_score,
           photo_quality_passed,
           geolocation_verified,
           timestamp_verified,
@@ -168,22 +171,24 @@ export class EscrowStatusService {
 
       // Check homeowner approval
       if (!escrow.homeowner_approval) {
-        const autoApprovalDate = escrow.auto_approval_date
-          ? new Date(escrow.auto_approval_date)
-          : null;
-        if (!autoApprovalDate || autoApprovalDate > new Date()) {
-          reasons.push('Waiting for homeowner approval');
-        }
+        reasons.push(
+          escrow.evidence_review_ticket_id
+            ? 'Completion evidence is with support for review'
+            : 'Waiting for homeowner approval'
+        );
       }
 
       // Human inspection satisfies the photo gate, matching automatic release.
-      const explicitApproval =
-        escrow.homeowner_approval === true &&
-        escrow.release_reason === 'homeowner_approved' &&
-        escrow.homeowner_inspection_completed === true;
+      const explicitApproval = hasPayerInspection(escrow);
       if (!explicitApproval) {
         // Check photo verification
-        if (escrow.photo_verification_status !== 'verified') {
+        if (
+          escrow.photo_verification_status !== 'verified' ||
+          !(
+            escrow.photo_verification_score >= 0.7 &&
+            escrow.photo_verification_score <= 1
+          )
+        ) {
           reasons.push('Photo verification pending or failed');
         }
 

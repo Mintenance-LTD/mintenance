@@ -13,6 +13,7 @@ import {
   ForbiddenError,
 } from '@/lib/errors/api-error';
 import { EmailService } from '@/lib/email-service';
+import { directContactAllowed } from '@/lib/services/support/contact-safety';
 import { NotificationService } from '@/lib/services/notifications/NotificationService';
 import { sanitizeMessage } from '@/lib/sanitizer';
 import {
@@ -272,6 +273,10 @@ export const POST = withApiHandler(
       .single();
 
     if (insertError) {
+      if (insertError.code === 'PT403')
+        throw new ForbiddenError(
+          'Direct contact is unavailable. Use support to coordinate essential work.'
+        );
       logger.error('Message POST insert error', insertError, {
         service: 'messages',
         jobId,
@@ -352,7 +357,14 @@ export const POST = withApiHandler(
             .eq('id', receiverId)
             .single();
 
-          if (receiverProfile?.email) {
+          if (
+            receiverProfile?.email &&
+            (await directContactAllowed(
+              'message_received',
+              { senderId: user.id },
+              receiverId
+            ))
+          ) {
             const jobTitle = jobData.title || 'your job';
             await EmailService.sendMessageNotification(receiverProfile.email, {
               recipientName: receiverProfile.first_name || 'there',

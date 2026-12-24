@@ -20,7 +20,7 @@ export function IncompleteTaxDetailsTable({
       <div className='px-6 py-4 border-b border-gray-200 flex items-center gap-3'>
         <ShieldAlert className='w-5 h-5 text-amber-500' aria-hidden='true' />
         <h2 className='text-xl font-semibold text-gray-900'>
-          Incomplete Tax Details
+          Missing name or tax reference
           <span className='ml-2 text-sm font-normal text-gray-500'>
             ({rows.length})
           </span>
@@ -106,10 +106,11 @@ export function IncompleteTaxDetailsTable({
             aria-hidden='true'
           />
           <h3 className='text-lg font-medium text-gray-900 mb-1'>
-            All Tax Details Complete
+            No missing names or tax references
           </h3>
           <p className='text-sm text-gray-500'>
-            Every contractor with earnings has complete tax details on file.
+            The name and tax reference check does not verify identity or
+            reporting eligibility.
           </p>
         </div>
       )}

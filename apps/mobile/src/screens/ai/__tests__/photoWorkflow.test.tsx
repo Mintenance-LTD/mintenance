@@ -1,3 +1,5 @@
+import type * as RN from 'react-native';
+import { removeTemporary } from '../../../services/walkthrough/sampleSurface';
 import React from 'react';
 import { render, fireEvent, waitFor } from '@testing-library/react-native';
 import {
@@ -12,13 +14,31 @@ import {
 } from '../photoJobDraft';
 import { ReportObservation } from '../../../components/ai/ReportObservation';
 import { mobileApiClient } from '../../../utils/mobileApiClient';
+
+jest.mock('../../../services/walkthrough/sampleSurface', () => ({
+  removeTemporary: jest.fn(),
+}));
+jest.mock('expo-image-manipulator', () => ({
+  SaveFormat: { JPEG: 'jpeg' },
+  manipulateAsync: jest.fn(async (uri: string) => ({
+    uri: uri + '.clean.jpg',
+  })),
+}));
 jest.mock('expo-crypto', () => ({ randomUUID: () => 'request-id' }));
 jest.mock('../../../utils/mobileApiClient', () => ({
   mobileApiClient: { postFormData: jest.fn(), post: jest.fn(), get: jest.fn() },
 }));
 const api = jest.mocked(mobileApiClient);
 beforeEach(() => jest.clearAllMocks());
+function mockPhotoSize() {
+  const native = jest.requireActual<typeof RN>('react-native');
+  jest.replaceProperty(native, 'Image', {
+    getSize: async () => ({ width: 2000, height: 1200 }),
+  } as unknown as typeof RN.Image);
+}
+afterEach(() => jest.restoreAllMocks());
 it('uploads each file privately before passing only returned URLs to assessment', async () => {
+  mockPhotoSize();
   const urls = ['https://media.example/1', 'https://media.example/2'];
   api.postFormData.mockResolvedValueOnce({ urls });
   api.post.mockResolvedValueOnce({
@@ -29,6 +49,11 @@ it('uploads each file privately before passing only returned URLs to assessment'
     ['file:///1.jpg', 'content://gallery/2.png'],
     '  Below the window '
   );
+  expect(removeTemporary).toHaveBeenCalledWith('file:///1.jpg.clean.jpg');
+  expect(removeTemporary).toHaveBeenCalledWith(
+    'content://gallery/2.png.clean.jpg'
+  );
+  expect(removeTemporary).not.toHaveBeenCalledWith('file:///1.jpg');
   expect(api.postFormData).toHaveBeenCalledWith(
     '/api/assessments/photo-upload',
     expect.any(FormData),
@@ -56,6 +81,7 @@ it.each([
   { urls: ['file:///a.jpg'] },
   { urls: ['https://media.example/a'], skipped: [0] },
 ])('never assesses a missing or incomplete upload', async (data) => {
+  mockPhotoSize();
   api.postFormData.mockResolvedValueOnce(data);
   await expect(assessJobPhotos(['file:///a.jpg'])).rejects.toThrow();
   expect(api.post).not.toHaveBeenCalled();

@@ -4,6 +4,7 @@ import React from 'react';
 import { theme } from '@/lib/theme';
 import { Button } from '@/components/ui/Button';
 import { MessageBubble } from '@/components/messaging/MessageBubble';
+import { ReportContent } from '@/components/support/ContentSafety';
 import { MessageSquare } from 'lucide-react';
 import type { Message } from '@mintenance/types';
 
@@ -176,12 +177,16 @@ export function ChatMessagesArea({
                 const showSender =
                   !prevMessage || prevMessage.senderId !== message.senderId;
                 return (
-                  <MessageBubble
-                    key={message.id}
-                    message={message}
-                    isCurrentUser={isCurrentUser}
-                    showSender={showSender && !isCurrentUser}
-                  />
+                  <React.Fragment key={message.id}>
+                    <MessageBubble
+                      message={message}
+                      isCurrentUser={isCurrentUser}
+                      showSender={showSender && !isCurrentUser}
+                    />
+                    {!isCurrentUser && (
+                      <ReportContent kind='message' subjectId={message.id} />
+                    )}
+                  </React.Fragment>
                 );
               })}
             </div>

@@ -94,6 +94,16 @@ export const SubscriptionScreen: React.FC = () => {
           <InlineError onRetry={() => refetchStatus()} />
         ) : (
           <>
+            {earlyAccess && currentPlan && (currentPlan.amount ?? 0) > 0 && (
+              <CurrentPlanCard
+                currentPlan={currentPlan}
+                trial={null}
+                cancelling={cancelMutation.isPending}
+                onCancel={() =>
+                  confirmCancelSubscription(() => cancelMutation.mutate())
+                }
+              />
+            )}
             {earlyAccess ? (
               <FoundingMemberCard
                 role={status.role}
@@ -116,7 +126,13 @@ export const SubscriptionScreen: React.FC = () => {
                   <PlanCard
                     key={plan.id}
                     plan={plan}
-                    isCurrent={currentPlan?.planType === plan.id}
+                    isCurrent={
+                      plan.id === 'free'
+                        ? !currentPlan ||
+                          ['basic', 'free'].includes(currentPlan.planType)
+                        : currentPlan?.planType === plan.id &&
+                          currentPlan.status === 'active'
+                    }
                     isSelected={selectedPlan === plan.id}
                     hasExistingSubscription={!!currentPlan}
                     subscribing={subscribeMutation.isPending}

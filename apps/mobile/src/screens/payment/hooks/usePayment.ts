@@ -1,5 +1,9 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { Alert } from 'react-native';
+import {
+  jobFundingAgreementSchema,
+  type JobFundingAgreement,
+} from '@mintenance/api-contracts';
 import { PaymentService } from '../../../services/PaymentService';
 import { mobileApiClient } from '../../../utils/mobileApiClient';
 import { logger } from '../../../utils/logger';
@@ -72,6 +76,7 @@ export function usePayment({
   }, [jobId, contractorId, userId]);
 
   const [serverFees, setServerFees] = useState<{
+    agreement: JobFundingAgreement;
     platformFee: number;
     contractorPayout: number;
     totalAmount: number;
@@ -91,6 +96,7 @@ export function usePayment({
     }
     try {
       const response = await mobileApiClient.get<{
+        agreement: unknown;
         fees: {
           platformFee: number;
           contractorPayout: number;
@@ -99,8 +105,13 @@ export function usePayment({
       }>(`/api/jobs/${jobId}/payment-details`);
       if (epoch !== quoteEpoch.current) return;
       const fees = response?.fees;
+      const agreement = jobFundingAgreementSchema.safeParse(
+        response?.agreement
+      );
       if (
         !fees ||
+        !agreement.success ||
+        fees.totalAmount !== agreement.data.grossMinor / 100 ||
         ![fees.platformFee, fees.contractorPayout, fees.totalAmount].every(
           (value) =>
             typeof value === 'number' && Number.isFinite(value) && value >= 0
@@ -111,7 +122,7 @@ export function usePayment({
       ) {
         throw new Error('No valid payment quote is available for this job.');
       }
-      setServerFees(fees);
+      setServerFees({ ...fees, agreement: agreement.data });
     } catch {
       if (epoch === quoteEpoch.current)
         setQuoteError('Unable to load the payment amount. Please retry.');
@@ -208,7 +219,8 @@ export function usePayment({
             jobId,
             serverFees.totalAmount,
             selectedMethod.id,
-            contractorId
+            contractorId,
+            serverFees.agreement
           );
 
           if (epoch !== paymentEpoch.current) return;
@@ -249,6 +261,18 @@ export function usePayment({
           status: string;
         }>('/api/payments/confirm-intent', { paymentIntentId, jobId });
         if (epoch !== paymentEpoch.current) return;
+        if (
+          confirmation?.success === true &&
+          confirmation.status === 'pending_review'
+        ) {
+          paymentCompleted.current = true;
+          Alert.alert(
+            'Payment under review',
+            'Payment received. Please wait for support before starting work. Do not pay again.',
+            [{ text: 'OK', onPress: onSuccess }]
+          );
+          return;
+        }
         if (confirmation?.success !== true || confirmation.status !== 'held') {
           throw new Error('Escrow confirmation is still pending');
         }
@@ -256,7 +280,7 @@ export function usePayment({
 
         Alert.alert(
           'Payment Successful',
-          'Your payment has been placed in escrow and will be released when the job is completed.',
+          'Your payment is held for release. Release depends on approval and payment checks.',
           [{ text: 'OK', onPress: onSuccess }]
         );
       } else {

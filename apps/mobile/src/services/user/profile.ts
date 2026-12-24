@@ -129,19 +129,23 @@ export async function getHomeownerForJob(homeownerId: string): Promise<{
  * Update user profile
  */
 export async function updateUserProfile(
-  _userId: string,
+  userId: string,
   updates: Partial<User>
 ): Promise<boolean> {
   try {
     // Identity is derived server-side from the auth token; do not send a userId.
     // profile_image_url is intentionally omitted (avatars use the dedicated endpoint).
-    await mobileApiClient.put('/api/users/profile', {
-      first_name: updates.first_name || updates.firstName,
-      last_name: updates.last_name || updates.lastName,
-      phone: updates.phone,
-      bio: updates.bio,
-      location: updates.location,
-    });
+    await mobileApiClient.put(
+      '/api/users/profile',
+      {
+        first_name: updates.first_name || updates.firstName,
+        last_name: updates.last_name || updates.lastName,
+        phone: updates.phone,
+        bio: updates.bio,
+        location: updates.location,
+      },
+      { expectedUserId: userId }
+    );
 
     return true;
   } catch (error) {

@@ -7,6 +7,7 @@
  * this processor picks them up and runs training.
  */
 
+import { isTrainingReuseAllowed } from './training-reuse-policy';
 import { serverSupabase } from '@/lib/api/supabaseServer';
 import { logger } from '@mintenance/shared';
 import { KnowledgeDistillationService } from './KnowledgeDistillationService';
@@ -16,6 +17,7 @@ interface ProcessorResult {
   jobId: string | null;
   jobType: string | null;
   status:
+    | 'reuse_on_hold'
     | 'no_pending_jobs'
     | 'completed'
     | 'failed'
@@ -31,6 +33,13 @@ export class DistillationProcessorService {
    * Only one job runs at a time — skips if another is already running.
    */
   static async processNextPendingJob(): Promise<ProcessorResult> {
+    if (!isTrainingReuseAllowed())
+      return {
+        processed: false,
+        status: 'reuse_on_hold',
+        jobId: null,
+        jobType: null,
+      };
     // 1. Check if any job is already running
     const { data: runningJob } = await serverSupabase
       .from('knowledge_distillation_jobs')
@@ -98,8 +107,7 @@ export class DistillationProcessorService {
               ?.maxExamples as number) ?? 5000,
           minQuality:
             ((pendingJob.config as Record<string, unknown>)?.minQuality as
-              | 'high'
-              | 'medium') ?? 'medium',
+              'high' | 'medium') ?? 'medium',
         });
 
         const durationMs = Date.now() - startTime;

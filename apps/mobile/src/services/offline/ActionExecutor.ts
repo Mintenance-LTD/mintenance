@@ -1,3 +1,4 @@
+import { persistedJob } from '@mintenance/api-contracts';
 import { logger } from '../../utils/logger';
 import { JobService } from '../JobService';
 import { MessagingService } from '../MessagingService';
@@ -25,9 +26,6 @@ export class ActionExecutor {
       actionId: action.id,
     });
 
-    // Simulate API call delay
-    await new Promise((resolve) => setTimeout(resolve, 100));
-
     switch (entity) {
       case 'job':
         await this.executeJobAction(type, data);
@@ -54,9 +52,15 @@ export class ActionExecutor {
     const jobData = payload as JobData;
     switch (type) {
       case 'CREATE':
-        await JobService.createJob(
-          payload as Parameters<typeof JobService.createJob>[0]
-        );
+        {
+          const job = await JobService.createJob(
+            payload as Parameters<typeof JobService.createJob>[0]
+          );
+          if (!persistedJob.safeParse(job).success)
+            throw new Error(
+              'Job not confirmed. Check your jobs before retrying.'
+            );
+        }
         break;
       case 'UPDATE':
         if (!jobData.jobId || !jobData.status) {
@@ -111,12 +115,20 @@ export class ActionExecutor {
     const messageData = this.parseData<MessageData>(data);
     switch (type) {
       case 'CREATE':
-        await MessagingService.sendMessage(
-          messageData.jobId,
-          messageData.receiverId,
-          messageData.message,
-          messageData.senderId
-        );
+        {
+          const sent = await MessagingService.sendMessage(
+            messageData.jobId,
+            messageData.receiverId,
+            messageData.messageText ?? messageData.message ?? '',
+            messageData.senderId,
+            messageData.messageType ?? 'text',
+            messageData.attachmentUrl
+          );
+          if (!sent?.id || sent.id.startsWith('temp_'))
+            throw new Error(
+              'Delivery unconfirmed. Check the conversation before retrying.'
+            );
+        }
         break;
       default:
         throw new Error(`Unsupported message action: ${type}`);
@@ -133,10 +145,13 @@ export class ActionExecutor {
         if (!profileData.updates) {
           throw new Error('update profile action is missing updates');
         }
-        await UserService.updateUserProfile(
-          profileData.userId,
-          profileData.updates
-        );
+        if (
+          !(await UserService.updateUserProfile(
+            profileData.userId,
+            profileData.updates
+          ))
+        )
+          throw new Error('Profile update was not confirmed.');
         break;
       default:
         throw new Error(`Unsupported profile action: ${type}`);

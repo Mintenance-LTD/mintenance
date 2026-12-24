@@ -1,3 +1,4 @@
+import { setOutboxAccount } from '../offline/outboxSession';
 /**
  * JobContextLocationService — foreground GPS tracking for contractor live
  * "I'm on my way" (Audit P1.5 test-coverage gap, 2026-05-10).
@@ -26,6 +27,7 @@ jest.mock('expo-location', () => ({
   __esModule: true,
   requestForegroundPermissionsAsync: (...a: unknown[]) =>
     mockRequestForeground(...a),
+  getForegroundPermissionsAsync: () => mockRequestForeground(),
   getCurrentPositionAsync: (...a: unknown[]) => mockGetCurrentPosition(...a),
   watchPositionAsync: (...a: unknown[]) => mockWatchPosition(...a),
   Accuracy: { Balanced: 3, Low: 1 },
@@ -107,13 +109,25 @@ function sampleLocation() {
 
 beforeEach(() => {
   jest.clearAllMocks();
+  setOutboxAccount('c-1', true);
   mockRequestForeground.mockResolvedValue({ status: 'granted' });
   mockGetCurrentPosition.mockResolvedValue(sampleLocation());
   mockWatchPosition.mockResolvedValue({ remove: jest.fn() });
   mockBgStart.mockResolvedValue(true);
   mockBgStop.mockResolvedValue(undefined);
   mockApiPost.mockResolvedValue({ success: true });
-  mockApiGet.mockResolvedValue({ trips: [] });
+  mockApiGet.mockResolvedValue({
+    trips: [
+      {
+        id: 'trip-1',
+        contractor_id: 'c-1',
+        job_id: 'job-1',
+        status: 'en_route',
+        started_at: new Date().toISOString(),
+        job: { id: 'job-1', status: 'assigned', contractor_id: 'c-1' },
+      },
+    ],
+  });
   mockApiPatch.mockResolvedValue({ success: true });
   mockMaybeSingle.mockResolvedValue({ data: null });
   mockInsert.mockResolvedValue({ error: null });
@@ -129,19 +143,18 @@ describe('startJobTracking', () => {
     expect(mockWatchPosition).not.toHaveBeenCalled();
   });
 
-  it('notifies, inserts a new row, engages the background task, and reports tracking', async () => {
+  it('notifies, inserts a new row, keeps tracking foreground only, and reports tracking', async () => {
     const svc = new JobContextLocationService();
     await svc.startJobTracking('c-1', 'job-1', null, destination);
 
     expect(mockApiPost).toHaveBeenCalledWith(
       '/api/jobs/job-1/enable-location-sharing',
-      { enabled: true }
+      { enabled: true },
+      { expectedUserId: 'c-1' }
     );
     expect(mockInsert).toHaveBeenCalledTimes(1);
     expect(mockUpdate).not.toHaveBeenCalled();
-    expect(mockBgStart).toHaveBeenCalledWith(
-      expect.objectContaining({ contractorId: 'c-1', jobId: 'job-1' })
-    );
+    expect(mockBgStart).not.toHaveBeenCalled();
 
     const status = svc.getTrackingStatus();
     expect(status.isTracking).toBe(true);
@@ -170,9 +183,6 @@ describe('startJobTracking', () => {
 
 describe('markArrived', () => {
   it('flips to ON_JOB and closes an en_route trip', async () => {
-    mockApiGet.mockResolvedValueOnce({
-      trips: [{ id: 'trip-1', status: 'en_route', job_id: 'job-1' }],
-    });
     const svc = new JobContextLocationService();
     await svc.startJobTracking('c-1', 'job-1', null, destination);
 
@@ -232,4 +242,55 @@ describe('refcounted registry', () => {
     ).resolves.toBeUndefined();
     expect(mockBgStop).not.toHaveBeenCalled();
   });
+});
+
+afterEach(async () => {
+  setOutboxAccount(null);
+  await Promise.resolve();
+});
+it.each(['revoked', 'cancelled', 'offline', 'logout'])(
+  'stops on %s and ignores late coordinates',
+  async (reason) => {
+    const svc = new JobContextLocationService();
+    const removed = jest.fn();
+    const stopped = jest.fn();
+    mockWatchPosition.mockResolvedValueOnce({ remove: removed });
+    await svc.startJobTracking('c-1', 'job-1', null, destination, undefined, {
+      onStopped: stopped,
+    });
+    const notify = mockWatchPosition.mock.calls[0][1];
+    if (reason === 'revoked')
+      mockRequestForeground.mockResolvedValue({ status: 'denied' });
+    if (reason === 'cancelled') mockApiGet.mockResolvedValue({ trips: [] });
+    if (reason === 'offline')
+      mockApiGet.mockRejectedValue(new Error('offline'));
+    if (reason === 'logout') setOutboxAccount(null);
+    await notify(sampleLocation());
+    await notify(sampleLocation());
+    expect(removed).toHaveBeenCalledTimes(1);
+    expect(stopped).toHaveBeenCalledTimes(1);
+    expect(mockInsert).toHaveBeenCalledTimes(1);
+    expect(svc.getTrackingStatus().isTracking).toBe(false);
+  }
+);
+it('removes a watcher which resolves after Stop', async () => {
+  const svc = new JobContextLocationService();
+  let finish!: (watcher: { remove: () => void }) => void;
+  const waiting = new Promise<void>((resolve) =>
+    mockWatchPosition.mockImplementationOnce(
+      () =>
+        new Promise((done) => {
+          finish = done;
+          resolve();
+        })
+    )
+  );
+  const start = svc.startJobTracking('c-1', 'job-1', null, destination);
+  await waiting;
+  await svc.stopJobTracking();
+  const remove = jest.fn();
+  finish({ remove });
+  await start;
+  expect(remove).toHaveBeenCalledTimes(1);
+  expect(svc.getTrackingStatus().isTracking).toBe(false);
 });

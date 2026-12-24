@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { beforeEach, expect, it, vi } from 'vitest';
 import { NextRequest } from 'next/server';
-const mock = vi.hoisted(() => ({ from: vi.fn(), failed: '' }));
+const mock = vi.hoisted(() => ({ from: vi.fn(), select: vi.fn(), failed: '' }));
 vi.mock('@/lib/api/with-api-handler', () => ({
   withApiHandler: (_: unknown, handler: unknown) => handler,
 }));
@@ -12,13 +12,17 @@ vi.mock('@/lib/api/supabaseServer', () => ({
 import { POST } from '@/app/api/user/export-data/route';
 beforeEach(() => {
   mock.failed = '';
+  mock.select.mockClear();
   mock.from.mockImplementation((table: string) => {
     const result = () => ({
       data: table === 'profiles' ? { id: 'synthetic' } : [],
       error: table === mock.failed ? { message: 'offline' } : null,
     });
     const chain = {
-      select: () => chain,
+      select: (fields: string) => {
+        mock.select(table, fields);
+        return chain;
+      },
       order: () => chain,
       limit: () => chain,
       gt: () => chain,
@@ -51,6 +55,11 @@ it.each([
   'messages',
   'escrow_transactions',
   'contracts',
+  'building_assessments',
+  'user_preferences',
+  'dsr_requests',
+  'user_notification_preferences',
+  'email_preferences',
 ])(
   'does not download a falsely complete export when %s fails',
   async (table) => {
@@ -59,5 +68,17 @@ it.each([
   }
 );
 it('allows a download when every requested category succeeds', async () => {
-  expect((await call()).status).toBe(200);
+  const response = await call();
+  expect(response.status).toBe(200);
+  expect(response.headers.get('cache-control')).toContain('no-store');
+  expect(await response.json()).toMatchObject({
+    email_preferences: [],
+    building_assessments: [],
+    dsr_requests: [],
+  });
+  for (const [, fields] of mock.select.mock.calls) {
+    expect(fields).not.toMatch(
+      /\*|secret|token|key_safe|access_info|notes|metadata|_encrypted|assessment_data/
+    );
+  }
 });

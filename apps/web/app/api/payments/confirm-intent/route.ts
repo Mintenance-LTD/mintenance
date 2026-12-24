@@ -191,6 +191,16 @@ export const POST = withApiHandler(
       );
     }
 
+    const reviewReceipt = () =>
+      NextResponse.json({
+        success: true,
+        escrowTransactionId: currentEscrow.id,
+        status: 'pending_review',
+        reviewRequired: true,
+        message:
+          'Payment received and paused for support review. Do not pay again or start work.',
+      });
+    if (currentEscrow.status === 'pending_review') return reviewReceipt();
     if (
       ![ESCROW_STATUS.PENDING, ESCROW_STATUS.HELD].includes(
         currentEscrow.status
@@ -220,6 +230,7 @@ export const POST = withApiHandler(
         'Payment state changed. Refresh before retrying confirmation.'
       );
     }
+    if (escrowTransaction.status === 'pending_review') return reviewReceipt();
     logger.info('Payment confirmed and escrow updated', {
       service: 'payments',
       userId: user.id,

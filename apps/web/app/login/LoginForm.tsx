@@ -28,14 +28,15 @@ import {
  */
 
 export function LoginForm() {
-  const { csrfToken, csrfLoading, submitStatus, errorMessage, onSubmit } =
-    useLoginSubmit();
-  const [mounted, setMounted] = React.useState(false);
+  const {
+    csrfToken,
+    csrfLoading,
+    retrySecurity,
+    submitStatus,
+    errorMessage,
+    onSubmit,
+  } = useLoginSubmit();
   const [showPassword, setShowPassword] = React.useState(false);
-
-  React.useEffect(() => {
-    setMounted(true);
-  }, []);
 
   const {
     register,
@@ -350,16 +351,30 @@ export function LoginForm() {
             {isSubmitting ? 'Signing in…' : 'Sign in'}
           </button>
 
-          {mounted && !csrfToken && !isSubmitting && !csrfLoading && (
+          {!csrfToken && !isSubmitting && (
             <p
+              role='status'
               style={{
                 marginTop: 10,
-                fontSize: 12,
+                fontSize: 14,
                 textAlign: 'center',
-                color: 'var(--me-ink-3)',
+                color: 'var(--me-ink)',
               }}
             >
-              Loading security settings…
+              {csrfLoading ? (
+                'Loading security settings…'
+              ) : (
+                <>
+                  We couldn't load the security settings for sign-in.{' '}
+                  <button
+                    type='button'
+                    style={{ textDecoration: 'underline', minHeight: 44 }}
+                    onClick={() => void retrySecurity()}
+                  >
+                    Try again
+                  </button>
+                </>
+              )}
             </p>
           )}
         </form>

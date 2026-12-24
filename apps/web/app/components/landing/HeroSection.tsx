@@ -187,7 +187,7 @@ export function HeroSection() {
             <span aria-hidden='true'>·</span>
             <span>
               <b style={{ color: 'var(--me-ink-2)', fontWeight: 600 }}>
-                Escrow-protected
+                Stripe payment
               </b>{' '}
               payments
             </span>

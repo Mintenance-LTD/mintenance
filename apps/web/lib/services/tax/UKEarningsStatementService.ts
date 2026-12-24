@@ -21,12 +21,9 @@
  * directly for works and subcontracts them), revisit this: CIS deduction
  * would hook in at escrow release (release-escrow) on the labour element.
  *
- * ── HMRC digital-platform reporting (scoped, not built here) ──────────────
- * The seller identity HMRC's "Reporting rules for digital platforms" requires
- * (legal name, address, DOB or company reg no., NINO or UTR, VAT number) is
- * now CAPTURED (contractor_tax_profiles + profiles.date_of_birth_encrypted).
- * Producing and submitting the annual report (due 31 January) is a separate
- * piece of work that reads this same data.
+ * A generated statement and the legacy statement_filed marker are internal
+ * records. Neither is an HMRC submission or evidence of receipt. Separate
+ * calendar-year working papers live in platform-reconciliation.ts.
  */
 import { readEarningsPages } from './read-earnings-pages';
 import { serverSupabase } from '@/lib/api/supabaseServer';
@@ -251,7 +248,7 @@ export class UKEarningsStatementService {
   /**
    * Admin view: every contractor with released earnings in the given UK tax
    * year, with per-contractor totals, statement generated/filed state, and
-   * whether their tax details are complete enough for HMRC reporting.
+   * whether a name and tax reference are on file.
    */
   static async listEarners(startYear: number): Promise<
     Array<{
@@ -384,7 +381,7 @@ export class UKEarningsStatementService {
       const name =
         [p?.first_name, p?.last_name].filter(Boolean).join(' ').trim() ||
         'Unknown';
-      // HMRC seller reporting needs a name plus a UTR or NINO on file.
+      // This is a presence check only. It cannot verify a seller or filing.
       const taxDetailsComplete = Boolean(
         t?.tax_name && (t?.utr_encrypted || t?.nino_encrypted)
       );
@@ -408,7 +405,7 @@ export class UKEarningsStatementService {
     });
   }
 
-  /** Mark a generated statement as filed/submitted (admin bookkeeping). */
+  /** Record an internal bookkeeping marker, preserving the legacy field name. */
   static async markFiled(
     contractorId: string,
     startYear: number

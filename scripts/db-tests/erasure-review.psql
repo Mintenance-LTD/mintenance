@@ -1,0 +1,67 @@
+-- Fresh disposable PostgreSQL only. No real accounts or storage API calls.
+\set ON_ERROR_STOP on
+\ir fixtures/safety-tables.psql
+CREATE SCHEMA storage;
+CREATE TABLE storage.objects(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),bucket_id text,name text,owner_id text);
+CREATE TABLE public.building_assessments(id uuid PRIMARY KEY,user_id uuid);
+CREATE TABLE public.contractor_subscriptions(id uuid PRIMARY KEY,contractor_id uuid,stripe_subscription_id text);
+CREATE TABLE public.homeowner_subscriptions(id uuid PRIMARY KEY,homeowner_id uuid,stripe_subscription_id text);
+CREATE TABLE public.support_messages(ticket_id uuid REFERENCES public.support_tickets(id),body text);
+-- Model only the destructive operations relevant to this FK regression.
+CREATE FUNCTION public.delete_user_data(p_user_id uuid) RETURNS void LANGUAGE plpgsql AS $$
+BEGIN
+  DELETE FROM public.messages WHERE p_user_id IN (sender_id,receiver_id);
+  DELETE FROM public.jobs WHERE homeowner_id=p_user_id;
+  DELETE FROM public.profiles WHERE id=p_user_id;
+END $$;
+\ir ../../supabase/migrations/20260915143719_durable_account_deletion_recovery.sql
+\ir ../../supabase/migrations/20261223183918_journal_private_assessment_photos.sql
+BEGIN;
+DO $erasure$
+DECLARE
+  author uuid:=gen_random_uuid(); reporter uuid:=gen_random_uuid(); requester uuid:=gen_random_uuid();
+  owner_id uuid:=gen_random_uuid(); contact uuid:=gen_random_uuid(); eligible uuid:=gen_random_uuid();
+  job uuid:=gen_random_uuid(); review_id uuid:=gen_random_uuid(); ticket uuid; op uuid; subject uuid;
+BEGIN
+  INSERT INTO public.profiles(id) VALUES(author),(reporter),(requester),(owner_id),(contact),(eligible);
+  INSERT INTO public.jobs VALUES(job,owner_id,NULL,requester,'completed');
+  INSERT INTO public.reviews(id,reviewer_id,reviewee_id,rating,comment) VALUES(review_id,author,reporter,3,'Review evidence');
+  ticket:=public.report_safety_content(reporter,'review',review_id,'fake','Check the review origin');
+  INSERT INTO public.support_tickets(user_id,category,status,job_id) VALUES(requester,'general','closed',job);
+  INSERT INTO public.support_messages SELECT id,'Prior support message' FROM public.support_tickets WHERE user_id=requester;
+
+  -- Independently exercise support-only, safety author, reporter and owner
+  -- of another person's linked case before introducing any shared messages.
+  FOREACH subject IN ARRAY ARRAY[requester,author,reporter,owner_id,contact] LOOP
+    IF subject=contact THEN
+      INSERT INTO public.messages(id,sender_id,receiver_id,job_id,content)
+        VALUES(gen_random_uuid(),contact,requester,job,'Shared message');
+    END IF;
+    BEGIN
+      PERFORM public.delete_account_with_recovery(subject);
+      RAISE EXCEPTION 'Expected an erasure hold for %',subject USING ERRCODE='XX000';
+    EXCEPTION WHEN SQLSTATE 'P0001' THEN
+      ASSERT SQLERRM='ACCOUNT_ERASURE_REQUIRES_REVIEW',SQLERRM;
+    END;
+    ASSERT EXISTS (SELECT FROM public.profiles WHERE id=subject);
+    ASSERT NOT EXISTS (SELECT FROM public.account_deletion_operations WHERE user_id=subject);
+  END LOOP;
+  ASSERT EXISTS (SELECT FROM public.safety_reports WHERE ticket_id=ticket AND evidence->>'comment'='Review evidence');
+  ASSERT EXISTS (SELECT FROM public.support_messages WHERE body='Prior support message');
+  ASSERT EXISTS (SELECT FROM public.messages WHERE sender_id=contact);
+  RAISE NOTICE 'passed support-only, author, reporter, related owner and shared-message holds with journal rollback';
+
+  -- Unrelated evidence must not block an otherwise eligible customer.
+  INSERT INTO storage.objects(bucket_id,name,owner_id) VALUES
+    ('assessment-photos','quick-ai/'||eligible||'/1740000000000-1.jpg',eligible::text),
+    ('assessment-photos','assessments/uncertain-object.png',eligible::text);
+  op:=public.delete_account_with_recovery(eligible);
+  ASSERT op IS NOT NULL AND op=public.delete_account_with_recovery(eligible);
+  ASSERT NOT EXISTS (SELECT FROM public.profiles WHERE id=eligible);
+  ASSERT (SELECT count(*) FROM public.account_deletion_cleanup_steps WHERE operation_id=op)=3;
+  ASSERT EXISTS (SELECT FROM public.account_deletion_cleanup_steps WHERE operation_id=op AND kind='assessment_photo' AND status='pending');
+  ASSERT EXISTS (SELECT FROM public.account_deletion_cleanup_steps WHERE operation_id=op AND kind='storage_review' AND status='needs_review');
+  ASSERT EXISTS (SELECT FROM public.account_deletion_cleanup_steps WHERE operation_id=op AND kind='auth_user' AND status='pending');
+  RAISE NOTICE 'passed eligible erasure, idempotent journal, private photo cleanup and ambiguous storage review';
+END $erasure$;
+ROLLBACK;

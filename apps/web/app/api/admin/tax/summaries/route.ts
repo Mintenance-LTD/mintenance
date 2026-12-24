@@ -35,7 +35,7 @@ const summariesQuerySchema = z.object({
  *
  * Admin dashboard: per-contractor UK earnings for a tax year (6 Apr–5 Apr),
  * with earnings-statement generated/filed state and whether the contractor's
- * tax details are complete for HMRC reporting.
+ * name and tax reference are present. The legacy filed flag is internal.
  *
  *   - year (required): UK tax-year START year (e.g. 2025 for 2025-26)
  *   - status (optional): "pending" (statement not generated) | "generated"
@@ -104,7 +104,10 @@ export const GET = withApiHandler(
         resultCount: earners.length,
       });
 
-      return NextResponse.json({ summaries: earners, stats });
+      return NextResponse.json(
+        { summaries: earners, stats, statusScope: 'internal_statement_only' },
+        { headers: { 'Cache-Control': 'private, no-store' } }
+      );
     } catch (err) {
       if (
         err instanceof BadRequestError ||

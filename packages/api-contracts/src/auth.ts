@@ -1,3 +1,4 @@
+import { personName } from './person-name';
 /**
  * Authentication API contracts.
  *
@@ -18,16 +19,25 @@ const strongPasswordSchema = passwordSchema
   .regex(/[A-Z]/, 'Password must contain at least one uppercase letter')
   .regex(/[a-z]/, 'Password must contain at least one lowercase letter')
   .regex(/[0-9]/, 'Password must contain at least one number')
-  .regex(/[^A-Za-z0-9]/, 'Password must contain at least one special character');
+  .regex(
+    /[^A-Za-z0-9]/,
+    'Password must contain at least one special character'
+  );
 
 // ── Phone normalisation (pure logic, no DOM) ──────────────────────
 
-const phoneSchema = z.preprocess((val) => {
-  if (!val || typeof val !== 'string' || val.trim() === '') return undefined;
-  const stripped = val.replace(/[\s\-()]/g, '');
-  if (/^0\d{9,10}$/.test(stripped)) return '+44' + stripped.slice(1);
-  return stripped;
-}, z.string().regex(/^\+?[1-9]\d{9,14}$/, 'Invalid phone number').optional());
+const phoneSchema = z.preprocess(
+  (val) => {
+    if (!val || typeof val !== 'string' || val.trim() === '') return undefined;
+    const stripped = val.replace(/[\s\-()]/g, '');
+    if (/^0\d{9,10}$/.test(stripped)) return '+44' + stripped.slice(1);
+    return stripped;
+  },
+  z
+    .string()
+    .regex(/^\+?[1-9]\d{9,14}$/, 'Invalid phone number')
+    .optional()
+);
 
 // ── Request schemas ────────────────────────────────────────────────
 
@@ -41,16 +51,8 @@ export const registerRequestSchema = z
   .object({
     email: z.string().email('Invalid email format'),
     password: strongPasswordSchema,
-    firstName: z
-      .string()
-      .min(1, 'First name required')
-      .max(100, 'First name too long')
-      .regex(/^[a-zA-Z\s\-']+$/, 'First name contains invalid characters'),
-    lastName: z
-      .string()
-      .min(1, 'Last name required')
-      .max(100, 'Last name too long')
-      .regex(/^[a-zA-Z\s\-']+$/, 'Last name contains invalid characters'),
+    firstName: personName('First'),
+    lastName: personName('Last'),
     role: z.enum(['homeowner', 'contractor']),
     phone: phoneSchema,
   })
@@ -94,7 +96,14 @@ export const registerResponseSchema = z.object({
 // ── GDPR schemas ───────────────────────────────────────────────────
 
 export const gdprRequestSchema = z.object({
-  request_type: z.enum(['access', 'portability', 'rectification', 'erasure', 'restriction', 'objection']),
+  request_type: z.enum([
+    'access',
+    'portability',
+    'rectification',
+    'erasure',
+    'restriction',
+    'objection',
+  ]),
   notes: z.string().optional(),
 });
 

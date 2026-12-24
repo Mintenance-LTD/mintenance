@@ -34,7 +34,10 @@ export interface BidData {
 export interface MessageData {
   jobId: string;
   receiverId: string;
-  message: string;
+  message?: string;
+  messageText?: string;
+  messageType?: 'text' | 'image' | 'file';
+  attachmentUrl?: string;
   senderId: string;
 }
 
@@ -106,6 +109,8 @@ export type OfflineAction = {
   data: unknown;
   timestamp: number;
   retryCount: number;
+  review?: boolean;
+  sourceId?: string;
   maxRetries: number;
   queryKey?: string[];
   version?: number;

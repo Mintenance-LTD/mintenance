@@ -104,7 +104,8 @@ describe('JobService', () => {
           location: '123 Main Street, Anytown, USA',
           budget: 150,
           category: 'Plumbing',
-        })
+        }),
+        expect.objectContaining({ expectedUserId: 'homeowner-1' })
       );
       expect(result.id).toBe('test-job-1');
       expect(result.title).toBe('Kitchen Faucet Repair');

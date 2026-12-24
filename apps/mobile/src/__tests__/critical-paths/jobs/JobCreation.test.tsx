@@ -2,6 +2,11 @@ import { Picker } from '@react-native-picker/picker';
 import React from 'react';
 import { render, fireEvent, waitFor, act } from '../../test-utils';
 import { Alert } from 'react-native';
+import JobPostingScreen from '../../../screens/JobPostingScreen';
+
+jest.mock('expo-crypto', () => ({
+  randomUUID: () => '00000000-0000-4000-8000-000000000067',
+}));
 
 jest.mock('@react-native-async-storage/async-storage', () => ({
   setItem: jest.fn(() => Promise.resolve()),
@@ -97,8 +102,6 @@ jest.mock('expo-image-picker', () => ({
   ),
 }));
 
-const JobPostingScreen = require('../../../screens/JobPostingScreen').default;
-
 // Adds one photo through the real handleAddPhoto path so the
 // photos-required gate is satisfied before submitting.
 async function addOnePhoto(getByTestId: (id: string) => unknown) {
@@ -142,6 +145,8 @@ describe('Job Creation - Critical Path', () => {
     await waitFor(() => {
       expect(mockMutateAsync).toHaveBeenCalledWith(
         expect.objectContaining({
+          submissionId: '00000000-0000-4000-8000-000000000067',
+          photos: ['https://cdn.example.com/photo-0.jpg'],
           title: 'Plumbing Repair',
           description: 'Fix leaky faucet in the upstairs bathroom',
           location: 'Central London',

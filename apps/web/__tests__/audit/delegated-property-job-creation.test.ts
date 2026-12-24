@@ -163,6 +163,34 @@ it.each([
   expect(mocks.rpc).not.toHaveBeenCalled();
 });
 
+it('uses the offline relay id for retries and rejects conflicting ids', async () => {
+  const key = randomUUID();
+  const send = (extra: Record<string, string>) =>
+    POST(
+      new NextRequest('https://example.test/api/jobs', {
+        method: 'POST',
+        headers: { 'Idempotency-Key': key, ...extra },
+        body: JSON.stringify(form),
+      }),
+      context(ownerId)
+    ).catch((error) => handleAPIError(error));
+  mocks.rpc.mockResolvedValueOnce({
+    data: { job: createdJob, created: false },
+    error: null,
+  });
+  const received = await send({});
+  expect(received.status).toBe(201);
+  expect(await received.json()).toMatchObject({
+    version: 1,
+    job: { id: jobId },
+  });
+  expect(mocks.rpc.mock.calls[0][1].p_request_id).toBe(key);
+  expect((await send({ 'x-job-submission-id': randomUUID() })).status).toBe(
+    400
+  );
+  expect(mocks.rpc).toHaveBeenCalledTimes(1);
+});
+
 it('passes the owner and submission ID through for an owner retry', async () => {
   const requestId = randomUUID();
   mocks.rpc.mockResolvedValueOnce({

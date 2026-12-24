@@ -497,7 +497,7 @@ export function getPriorityCTA({
               jobTitle: job.title,
             })
           }
-          secondaryText='Held in escrow until you approve the work'
+          secondaryText='Held pending review and release checks'
         />
       );
     }

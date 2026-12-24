@@ -344,67 +344,8 @@ const nextConfig = {
       config.externals.push({ jsdom: false });
     }
 
-    // Optimize bundle splitting for production
-    // Reduced maxAsyncRequests and maxInitialRequests to reduce chunk loading failures
-    if (!dev && !isServer) {
-      config.optimization = {
-        ...config.optimization,
-        runtimeChunk: 'single',
-        moduleIds: 'deterministic',
-        splitChunks: {
-          chunks: 'all',
-          // Reduced from 30 to 20 to minimize chunk loading errors
-          maxAsyncRequests: 20,
-          maxInitialRequests: 20,
-          // Increased min sizes to create fewer, larger chunks
-          minSize: 20000,
-          maxSize: 244000,
-          cacheGroups: {
-            default: false,
-            vendors: false,
-            // Framework chunk
-            framework: {
-              name: 'framework',
-              chunks: 'all',
-              test: /[\\/]node_modules[\\/](react|react-dom|scheduler|prop-types|use-sync-external-store)[\\/]/,
-              priority: 40,
-              enforce: true,
-            },
-            // Libraries chunk
-            lib: {
-              test(module) {
-                return (
-                  module.size() > 160000 &&
-                  /node_modules[\\/]/.test(module.identifier())
-                );
-              },
-              name(module) {
-                const hash = require('crypto').createHash('sha1');
-                hash.update(module.identifier());
-                return `lib-${hash.digest('hex').substring(0, 8)}`;
-              },
-              priority: 30,
-              minChunks: 1,
-              reuseExistingChunk: true,
-            },
-            // Common chunk for shared modules
-            commons: {
-              name: 'commons',
-              chunks: 'initial',
-              minChunks: 2,
-              priority: 20,
-            },
-            // Shared UI components
-            shared: {
-              name: 'shared',
-              test: /[\\/]packages[\\/](shared|shared-ui|types|auth)[\\/]/,
-              priority: 10,
-              reuseExistingChunk: true,
-            },
-          },
-        },
-      };
-    }
+    // Retain Next's per-entry chunk groups. A single named "commons" group
+    // made public pages download modules shared only by dashboard routes.
 
     // Use memory cache for both development and production
     // to avoid webpack configuration errors

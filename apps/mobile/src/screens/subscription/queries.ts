@@ -1,3 +1,9 @@
+import {
+  subscriptionCheckoutSchema,
+  planChangeSchema,
+  planChangeText,
+  type PlanChange,
+} from '@mintenance/api-contracts';
 import { Alert } from 'react-native';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useStripe } from '@stripe/stripe-react-native';
@@ -28,7 +34,23 @@ interface PaymentSheetBundle {
   customerId: string;
 }
 
+function ask(message: string, action: string): Promise<boolean> {
+  return new Promise((resolve) =>
+    Alert.alert(
+      'Review subscription',
+      message,
+      [
+        { text: 'Cancel', style: 'cancel', onPress: () => resolve(false) },
+        { text: action, onPress: () => resolve(true) },
+      ],
+      { cancelable: true, onDismiss: () => resolve(false) }
+    )
+  );
+}
+
 interface SubscribeResponse {
+  requiresReview?: boolean;
+  review?: unknown;
   subscriptionId: string;
   stripeSubscriptionId?: string | null;
   clientSecret?: string | null;
@@ -58,15 +80,30 @@ export function useSubscribeMutation() {
   const { initPaymentSheet, presentPaymentSheet } = useStripe();
 
   return useMutation({
-    mutationFn: async (planType: string): Promise<SubscribeResponse> => {
-      const res = await mobileApiClient.post<SubscribeResponse>(
-        '/api/subscriptions/create',
-        { planType, billingCycle: 'monthly' }
-      );
-
-      // No payment to confirm — the subscription is already active /
-      // free-tier / on trial. Return as-is.
-      if (!res.requiresPayment) return res;
+    mutationFn: async (
+      planType: string
+    ): Promise<'cancelled' | 'submitted' | 'active'> => {
+      const send = (confirmedChange?: PlanChange) =>
+        mobileApiClient.post<SubscribeResponse>('/api/subscriptions/create', {
+          planType,
+          billingCycle: 'monthly',
+          reviewChanges: true,
+          confirmedChange,
+        });
+      let res = await send();
+      if (res.requiresReview) {
+        const quote = planChangeSchema.parse(res.review);
+        if (!(await ask(planChangeText(quote), 'Confirm charge')))
+          return 'cancelled';
+        res = await send(quote);
+      }
+      if (
+        res.requiresReview ||
+        !res.subscriptionId ||
+        typeof res.requiresPayment !== 'boolean'
+      )
+        throw new Error('Please review your plan again before continuing.');
+      if (!res.requiresPayment) return 'active';
 
       // Server says payment is required but couldn't ship the mobile
       // PaymentSheet bundle (clientSecret only). We can't present the
@@ -79,12 +116,48 @@ export function useSubscribeMutation() {
       }
 
       const { clientSecret, ephemeralKeySecret, customerId } = res.paymentSheet;
+      const result = subscriptionCheckoutSchema.safeParse(
+        await mobileApiClient.get<unknown>(
+          '/api/subscriptions/checkout?ref=' +
+            encodeURIComponent(res.subscriptionId)
+        )
+      );
+      if (!result.success || result.data.clientSecret !== clientSecret)
+        throw new Error('This invoice has changed. Review your plan again.');
+      const { duePence, taxPence, plan, recurringPence, interval, renewsAt } =
+        result.data;
+      const money = (n: number) => '£' + (n / 100).toFixed(2);
+      const renewal = new Date(renewsAt * 1000).toLocaleDateString('en-GB', {
+        timeZone: 'Europe/London',
+      });
+      if (
+        !(await ask(
+          plan +
+            ' plan. Due now ' +
+            money(duePence) +
+            '. Invoice tax ' +
+            money(taxPence) +
+            '. Renews automatically at ' +
+            money(recurringPence) +
+            ' per ' +
+            interval +
+            ' from ' +
+            renewal +
+            '. Cancel renewal before this date in subscription settings. ' +
+            (interval === 'year'
+              ? 'Annual plans include a 30-day money-back guarantee. '
+              : '') +
+            'Contact Support for refunds.',
+          'Continue to payment'
+        ))
+      )
+        return 'cancelled';
       const initResult = await initPaymentSheet({
         merchantDisplayName: 'Mintenance',
         customerId,
         customerEphemeralKeySecret: ephemeralKeySecret,
         paymentIntentClientSecret: clientSecret,
-        allowsDelayedPaymentMethods: true,
+        allowsDelayedPaymentMethods: false,
         returnURL: 'mintenance://subscription-return',
       });
       if (initResult.error) {
@@ -97,11 +170,7 @@ export function useSubscribeMutation() {
       const presentResult = await presentPaymentSheet();
       if (presentResult.error) {
         if (presentResult.error.code === 'Canceled') {
-          // User dismissed the sheet — surface as a soft signal so the
-          // mutation goes through onSuccess instead of onError. The
-          // subscription row exists in `incomplete` state and they can
-          // retry later from the same screen.
-          return res;
+          return 'cancelled';
         }
         logger.warn('Subscription presentPaymentSheet failed', {
           message: presentResult.error.message,
@@ -109,24 +178,21 @@ export function useSubscribeMutation() {
         throw new Error(presentResult.error.message);
       }
 
-      return res;
+      return 'submitted';
     },
-    onSuccess: (data) => {
+    onSuccess: (outcome) => {
       queryClient.invalidateQueries({ queryKey: ['subscription-status'] });
-      if (data.requiresPayment && data.paymentSheet) {
+      if (outcome === 'cancelled') return;
+      if (outcome === 'submitted') {
         Alert.alert(
-          'Subscription started',
-          'Payment completed. Your subscription is being activated.'
-        );
-      } else if (data.requiresPayment) {
-        // We threw earlier in mutationFn when paymentSheet was missing;
-        // this branch should be unreachable but guard for safety.
-        Alert.alert(
-          'Payment Required',
-          'Please complete payment to activate your subscription.'
+          'Payment submitted',
+          'Check your subscription status for confirmation.'
         );
       } else {
-        Alert.alert('Subscribed', 'Your subscription is now active.');
+        Alert.alert(
+          'Subscription updated',
+          'Check your current plan for details.'
+        );
       }
     },
     onError: (err: Error) => {

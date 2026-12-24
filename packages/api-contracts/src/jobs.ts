@@ -253,6 +253,22 @@ export const enableLocationSharingSchema = z.object({
 
 // ── Response schemas ───────────────────────────────────────────────
 
+// A creation receipt has a smaller required surface than a job detail query.
+// Earlier servers omit the version and may return partial rows on retries.
+export const persistedJob = z
+  .object({
+    id: z
+      .string()
+      .min(1)
+      .max(128)
+      .regex(/^(?!temp_)[A-Za-z0-9_-]+$/),
+  })
+  .passthrough();
+export const jobCreationReceipt = z.object({
+  version: z.literal(1).default(1),
+  job: persistedJob,
+});
+
 export const jobResponseSchema = z.object({
   job: z
     .object({

@@ -183,9 +183,6 @@ jest.mock('../../hooks/useMessaging', () => ({
 jest.mock('../../hooks/useEnsurePushTokenRegistered', () => ({
   useEnsurePushTokenRegistered: jest.fn(),
 }));
-jest.mock('../../hooks/useAssignedJobLocationAutoStart', () => ({
-  useAssignedJobLocationAutoStart: jest.fn(),
-}));
 
 describe('AppNavigator', () => {
   it('exports a component', () => {

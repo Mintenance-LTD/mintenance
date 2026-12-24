@@ -18,8 +18,8 @@ jest.mock('expo-video-thumbnails', () => ({
   getThumbnailAsync: (...args: unknown[]) => mockThumb(...args),
 }));
 jest.mock('expo-camera', () => {
-  const React = require('react');
-  const { View } = require('react-native');
+  const React = jest.requireActual('react');
+  const { View } = jest.requireActual('react-native');
   return {
     CameraView: React.forwardRef(
       (props: Record<string, unknown>, ref: unknown) => {
@@ -94,7 +94,7 @@ it('lets the user send only a selected still and releases all other files', asyn
     now.mockReturnValue(3200);
     await act(async () => finish({ uri: 'silent-clip' }));
     expect(onAssess).not.toHaveBeenCalled();
-    const buttons = view.getAllByText('Send this photo to Mint AI');
+    const buttons = view.getAllByText('Preview this photo for analysis');
     expect(buttons).toHaveLength(2);
     fireEvent.press(buttons[1]!);
     expect(onAssess).toHaveBeenCalledWith('test-2000');

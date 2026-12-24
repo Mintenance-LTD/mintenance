@@ -11,7 +11,6 @@ import { useIdentitySetupGate } from '../../hooks/useIdentitySetupGate';
 import { useBackgroundCheckGate } from '../../hooks/useBackgroundCheckGate';
 import { useSelfieCaptureGate } from '../../hooks/useSelfieCaptureGate';
 import { useStripeConnectPromptGate } from '../../hooks/useStripeConnectPromptGate';
-import { useAlwaysLocationSoftAskGate } from '../../hooks/useAlwaysLocationSoftAskGate';
 // Phase 3 (2026-05-22) — two new fullscreen onboarding modals from
 // `.design-bundle/.../redesign-v2/mobile-auth.html` screens 08 + 10.
 // HomeownerSetup captures property type + concern tags; WelcomeFirstJob
@@ -28,7 +27,6 @@ import { IdentitySetupPromptModal } from './IdentitySetupPromptModal';
 import { BackgroundCheckPromptModal } from './BackgroundCheckPromptModal';
 import { SelfieCapturePromptModal } from './SelfieCapturePromptModal';
 import { StripeConnectPromptModal } from './StripeConnectPromptModal';
-import { AlwaysLocationSoftAskModal } from './AlwaysLocationSoftAskModal';
 import { HomeownerSetupModal } from './HomeownerSetupModal';
 import { WelcomeFirstJobModal } from './WelcomeFirstJobModal';
 
@@ -48,7 +46,6 @@ export const OnboardingGateStack: React.FC = () => {
   const selfieCapture = useSelfieCaptureGate();
   const pushSoftAsk = usePushSoftAskGate();
   const stripeConnect = useStripeConnectPromptGate();
-  const alwaysLocation = useAlwaysLocationSoftAskGate();
   const homeownerSetup = useHomeownerSetupGate();
   const welcomeFirstJob = useWelcomeFirstJobGate();
 
@@ -64,7 +61,7 @@ export const OnboardingGateStack: React.FC = () => {
     BackgroundCheck: backgroundCheck.shouldShow,
     SelfieCapture: selfieCapture.shouldShow,
     StripeConnect: ownerPromptsAllowed && stripeConnect.shouldShow,
-    AlwaysLocation: alwaysLocation.shouldShow,
+    AlwaysLocation: false,
     HomeownerSetup: homeownerSetup.shouldShow,
     WelcomeFirstJob: welcomeFirstJob.shouldShow,
   };
@@ -98,7 +95,7 @@ export const OnboardingGateStack: React.FC = () => {
       BackgroundCheck: backgroundCheck.dismiss,
       SelfieCapture: selfieCapture.dismiss,
       StripeConnect: stripeConnect.dismiss,
-      AlwaysLocation: alwaysLocation.dismiss,
+      AlwaysLocation: async () => {},
       HomeownerSetup: homeownerSetup.dismiss,
       WelcomeFirstJob: welcomeFirstJob.dismiss,
     }[selected];
@@ -167,13 +164,6 @@ export const OnboardingGateStack: React.FC = () => {
         visible={selected === 'StripeConnect'}
         onDismiss={stripeConnect.dismiss}
         onAfterNavigate={pauseForSetup}
-      />
-      <AlwaysLocationSoftAskModal
-        visible={selected === 'AlwaysLocation'}
-        permissionStatus={alwaysLocation.permissionStatus}
-        onAllow={alwaysLocation.allowAlways}
-        onDismiss={alwaysLocation.dismiss}
-        onOpenSettings={alwaysLocation.openSystemSettings}
       />
       <HomeownerSetupModal
         visible={selected === 'HomeownerSetup'}

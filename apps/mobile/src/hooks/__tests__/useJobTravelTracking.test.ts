@@ -405,16 +405,24 @@ describe('createTrip ("I\'m on my way") path', () => {
     await act(async () => {
       await result.current.startTracking({ createTrip: true });
     });
-    expect(mockApiPost).toHaveBeenCalledWith('/api/contractor/trips', {
-      jobId: 'job-1',
-    });
+    expect(mockApiPost).toHaveBeenCalledWith(
+      '/api/contractor/trips',
+      {
+        jobId: 'job-1',
+      },
+      { expectedUserId: 'c-1' }
+    );
     expect(mockServiceStartJob).toHaveBeenCalledWith(
       'c-1',
       'job-1',
       null,
       destination,
       expect.any(Function),
-      { skipShareNotify: true }
+      expect.objectContaining({
+        skipShareNotify: true,
+        signal: expect.anything(),
+        onStopped: expect.any(Function),
+      })
     );
   });
 
@@ -545,7 +553,11 @@ describe('meeting path', () => {
     expect(mockMeetingStart).toHaveBeenCalledWith(
       'm-1',
       'c-1',
-      expect.any(Function)
+      expect.any(Function),
+      expect.objectContaining({
+        signal: expect.anything(),
+        onStopped: expect.any(Function),
+      })
     );
     expect(mockMeetingSubscribe).toHaveBeenCalledWith(
       'm-1',
@@ -739,71 +751,38 @@ describe('arrived-state restore on mount', () => {
   });
 });
 
-describe('autoStartIfPermitted', () => {
-  it('auto-starts when foreground permission is already granted', async () => {
+describe('manual foreground lifecycle', () => {
+  it('never starts from a permission grant alone', async () => {
     mockGetForegroundPermissions.mockResolvedValue({ status: 'granted' });
-    renderHook(() =>
-      useJobTravelTracking({
-        jobId: 'job-1',
-        destination,
-        autoStartIfPermitted: true,
-      })
-    );
-    await waitFor(() => {
-      expect(mockServiceStartJob).toHaveBeenCalledTimes(1);
-    });
-  });
-
-  it('does NOT auto-start (never prompts) when permission is not granted', async () => {
-    mockGetForegroundPermissions.mockResolvedValue({ status: 'denied' });
-    renderHook(() =>
-      useJobTravelTracking({
-        jobId: 'job-1',
-        destination,
-        autoStartIfPermitted: true,
-      })
-    );
+    renderHook(() => useJobTravelTracking({ jobId: 'job-1', destination }));
     await act(async () => {
       await Promise.resolve();
     });
     expect(mockServiceStartJob).not.toHaveBeenCalled();
+    expect(mockApiPost).not.toHaveBeenCalled();
+    expect(mockGetForegroundPermissions).not.toHaveBeenCalled();
   });
-
-  it('does NOT auto-start once a prior arrival was restored', async () => {
-    mockGetForegroundPermissions.mockResolvedValue({ status: 'granted' });
-    mockMaybeSingle.mockResolvedValue({ data: { context: 'on_job' } });
-    const { result } = renderHook(() =>
-      useJobTravelTracking({
-        jobId: 'job-1',
-        destination,
-        autoStartIfPermitted: true,
-      })
+  it('stops on blur and does not restart on focus', async () => {
+    const { result, rerender } = renderHook(
+      (visible: boolean) =>
+        useJobTravelTracking({
+          jobId: 'job-1',
+          destination,
+          isVisible: visible,
+        }),
+      { initialProps: true }
     );
-    await waitFor(() => {
-      expect(result.current.hasArrived).toBe(true);
-    });
     await act(async () => {
-      await Promise.resolve();
+      await result.current.startTracking({ createTrip: true });
     });
-    expect(mockServiceStartJob).not.toHaveBeenCalled();
-  });
-
-  it('logs a warning when the auto-start permission check throws', async () => {
-    mockGetForegroundPermissions.mockRejectedValue(new Error('perm boom'));
-    renderHook(() =>
-      useJobTravelTracking({
-        jobId: 'job-1',
-        destination,
-        autoStartIfPermitted: true,
-      })
+    expect(result.current.isTracking).toBe(true);
+    rerender(false);
+    await waitFor(() =>
+      expect(mockRelease).toHaveBeenCalledWith('c-1', 'job-1')
     );
-    await waitFor(() => {
-      expect(mockLoggerWarn).toHaveBeenCalledWith(
-        'useJobTravelTracking: auto-start permission check failed',
-        expect.objectContaining({ error: 'perm boom' })
-      );
-    });
-    expect(mockServiceStartJob).not.toHaveBeenCalled();
+    rerender(true);
+    expect(result.current.isTracking).toBe(false);
+    expect(mockServiceStartJob).toHaveBeenCalledTimes(1);
   });
 });
 

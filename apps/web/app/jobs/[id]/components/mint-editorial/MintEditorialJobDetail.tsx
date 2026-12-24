@@ -214,7 +214,7 @@ export function MintEditorialJobDetail({
       ? [
           {
             Icon: Shield,
-            text: 'Payment held in escrow',
+            text: 'Payment held for release',
           },
         ]
       : []),

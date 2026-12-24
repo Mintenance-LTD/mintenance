@@ -48,8 +48,16 @@ for (const kind of ['subscription', 'invoice']) {
       kind === 'subscription' ? (
         <SubscriptionCheckoutClient
           clientSecret='pi_fixture_secret_test'
-          subscriptionId='sub_fixture'
-          planType='professional'
+          invoiceId='in_fixture'
+          plan='Professional'
+          interval='year'
+          duePence={12000}
+          taxPence={2000}
+          recurringPence={29000}
+          renewsAt={1893456000}
+          adjustment
+          returnUrl='https://example.test/contractor/subscription?success=true'
+          successRedirectPath='/contractor/subscription?success=true'
         />
       ) : (
         <InvoicePaymentClient
@@ -61,6 +69,20 @@ for (const kind of ['subscription', 'invoice']) {
         />
       )
     );
+  if (kind === 'subscription')
+    it('distinguishes the adjustment from the annual renewal', () => {
+      show();
+      expect(screen.getByRole('button')).toHaveTextContent(
+        'Pay £120.00 and subscribe'
+      );
+      expect(screen.getByText(/Renews automatically/)).toHaveTextContent(
+        '£290.00 per year from 1 January 2030'
+      );
+      expect(screen.getByText(/Due now/)).toHaveTextContent(
+        'Tax on this invoice £20.00'
+      );
+      expect(screen.getByText(/30-day/)).toBeVisible();
+    });
   it.each([
     'processing',
     'requires_action',

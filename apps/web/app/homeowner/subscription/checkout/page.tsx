@@ -1,6 +1,7 @@
 import { getCurrentUserFromCookies } from '@/lib/auth';
 import { redirect } from 'next/navigation';
-import { SubscriptionCheckoutClient } from '@/components/checkout/SubscriptionCheckoutClient';
+import { SubscriptionCheckout } from '@/components/checkout/SubscriptionCheckout';
+import { subscriptionReference } from '@mintenance/api-contracts';
 
 export const metadata = {
   title: 'Complete Homeowner Premium | Mintenance',
@@ -10,30 +11,17 @@ export const metadata = {
 export default async function HomeownerSubscriptionCheckoutPage({
   searchParams,
 }: {
-  searchParams: Promise<{
-    clientSecret?: string;
-    subscriptionId?: string;
-    planType?: string;
-  }>;
+  searchParams: Promise<{ ref?: string }>;
 }) {
-  const { clientSecret, subscriptionId, planType } = await searchParams;
   const user = await getCurrentUserFromCookies();
-
-  if (!user || user.role !== 'homeowner') {
-    redirect('/login');
-  }
-
-  if (!clientSecret || !subscriptionId) {
-    redirect('/pricing?type=homeowner');
-  }
-
+  if (!user || user.role !== 'homeowner') redirect('/login');
+  const ref = subscriptionReference.safeParse((await searchParams).ref);
+  if (!ref.success) redirect('/homeowner/subscription');
   return (
-    <SubscriptionCheckoutClient
-      clientSecret={clientSecret}
-      subscriptionId={subscriptionId}
-      planType={planType || 'premium'}
-      returnUrl={`${process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000'}/homeowner/subscription?success=true`}
-      successRedirectPath='/homeowner/subscription?success=true'
+    <SubscriptionCheckout
+      key={ref.data}
+      reference={ref.data}
+      role='homeowner'
     />
   );
 }

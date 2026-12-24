@@ -1,0 +1,100 @@
+-- Disposable local database only. This fixture creates synthetic roles and tables.
+\set ON_ERROR_STOP on
+CREATE ROLE anon;
+CREATE ROLE authenticated;
+CREATE ROLE service_role;
+CREATE ROLE profile_directory_reader NOLOGIN NOINHERIT NOBYPASSRLS;
+CREATE SCHEMA auth;
+CREATE TABLE public.spatial_ref_sys(srid int PRIMARY KEY);
+INSERT INTO public.spatial_ref_sys VALUES(4326);
+GRANT SELECT,INSERT,UPDATE,DELETE,TRUNCATE ON public.spatial_ref_sys TO anon, authenticated,service_role;
+\ir ../../supabase/migrations/20260924075110_restrict_spatial_reference_writes.sql
+CREATE TABLE auth.users(email text,invited_at timestamptz);
+CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $$ SELECT nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $$;
+CREATE FUNCTION auth.role() RETURNS text LANGUAGE sql STABLE AS $$ SELECT current_setting('request.jwt.claim.role',true) $$;
+GRANT USAGE ON SCHEMA auth TO authenticated,service_role,profile_directory_reader;
+CREATE TABLE public.profiles(id uuid PRIMARY KEY, role text,first_name text, email text, totp_secret text, settings jsonb, deleted_at timestamptz);
+ALTER TABLE public.profiles ENABLE ROW LEVEL SECURITY;
+CREATE POLICY profiles_select ON public.profiles FOR SELECT USING (id=(SELECT auth.uid()) OR (SELECT auth.uid())='00000000-0000-4000-8000-000000000005');
+CREATE POLICY profiles_directory_read ON public.profiles FOR SELECT TO profile_directory_reader USING (deleted_at IS NULL);
+GRANT SELECT ON public.profiles TO anon,authenticated;
+GRANT SELECT(id,role,first_name,deleted_at) ON public.profiles TO profile_directory_reader;
+CREATE VIEW public.profile_directory WITH (security_barrier=true) AS SELECT id,role,first_name FROM public.profiles WHERE deleted_at IS NULL;
+GRANT CREATE ON SCHEMA public TO profile_directory_reader;
+ALTER VIEW public.profile_directory OWNER TO profile_directory_reader;
+REVOKE CREATE ON SCHEMA public FROM profile_directory_reader;
+GRANT SELECT ON public.profile_directory TO authenticated,service_role;
+
+\ir ../../supabase/migrations/20261223184031_directory_scope_and_registration_control.sql
+\ir verify-directory-controls.psql
+DO $$
+DECLARE actor text; command text;
+BEGIN
+  FOREACH actor IN ARRAY ARRAY['anon','authenticated','service_role'] LOOP
+    EXECUTE format('SET LOCAL ROLE %I',actor);
+    IF (SELECT count(*) FROM public.spatial_ref_sys)<>1 THEN RAISE EXCEPTION 'reference reads unavailable'; END IF;
+    FOREACH command IN ARRAY ARRAY['INSERT INTO public.spatial_ref_sys VALUES(1)','UPDATE public.spatial_ref_sys SET srid=2','DELETE FROM public.spatial_ref_sys','TRUNCATE public.spatial_ref_sys'] LOOP
+      BEGIN
+        EXECUTE command;
+        RAISE EXCEPTION 'reference write allowed for %',actor;
+      EXCEPTION WHEN insufficient_privilege THEN NULL;
+      END;
+    END LOOP;
+    RESET ROLE;
+  END LOOP;
+END $$;
+
+INSERT INTO public.profiles(id,role,first_name,settings,deleted_at)
+SELECT ('00000000-0000-4000-8000-00000000000'||n)::uuid,kind,kind,
+ CASE WHEN n=4 THEN '{"privacy":{"profileVisible":false}}'::jsonb ELSE '{}'::jsonb END,
+ CASE WHEN n=7 THEN now() END
+FROM unnest(ARRAY['homeowner','tenant','contractor','contractor','admin','staff','contractor']) WITH ORDINALITY AS fixtures(kind,n);
+DO $$
+BEGIN
+  IF has_any_column_privilege('anon','public.profiles','SELECT')
+    OR has_table_privilege('anon','public.profile_directory','SELECT')
+    OR has_column_privilege('authenticated','public.profiles','totp_secret','SELECT')
+    OR has_column_privilege('profile_directory_reader','public.profiles','settings','SELECT')
+    OR has_schema_privilege('authenticated','registration_control','USAGE')
+  THEN RAISE EXCEPTION 'unexpected grant'; END IF;
+END $$;
+SET ROLE authenticated;
+SET request.jwt.claim.role='authenticated';
+DO $$
+DECLARE n integer;
+BEGIN
+  FOREACH n IN ARRAY ARRAY[1,2,3,4,5,6] LOOP
+    PERFORM set_config('request.jwt.claim.sub','00000000-0000-4000-8000-00000000000'||n,false);
+    IF (SELECT count(id) FROM public.profiles) <> (CASE WHEN n=5 THEN 7 ELSE 1 END)
+      OR (SELECT count(*) FROM public.profile_directory) <> (CASE WHEN n=3 THEN 1 ELSE 2 END)
+      OR EXISTS (SELECT FROM public.profile_directory WHERE id<>auth.uid() AND id<>'00000000-0000-4000-8000-000000000003')
+    THEN RAISE EXCEPTION 'directory scope mismatch for %', n; END IF;
+  END LOOP;
+END $$;
+RESET ROLE;
+RESET request.jwt.claim.sub;
+SET ROLE service_role;
+SET request.jwt.claim.role='service_role';
+DO $$ BEGIN
+  IF (SELECT count(*) FROM public.profile_directory)<>3 THEN RAISE EXCEPTION 'service joins'; END IF;
+END $$;
+RESET ROLE;
+
+INSERT INTO registration_control.invitations(email,expires_at,revoked_at) VALUES
+  ('valid@example.test',now()+interval '1 hour',null),
+  ('expired@example.test',now()-interval '1 hour',null),
+  ('revoked@example.test',now()+interval '1 hour',now());
+INSERT INTO auth.users(email) VALUES('Valid@example.test');
+UPDATE auth.users SET email=email;
+DO $$
+DECLARE address text;
+BEGIN
+  FOREACH address IN ARRAY ARRAY['valid','expired','revoked','missing'] LOOP
+    BEGIN
+      INSERT INTO auth.users(email) VALUES(address||'@example.test');
+      RAISE EXCEPTION 'unexpected invitation acceptance %',address;
+    EXCEPTION WHEN insufficient_privilege THEN NULL;
+    END;
+  END LOOP;
+END $$;
+\echo 'PASS: anonymous, owner, unrelated contractor, tenant, hidden profile, staff, admin, service joins, invitation acceptance, replay, expiry and revocation'

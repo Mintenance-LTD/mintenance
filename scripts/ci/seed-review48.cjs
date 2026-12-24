@@ -17,6 +17,20 @@ exports.seedReview48 = async function (db, users, env) {
     })
   );
   env.E2E_REVIEW_PROPERTY_ID = property;
+  const acceptedBid = async (jobId) => {
+    const id = crypto.randomUUID();
+    await check(
+      db.from('bids').insert({
+        id,
+        job_id: jobId,
+        contractor_id: users.contractor,
+        description: 'Synthetic accepted proposal',
+        amount: 2.4,
+        status: 'accepted',
+      })
+    );
+    return id;
+  };
   const start = new Date();
   // Keep review visits off the Monday/Tuesday availability-test slots.
   const daysUntilWednesday = (3 - start.getUTCDay() + 7) % 7 || 7;
@@ -48,6 +62,7 @@ exports.seedReview48 = async function (db, users, env) {
         scheduled_end_date: end.toISOString(),
       })
     );
+    const bidId = await acceptedBid(id);
     await check(
       db.from('contracts').insert({
         job_id: id,
@@ -59,6 +74,7 @@ exports.seedReview48 = async function (db, users, env) {
         start_date: start.toISOString(),
         end_date: end.toISOString(),
         terms: {
+          bid_id: bidId,
           materials_terms: 'No materials required for this synthetic fixture',
           warranty_terms: 'No additional contractual warranty',
         },
@@ -95,6 +111,8 @@ exports.seedReview48 = async function (db, users, env) {
       category: 'plumbing',
       urgency: 'medium',
       location: 'London',
+      budget: 2.4,
     })
   );
+  await acceptedBid(fresh);
 };

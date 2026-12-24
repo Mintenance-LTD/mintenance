@@ -30,7 +30,7 @@ export function TaxIdentifiersSection({
       </h2>
       <p className='text-sm text-gray-600 mb-6'>
         Provide your Unique Taxpayer Reference (UTR) or National Insurance
-        number &mdash; at least one is required for HMRC reporting.
+        number &mdash; enter at least one to save this form.
       </p>
 
       <div className='space-y-5'>

@@ -45,6 +45,7 @@ import { serverSupabase } from '@/lib/api/supabaseServer';
 import { logger } from '@mintenance/shared';
 import { NotificationAgent } from '@/lib/services/agents/NotificationAgent';
 import { sendPushToDevice } from './NotificationPushDispatcher';
+import { directContactAllowed } from '../support/contact-safety';
 import {
   bumpRetryOrFail,
   claimQueuedNotification,
@@ -126,6 +127,24 @@ export class NotificationProcessorService {
         const queuedNotif = raw as QueuedNotificationRow;
         try {
           if (!(await claimQueuedNotification(queuedNotif))) continue;
+          if (
+            !(await directContactAllowed(
+              queuedNotif.notification_type,
+              queuedNotif.metadata,
+              queuedNotif.user_id
+            ))
+          ) {
+            const { error } = await serverSupabase
+              .from('notification_queue')
+              .update({
+                status: 'cancelled',
+                error_message: 'direct_contact_unavailable',
+              })
+              .eq('id', queuedNotif.id)
+              .eq('scheduled_for', queuedNotif.scheduled_for);
+            if (error) throw error;
+            continue;
+          }
           if (
             queuedNotif.metadata?._job_dispatch &&
             !(await shouldDeliverJobInvite(queuedNotif.metadata.jobId))

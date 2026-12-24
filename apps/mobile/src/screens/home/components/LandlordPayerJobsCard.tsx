@@ -33,7 +33,7 @@ interface PayerJob {
 const STATE_LABEL: Record<PayerJob['payerState'], string> = {
   awaiting_contract: 'Contract pending',
   awaiting_funding: 'Awaiting your payment',
-  funded: 'Funded · held in escrow',
+  funded: 'Funded · held for release',
   completed: 'Completed',
 };
 

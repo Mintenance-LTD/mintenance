@@ -28,6 +28,7 @@ import {
   getEscrowCashRequirement,
 } from '@/lib/services/payment/PaymentFundingService';
 import { MAX_JOB_PAYMENT_GBP } from '@mintenance/api-contracts';
+import { fundingAgreement } from '@/lib/services/payment/agreement-funding';
 
 export const POST = withApiHandler(
   {
@@ -196,8 +197,11 @@ export const POST = withApiHandler(
       // carry it in metadata for later reconciliation / dispute analysis.
       const { data: contract, error: contractError } = await serverSupabase
         .from('contracts')
-        .select('id, status, quote_id')
+        .select(
+          'id, status, quote_id, amount, contract_version, cancellation_requested_at, terms'
+        )
         .eq('job_id', jobId)
+        .eq('contractor_id', contractorId)
         .eq('status', 'accepted')
         .single();
 
@@ -213,14 +217,7 @@ export const POST = withApiHandler(
         );
       }
 
-      // P0-2 FIX: Server-authoritative payment amount.
-      //
-      // Previously this route accepted a client-supplied `amount` and only
-      // capped it against the accepted bid — which still let homeowners
-      // UNDERPAY (e.g. submit £1 against a £500 bid). We now require an
-      // accepted bid and use its amount as the single source of truth for
-      // what goes to Stripe + escrow. The client-supplied amount is only
-      // used to detect tampering (logged, warning, but not trusted).
+      // Reconcile the signed total before resuming or starting an intent.
       const { data: acceptedBid, error: acceptedBidError } =
         await serverSupabase
           .from('bids')
@@ -276,6 +273,15 @@ export const POST = withApiHandler(
         throw new BadRequestError('Accepted bid has an invalid amount.');
       }
 
+      if (acceptedBidAmount > MAX_JOB_PAYMENT_GBP)
+        throw new BadRequestError('Bid amount exceeds platform maximum.');
+      const agreement = fundingAgreement(
+        contract,
+        acceptedBid,
+        validation.data
+      );
+      const authoritativeAmount = agreement.grossMinor / 100;
+
       // 2026-05-26 audit-60 P2: removed the legacy `acceptedBid > job.budget`
       // 400 gate. The open-bidding model (see /api/contractor/submit-bid)
       // already dropped the symmetric cap on the contractor side — bids
@@ -301,6 +307,10 @@ export const POST = withApiHandler(
       const BLOCKING_ESCROW_STATUSES = [
         'pending',
         'held',
+        'awaiting_homeowner_approval',
+        'pending_review',
+        'disputed',
+        'released',
         'release_pending',
         'completed',
       ];
@@ -308,7 +318,7 @@ export const POST = withApiHandler(
         await serverSupabase
           .from('escrow_transactions')
           .select(
-            'id, status, payment_intent_id, created_at, payer_id, payee_id, amount'
+            'id, status, payment_intent_id, created_at, payer_id, payee_id, amount, admin_hold_status'
           )
           .eq('job_id', jobId)
           .in('status', BLOCKING_ESCROW_STATUSES);
@@ -331,6 +341,9 @@ export const POST = withApiHandler(
         if (
           blockingEscrowRows.length === 1 &&
           existing.status === 'pending' &&
+          !['admin_hold', 'pending_review'].includes(
+            existing.admin_hold_status
+          ) &&
           existing.payment_intent_id &&
           existing.payer_id === user.id &&
           existing.payee_id === job.contractor_id
@@ -358,13 +371,17 @@ export const POST = withApiHandler(
             pending.amount === cashPence &&
             Number.isSafeInteger(creditPence) &&
             creditPence >= 0 &&
-            cashPence + creditPence === Math.round(acceptedBidAmount * 100) &&
+            cashPence + creditPence === agreement.grossMinor &&
+            pending.metadata.contractId === agreement.contractId &&
+            (pending.metadata.contractVersion ?? '1') ===
+              String(agreement.contractVersion) &&
             pending.metadata.jobId === jobId &&
             pending.metadata.bidId === acceptedBid.id &&
             pending.metadata.payerId === user.id &&
             pending.metadata.contractorId === job.contractor_id
           ) {
             return NextResponse.json({
+              agreement,
               clientSecret: pending.client_secret,
               paymentIntentId: pending.id,
               escrowTransactionId: existing.id,
@@ -391,39 +408,6 @@ export const POST = withApiHandler(
         throw new BadRequestError(message);
       }
 
-      // Absolute hard cap to guard against a data-entry error on the bid.
-      // Shared constant — kept in lock-step with the job-budget + payment
-      // validation ceilings so a bid can never exceed a fundable amount.
-      const ABSOLUTE_MAX_PAYMENT = MAX_JOB_PAYMENT_GBP;
-      if (acceptedBidAmount > ABSOLUTE_MAX_PAYMENT) {
-        logger.error('Accepted bid exceeds absolute platform maximum', {
-          service: 'payments',
-          userId: user.id,
-          jobId,
-          bidAmount: acceptedBidAmount,
-          absoluteMax: ABSOLUTE_MAX_PAYMENT,
-        });
-        throw new BadRequestError('Bid amount exceeds platform maximum.');
-      }
-
-      // If the client supplied a different amount, record it for forensics
-      // but use the server-authoritative amount from the accepted bid.
-      if (Math.round(amount * 100) !== Math.round(acceptedBidAmount * 100)) {
-        logger.warn(
-          'Client-supplied payment amount diverged from accepted bid; using server amount',
-          {
-            service: 'payments',
-            userId: user.id,
-            jobId,
-            clientAmount: amount,
-            bidAmount: acceptedBidAmount,
-          }
-        );
-      }
-
-      // From here on, this is THE amount — do not trust `amount` further.
-      const authoritativeAmount = acceptedBidAmount;
-
       // 2026-05-25 audit-45 P0: idempotency check moved BEFORE the
       // referral credit spend. Previously the order was:
       //   1. spendCredit() — debits user_credits  ← side effect
@@ -448,7 +432,7 @@ export const POST = withApiHandler(
         request,
         'create_payment_intent',
         user.id,
-        `${jobId}:${acceptedBid.id}`
+        `${jobId}:${acceptedBid.id}:${agreement.contractId}:${agreement.contractVersion}:${agreement.grossMinor}`
       );
 
       // Sprint 5.1: checkIdempotency now throws IdempotencyStoreUnavailableError
@@ -487,7 +471,7 @@ export const POST = withApiHandler(
         bidId: acceptedBid.id,
         contractId: contract.id,
         requestKey: idempotencyKey,
-        grossMinor: Math.round(authoritativeAmount * 100),
+        grossMinor: agreement.grossMinor,
       });
       const creditAppliedPence = funding.credit_minor;
       const cashAmount = funding.cash_minor / 100;
@@ -567,6 +551,7 @@ export const POST = withApiHandler(
           contractorId: job.contractor_id,
           bidId: acceptedBid.id,
           contractId: contract.id,
+          contractVersion: String(agreement.contractVersion),
           // The contractor_quotes row that produced the bid. Stays
           // null on legacy bids without a quote; lets reconciliation
           // tie a refunded escrow back to the original itemised
@@ -640,6 +625,15 @@ export const POST = withApiHandler(
         funding.id,
         paymentIntent.id
       );
+      if (
+        ['admin_hold', 'pending_review'].includes(
+          escrowTransaction.admin_hold_status
+        )
+      ) {
+        throw new BadRequestError(
+          'Payment is paused for agreement review. Please contact support.'
+        );
+      }
 
       logger.info('Payment intent created successfully', {
         service: 'payments',
@@ -653,6 +647,7 @@ export const POST = withApiHandler(
       // Payment notification moved to confirm-intent (only notify after payment actually succeeds)
 
       const responseData = {
+        agreement,
         clientSecret: paymentIntent.client_secret,
         paymentIntentId: paymentIntent.id,
         escrowTransactionId: escrowTransaction.id,

@@ -29,7 +29,7 @@ const workflow = yaml.load(
 );
 // Read actual workflow mappings with synthetic secrets, never local credentials.
 const secrets = {
-  EXPO_PUBLIC_SUPABASE_URL: 'https://production.example.test',
+  EXPO_PUBLIC_SUPABASE_URL: 'https://ukrjudtlvapiajkjbcrd.supabase.co',
   EXPO_PUBLIC_SUPABASE_ANON_KEY: 'synthetic-production-client-key',
   EXPO_PUBLIC_STRIPE_PUBLISHABLE_KEY: 'pk_live_synthetic',
   EXPO_PUBLIC_SUPABASE_URL_STAGING: 'https://staging-db.example.test',
@@ -207,7 +207,8 @@ test('ordinary production config retains its runtime, version and update behavio
     'production',
     workflowEnvironment('production')
   );
-  assert.equal(config.android.versionCode, 40);
+  assert.equal(config.android.versionCode, 67);
+  assert.deepEqual(Object.entries(require('../apps/mobile/eas.json').build).filter(([,entry])=>entry.distribution==='store').map(([name])=>name),['production']);
   assert.equal(config.name, 'Mintenance');
   assert.equal(config.runtimeVersion, '1.2.4-sqlcipher1');
   assert.notEqual(config.updates.enabled, false);
@@ -246,11 +247,13 @@ test('internal Android worker requires a matching Firebase messaging app', (t) =
   };
   const fixture = (package_name) => JSON.stringify({
     project_info: { project_number: '1234' },
-    client: [{ client_info: { mobilesdk_app_id: 'fixture', android_client_info: { package_name } } }],
+    client: [{ client_info: { mobilesdk_app_id: '1:1234:android:fixture', android_client_info: { package_name } } }],
   });
   fs.writeFileSync(file, fixture('com.example.unrelated'));
   assert.throws(() => validateExpoConfig('internal', env), /Expo config evaluation failed/);
   fs.writeFileSync(file, fixture('com.mintenance.app'));
+  assert.throws(()=>validateExpoConfig('production',{...env,MINTENANCE_FCM_SENDER_ID:'other'}),/Expo config evaluation failed/);
+  assert.equal(validateExpoConfig('production',env).android.googleServicesFile,file);
   const config = validateExpoConfig('internal', env);
   assert.equal(config.android.googleServicesFile, file);
   assert.ok(config.plugins.some((p) => p[0] === 'expo-notifications'));
@@ -258,7 +261,7 @@ test('internal Android worker requires a matching Firebase messaging app', (t) =
 
 test('internal APK rejects an unreviewed backend', () => {
   assert.throws(
-    () => validateExpoConfig('internal', workflowEnvironment('production')),
+    () => validateExpoConfig('internal', {...workflowEnvironment('production'), EXPO_PUBLIC_SUPABASE_URL:'https://other.example.test'}),
     /Expo config evaluation failed/
   );
 });
@@ -290,7 +293,7 @@ test('native build workflow defaults to a manually requested internal APK', () =
 test('beta APK rejects a different Supabase project before a build is submitted', () => {
   assert.throws(
     () =>
-      validateExpoConfig('beta-login-test', workflowEnvironment('production')),
+      validateExpoConfig('beta-login-test', {...workflowEnvironment('production'), EXPO_PUBLIC_SUPABASE_URL:'https://other.example.test'}),
     /Expo config evaluation failed/
   );
 });

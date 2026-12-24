@@ -41,7 +41,7 @@ export type SubmitStatus = 'idle' | 'success' | 'error';
 export function useLoginSubmit() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { csrfToken, loading: csrfLoading } = useCSRF();
+  const { csrfToken, loading: csrfLoading, refresh: retrySecurity } = useCSRF();
   const [submitStatus, setSubmitStatus] = React.useState<SubmitStatus>('idle');
   const [errorMessage, setErrorMessage] = React.useState('');
 
@@ -168,6 +168,7 @@ export function useLoginSubmit() {
   return {
     csrfToken,
     csrfLoading,
+    retrySecurity,
     submitStatus,
     errorMessage,
     onSubmit,

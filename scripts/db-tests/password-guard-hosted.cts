@@ -48,7 +48,16 @@ async function run() {
   try {
     phase = 'registration';
     const ticket = await preparePasswordWrite(initial, { email });
+    const approval = await admin.rpc('issue_registration_admission', {
+      p_email: email,
+      p_purpose: 'fixture',
+    });
+    requireCheck(
+      !approval.error && approval.data,
+      'synthetic account reservation'
+    );
     const created = await admin.auth.admin.createUser({
+      id: approval.data,
       email,
       password: ticket,
       email_confirm: true,
@@ -58,7 +67,11 @@ async function run() {
         last_name: 'Fixture',
       },
     });
-    if (created.data.user?.email === email) id = created.data.user.id;
+    if (
+      created.data.user?.email === email &&
+      created.data.user.id === approval.data
+    )
+      id = created.data.user.id;
     requireCheck(!created.error && id, 'confirmed synthetic account');
     phase = 'login';
     const login = await client.auth.signInWithPassword({

@@ -13,11 +13,11 @@ echo "Platform: $PLATFORM"
 
 # Validate profile
 case $PROFILE in
-    development|staging|preview|production|production-store)
+    development|staging|preview|production)
         echo "✅ Valid build profile: $PROFILE"
         ;;
     *)
-        echo "❌ Invalid profile. Use: development, staging, preview, production, or production-store"
+        echo "❌ Invalid profile. Use: development, staging, preview, or production"
         exit 1
         ;;
 esac
@@ -41,7 +41,7 @@ fi
 
 # Set environment based on profile
 case $PROFILE in
-    production|production-store)
+    production)
         ENV_FILE=".env.production"
         ;;
     staging)

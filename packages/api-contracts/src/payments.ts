@@ -19,8 +19,7 @@ import { z } from 'zod';
  * the ABSOLUTE_MAX_PAYMENT data-entry backstop the escrow-funding routes
  * already enforce on the server-authoritative bid amount.
  *
- * DB note: no upper-bound CHECK constraint exists on any amount column
- * (verified 2026-08-05); the ceiling is enforced entirely in this layer.
+ * The agreement and funding routines enforce the same limit in pence.
  */
 export const MAX_JOB_PAYMENT_GBP = 100_000;
 
@@ -29,7 +28,55 @@ export const MAX_JOB_PAYMENT_GBP_LABEL = `£${MAX_JOB_PAYMENT_GBP.toLocaleString
 
 // ── Request schemas ────────────────────────────────────────────────
 
+/** Server quote. Older clients can omit the reference, never the GBP amount. */
+export const jobFundingAgreementSchema = z
+  .object({
+    schemaVersion: z.literal(1),
+    contractId: z.string().min(1),
+    contractVersion: z.number().int().positive(),
+    bidId: z.string().min(1),
+    grossMinor: z
+      .number()
+      .int()
+      .positive()
+      .max(MAX_JOB_PAYMENT_GBP * 100),
+    currency: z.literal('gbp'),
+  })
+  .strict();
+export type JobFundingAgreement = z.infer<typeof jobFundingAgreementSchema>;
+
+/** The received intent must bind to the agreement the payer saw. */
+export function matchesJobFundingAgreement(
+  expected: JobFundingAgreement,
+  response: unknown
+): boolean {
+  const result = z
+    .object({
+      agreement: jobFundingAgreementSchema,
+      currency: z.literal('gbp'),
+      amount: z.number().positive(),
+      grossAmount: z.number().positive(),
+      creditApplied: z.number().nonnegative(),
+    })
+    .safeParse(response);
+  if (!result.success) return false;
+  const { agreement, amount, grossAmount, creditApplied } = result.data;
+  const cash = Math.round(amount * 100);
+  const credit = Math.round(creditApplied * 100);
+  return (
+    expected.contractId === agreement.contractId &&
+    expected.contractVersion === agreement.contractVersion &&
+    expected.bidId === agreement.bidId &&
+    expected.grossMinor === agreement.grossMinor &&
+    amount === cash / 100 &&
+    creditApplied === credit / 100 &&
+    grossAmount === expected.grossMinor / 100 &&
+    cash + credit === expected.grossMinor
+  );
+}
+
 export const paymentIntentRequestSchema = z.object({
+  agreement: jobFundingAgreementSchema.optional(),
   amount: z
     .number()
     .positive('Amount must be positive')

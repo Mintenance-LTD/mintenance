@@ -1,3 +1,4 @@
+import { Image } from 'react-native';
 import {
   isObservationResult,
   type ObservationResult,
@@ -15,6 +16,7 @@ export interface AnalysisResult {
   recommendedActions: string[];
   category: string;
   warnings?: string[];
+  urgent?: boolean;
   /** 0-100 percentage (not 0-1). */
   confidence?: number;
   /** RICS condition rating: 1 routine, 2 repair needed, 3 serious/urgent. */
@@ -29,11 +31,15 @@ export interface AnalysisResult {
 interface BuildingAssessmentResponse {
   assessmentId?: string;
   outcome?: string;
+  decisionResult?: { decision?: string };
+  diagnosisStatus?: string;
+  urgency?: { urgency?: string };
+  captureWarnings?: { reason?: string }[];
   evidenceSufficient?: boolean;
   safetyHazards?: {
     hasCriticalHazards?: boolean;
     criticalFlags?: string[];
-    hazards?: { description: string }[];
+    hazards?: { description: string; severity?: string; urgency?: string }[];
   };
   damageAssessment?: {
     damageType?: string;
@@ -65,7 +71,21 @@ export function toAnalysisResult(
   const generic = /^(general[ _-]damage|unknown|unclassified)$/i.test(
     damageType
   );
-  const unsure = mintResp.needsOnsiteInspection === true || generic;
+  const urgent =
+    mintResp.safetyHazards?.hasCriticalHazards === true ||
+    damage?.severity === 'dangerous' ||
+    ['urgent', 'immediate'].includes(mintResp.urgency?.urgency ?? '') ||
+    mintResp.safetyHazards?.hazards?.some(
+      (h) =>
+        ['high', 'critical'].includes(h.severity ?? '') ||
+        ['urgent', 'immediate'].includes(h.urgency ?? '')
+    ) === true;
+  const review =
+    urgent ||
+    mintResp.decisionResult?.decision === 'escalate' ||
+    mintResp.diagnosisStatus === 'not_established' ||
+    !!mintResp.captureWarnings?.length;
+  const unsure = mintResp.needsOnsiteInspection === true || generic || review;
   const confidence = damage?.confidence;
   const price = mintResp.contractorAdvice?.estimatedCost;
   const priced =
@@ -110,13 +130,14 @@ export function toAnalysisResult(
     );
   return {
     warnings,
-    damageType: damageType.replace(/_/g, ' '),
+    urgent,
+    damageType: review ? 'Needs inspection' : damageType.replace(/_/g, ' '),
     assessmentId: mintResp.assessmentId,
     severity: unsure ? undefined : damage?.severity,
     estimatedCostMin: priced ? price.min : undefined,
     estimatedCostMax: priced ? price.max : undefined,
     recommendedActions: unsure ? [] : recommendedActions,
-    category: damageType,
+    category: review ? 'general_damage' : damageType,
     confidence:
       !unsure &&
       typeof confidence === 'number' &&
@@ -126,12 +147,13 @@ export function toAnalysisResult(
         : undefined,
     ricsConditionRating: unsure ? undefined : mintResp.ricsConditionRating,
     probableCause: unsure ? undefined : mintResp.probableCause,
-    needsOnsiteInspection: generic || mintResp.needsOnsiteInspection,
-    onsiteInspectionReason:
-      mintResp.onsiteInspectionReason ||
-      (generic
-        ? 'This photo did not identify a specific issue. Ask a contractor to inspect the area before deciding on repairs.'
-        : undefined),
+    needsOnsiteInspection: unsure,
+    onsiteInspectionReason: review
+      ? 'Arrange a qualified inspection. The photo does not establish the cause, severity or repair cost.'
+      : mintResp.onsiteInspectionReason ||
+        (generic
+          ? 'This photo did not identify a specific issue. Ask a contractor to inspect the area before deciding on repairs.'
+          : undefined),
   };
 }
 
@@ -161,14 +183,25 @@ export function photoCheckError(error: unknown) {
 }
 const UPLOAD_TIMEOUT_MS = 60_000;
 
-const EXT_CONTENT_TYPES: Record<string, string> = {
-  jpg: 'image/jpeg',
-  jpeg: 'image/jpeg',
-  png: 'image/png',
-  webp: 'image/webp',
-  heic: 'image/heic',
-  heif: 'image/heif',
-};
+// Re-encode locally instead of forwarding the original with camera metadata.
+// Keep aspect ratio, avoid upscaling and remove only the new cache files.
+async function preparePhoto(uri: string) {
+  const { manipulateAsync, SaveFormat } =
+    await import('expo-image-manipulator');
+  const { width, height } = await Image.getSize(uri);
+  if (!width || !height) throw new Error('Unreadable photo');
+  const resize =
+    width > height
+      ? { width: Math.min(width, 1600) }
+      : { height: Math.min(height, 1600) };
+  const output = await manipulateAsync(uri, [{ resize }], {
+    format: SaveFormat.JPEG,
+    compress: 0.8,
+  });
+  if (!output?.uri || output.uri === uri)
+    throw new Error('Photo could not be prepared');
+  return output.uri;
+}
 
 export async function analyzeWithMintAI(uri: string) {
   return assessJobPhotos([uri]);
@@ -179,21 +212,28 @@ export async function assessJobPhotos(
   description?: string
 ): Promise<AnalysisResult | ObservationResult> {
   if (!uris.length) throw new Error('Choose a photo first.');
+  const { removeTemporary } =
+    await import('../../services/walkthrough/sampleSurface');
   const form = new FormData();
-  uris.forEach((uri, index) => {
-    const raw =
-      (uri.split(/[?#]/)[0] ?? '').split('.').pop()?.toLowerCase() ?? '';
-    const ext = Object.hasOwn(EXT_CONTENT_TYPES, raw) ? raw : 'jpg';
-    form.append('photos', {
-      uri,
-      name: `repair-${index}.${ext}`,
-      type: EXT_CONTENT_TYPES[ext],
-    } as unknown as Blob);
-  });
-  const uploaded = await mobileApiClient.postFormData<{
-    urls: string[];
-    skipped?: number[];
-  }>('/api/assessments/photo-upload', form, UPLOAD_TIMEOUT_MS);
+  const prepared: string[] = [];
+  let uploaded: { urls: string[]; skipped?: number[] } | null | undefined;
+  try {
+    for (const [index, uri] of uris.entries()) {
+      const cleaned = await preparePhoto(uri);
+      prepared.push(cleaned);
+      form.append('photos', {
+        uri: cleaned,
+        name: `repair-${index}.jpg`,
+        type: 'image/jpeg',
+      } as unknown as Blob);
+    }
+    uploaded = await mobileApiClient.postFormData<{
+      urls: string[];
+      skipped?: number[];
+    }>('/api/assessments/photo-upload', form, UPLOAD_TIMEOUT_MS);
+  } finally {
+    for (const uri of prepared) removeTemporary(uri);
+  }
   if (
     uploaded?.urls?.length !== uris.length ||
     uploaded.skipped?.length ||

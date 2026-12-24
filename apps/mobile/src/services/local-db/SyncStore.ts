@@ -160,6 +160,7 @@ export async function clearAllData(
     'bids',
     'sync_metadata',
     'offline_actions',
+    'mobile_outbox',
   ]) {
     await db.runAsync(`DELETE FROM ${table}`);
   }

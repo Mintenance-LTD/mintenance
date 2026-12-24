@@ -42,7 +42,14 @@ async function main() {
     const role = account === 'contractor-no-location' ? 'contractor' : account;
     const email = 'test-' + account + '@example.com';
     const password = 'Test' + role[0].toUpperCase() + role.slice(1) + '123!';
+    const approval = await db.rpc('issue_registration_admission', {
+      p_email: email,
+      p_purpose: 'fixture',
+    });
+    if (approval.error || !approval.data)
+      throw new Error('Synthetic account reservation failed');
     const { data, error } = await db.auth.admin.createUser({
+      id: approval.data,
       email,
       password,
       email_confirm: true,
@@ -54,6 +61,8 @@ async function main() {
     });
     if (error)
       throw new Error('Synthetic account creation failed: ' + error.message);
+    if (data.user?.id !== approval.data || data.user.email !== email)
+      throw new Error('Unexpected synthetic account');
     userIds[account] = data.user.id;
     const { error: profileError } = await db
       .from('profiles')

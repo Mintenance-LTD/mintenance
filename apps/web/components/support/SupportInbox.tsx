@@ -2,6 +2,7 @@
 import { Plus, Inbox, ShieldCheck, Send, MessagesSquare } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { useCSRF } from '@/lib/hooks/useCSRF';
+import { SafetyDecisions } from './ContentSafety';
 type Ticket = {
   id: string;
   subject: string;
@@ -167,6 +168,7 @@ export function SupportInbox({ signedIn }: { signedIn: boolean }) {
     >
       {signedIn && (
         <aside className='rounded-2xl border border-emerald-950/15 bg-white p-4'>
+          <SafetyDecisions />
           <div className='flex items-center gap-2 mb-4 font-semibold'>
             <Inbox size={18} className='text-emerald-800' />
             Your requests

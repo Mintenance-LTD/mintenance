@@ -59,14 +59,7 @@ jobs:
       run: node --test scripts/__tests__/workflow-shell-security.test.cjs scripts/__tests__/mobile-build-workflow.test.cjs
 
     - name: Run security audit
-      # 2026-07-28: switched from bare `npm audit --audit-level high` to the
-      # same audit-ci gate ci-cd.yml uses (audit-ci.jsonc: prod deps only,
-      # annotated allowlist). After the 2026-07-27/28 dependency remediation
-      # the remaining highs are all expo-57-blocked or dev-toolchain — the
-      # bare audit could never go green on them and had made this workflow
-      # permanently red, while audit-ci still blocks any NEW high/critical
-      # advisory. Allowlisted items are tracked in audit-ci.jsonc with their
-      # fix paths.
+      # Use the same production threshold and empty allowlist as the main CI job.
       run: npm run audit:security
 
     - name: Run Snyk security scan

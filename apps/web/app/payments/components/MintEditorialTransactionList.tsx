@@ -66,7 +66,7 @@ function statusBadge(status: string) {
     case 'pending':
       return { label: 'Pending', className: 'badge badge-warn' };
     case 'held':
-      return { label: 'Held in escrow', className: `badge ${styles.held}` };
+      return { label: 'Held for release', className: `badge ${styles.held}` };
     case 'refunded':
       return { label: 'Refunded', className: 'badge badge-mute' };
     case 'disputed':

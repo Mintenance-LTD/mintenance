@@ -7,7 +7,7 @@ it.each(['refunded', 'cancelled', 'failed', 'unknown'])(
   'never presents %s as held or working',
   (status) => {
     expect(getEscrowPresentation({ status }).stage).toBeNull();
-    expect(getEscrowPresentation({ status }).group).not.toBe('Held in escrow');
+    expect(getEscrowPresentation({ status }).group).not.toBe('Held for release');
   }
 );
 it('does not let an old blocked reason override a terminal refund or release', () => {
@@ -35,7 +35,7 @@ it('separates pending, held, release checks and history without dropping or dupl
   const sections = groupEscrowRecords(records);
   expect(sections.map((s) => [s.title, s.data.length])).toEqual([
     ['Needs attention', 1],
-    ['Held in escrow', 2],
+    ['Held for release', 2],
     ['Pending payment', 1],
     ['Released', 2],
     ['Refunded or cancelled', 1],

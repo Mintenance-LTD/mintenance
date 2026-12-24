@@ -5,11 +5,14 @@ import { z } from 'zod';
 import {
   MAX_JOB_PAYMENT_GBP,
   MAX_JOB_PAYMENT_GBP_LABEL,
+  jobFundingAgreementSchema,
+  planChangeSchema,
 } from '@mintenance/api-contracts';
 
 // Payment Schemas
 export const paymentIntentSchema = z
   .object({
+    agreement: jobFundingAgreementSchema.optional(),
     amount: z
       .number()
       .positive('Amount must be positive')
@@ -95,6 +98,8 @@ export const refundRequestSchema = z
 // Subscription Schemas
 export const createSubscriptionSchema = z
   .object({
+    reviewChanges: z.boolean().optional(),
+    confirmedChange: planChangeSchema.optional(),
     planType: z.enum([
       'free',
       'basic',

@@ -102,7 +102,6 @@ export function PropertyHero({ story }: { story?: Story }) {
         fill
         sizes='100vw'
         preload
-        unoptimized
         className={s.scene}
       />
       <div className={s.wrap}>

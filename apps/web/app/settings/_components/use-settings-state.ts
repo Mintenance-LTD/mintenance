@@ -99,11 +99,13 @@ export function useSettingsState() {
     confirmPassword: '',
   });
 
+  const [original, setOriginal] = useState(profileData);
+  const [paymentError, setPaymentError] = useState(false);
   // Load user data into form
   useEffect(() => {
     if (user) {
       const userLoc = user as typeof user & UserWithLocation;
-      setProfileData({
+      const loaded = {
         first_name: user.first_name || '',
         last_name: user.last_name || '',
         email: user.email || '',
@@ -113,17 +115,32 @@ export function useSettingsState() {
         address: userLoc.address || '',
         city: userLoc.city || '',
         postcode: userLoc.postcode || '',
-      });
+      };
+      setOriginal(loaded);
+      setProfileData(loaded);
     }
   }, [user]);
 
   // Fetch payment methods when user is available
   useEffect(() => {
+    setPaymentMethods([]);
+    setPaymentError(false);
     if (!user) return;
+    let active = true;
     setLoadingPayments(true);
     fetchPaymentMethods()
-      .then(setPaymentMethods)
-      .finally(() => setLoadingPayments(false));
+      .then((cards) => {
+        if (active) setPaymentMethods(cards);
+      })
+      .catch(() => {
+        if (active) setPaymentError(true);
+      })
+      .finally(() => {
+        if (active) setLoadingPayments(false);
+      });
+    return () => {
+      active = false;
+    };
   }, [user]);
 
   // Redirect to login if not authenticated
@@ -152,27 +169,13 @@ export function useSettingsState() {
     }
   };
 
-  const handleResetProfile = (): void => {
-    if (user) {
-      const userLoc = user as typeof user & UserWithLocation;
-      setProfileData({
-        first_name: user.first_name || '',
-        last_name: user.last_name || '',
-        email: user.email || '',
-        phone: user.phone || '',
-        bio: user.bio || '',
-        profile_image_url: user.profile_image_url || '',
-        address: userLoc.address || '',
-        city: userLoc.city || '',
-        postcode: userLoc.postcode || '',
-      });
-    }
-  };
+  const handleResetProfile = (): void => setProfileData(original);
 
   const handleSaveProfile = async (): Promise<void> => {
     setIsSaving(true);
     try {
-      await saveProfile(profileData, csrfToken, refresh);
+      if (await saveProfile(profileData, csrfToken, refresh, original))
+        setOriginal(profileData);
     } finally {
       setIsSaving(false);
     }
@@ -301,6 +304,7 @@ export function useSettingsState() {
     twoFactorEnabled,
     setTwoFactorEnabled,
     paymentMethods,
+    paymentError,
     loadingPayments,
     csrfToken,
     handleSaveProfile,

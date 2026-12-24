@@ -21,12 +21,13 @@
  * Requires: NEXT_PUBLIC_SUPABASE_URL (or EXPO_PUBLIC_SUPABASE_URL) and
  *           SUPABASE_SERVICE_ROLE_KEY.
  *
- * Run against a TEST/staging project — it creates users and turns nothing off.
+ * Run only against a disposable local Supabase instance.
  *   npx tsx scripts/seed-e2e-users.ts     (or: npm run seed:e2e-users)
  */
 import { createClient, type User } from '@supabase/supabase-js';
 import * as dotenv from 'dotenv';
 import * as path from 'path';
+import { localTestUrl } from '../test/integration/local-test-url';
 
 dotenv.config({ path: path.join(__dirname, '..', '.env') });
 dotenv.config({ path: path.join(__dirname, '..', '.env.local') });
@@ -69,7 +70,10 @@ const USERS: SeedUser[] = [
   },
 ];
 
-const supabase = createClient(SUPABASE_URL, SERVICE_ROLE_KEY, {
+if (USERS.some((user) => user.email !== `test-${user.role}@example.com`)) {
+  throw new Error('Only reserved synthetic test addresses are allowed.');
+}
+const supabase = createClient(localTestUrl(SUPABASE_URL), SERVICE_ROLE_KEY, {
   auth: { autoRefreshToken: false, persistSession: false },
 });
 
@@ -102,13 +106,25 @@ async function ensureUser(user: SeedUser): Promise<string> {
   let userId: string;
 
   if (!existing) {
+    const approval = await supabase.rpc('issue_registration_admission', {
+      p_email: user.email,
+      p_purpose: 'fixture',
+    });
+    if (approval.error || !approval.data)
+      throw new Error('Synthetic account reservation failed');
     const { data, error } = await supabase.auth.admin.createUser({
+      id: approval.data,
       email: user.email,
       password: user.password,
       email_confirm: true,
       user_metadata: metadata,
     });
-    if (error || !data.user) {
+    if (
+      error ||
+      !data.user ||
+      data.user.id !== approval.data ||
+      data.user.email !== user.email
+    ) {
       throw new Error(`createUser(${user.email}) failed: ${error?.message}`);
     }
     userId = data.user.id;

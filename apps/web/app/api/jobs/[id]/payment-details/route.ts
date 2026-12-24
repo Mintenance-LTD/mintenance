@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { withApiHandler } from '@/lib/api/with-api-handler';
 import { serverSupabase } from '@/lib/api/supabaseServer';
 import { FeeCalculationService } from '@/lib/services/payment/FeeCalculationService';
+import { fundingAgreement } from '@/lib/services/payment/agreement-funding';
 import { logger } from '@mintenance/shared';
 import {
   APIError,
@@ -53,7 +54,7 @@ export const GET = withApiHandler(
     const bidResult = job.contractor_id
       ? await serverSupabase
           .from('bids')
-          .select('amount')
+          .select('id, amount')
           .eq('job_id', jobId)
           .eq('contractor_id', job.contractor_id)
           .eq('status', 'accepted')
@@ -95,16 +96,42 @@ export const GET = withApiHandler(
       });
     }
 
+    const { data: contract, error: contractError } = await serverSupabase
+      .from('contracts')
+      .select(
+        'id, status, amount, contract_version, cancellation_requested_at, terms'
+      )
+      .eq('job_id', jobId)
+      .eq('contractor_id', job.contractor_id)
+      .eq('status', 'accepted')
+      .maybeSingle();
+    if (contractError)
+      throw new APIError(
+        'PAYMENT_QUOTE_UNAVAILABLE',
+        'Could not verify the signed agreement. Please retry.',
+        503
+      );
+    if (!contract || !acceptedBid)
+      throw new APIError(
+        'AGREEMENT_REQUIRED',
+        'Sign the current agreement before paying.',
+        409
+      );
+    const agreement = fundingAgreement(contract, acceptedBid);
     const contractorTier = await FeeCalculationService.resolveContractorTier(
       job.contractor_id!
     );
-    const feeBreakdown = FeeCalculationService.calculateFees(paymentAmount, {
-      paymentType: 'final',
-      contractorTier,
-    });
+    const feeBreakdown = FeeCalculationService.calculateFees(
+      agreement.grossMinor / 100,
+      {
+        paymentType: 'final',
+        contractorTier,
+      }
+    );
 
     return NextResponse.json({
       success: true,
+      agreement,
       job: {
         id: job.id,
         title: job.title,

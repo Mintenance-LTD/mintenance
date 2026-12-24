@@ -18,7 +18,9 @@ import {
   INSPECTION_KINDS,
   ROOM_PHOTO_TYPES,
   isInspectionDate,
-  isOutsideTenancy,
+  reviewInspectionDraft,
+  hasReversedTenancyDates,
+  MAX_INSPECTION_PHOTOS,
   inspectionReportPath,
   uploadedPhotoLabel,
   uploadedBeforeTenancy,
@@ -149,10 +151,7 @@ function TenancyWorkspace({
   const [recordedCheckouts, setRecordedCheckouts] = useState<Set<string>>(
     () => new Set()
   );
-  const invalidEnd =
-    isInspectionDate(draft.starts_on) &&
-    isInspectionDate(draft.ends_on) &&
-    draft.ends_on < draft.starts_on;
+  const invalidEnd = hasReversedTenancyDates(draft.starts_on, draft.ends_on);
   const [saveMessage, setSaveMessage] = useState('');
   const folders = useRecords<InspectionPage<TenancyFolder>>(
     '/api/properties/' +
@@ -997,13 +996,6 @@ function ReportForm({
   );
   const [confirmedNoEvidence, setConfirmedNoEvidence] = useState(false);
   useEffect(() => setConfirmedNoEvidence(false), [kind, inspectedOn]);
-  const needsEvidenceReview =
-    kind !== 'routine' && !notes.trim() && !selected.length && !noIssues;
-  const outcome = noIssues
-    ? 'no_issues_found'
-    : needsEvidenceReview && confirmedNoEvidence
-      ? 'evidence_free'
-      : null;
   const [serverDateWarning, setServerDateWarning] = useState(false);
   const [sessionEnded, setSessionEnded] = useState(false);
   const requiresSignIn = sessionEnded || photos.authRequired;
@@ -1013,15 +1005,27 @@ function ReportForm({
         ? '?corrects=' + encodeURIComponent(correction.report.id)
         : '')
   );
-  const availablePhotos = photos.data?.photos.filter(
-    (photo) => !photo.deletion_pending
+  const review = reviewInspectionDraft(
+    {
+      kind,
+      title,
+      inspectedOn,
+      notes,
+      reason,
+      noIssues,
+      confirmedNoEvidence,
+      photoIds: selected,
+      serverDateWarning,
+    },
+    folder,
+    photos.data?.photos
   );
-  const unavailableSelections = availablePhotos
-    ? selected.filter((id) => !availablePhotos.some((photo) => photo.id === id))
-    : [];
-  const exception =
-    serverDateWarning ||
-    isOutsideTenancy(inspectedOn, folder.starts_on, folder.ends_on);
+  const {
+    availablePhotos,
+    unavailableSelections,
+    exception,
+    evidenceReview: needsEvidenceReview,
+  } = review;
   const [room, setRoom] = useState('other');
   const [file, setFile] = useState<File | null>(null);
   const [uploading, setUploading] = useState(false);
@@ -1120,7 +1124,8 @@ function ReportForm({
   }, [dirty]);
 
   async function attachPhoto() {
-    if (!file || uploading || busy || selected.length >= 50) return;
+    if (!file || uploading || busy || selected.length >= MAX_INSPECTION_PHOTOS)
+      return;
     setUploading(true);
     onSavingChange(true);
     setUploadError('');
@@ -1156,9 +1161,9 @@ function ReportForm({
       requiresSignIn ||
       uploading ||
       file ||
-      unavailableSelections.length ||
-      (exception && !reason.trim()) ||
-      (needsEvidenceReview && !confirmedNoEvidence)
+      review.blocked ||
+      photos.loading ||
+      !!photos.error
     )
       return;
     saving.current = true;
@@ -1171,15 +1176,9 @@ function ReportForm({
         '/api/properties/' + propertyId + '/inspections',
         {
           folder_id: folder.id,
-          title,
-          kind,
-          inspected_on: inspectedOn,
-          notes,
-          photo_ids: selected,
+          ...review.fields,
           request_id: requestId.current,
-          ...(outcome ? { outcome } : {}),
           ...(correction ? { corrects_report_id: correction.report.id } : {}),
-          ...(exception ? { date_exception_reason: reason.trim() } : {}),
         }
       );
       if (!result?.id)
@@ -1341,7 +1340,7 @@ function ReportForm({
             <button
               type='button'
               className={button}
-              disabled={!file || selected.length >= 50}
+              disabled={!file || selected.length >= MAX_INSPECTION_PHOTOS}
               onClick={attachPhoto}
             >
               {uploading ? 'Uploading…' : 'Upload and attach'}
@@ -1383,7 +1382,8 @@ function ReportForm({
                   checked={selected.includes(photo.id)}
                   disabled={
                     busy ||
-                    (!selected.includes(photo.id) && selected.length >= 50)
+                    (!selected.includes(photo.id) &&
+                      selected.length >= MAX_INSPECTION_PHOTOS)
                   }
                   onChange={(e) => {
                     setConfirmedNoEvidence(false);
@@ -1483,11 +1483,9 @@ function ReportForm({
             requiresSignIn ||
             uploading ||
             !!file ||
-            !!unavailableSelections.length ||
+            review.blocked ||
             photos.loading ||
-            !!photos.error ||
-            (needsEvidenceReview && !confirmedNoEvidence) ||
-            (exception && !reason.trim())
+            !!photos.error
           }
           className={button}
         >

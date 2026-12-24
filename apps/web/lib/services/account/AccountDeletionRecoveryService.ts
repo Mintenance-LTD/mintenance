@@ -8,7 +8,12 @@ const StepSchema = z.object({
   operation_id: z.string().uuid(),
   user_id: z.string().uuid(),
   lease_token: z.string().uuid(),
-  kind: z.enum(['auth_user', 'stripe_subscription']),
+  kind: z.enum([
+    'auth_user',
+    'stripe_subscription',
+    'assessment_photo',
+    'storage_review',
+  ]),
   resource_id: z.string(),
 });
 const stripeOptions = { timeout: 10000, maxNetworkRetries: 0 };
@@ -19,6 +24,34 @@ function missingStripeResource(error: unknown): boolean {
 }
 
 async function performStep(step: z.infer<typeof StepSchema>): Promise<void> {
+  if (step.kind === 'storage_review')
+    throw new OwnershipReview('Storage ownership requires review');
+  if (step.kind === 'assessment_photo') {
+    const folder = 'quick-ai/' + step.user_id;
+    const filename = step.resource_id.slice(folder.length + 1);
+    if (
+      step.resource_id !== folder + '/' + filename ||
+      !/^[0-9]{13}-[0-9]{1,2}[.](jpg|png|webp|heic|heif)$/.test(filename)
+    ) {
+      throw new OwnershipReview('Unexpected private file reference');
+    }
+    const bucket = serverSupabase.storage.from('assessment-photos');
+    const deleted = await bucket.remove([step.resource_id]);
+    if (deleted.error) throw new Error('Photo deletion unconfirmed');
+    if (deleted.data?.some((row) => row.name === step.resource_id)) return;
+    // A prior attempt may have removed the object and lost its acknowledgement.
+    const verification = await bucket.list(folder, {
+      search: filename,
+      limit: 1,
+    });
+    if (
+      verification.error ||
+      !verification.data ||
+      verification.data.length !== 0
+    )
+      throw new Error('Photo absence unconfirmed');
+    return;
+  }
   if (step.kind === 'auth_user') {
     if (step.resource_id !== step.user_id)
       throw new OwnershipReview('Credential identity mismatch');
@@ -116,7 +149,10 @@ export async function getAccountDeletionStatus(
   const { data, error } = await serverSupabase
     .from('account_deletion_cleanup_steps')
     .select('status')
-    .eq('operation_id', operationId);
+    .eq('operation_id', operationId)
+    // Both incomplete states sort after completed. Never trust a capped page.
+    .order('status', { ascending: false })
+    .limit(1);
   if (error || !data?.length)
     throw new Error('Unable to confirm account cleanup status');
   if (data.some((step) => step.status === 'needs_review'))

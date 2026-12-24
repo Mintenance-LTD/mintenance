@@ -103,7 +103,10 @@ if (
   const app = firebase?.client?.find?.(
     (client) => client?.client_info?.android_client_info?.package_name === 'com.mintenance.app'
   );
-  if (!app?.client_info?.mobilesdk_app_id || !firebase.project_info?.project_number) {
+  const sender = firebase.project_info?.project_number;
+  if (!/^\d+$/.test(sender ?? '') ||
+      !app?.client_info?.mobilesdk_app_id?.startsWith('1:' + sender + ':android:') ||
+      (process.env.MINTENANCE_FCM_SENDER_ID && sender !== process.env.MINTENANCE_FCM_SENDER_ID)) {
     throw new Error('Firebase messaging is missing the Android app or sender ID.');
   }
 }
@@ -150,7 +153,7 @@ module.exports = {
       ),
       infoPlist: {
         NSLocationWhenInUseUsageDescription:
-          'This app needs location access to find nearby contractors and show job locations.',
+          'Find nearby contractors and job locations. On a trip you start, share your location with the homeowner while the trip screen is open.',
         ITSAppUsesNonExemptEncryption: false,
         NSCameraUsageDescription:
           'This app needs camera access to take photos of jobs and upload project images.',
@@ -171,7 +174,6 @@ module.exports = {
           },
         ],
       },
-      appStoreUrl: 'https://apps.apple.com/app/mintenance/id0000000000',
       // 2026-06-08: universal-link host migrated to the canonical UK domain
       // mintenance.co.uk. Must match the JS prefixes in
       // src/navigation/deepLinking.ts AND the server-hosted
@@ -198,16 +200,8 @@ module.exports = {
       package: androidStagingProject
         ? 'com.mintenance.app.staging'
         : 'com.mintenance.app',
-      // Bumped 2026-08-03: 20 was consumed by the Play internal-track
-      // submission of the build that froze on the splash. eas.json sets
-      // appVersionSource: 'local', so EAS does NOT auto-increment this —
-      // reusing a versionCode is rejected by Play only at upload, i.e.
-      // after a full build has already been spent.
-      // Bumped 2026-08-06: 22 and 23 are both already consumed on Play (22
-      // rejected build 148c5786; 23 uploaded from chore/mobile-versioncode-23).
-      // 24 carries the mobile Delete Job feature to the store.
-      // Internal 66 includes the two-light wall scan changes for device testing.
-      versionCode: androidStagingProject ? 60 : internalBuild ? 66 : betaLoginBuild ? 47 : 40,
+      // Local version source. Check Play's latest upload before signing.
+      versionCode: androidStagingProject ? 60 : internalBuild ? 66 : betaLoginBuild ? 47 : 67,
       // See iOS googleServicesFile note: env var IS the file path on EAS.
       googleServicesFile,
       playStoreUrl:
@@ -305,12 +299,12 @@ module.exports = {
       [
         'expo-location',
         {
-          locationAlwaysAndWhenInUsePermission:
-            'This app needs location access to find nearby contractors and show job locations.',
-          locationAlwaysPermission:
-            'This app needs location access to find nearby contractors and show job locations.',
+          locationAlwaysAndWhenInUsePermission: false,
+          locationAlwaysPermission: false,
+          isIosBackgroundLocationEnabled: false,
+          isAndroidBackgroundLocationEnabled: false,
           locationWhenInUsePermission:
-            'This app needs location access to find nearby contractors and show job locations.',
+            'Find nearby contractors and job locations. On a trip you start, share your location with the homeowner while the trip screen is open.',
         },
       ],
       [

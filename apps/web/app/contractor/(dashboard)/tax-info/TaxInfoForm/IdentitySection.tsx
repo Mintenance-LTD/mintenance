@@ -93,7 +93,7 @@ export function IdentitySection({
             autoComplete='bday'
           />
           <p id='dob-hint' className='mt-1 text-xs text-gray-500'>
-            Used for HMRC reporting and identity checks. You must be 16 or
+            Used for identity checks and applicable reporting. You must be 16 or
             older.
           </p>
           {fieldError('dateOfBirth')}

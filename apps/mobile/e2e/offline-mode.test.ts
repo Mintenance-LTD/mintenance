@@ -6,9 +6,15 @@
 import { execFile, execFileSync } from 'node:child_process';
 import { promisify } from 'node:util';
 import { expect } from 'detox';
-import { freshInstall, isHostedQASimulator } from './fresh-install';
+import {
+  freshInstall,
+  isHostedQASimulator,
+  offlineStage,
+} from './fresh-install';
 import {
   dashboardHeading,
+  openLogin,
+  submitFixtureLogin,
   expectAssignedJob,
   loginAsHomeowner,
   loginAsContractor,
@@ -65,7 +71,6 @@ async function disconnect() {
   if (airplaneMode() !== 'disabled')
     throw new Error('Expected the emulator to start online');
   restoreRequired = true;
-  await device.disableSynchronization();
   airplaneMode('enable');
   await waitFor(offline()).toBeVisible().withTimeout(20000);
 }
@@ -74,8 +79,39 @@ async function reconnect() {
   if (!restoreRequired) return;
   airplaneMode('disable');
   await waitFor(offline()).not.toBeVisible().withTimeout(30000);
-  await device.enableSynchronization();
   restoreRequired = false;
+}
+
+async function setup(role: 'HOMEOWNER' | 'CONTRACTOR') {
+  if (!hostedAndroid()) {
+    await freshInstall();
+    if (role === 'HOMEOWNER') await loginAsHomeowner();
+    else await loginAsContractor();
+    return;
+  }
+  // Same operations as Detox launchApp({delete:true}), split for diagnosis.
+  // Stay below the suite's 240 s watchdog including the focus check.
+  await offlineStage('install', 45000, async () => {
+    await device.terminateApp();
+    await device.uninstallApp();
+    await device.installApp();
+  });
+  await offlineStage('launch', 40000, async () => {
+    await device.launchApp({ newInstance: true });
+    // Re-registering Espresso's AsyncStorageIdlingResource after login can
+    // block the Android main thread while the dashboard populates the cache.
+    // Poll the UI through reconnection. Each case starts a fresh process.
+    await device.disableSynchronization();
+  });
+  await offlineStage('welcome', 35000, openLogin);
+  await offlineStage('login', 75000, () =>
+    submitFixtureLogin(role, 'standard', 'already-disabled')
+  );
+  await offlineStage('reachability', 20000, async () => {
+    if (airplaneMode() !== 'disabled') throw new Error('Airplane mode');
+    await waitFor(element(dashboardHeading())).toBeVisible().withTimeout(8000);
+    await waitFor(offline()).not.toBeVisible().withTimeout(8000);
+  });
 }
 
 // A failed assertion must never leave the next suite without a connection.
@@ -83,8 +119,7 @@ afterAll(reconnect);
 
 describe('Homeowner network changes and cached work', () => {
   beforeAll(async () => {
-    await freshInstall();
-    await loginAsHomeowner();
+    await setup('HOMEOWNER');
   });
   afterAll(reconnect);
 
@@ -146,8 +181,7 @@ describe('Homeowner network changes and cached work', () => {
 
 describe('Job draft entry without submitting any work', () => {
   beforeAll(async () => {
-    await freshInstall();
-    await loginAsHomeowner();
+    await setup('HOMEOWNER');
   });
   afterAll(reconnect);
 
@@ -165,8 +199,7 @@ describe('Job draft entry without submitting any work', () => {
 
 describe('Contractor connection indicator', () => {
   beforeAll(async () => {
-    await freshInstall();
-    await loginAsContractor();
+    await setup('CONTRACTOR');
   });
   afterAll(reconnect);
 
@@ -193,7 +226,10 @@ describe('Contractor connection indicator', () => {
 });
 
 async function backgroundAndResume() {
-  if (device.getPlatform() !== 'ios' || !isHostedQASimulator(device.id, process.env)) {
+  if (
+    device.getPlatform() !== 'ios' ||
+    !isHostedQASimulator(device.id, process.env)
+  ) {
     await device.sendToHome();
     await device.launchApp({ newInstance: false });
     return;
@@ -205,7 +241,9 @@ async function backgroundAndResume() {
   // Keep Detox's socket and the simulator event loop serviced during slow
   // app switches. Blocking the test process can stall a foreground handoff.
   const run = promisify(execFile);
-  const launch = async (bundle: 'com.mintenance.app' | 'com.apple.Preferences') => {
+  const launch = async (
+    bundle: 'com.mintenance.app' | 'com.apple.Preferences'
+  ) => {
     const { stdout: output } = await run(
       'xcrun',
       ['simctl', 'launch', device.id, bundle],
@@ -228,5 +266,7 @@ async function backgroundAndResume() {
   }
   if (resumed !== original)
     throw new Error('Mintenance restarted during the background check');
-  await waitFor(element(by.id('jobs-list'))).toExist().withTimeout(10000);
+  await waitFor(element(by.id('jobs-list')))
+    .toExist()
+    .withTimeout(10000);
 }

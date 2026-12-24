@@ -148,6 +148,14 @@ export default function SettingsPage2025({
                     >
                       Loading payment methods…
                     </p>
+                  ) : settings.paymentError ? (
+                    <p role='alert'>
+                      We couldn't load your cards.{' '}
+                      <a href='/settings/payment-methods'>
+                        Try again in Payment methods
+                      </a>
+                      .
+                    </p>
                   ) : settings.paymentMethods.length === 0 ? (
                     <p
                       style={{
@@ -261,8 +269,17 @@ export default function SettingsPage2025({
                       color: 'var(--me-ink-2)',
                     }}
                   >
-                    You can request a copy of all your personal data we have
-                    stored.
+                    Download selected account, marketplace and payment records,
+                    assessment dates and status, privacy requests and
+                    preferences. For files, complete assessments or other
+                    personal information, request assisted access at{' '}
+                    <a
+                      href='mailto:admin@mintenance.co.uk'
+                      className='underline'
+                    >
+                      admin@mintenance.co.uk
+                    </a>
+                    .
                   </p>
                   <button
                     onClick={settings.handleExportData}

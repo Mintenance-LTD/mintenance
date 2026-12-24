@@ -10,6 +10,8 @@
  */
 
 import { test, expect } from './fixtures';
+import { createClient } from '@supabase/supabase-js';
+import { localTestUrl } from '../test/integration/local-test-url';
 import { randomBytes, randomInt } from 'node:crypto';
 
 /**
@@ -51,8 +53,33 @@ test.describe('Authentication Flow', () => {
       // homeowner (RegisterForm defaultValues), so no selection is needed.
       const timestamp = Date.now();
       const randomSuffix = randomInt(10000);
+      const email = `test${timestamp}${randomSuffix}@example.com`;
+      const origin = localTestUrl(
+        process.env.E2E_SUPABASE_URL ??
+          process.env.NEXT_PUBLIC_SUPABASE_URL ??
+          ''
+      );
+      const key =
+        process.env.E2E_SUPABASE_SERVICE_ROLE_KEY ??
+        process.env.SUPABASE_SERVICE_ROLE_KEY;
+      if (
+        !key ||
+        origin !== localTestUrl(process.env.NEXT_PUBLIC_SUPABASE_URL ?? '')
+      ) {
+        throw new Error('Registration requires the isolated local E2E stack');
+      }
+      // Node-only setup. No service credential is sent to the browser.
+      const setup = createClient(origin, key, {
+        auth: { persistSession: false },
+      });
+      const admission = await setup.rpc('issue_registration_admission', {
+        p_email: email,
+        p_purpose: 'browser_fixture',
+      });
+      if (admission.error || !admission.data)
+        throw new Error('Browser signup reservation failed');
       await fillSignUpForm(page, {
-        email: `test${timestamp}${randomSuffix}@example.com`,
+        email,
         // Separators prevent random hex from accidentally containing a banned
         // sequence such as "123" or "abc". Keep the 176 bits of entropy below Supabase's 72-character limit.
         password: `E2e!${randomBytes(22).toString('hex').match(/.{2}/g)!.join('-')}`,

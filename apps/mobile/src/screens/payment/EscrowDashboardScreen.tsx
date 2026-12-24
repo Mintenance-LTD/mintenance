@@ -278,7 +278,7 @@ const EscrowDashboardScreen: React.FC<Props> = ({ navigation }) => {
                 <View style={styles.heroCard}>
                   <View style={styles.heroBody}>
                     <Text style={styles.heroEyebrow}>
-                      {isContractor ? 'Held · not disputed' : 'Held in escrow'}
+                      {isContractor ? 'Held · not disputed' : 'Held for release'}
                     </Text>
                     <Text style={styles.heroAmount}>
                       {formatCurrency(totalHeld)}

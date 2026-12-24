@@ -1,3 +1,4 @@
+import { currentLease } from '../services/offline/outboxSession';
 import * as SecureStore from 'expo-secure-store';
 import { logger } from '../utils/logger';
 
@@ -130,7 +131,8 @@ export const clearAppCachesOnLogout = async (): Promise<void> => {
       clearQueryCache()
     ),
     import('../services/OfflineManager').then(({ OfflineManager }) =>
-      OfflineManager.clearQueue()
+      // A late import from the previous logout must not revoke a fresh login.
+      currentLease() ? undefined : OfflineManager.clearQueue()
     ),
     import('../services/notifications/NotificationQueue').then(({ clearAll }) =>
       clearAll()

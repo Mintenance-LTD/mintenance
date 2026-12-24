@@ -61,7 +61,7 @@ export class HomeownerApprovalService {
       waiveCoolingOff?: boolean;
       completedAt?: string | null;
     } = {}
-  ): Promise<void> {
+  ): Promise<boolean> {
     const { data: escrow, error } = await serverSupabase
       .from('escrow_transactions')
       .select('job_id, jobs!inner(id, completed_at)')
@@ -73,7 +73,7 @@ export class HomeownerApprovalService {
       | { id: string; completed_at: string | null }[];
     const job = Array.isArray(joined) ? joined[0] : joined;
     if (!job) throw new Error('Job not found');
-    await commitCompletionApproval({
+    const result = await commitCompletionApproval({
       jobId: job.id,
       actorId: homeownerId,
       completedAt:
@@ -85,6 +85,7 @@ export class HomeownerApprovalService {
       automatic: options.internal,
       waiveCoolingOff: options.waiveCoolingOff,
     });
+    return result.applied;
   }
 
   /** Persist rejection, payment hold, history and notification together. */
@@ -117,7 +118,8 @@ export class HomeownerApprovalService {
           homeowner_approval,
           jobs!inner (
             id,
-            homeowner_id
+            homeowner_id,
+            payer_user_id
           )
         `
         )
@@ -147,14 +149,17 @@ export class HomeownerApprovalService {
       if (daysUntilAutoApproval <= REMINDER_DAYS && daysUntilAutoApproval > 0) {
         await sendReminderNotification(
           escrowId,
-          job.homeowner_id,
+          job.payer_user_id ?? job.homeowner_id,
           daysUntilAutoApproval
         );
       }
 
       // Send final warning if 1 day remaining
       if (daysUntilAutoApproval === 1) {
-        await sendFinalWarningNotification(escrowId, job.homeowner_id);
+        await sendFinalWarningNotification(
+          escrowId,
+          job.payer_user_id ?? job.homeowner_id
+        );
       }
     } catch (error) {
       logger.error('Error sending reminder notifications', error, {
@@ -214,12 +219,13 @@ export class HomeownerApprovalService {
 
       // The transaction rechecks the deadline, score, current completion and
       // fresh verified evidence; this preflight cannot authorize a stale decision.
-      await this.approveCompletion(
+      const applied = await this.approveCompletion(
         escrowId,
         homeownerId,
         'auto_approved_7d_timeout: homeowner did not respond within the 7-day safety-net window',
         { internal: true }
       );
+      if (!applied) return false;
 
       logger.info('Escrow auto-approved via 7-day safety net', {
         service: 'HomeownerApprovalService',

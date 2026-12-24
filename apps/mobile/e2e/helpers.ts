@@ -65,10 +65,17 @@ export function fixtureLogin(
 }
 
 async function loginAs(role: Role, fixture: Fixture) {
-  const { email, password } = fixtureLogin(role, fixture, process.env);
-
+  fixtureLogin(role, fixture, process.env);
   await openLogin();
+  await submitFixtureLogin(role, fixture);
+}
 
+export async function submitFixtureLogin(
+  role: Role,
+  fixture: Fixture = 'standard',
+  androidSync: 'restore' | 'already-disabled' = 'restore'
+) {
+  const { email, password } = fixtureLogin(role, fixture, process.env);
   await element(by.id('email-input')).clearText();
   await element(by.id('email-input')).typeText(email);
 
@@ -83,13 +90,16 @@ async function loginAs(role: Role, fixture: Fixture) {
       .toBeVisible()
       .whileElement(by.id('sign-in-scroll'))
       .scroll(100, 'down');
-    await device.disableSynchronization();
+    if (androidSync === 'restore') await device.disableSynchronization();
     await submit.tap();
   } else {
     await element(by.id('password-input')).tapReturnKey();
   }
 
   await finishFirstLaunch(role);
+  if (device.getPlatform() === 'android' && androidSync === 'restore') {
+    await device.enableSynchronization();
+  }
 }
 
 // Each fresh install can show a sequence of optional onboarding modals.
@@ -166,7 +176,6 @@ async function finishFirstLaunch(role: 'HOMEOWNER' | 'CONTRACTOR') {
     await reportFirstLaunchMarkers();
     throw error;
   }
-  if (device.getPlatform() === 'android') await device.enableSynchronization();
 }
 
 // Diagnose a missing screen separately from one that is mounted but
@@ -375,7 +384,11 @@ export async function expectConversationList() {
   await waitFor(recent).toBeVisible().withTimeout(10000);
   await waitFor(older).toBeVisible().withTimeout(10000);
   await older.tap();
-  const history = element(by.text('Conversations inactive for 90 days appear here. Nothing is deleted.'));
+  const history = element(
+    by.text(
+      'Conversations inactive for 90 days appear here. Nothing is deleted.'
+    )
+  );
   await waitFor(history).toBeVisible().withTimeout(10000);
   await recent.tap();
   await waitFor(history).not.toExist().withTimeout(10000);

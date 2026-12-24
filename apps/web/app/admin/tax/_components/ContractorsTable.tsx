@@ -155,7 +155,7 @@ export function ContractorsTable({
                             onClick={() => onMarkFiled(contractor.contractorId)}
                             disabled={filingId === contractor.contractorId}
                             className='px-3 py-1.5 text-xs font-medium bg-green-50 text-green-700 rounded-lg hover:bg-green-100 transition-colors disabled:opacity-50 flex items-center gap-1'
-                            aria-label={`Mark earnings statement as filed for ${contractor.contractorName}`}
+                            aria-label={`Record internal statement mark for ${contractor.contractorName}`}
                           >
                             {filingId === contractor.contractorId ? (
                               <Loader2
@@ -168,7 +168,7 @@ export function ContractorsTable({
                                 aria-hidden='true'
                               />
                             )}
-                            Mark Filed
+                            Mark internally
                           </button>
                         </>
                       )}
@@ -178,7 +178,7 @@ export function ContractorsTable({
                             onDownloadStatement(contractor.contractorId)
                           }
                           className='px-3 py-1.5 text-xs font-medium bg-gray-50 text-gray-700 rounded-lg hover:bg-gray-100 transition-colors flex items-center gap-1'
-                          aria-label={`Download filed earnings statement for ${contractor.contractorName}`}
+                          aria-label={`Download marked earnings statement for ${contractor.contractorName}`}
                         >
                           <Download className='w-3 h-3' aria-hidden='true' />
                           Download

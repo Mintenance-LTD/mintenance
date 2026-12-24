@@ -4,6 +4,7 @@ import { PasswordValidator } from '@mintenance/auth';
 const m = vi.hoisted(() => ({
   policy: undefined as unknown,
   prepare: vi.fn(),
+  rpc: vi.fn(),
   create: vi.fn(),
   remove: vi.fn(),
   profile: vi.fn(),
@@ -20,6 +21,7 @@ vi.mock('@/lib/api/with-api-handler', () => ({
 vi.mock('@/lib/checked-password', () => ({ preparePasswordWrite: m.prepare }));
 vi.mock('@/lib/api/supabaseServer', () => ({
   serverSupabase: {
+    rpc: m.rpc,
     from: () => ({
       select: () => ({ eq: () => ({ maybeSingle: m.existing }) }),
       update: () => ({
@@ -37,6 +39,7 @@ vi.mock('@/lib/services/admin/AdminActivityLogger', () => ({
 }));
 import { POST } from '@/app/api/admin/users/create-admin/route';
 const email = 'setup@mintenance.co.uk';
+const createdId = '08cdbacf-142f-4733-91b9-4e151c70195c';
 const run = (address = email) =>
   (POST as unknown as (req: NextRequest, ctx: unknown) => Promise<Response>)(
     new NextRequest('https://example.invalid/api/admin/users/create-admin', {
@@ -54,12 +57,13 @@ beforeEach(() => {
   vi.stubEnv('NEXT_PUBLIC_APP_URL', 'https://example.invalid');
   m.existing.mockResolvedValue({ data: null, error: null });
   m.prepare.mockResolvedValue('checked-ticket');
+  m.rpc.mockResolvedValue({ data: createdId, error: null });
   m.create.mockResolvedValue({
-    data: { user: { id: 'created' } },
+    data: { user: { id: createdId, email } },
     error: null,
   });
   m.profile.mockResolvedValue({
-    data: { id: 'created', role: 'admin' },
+    data: { id: createdId, role: 'admin' },
     error: null,
   });
   m.send.mockResolvedValue({ error: null });
@@ -82,8 +86,14 @@ it('requires recent staff verification, checks a disposable password and sends o
   expect(PasswordValidator.validate(value).isValid).toBe(true);
   expect(Buffer.byteLength(value)).toBeLessThanOrEqual(72);
   expect(target).toEqual({ email });
+  expect(m.rpc).toHaveBeenCalledWith('issue_registration_admission', {
+    p_email: email,
+    p_purpose: 'staff',
+    p_admin: 'actor',
+  });
   expect(m.create).toHaveBeenCalledWith(
     expect.objectContaining({
+      id: createdId,
       email,
       email_confirm: false,
       password: 'checked-ticket',
@@ -116,15 +126,30 @@ it('fails closed when checks are unavailable', async () => {
   expect(m.create).not.toHaveBeenCalled();
   expect(m.send).not.toHaveBeenCalled();
 });
+it('never creates a user when the admission is unavailable', async () => {
+  m.rpc.mockResolvedValueOnce({ data: null, error: { code: '42501' } });
+  await expect(run()).rejects.toMatchObject({ statusCode: 500 });
+  expect(m.create).not.toHaveBeenCalled();
+});
+it('does not elevate or delete an unexpected account', async () => {
+  m.create.mockResolvedValueOnce({
+    data: { user: { id: 'unexpected', email } },
+    error: null,
+  });
+  await expect(run()).rejects.toMatchObject({ statusCode: 500 });
+  expect(m.profile).not.toHaveBeenCalled();
+  expect(m.send).not.toHaveBeenCalled();
+  expect(m.remove).not.toHaveBeenCalled();
+});
 it('cleans up if the role update returns no profile', async () => {
   m.profile.mockResolvedValueOnce({ data: null, error: null });
   await expect(run()).rejects.toMatchObject({ statusCode: 500 });
-  expect(m.remove).toHaveBeenCalledWith('created');
+  expect(m.remove).toHaveBeenCalledWith(createdId);
   expect(m.send).not.toHaveBeenCalled();
 });
 it('cleans up if the setup email cannot be requested', async () => {
   m.send.mockResolvedValueOnce({ error: { code: 'unavailable' } });
   await expect(run()).rejects.toMatchObject({ statusCode: 500 });
-  expect(m.remove).toHaveBeenCalledWith('created');
+  expect(m.remove).toHaveBeenCalledWith(createdId);
   expect(m.audit).not.toHaveBeenCalled();
 });

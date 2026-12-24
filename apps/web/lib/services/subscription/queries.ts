@@ -176,7 +176,11 @@ export async function getContractorSubscription(
       status: subscription.status as Subscription['status'],
       amount: parseFloat(subscription.amount.toString()),
       billingCycle:
-        subscription.billing_cycle === 'yearly' ? 'yearly' : 'monthly',
+        subscription.billing_cycle === 'yearly'
+          ? 'yearly'
+          : subscription.billing_cycle === 'monthly'
+            ? 'monthly'
+            : undefined,
       currency: subscription.currency,
       trialStart: subscription.trial_start
         ? new Date(subscription.trial_start)

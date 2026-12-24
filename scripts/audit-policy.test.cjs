@@ -16,20 +16,26 @@ const leaf = `${advisory}|node-forge`;
 // its own Node test worker; PATH is restored after each sequential invocation.
 async function audit(
   t,
-  { config = policy, id = advisory, name = 'node-forge', effect } = {}
+  {
+    config = policy,
+    id = advisory,
+    name = 'node-forge',
+    effect,
+    severity = 'high',
+  } = {}
 ) {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'mintenance-audit-'));
   t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
   const vulnerabilities = {
     [name]: {
       name,
-      severity: 'high',
+      severity,
       isDirect: false,
       via: [
         {
           source: 1240912,
           name,
-          severity: 'high',
+          severity,
           url: `https://github.com/advisories/${id}`,
         },
       ],
@@ -81,6 +87,13 @@ async function audit(
     process.env.PATH = previousPath;
   }
 }
+
+test('moderate production advisories block releases', async (t) => {
+  await assert.rejects(
+    audit(t, { name: 'postcss-selector-parser', severity: 'moderate' }),
+    /Failed security audit/
+  );
+});
 
 test('fixed node-forge has no audit exception, including the npm v2 leaf path', async (t) => {
   assert.ok(
@@ -162,6 +175,9 @@ test('the fixture can accept an explicitly active exception without changing pro
 
 test('a high advisory on picomatch blocks, including through transitive consumers', async (t) => {
   for (const effect of [undefined, 'metro']) {
-    await assert.rejects(audit(t, { id: 'GHSA-2222-3333-4444', name: 'picomatch', effect }), /Failed security audit/);
+    await assert.rejects(
+      audit(t, { id: 'GHSA-2222-3333-4444', name: 'picomatch', effect }),
+      /Failed security audit/
+    );
   }
 });

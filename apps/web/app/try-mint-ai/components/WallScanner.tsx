@@ -255,7 +255,7 @@ export function WallScanner({ remaining, add }: Props) {
       </div>
       <p className='mt-3 text-sm text-[var(--me-ink-2)]'>
         Video stays on this device. Only the photos you select are sent when you
-        press <strong>Analyze with Mint AI</strong>. A scan cannot confirm damp.
+        press <strong>Send for analysis</strong>. A scan cannot confirm damp.
       </p>
     </div>
   );

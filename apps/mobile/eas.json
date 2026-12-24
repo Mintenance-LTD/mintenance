@@ -212,34 +212,6 @@
       },
       "channel": "production"
     },
-    "production-store": {
-      "distribution": "store",
-      "node": "22.23.5",
-      "cache": {
-        "key": "production-store",
-        "disabled": false,
-        "paths": []
-      },
-      "android": {
-        "buildType": "app-bundle",
-        "gradleCommand": ":app:bundleRelease",
-        "image": "ubuntu-22.04-jdk-17-ndk-r26b"
-      },
-      "ios": {
-        "buildConfiguration": "Release"
-      },
-      "environment": "production",
-      "env": {
-        "NODE_ENV": "production",
-        "JAVA_HOME": "/usr/lib/jvm/java-17-openjdk-amd64",
-        "EXPO_PUBLIC_USE_MOCK": "false",
-        "EXPO_PUBLIC_ENVIRONMENT": "production",
-        "EXPO_PUBLIC_API_URL": "https://www.mintenance.co.uk",
-        "EXPO_PUBLIC_API_BASE_URL": "https://www.mintenance.co.uk",
-        "SENTRY_DISABLE_AUTO_UPLOAD": "true"
-      },
-      "channel": "production"
-    },
     "ios-simulator": {
       "extends": "internal",
       "ios": {

@@ -1,4 +1,5 @@
 import { prepareExplicitObligations } from '@/lib/services/contracts/explicit-obligations';
+import { gbpMinor } from '@/lib/services/payment/agreement-funding';
 import { NextResponse } from 'next/server';
 import { serverSupabase } from '@/lib/api/supabaseServer';
 import { logger, JOB_STATUS, CONTRACT_STATUS } from '@mintenance/shared';
@@ -303,6 +304,24 @@ export const POST = withApiHandler(
       .eq('contractor_id', user.id)
       .maybeSingle();
 
+    const { data: bid, error: bidError } = await serverSupabase
+      .from('bids')
+      .select('id, amount, quote_id')
+      .eq('job_id', job_id)
+      .eq('contractor_id', user.id)
+      .eq('status', 'accepted')
+      .maybeSingle();
+    if (bidError)
+      throw new InternalServerError('Could not verify the accepted price.');
+    if (
+      !bid ||
+      !gbpMinor(amount) ||
+      gbpMinor(amount) !== gbpMinor(bid.amount) ||
+      (quote_id && quote_id !== bid.quote_id)
+    )
+      throw new BadRequestError(
+        'Review the accepted bid. Agree a quote amendment before changing the price.'
+      );
     const contractPayload = {
       title: title || `Contract for ${job.title || 'Job'}`,
       description: description || '',
@@ -315,13 +334,14 @@ export const POST = withApiHandler(
           ? existingContract.terms
           : {}),
         ...(terms || {}),
+        bid_id: bid.id,
         ...(insurance_provider ? { insurance_provider } : {}),
         ...(insurance_policy_number ? { insurance_policy_number } : {}),
       }),
       contractor_company_name,
       contractor_license_registration,
       contractor_license_type: contractor_license_type || null,
-      quote_id: quote_id || null,
+      quote_id: bid.quote_id || null,
       status: CONTRACT_STATUS.PENDING_HOMEOWNER,
       updated_at: new Date().toISOString(),
     };
@@ -671,8 +691,13 @@ export const PUT = withApiHandler({}, async (request, { user }) => {
     updateData.title = validatedUpdate.title;
   if (validatedUpdate.description !== undefined)
     updateData.description = validatedUpdate.description;
-  if (validatedUpdate.amount !== undefined)
-    updateData.amount = validatedUpdate.amount;
+  if (
+    validatedUpdate.amount !== undefined &&
+    gbpMinor(validatedUpdate.amount) !== gbpMinor(contract.amount)
+  )
+    throw new BadRequestError(
+      'Agree a quote amendment before changing the price.'
+    );
   if (validatedUpdate.start_date !== undefined)
     updateData.start_date = validatedUpdate.start_date || null;
   if (validatedUpdate.end_date !== undefined)

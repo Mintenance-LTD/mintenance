@@ -24,7 +24,7 @@ const markFiledSchema = z
 /**
  * POST /api/admin/tax/mark-filed
  *
- * Mark a contractor's UK earnings statement as filed/submitted for the given
+ * Record an internal bookkeeping mark for a statement for the given
  * tax year. Updates tax_year_summaries.statement_filed + _at.
  *
  * Requires admin role + fresh MFA step-up (15-minute window) — a compliance
@@ -39,7 +39,7 @@ export const POST = withApiHandler(
       actionType: 'tax_statement_mark_filed',
       category: 'revenue',
       targetType: 'tax_filing',
-      description: 'Marked a contractor UK earnings statement as filed',
+      description: 'Recorded an internal earnings statement mark',
     },
   },
   async (request, { user }) => {
@@ -50,7 +50,7 @@ export const POST = withApiHandler(
 
     const { contractorId, year } = validation.data;
 
-    logger.info('Marking earnings statement as filed', {
+    logger.info('Recording internal statement mark', {
       service: 'admin-tax',
       adminUserId: user.id,
       contractorId,
@@ -66,22 +66,21 @@ export const POST = withApiHandler(
         return NextResponse.json(
           {
             error:
-              'Generate this earnings statement before marking it as filed.',
+              'Generate this earnings statement before marking it internally.',
           },
           { status: 409 }
         );
       }
-    } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
+    } catch {
       return NextResponse.json(
-        { error: `Failed to mark statement as filed: ${message}` },
+        { error: 'Unable to record the internal statement mark.' },
         { status: 500 }
       );
     }
 
     return NextResponse.json({
       success: true,
-      message: `Earnings statement for contractor ${contractorId} marked as filed for ${year}`,
+      message: 'Internal statement mark saved. No return was submitted.',
     });
   }
 );

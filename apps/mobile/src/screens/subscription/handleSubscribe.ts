@@ -33,14 +33,18 @@ export async function handleSubscribePress(args: {
   let hasCard = false;
   try {
     const result = await PaymentService.getPaymentMethods();
+    if (result.error || !result.methods)
+      throw new Error('Could not load cards');
     hasCard = (result.methods || []).some((m) => m.type === 'card');
   } catch (err) {
-    // If the fetch fails (preview env missing STRIPE_SECRET_KEY, or
-    // transient network blip), let the backend respond — it returns
-    // requiresPayment:true and the existing alert path handles it.
     logger.warn('Failed to pre-check payment methods before subscribe', {
       error: err instanceof Error ? err.message : String(err),
     });
+    Alert.alert(
+      'Cards unavailable',
+      'We could not check your saved cards. Try again before adding another card.'
+    );
+    return;
   }
 
   if (!hasCard) {

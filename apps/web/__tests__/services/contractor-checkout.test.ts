@@ -40,7 +40,7 @@ const subscription = () => ({
   customer: 'cus_one',
   status: 'incomplete',
   metadata: { contractorId: 'contractor', dbSubscriptionId: 'attempt_1' },
-  latest_invoice: {},
+  latest_invoice: { status: 'open' },
 });
 beforeEach(() => {
   vi.resetAllMocks();

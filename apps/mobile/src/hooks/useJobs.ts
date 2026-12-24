@@ -7,18 +7,13 @@ import { validateJobDraft, type JobDraft } from '@mintenance/api-contracts';
 
 // Query hooks
 
-
-
-
-
-
-
-
 export const useJob = (jobId: string) => {
   return useOfflineQuery({
     queryKey: queryKeys.jobs.details(jobId),
     queryFn: (signal) =>
-      signal ? JobService.getJobById(jobId, signal) : JobService.getJobById(jobId),
+      signal
+        ? JobService.getJobById(jobId, signal)
+        : JobService.getJobById(jobId),
     enabled: !!jobId,
     staleTime: 30 * 1000, // 30 seconds for individual job details
     // Fail promptly on details errors; the screen provides an explicit retry.
@@ -69,8 +64,6 @@ export const useMyBidForJob = (
   });
 };
 
-
-
 // Mutation hooks
 export const useCreateJob = () => {
   return useOfflineMutation({
@@ -83,6 +76,7 @@ export const useCreateJob = () => {
       // demo data) but the homeowner forms no longer collect it.
       budget?: number;
       homeownerId: string;
+      submissionId?: string;
       category?: string;
       subcategory?: string;
       urgency?: 'low' | 'medium' | 'high' | 'emergency';
@@ -140,36 +134,11 @@ export const useCreateJob = () => {
     },
     entity: 'job',
     actionType: 'CREATE',
+    onlineOnly: true,
     getQueryKey: (variables) =>
       queryKeys.jobs.list(`homeowner:${variables.homeownerId}`),
-    optimisticUpdate: (variables) =>
-      ({
-        id: `temp_job_${Date.now()}`,
-        title: variables.title.trim(),
-        description: variables.description.trim(),
-        location: variables.location.trim(),
-        budget: variables.budget,
-        homeownerId: variables.homeownerId,
-        contractorId: null,
-        category: variables.category || 'handyman',
-        subcategory: variables.subcategory,
-        urgency: variables.urgency || 'medium',
-        status: 'posted' as const,
-        photos: variables.photos || [],
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
-        bids: [],
-      }) as unknown as Job,
   });
 };
-
-
-
-
-
-
-
-
 
 /**
  * Audit step 11 (2026-04-29): the mutation now accepts an

@@ -287,47 +287,24 @@ describe('useCreateJob', () => {
     expect(JobService.createJob).toHaveBeenCalled();
   });
 
-  it('optimisticUpdate builds a temp posted job and applies defaults', () => {
+  it('never creates a local posted job before server acknowledgement', () => {
     renderHook(() => useCreateJob());
-    const opts = lastMutation();
-
-    const optimistic = opts.optimisticUpdate({
-      title: '  Title here long  ',
-      description: '  Some description text  ',
-      location: '  Somewhere  ',
-      homeownerId: 'ho-1',
-    }) as any;
-
-    expect(optimistic.id).toMatch(/^temp_job_\d+$/);
-    expect(optimistic.title).toBe('Title here long');
-    expect(optimistic.status).toBe('posted');
-    expect(optimistic.contractorId).toBeNull();
-    expect(optimistic.category).toBe('handyman'); // default branch
-    expect(optimistic.urgency).toBe('medium'); // default branch
-    expect(optimistic.photos).toEqual([]); // default branch
-    expect(optimistic.bids).toEqual([]);
+    expect(lastMutation().onlineOnly).toBe(true);
+    expect(lastMutation().optimisticUpdate).toBeUndefined();
   });
 
-  it('optimisticUpdate preserves provided category/urgency/photos', () => {
+  it('forwards a submission ID and preserves verification errors', async () => {
+    const refused = Object.assign(new Error('Verify phone'), {
+      statusCode: 403,
+    });
+    (JobService.createJob as jest.Mock).mockRejectedValueOnce(refused);
     renderHook(() => useCreateJob());
-    const opts = lastMutation();
-    const optimistic = opts.optimisticUpdate({
-      title: 'Another job title',
-      description: 'Another description text',
-      location: 'Boston',
-      homeownerId: 'ho-2',
-      budget: 1500,
-      category: 'electrical',
-      subcategory: 'wiring',
-      urgency: 'emergency',
-      photos: ['x.jpg'],
-    }) as any;
-
-    expect(optimistic.category).toBe('electrical');
-    expect(optimistic.subcategory).toBe('wiring');
-    expect(optimistic.urgency).toBe('emergency');
-    expect(optimistic.photos).toEqual(['x.jpg']);
-    expect(optimistic.budget).toBe(1500);
+    await expect(
+      lastMutation().mutationFn({ ...valid, submissionId: 'retry-1' })
+    ).rejects.toBe(refused);
+    expect(JobService.createJob).toHaveBeenCalledWith(
+      expect.objectContaining({ submissionId: 'retry-1' })
+    );
   });
 });
 

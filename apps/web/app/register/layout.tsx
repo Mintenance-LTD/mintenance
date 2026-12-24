@@ -4,7 +4,7 @@ import type { Metadata } from 'next';
 export const metadata: Metadata = {
   title: 'Create Account | Mintenance',
   description:
-    'Join Mintenance as a homeowner or contractor. Connect with local tradespeople and manage home maintenance projects with escrow-protected payments.',
+    'Join Mintenance as a homeowner or contractor. Connect with local tradespeople and manage home maintenance projects with payments processed by Stripe.',
 };
 
 export default function RegisterLayout({

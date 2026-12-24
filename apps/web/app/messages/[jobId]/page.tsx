@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { theme } from '@/lib/theme';
 import { Button } from '@/components/ui/Button';
 import { MessageInput } from '@/components/messaging/MessageInput';
+import { ContactControls } from '@/components/support/ContentSafety';
 import { logger } from '@/lib/logger';
 import { CreateContractDialog } from '@/app/contractor/(dashboard)/messages/components/CreateContractDialog';
 import { QuoteViewDialog } from './components/QuoteViewDialog';
@@ -130,14 +131,16 @@ function ChatContent({ jobId }: { jobId: string }) {
       />
 
       <div style={{ flexShrink: 0 }}>
-        <MessageInput
-          key={chat.user.id}
-          userId={chat.user.id}
-          conversationId={jobId}
-          onSendMessage={chat.handleSendMessage}
-          disabled={chat.sending || !chat.otherUserId}
-          placeholder={chat.sending ? 'Sending...' : 'Type a message...'}
-        />
+        <ContactControls jobId={jobId} peerId={chat.otherUserId}>
+          <MessageInput
+            key={chat.user.id}
+            userId={chat.user.id}
+            conversationId={jobId}
+            onSendMessage={chat.handleSendMessage}
+            disabled={chat.sending || !chat.otherUserId}
+            placeholder={chat.sending ? 'Sending...' : 'Type a message...'}
+          />
+        </ContactControls>
       </div>
 
       <CreateContractDialog

@@ -32,7 +32,7 @@ interface ResponsiveGridProps {
  * SECURITY: Defense-in-depth measure. While GridArea is type-constrained,
  * this prevents any potential CSS injection if types are bypassed.
  */
-function sanitizeGridArea(area: string): string {
+export function sanitizeGridArea(area: string): string {
   return area.replace(/[^a-zA-Z0-9\-_]/g, '');
 }
 

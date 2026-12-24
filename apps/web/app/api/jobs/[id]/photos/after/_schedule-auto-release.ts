@@ -23,7 +23,9 @@ export async function scheduleAutoReleaseForCompletion(
   try {
     const { data: escrowRow } = await serverSupabase
       .from('escrow_transactions')
-      .select('id, auto_release_date, auto_approval_date, homeowner_approval')
+      .select(
+        'id, auto_release_date, auto_approval_date, homeowner_approval, evidence_review_ticket_id, auto_release_enabled, admin_hold_status'
+      )
       .eq('job_id', jobId)
       .eq('status', 'held')
       .limit(1)
@@ -36,15 +38,14 @@ export async function scheduleAutoReleaseForCompletion(
       return;
     }
 
-    // Start the 7-day homeowner-review clock and propagate the after-photo
-    // verification results onto the escrow row. Without this the auto-release
-    // cron selects the row (auto_release_date elapsed) but evaluate.ts then
-    // rejects it: checkAutoApprovalEligibility needs auto_approval_date, and
-    // gate 3 needs photo_verification_status='verified' + geolocation_verified —
-    // all live on escrow_transactions and were never written on the photo path,
-    // so funds stalled past the 7-day window. Guarded to the first completion of
-    // a not-yet-approved row: never overwrite an existing clock, and skip if the
-    // homeowner already approved (their human review supersedes these gates).
+    if (
+      escrowRow.evidence_review_ticket_id ||
+      escrowRow.auto_release_enabled === false ||
+      ['pending_review', 'admin_hold'].includes(escrowRow.admin_hold_status)
+    )
+      return;
+    // A legacy completion may need its review clock set. Neither upload quality
+    // nor the review clock is evidence that the work was completed.
     if (!escrowRow.auto_approval_date && !escrowRow.homeowner_approval) {
       await stampApprovalClockAndVerification(jobId, escrowRow.id);
     }
@@ -91,11 +92,13 @@ export async function scheduleAutoReleaseForCompletion(
         .from('escrow_transactions')
         .update({
           auto_release_date: fallbackDate,
-          auto_release_enabled: true,
           updated_at: new Date().toISOString(),
         })
         .eq('id', escrowRow.id)
         .eq('status', 'held')
+        .eq('auto_release_enabled', true)
+        .eq('homeowner_approval', false)
+        .is('evidence_review_ticket_id', null)
         .is('auto_release_date', null)
         .select('id')
         .maybeSingle();
@@ -146,23 +149,28 @@ async function stampApprovalClockAndVerification(
     .eq('photo_type', 'after');
 
   const photoQualityPassed =
-    !!afterPhotos && afterPhotos.some((p) => p.verified !== false);
+    !!afterPhotos && afterPhotos.some((p) => p.verified === true);
   const geolocationVerified =
-    !!afterPhotos && afterPhotos.some((p) => p.geolocation_verified === true);
+    !!afterPhotos &&
+    afterPhotos.some(
+      (p) => p.verified === true && p.geolocation_verified === true
+    );
 
   const autoApprovalDate = new Date(Date.now() + SEVEN_DAYS_MS).toISOString();
   const { error: verifyStampErr } = await serverSupabase
     .from('escrow_transactions')
     .update({
       auto_approval_date: autoApprovalDate,
-      photo_verification_status: photoQualityPassed ? 'verified' : 'failed',
+      // Quality is not a scored completion decision. Only the independent
+      // verifier may establish verified status, timestamp and score.
       photo_quality_passed: photoQualityPassed,
       geolocation_verified: geolocationVerified,
-      timestamp_verified: true,
       updated_at: new Date().toISOString(),
     })
     .eq('id', escrowId)
     .eq('status', 'held')
+    .eq('homeowner_approval', false)
+    .is('evidence_review_ticket_id', null)
     .is('auto_approval_date', null);
   if (verifyStampErr) {
     logger.error(

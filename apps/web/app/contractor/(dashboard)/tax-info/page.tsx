@@ -4,7 +4,7 @@ import { TaxInfoForm } from './TaxInfoForm';
 export const metadata: Metadata = {
   title: 'Tax Information | Mintenance',
   description:
-    'Submit your tax details for HMRC reporting. Required for UK-based contractors.',
+    'Manage contractor tax details for earnings statements, identity checks and applicable reporting.',
 };
 
 export default function TaxInfoPage() {

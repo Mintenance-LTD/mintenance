@@ -1,3 +1,4 @@
+import { personName } from '@mintenance/api-contracts';
 import { useState, useCallback, useRef } from 'react';
 import { CUSTOMER_TERMS_VERSION } from '@mintenance/shared';
 import { useAuth } from '../../../contexts/AuthContext';
@@ -61,11 +62,12 @@ function validateField(
 ): string | undefined {
   switch (field) {
     case 'firstName':
-      if (!value.trim()) return 'First name is required';
-      return undefined;
-    case 'lastName':
-      if (!value.trim()) return 'Last name is required';
-      return undefined;
+    case 'lastName': {
+      const parsed = personName(
+        field === 'firstName' ? 'First' : 'Last'
+      ).safeParse(value);
+      return parsed.success ? undefined : parsed.error.issues[0]?.message;
+    }
     case 'email':
       if (!value.trim()) return 'Email is required';
       if (!EMAIL_REGEX.test(value)) return 'Please enter a valid email';

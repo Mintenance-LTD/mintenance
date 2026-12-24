@@ -9,6 +9,7 @@ import {
   Easing,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { currentLease } from '../services/offline/outboxSession';
 import { useNetworkState } from '../hooks/useNetworkState';
 import { OfflineManager, SyncStatus } from '../services/OfflineManager';
 import { logger } from '../utils/logger';
@@ -21,7 +22,6 @@ interface OfflineSyncStatusProps {
 }
 
 const OfflineSyncStatus: React.FC<OfflineSyncStatusProps> = ({
-  showWhenOnline = false,
   position = 'top',
   compact = false,
 }) => {
@@ -30,7 +30,9 @@ const OfflineSyncStatus: React.FC<OfflineSyncStatusProps> = ({
   const [pendingCount, setPendingCount] = useState(0);
   const [visible, setVisible] = useState(false);
 
-  const [slideAnim] = useState(() => new Animated.Value(position === 'top' ? -100 : 100));
+  const [slideAnim] = useState(
+    () => new Animated.Value(position === 'top' ? -100 : 100)
+  );
   const [pulseAnim] = useState(() => new Animated.Value(1));
 
   useEffect(() => {
@@ -41,7 +43,9 @@ const OfflineSyncStatus: React.FC<OfflineSyncStatusProps> = ({
     });
 
     // Get initial pending count
-    OfflineManager.getPendingActionsCount().then(setPendingCount);
+    OfflineManager.getPendingActionsCount()
+      .then(setPendingCount)
+      .catch(() => setSyncStatus('error'));
 
     return unsubscribe;
   }, []);
@@ -49,7 +53,8 @@ const OfflineSyncStatus: React.FC<OfflineSyncStatusProps> = ({
   useEffect(() => {
     const shouldShow =
       !isOnline ||
-      (showWhenOnline && pendingCount > 0) ||
+      pendingCount > 0 ||
+      syncStatus === 'error' ||
       syncStatus === 'syncing';
 
     if (shouldShow !== visible) {
@@ -62,7 +67,7 @@ const OfflineSyncStatus: React.FC<OfflineSyncStatusProps> = ({
         useNativeDriver: true,
       }).start();
     }
-  }, [isOnline, showWhenOnline, pendingCount, syncStatus, visible, position, slideAnim]);
+  }, [isOnline, pendingCount, syncStatus, visible, position, slideAnim]);
 
   useEffect(() => {
     // Pulse animation for syncing status
@@ -102,7 +107,58 @@ const OfflineSyncStatus: React.FC<OfflineSyncStatusProps> = ({
     }
   };
 
+  const review = async () => {
+    const lease = currentLease();
+    try {
+      const queue = await OfflineManager.getQueue();
+      if (lease !== currentLease()) return;
+      const item = queue.find((action) => action.review) ?? queue[0];
+      if (!item) return handleSyncNow();
+      const data = item.data as Record<string, unknown>;
+      const label = String(
+        data.messageText ||
+          data.message ||
+          data.title ||
+          data.messageType ||
+          item.entity
+      ).slice(0, 80);
+      const act = async (retry: boolean) => {
+        if (lease !== currentLease()) return;
+        try {
+          if (retry) await OfflineManager.syncQueue(item.id);
+          else await OfflineManager.discard(item.id);
+        } catch {
+          Alert.alert('Unable to update pending changes', 'Please try again.');
+        }
+      };
+      Alert.alert(
+        'Pending ' + item.entity,
+        label +
+          (item.review
+            ? '\n\nDelivery is unconfirmed. Check the server copy first. Another attempt could create a duplicate.'
+            : '\n\nSaved on this device. Will send when you reconnect.'),
+        [
+          { text: 'Cancel', style: 'cancel' },
+          {
+            text: 'Discard',
+            style: 'destructive',
+            onPress: () => void act(false),
+          },
+          ...(isOnline
+            ? [{ text: 'Retry', onPress: () => void act(true) }]
+            : []),
+        ]
+      );
+    } catch {
+      Alert.alert(
+        'Unable to read pending changes',
+        'Try opening the app again.'
+      );
+    }
+  };
+
   const handleClearQueue = () => {
+    const lease = currentLease();
     Alert.alert(
       'Clear Pending Changes',
       `Are you sure you want to discard ${pendingCount} pending changes? This action cannot be undone.`,
@@ -112,7 +168,16 @@ const OfflineSyncStatus: React.FC<OfflineSyncStatusProps> = ({
           text: 'Clear',
           style: 'destructive',
           onPress: async () => {
-            await OfflineManager.clearQueue();
+            if (lease !== currentLease()) return;
+            try {
+              for (const row of await OfflineManager.getQueue()) {
+                if (lease !== currentLease()) return;
+                await OfflineManager.discard(row.id);
+              }
+            } catch {
+              Alert.alert('Could not clear pending changes');
+              return;
+            }
             logger.userAction('offline_queue_cleared', { count: pendingCount });
           },
         },
@@ -181,7 +246,15 @@ const OfflineSyncStatus: React.FC<OfflineSyncStatusProps> = ({
           { backgroundColor: statusConfig.backgroundColor },
         ]}
       >
-        <View style={styles.compactContent}>
+        <TouchableOpacity
+          style={styles.compactContent}
+          accessibilityRole='button'
+          onPress={review}
+          disabled={
+            syncStatus === 'syncing' ||
+            (pendingCount === 0 && syncStatus !== 'error')
+          }
+        >
           <Animated.View style={{ transform: [{ scale: pulseAnim }] }}>
             <Ionicons
               name={statusConfig.icon}
@@ -191,8 +264,11 @@ const OfflineSyncStatus: React.FC<OfflineSyncStatusProps> = ({
           </Animated.View>
           <Text style={[styles.compactText, { color: statusConfig.color }]}>
             {statusConfig.text}
+            {pendingCount > 0 && syncStatus !== 'syncing'
+              ? ' · Review (' + pendingCount + ')'
+              : ''}
           </Text>
-        </View>
+        </TouchableOpacity>
       </Animated.View>
     );
   }
@@ -234,15 +310,15 @@ const OfflineSyncStatus: React.FC<OfflineSyncStatusProps> = ({
           {pendingCount > 0 && isOnline && syncStatus !== 'syncing' && (
             <TouchableOpacity
               style={[styles.actionButton, { borderColor: statusConfig.color }]}
-              onPress={handleSyncNow}
+              onPress={review}
               accessibilityRole='button'
-              accessibilityLabel={`Sync now, ${pendingCount} changes pending`}
-              accessibilityHint='Double tap to sync pending changes to the server'
+              accessibilityLabel={`Review, ${pendingCount} changes pending`}
+              accessibilityHint='Double tap to review pending changes'
             >
               <Text
                 style={[styles.actionButtonText, { color: statusConfig.color }]}
               >
-                Sync Now
+                Review
               </Text>
             </TouchableOpacity>
           )}

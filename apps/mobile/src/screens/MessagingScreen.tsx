@@ -34,6 +34,8 @@ import { Message } from '../services/MessagingService';
 // rendered. Removed 2026-05-09. Re-add when live calls actually
 // ship — the scheduling overlay below stays since it's still used.
 import VideoCallScheduler from '../components/video-call/VideoCallScheduler';
+import { ContactControls, ReportContent } from '../components/ContentSafety';
+import { CustomerSupport } from '../components/CustomerSupport';
 import { useAuth } from '../contexts/AuthContext';
 import { logger } from '../utils/logger';
 import {
@@ -57,6 +59,7 @@ import { useVideoCall } from './messaging/hooks/useVideoCall';
 import { getDateKey, getDateLabel } from './messaging/utils';
 import { supabase } from '../config/supabase';
 import { mobileApiClient } from '../utils/mobileApiClient';
+import { currentLease } from '../services/offline/outboxSession';
 import { styles } from './MessagingScreen/styles';
 import { TypingIndicator } from './MessagingScreen/TypingIndicator';
 import { QuickQuoteModal } from './MessagingScreen/QuickQuoteModal';
@@ -137,15 +140,20 @@ const Conversation: React.FC<Props> = ({ route, navigation }) => {
   const { isDesktop } = useResponsive();
 
   const [newMessage, setNewMessage] = useConversationDraft(user?.id, jobId);
+  const [blocked, setBlocked] = useState(false);
+  const [supportOpen, setSupportOpen] = useState(false);
   const [composerFailure, setComposerFailure] = useState<{
     jobId: string;
     message: string;
   } | null>(null);
   const composerError =
     composerFailure?.jobId === jobId ? composerFailure.message : null;
-  const setComposerError = (message: string | null) => {
-    setComposerFailure(message ? { jobId, message } : null);
-  };
+  const setComposerError = useCallback(
+    (message: string | null) => {
+      setComposerFailure(message ? { jobId, message } : null);
+    },
+    [jobId]
+  );
   const [isOtherUserTyping, setIsOtherUserTyping] = useState(false);
   const [showQuoteModal, setShowQuoteModal] = useState(false);
   const [quoteAmount, setQuoteAmount] = useState('');
@@ -248,7 +256,10 @@ const Conversation: React.FC<Props> = ({ route, navigation }) => {
 
   // Typing indicator — subscribe to realtime broadcast
   useEffect(() => {
-    if (!user?.id) return;
+    if (!user?.id || blocked) {
+      setIsOtherUserTyping(false);
+      return;
+    }
 
     const channel = supabase.channel(`typing:${jobId}`);
     typingChannelRef.current = channel;
@@ -276,7 +287,7 @@ const Conversation: React.FC<Props> = ({ route, navigation }) => {
       if (typingBroadcastRef.current) clearTimeout(typingBroadcastRef.current);
       supabase.removeChannel(channel);
     };
-  }, [jobId, user?.id]);
+  }, [jobId, user?.id, blocked]);
 
   const broadcastTyping = useCallback(() => {
     if (!user?.id) return;
@@ -423,24 +434,31 @@ const Conversation: React.FC<Props> = ({ route, navigation }) => {
 
   const handleAttach = useCallback(async () => {
     if (!user) return;
-    const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (status !== 'granted') {
-      Alert.alert(
-        'Permission Required',
-        'Please allow photo access to attach images.'
-      );
+    const lease = currentLease();
+    if (!lease || lease.owner !== user.id) {
+      setComposerError('Please sign in again before attaching an image.');
       return;
     }
-    const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ImagePicker.MediaTypeOptions.Images,
-      quality: 0.7,
-    });
-    if (result.canceled || !result.assets[0]) return;
-
-    const asset = result.assets[0];
-    const ext = asset.uri.split('.').pop() ?? 'jpg';
 
     try {
+      const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (currentLease() !== lease) return;
+      if (status !== 'granted') {
+        Alert.alert(
+          'Permission Required',
+          'Please allow photo access to attach images.'
+        );
+        return;
+      }
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ImagePicker.MediaTypeOptions.Images,
+        quality: 0.7,
+      });
+      if (currentLease() !== lease || result.canceled || !result.assets[0])
+        return;
+
+      const asset = result.assets[0];
+      const ext = asset.uri.split('.').pop() ?? 'jpg';
       const formData = new FormData();
       formData.append('photos', {
         uri: asset.uri,
@@ -455,10 +473,12 @@ const Conversation: React.FC<Props> = ({ route, navigation }) => {
         public_url?: string;
       }>('/api/jobs/upload-photos', formData);
 
+      if (currentLease() !== lease) return;
       const imageUrl =
         uploadResponse.urls?.[0] ??
         uploadResponse.public_url ??
         uploadResponse.url;
+      if (!imageUrl?.trim()) throw new Error('No image URL returned.');
 
       await sendMessageMutation.mutateAsync({
         jobId,
@@ -470,10 +490,18 @@ const Conversation: React.FC<Props> = ({ route, navigation }) => {
       });
       scrollToEnd();
     } catch (err) {
+      if (currentLease() !== lease) return;
       logger.error('Failed to send image', err);
       setComposerError('Failed to send image. Please try again.');
     }
-  }, [user, jobId, otherUserId, sendMessageMutation, scrollToEnd]);
+  }, [
+    user,
+    jobId,
+    otherUserId,
+    sendMessageMutation,
+    scrollToEnd,
+    setComposerError,
+  ]);
 
   const handleQuickQuoteSend = useCallback(async () => {
     if (!user || !quoteAmount.trim()) return;
@@ -525,15 +553,21 @@ const Conversation: React.FC<Props> = ({ route, navigation }) => {
 
   const renderMessage = useCallback(
     ({ item, index }: { item: Message; index: number }) => (
-      <MessageBubble
-        item={item}
-        isFromCurrentUser={item.senderId === user?.id}
-        isDesktop={isDesktop}
-        onCallAccept={videoCall.handleCallAccept}
-        onCallDecline={videoCall.handleCallDecline}
-        onRetry={handleRetryMessage}
-        showDateSeparator={dateSeparators.get(index)}
-      />
+      <>
+        <MessageBubble
+          item={item}
+          isFromCurrentUser={item.senderId === user?.id}
+          isDesktop={isDesktop}
+          onCallAccept={videoCall.handleCallAccept}
+          onCallDecline={videoCall.handleCallDecline}
+          onRetry={handleRetryMessage}
+          showDateSeparator={dateSeparators.get(index)}
+        />
+        {item.senderId !== user?.id &&
+          ['text', 'image', 'file'].includes(item.messageType) && (
+            <ReportContent kind='message' subjectId={item.id} />
+          )}
+      </>
     ),
     [
       user?.id,
@@ -572,8 +606,12 @@ const Conversation: React.FC<Props> = ({ route, navigation }) => {
             userId={user?.id || ''}
             jobId={jobId}
             onGoBack={() => goBackSafe(navigation, 'MessagesList')}
-            onScheduleCall={() => videoCall.setShowScheduler(true)}
-            onStartVideoCall={() => videoCall.setShowScheduler(true)}
+            onScheduleCall={() =>
+              blocked ? setSupportOpen(true) : videoCall.setShowScheduler(true)
+            }
+            onStartVideoCall={() =>
+              blocked ? setSupportOpen(true) : videoCall.setShowScheduler(true)
+            }
             onViewJobDetails={() => {
               navigation.getParent?.()?.navigate('JobsTab', {
                 screen: 'JobDetails',
@@ -581,7 +619,7 @@ const Conversation: React.FC<Props> = ({ route, navigation }) => {
               });
             }}
             onSendQuote={
-              user?.role === 'contractor'
+              !blocked && user?.role === 'contractor'
                 ? () => setShowQuoteModal(true)
                 : undefined
             }
@@ -635,15 +673,28 @@ const Conversation: React.FC<Props> = ({ route, navigation }) => {
             <TypingIndicator otherUserName={otherUserName} />
           )}
 
-          <MessageComposer
-            value={newMessage}
-            onChangeText={handleChangeText}
-            onSend={() => handleSendMessage()}
-            onAttach={handleAttach}
-            isSending={sendMessageMutation.isPending}
-            error={composerError}
-            bottomInset={insets.bottom}
+          <ContactControls
+            key={jobId + otherUserId}
+            peerId={otherUserId}
+            jobId={jobId}
+            blocked={blocked}
+            change={setBlocked}
+            onSupport={() => setSupportOpen(true)}
           />
+          {supportOpen && (
+            <CustomerSupport visible onClose={() => setSupportOpen(false)} />
+          )}
+          {!blocked && (
+            <MessageComposer
+              value={newMessage}
+              onChangeText={handleChangeText}
+              onSend={() => handleSendMessage()}
+              onAttach={handleAttach}
+              isSending={sendMessageMutation.isPending}
+              error={composerError}
+              bottomInset={insets.bottom}
+            />
+          )}
 
           {/* Live WebRTC overlay deleted 2026-05-09 — see import block. */}
 

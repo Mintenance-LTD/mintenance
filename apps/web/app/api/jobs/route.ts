@@ -1,7 +1,10 @@
 import { fingerprintRequest } from '@/lib/idempotency';
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
-import { createJobRequestSchema } from '@mintenance/api-contracts';
+import {
+  createJobRequestSchema,
+  jobCreationReceipt,
+} from '@mintenance/api-contracts';
 import { sanitizeText } from '@/lib/sanitizer';
 import { logger } from '@mintenance/shared';
 import { checkJobCreationRateLimit } from '@/lib/rate-limiter';
@@ -217,7 +220,13 @@ export const POST = withApiHandler(
       // Hire-Again loop signal — pure UUID, no sanitisation needed
       preferred_contractor_id,
     };
-    const requestId = request.headers.get('x-job-submission-id');
+    // The native relay forwards Idempotency-Key. Both channels use the
+    // same per-owner submission and payload fingerprint.
+    const submissionId = request.headers.get('x-job-submission-id');
+    const relayId = request.headers.get('idempotency-key');
+    if (submissionId && relayId && submissionId !== relayId)
+      throw new BadRequestError('Conflicting job submission IDs');
+    const requestId = submissionId ?? relayId;
     if (requestId && !z.uuid().safeParse(requestId).success)
       throw new BadRequestError('Invalid job submission ID');
     if (payload.source_tenant_report_id && !requestId)
@@ -240,6 +249,8 @@ export const POST = withApiHandler(
       photoCount: payload.photoUrls?.length || 0,
     });
 
-    return NextResponse.json({ job }, { status: 201 });
+    return NextResponse.json(jobCreationReceipt.parse({ job }), {
+      status: 201,
+    });
   }
 );

@@ -4,12 +4,12 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { useRouter, useParams } from 'next/navigation';
 import { fetchCurrentUser } from '@/lib/auth-client';
 import { logger } from '@mintenance/shared';
-import { LoadingSpinner, ErrorView } from '@/components/ui';
-import { PaymentForm } from '@/components/payments/PaymentForm';
+import dynamic from 'next/dynamic';
+import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
+import { ErrorView } from '@/components/ui/ErrorView';
+import type { JobFundingAgreement } from '@mintenance/api-contracts';
 import { JobService } from '@/lib/services/JobService';
 import { HomeownerPageWrapper } from '@/app/dashboard/components/HomeownerPageWrapper';
-import { MotionDiv } from '@/components/ui/MotionDiv';
-import { fadeIn, scaleIn } from '@/lib/animations/variants';
 import type { Job, User } from '@mintenance/types';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 import toast from 'react-hot-toast';
@@ -28,7 +28,14 @@ import {
   Wallet,
 } from 'lucide-react';
 
+// Only request Stripe.js when an authorised payer can actually pay.
+const PaymentForm = dynamic(
+  () => import('@/components/payments/PaymentForm').then((m) => m.PaymentForm),
+  { loading: () => <LoadingSpinner message='Loading secure payment…' /> }
+);
+
 interface PaymentDetails {
+  agreement: JobFundingAgreement;
   platformFee: number;
   stripeFee: number;
   totalAmount: number;
@@ -52,6 +59,9 @@ function JobPaymentPageContent() {
   const loadJobDetails = useCallback(async () => {
     try {
       setLoading(true);
+      setPaymentDetails(null);
+      setError(null);
+      setPaymentError(null);
 
       // AUDIT_PUNCH_LIST P2 #67 (A-P2-5) — was 4 sequential awaits
       // (user → job → contract → payment-details). Each request is a
@@ -124,10 +134,21 @@ function JobPaymentPageContent() {
 
       setJob(normalized);
 
+      let acceptedId: string | undefined;
       if (contractRes.ok) {
         const contractData = await contractRes.json();
-        const contract = contractData.contracts?.[0];
-        if (!contract || contract.status !== 'accepted') {
+        const contract = contractData.contracts?.find(
+          (row: { status: string; job_id: string }) =>
+            row.status === 'accepted' && row.job_id === jobId
+        );
+        if (contract?.cancellation_requested_at) {
+          setError(
+            'Payment paused while support reviews your cancellation notice.'
+          );
+          return;
+        }
+        acceptedId = contract?.id;
+        if (!acceptedId) {
           setError(
             'Contract must be signed by both parties before making payment'
           );
@@ -140,7 +161,32 @@ function JobPaymentPageContent() {
 
       if (paymentDetailsResponse.ok) {
         const detailsData = await paymentDetailsResponse.json();
+        const { jobFundingAgreementSchema } =
+          await import('@mintenance/api-contracts');
+        const agreement = jobFundingAgreementSchema.safeParse(
+          detailsData.agreement
+        );
+        const fees = detailsData.fees;
+        if (
+          !agreement.success ||
+          agreement.data.contractId !== acceptedId ||
+          detailsData.job?.id !== jobId ||
+          !fees ||
+          ![
+            fees.totalAmount,
+            fees.contractorPayout,
+            fees.platformFee,
+            fees.stripeFee,
+          ].every((amount) => Number.isFinite(amount) && amount >= 0) ||
+          Math.round(fees.totalAmount * 100) !== agreement.data.grossMinor
+        ) {
+          setError(
+            'The signed payment amount is unavailable. Refresh or contact support.'
+          );
+          return;
+        }
         setPaymentDetails({
+          agreement: agreement.data,
           platformFee: detailsData.fees.platformFee,
           stripeFee: detailsData.fees.stripeFee,
           totalAmount: detailsData.fees.totalAmount,
@@ -165,7 +211,7 @@ function JobPaymentPageContent() {
 
   const handlePaymentSuccess = async (_paymentIntentId: string) => {
     toast.success(
-      'Payment successful! Your funds are held with Protected Payment.',
+      'Payment received. Check your payment status before starting work.',
       {
         duration: 5000,
         position: 'top-center',
@@ -185,19 +231,19 @@ function JobPaymentPageContent() {
     router.push(job ? `/jobs/${job.id}` : '/jobs');
   };
 
-  if (!user) {
-    return <LoadingSpinner fullScreen message='Redirecting to login...' />;
-  }
-
   if (loading) {
     return <LoadingSpinner fullScreen message='Loading payment details...' />;
   }
 
-  if (error || !job) {
+  if (!user && !error) {
+    return <LoadingSpinner fullScreen message='Redirecting to login...' />;
+  }
+
+  if (error || !job || !user) {
     return (
       <ErrorView
         title={error || 'Job Not Found'}
-        message="The job you're trying to pay for could not be found or you don't have permission to make payments for it."
+        message='No payment has been submitted here. Check the job details or contact support if the problem continues.'
         onRetry={() => {
           setError(null);
           loadJobDetails();
@@ -242,12 +288,7 @@ function JobPaymentPageContent() {
         </button>
 
         {/* Page header */}
-        <MotionDiv
-          variants={fadeIn}
-          initial='initial'
-          animate='animate'
-          className='mb-8'
-        >
+        <div className='mb-8'>
           <div className='flex items-start gap-4'>
             <div className='w-12 h-12 rounded-xl bg-gradient-to-br from-teal-500 to-teal-600 flex items-center justify-center shadow-lg shadow-teal-500/20'>
               <CreditCard size={22} className='text-white' />
@@ -257,23 +298,18 @@ function JobPaymentPageContent() {
                 Secure Payment
               </h1>
               <p className='text-gray-500 mt-0.5'>
-                Complete your Protected Payment for this job
+                Review the signed amount before paying for this job
               </p>
             </div>
           </div>
-        </MotionDiv>
+        </div>
 
         {/* Two-column layout */}
         <div className='grid grid-cols-1 lg:grid-cols-3 gap-8'>
           {/* Left column — Payment form */}
           <div className='lg:col-span-2 space-y-6'>
             {/* Job card */}
-            <MotionDiv
-              variants={scaleIn}
-              initial='initial'
-              animate='animate'
-              className='bg-white rounded-2xl border border-gray-200 overflow-hidden'
-            >
+            <div className='bg-white rounded-2xl border border-gray-200 overflow-hidden'>
               <div className='bg-gradient-to-r from-gray-50 to-white px-6 py-4 border-b border-gray-100'>
                 <div className='flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-gray-400'>
                   <Receipt size={13} />
@@ -318,7 +354,7 @@ function JobPaymentPageContent() {
                   </div>
                 </div>
               </div>
-            </MotionDiv>
+            </div>
 
             {/* Error banner */}
             {paymentError && (
@@ -329,12 +365,7 @@ function JobPaymentPageContent() {
             )}
 
             {/* Stripe payment form */}
-            <MotionDiv
-              variants={scaleIn}
-              initial='initial'
-              animate='animate'
-              className='bg-white rounded-2xl border border-gray-200 overflow-hidden'
-            >
+            <div className='bg-white rounded-2xl border border-gray-200 overflow-hidden'>
               <div className='bg-gradient-to-r from-gray-50 to-white px-6 py-4 border-b border-gray-100'>
                 <div className='flex items-center justify-between'>
                   <div className='flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-gray-400'>
@@ -343,7 +374,7 @@ function JobPaymentPageContent() {
                   </div>
                   <div className='flex items-center gap-1.5 text-xs text-green-600 font-medium'>
                     <ShieldCheck size={13} />
-                    SSL Encrypted
+                    Stripe checkout
                   </div>
                 </div>
               </div>
@@ -353,23 +384,19 @@ function JobPaymentPageContent() {
                   contractorId={job.contractor_id || ''}
                   jobTitle={job.title}
                   defaultAmount={totalAmount}
+                  agreement={paymentDetails.agreement}
                   onSuccess={handlePaymentSuccess}
                   onError={handlePaymentError}
                   onCancel={handleCancel}
                 />
               </div>
-            </MotionDiv>
+            </div>
           </div>
 
           {/* Right column — Summary sidebar */}
           <div className='space-y-6'>
             {/* Payment breakdown */}
-            <MotionDiv
-              variants={scaleIn}
-              initial='initial'
-              animate='animate'
-              className='bg-white rounded-2xl border border-gray-200 overflow-hidden sticky top-6'
-            >
+            <div className='bg-white rounded-2xl border border-gray-200 overflow-hidden sticky top-6'>
               <div className='bg-gradient-to-r from-teal-600 to-teal-500 px-6 py-5'>
                 <div className='flex items-center gap-2 text-teal-100 text-xs font-semibold uppercase tracking-wider mb-2'>
                   <Wallet size={13} />
@@ -379,7 +406,7 @@ function JobPaymentPageContent() {
                   {fmtGBP(totalAmount)}
                 </div>
                 <div className='text-teal-100 text-sm mt-0.5'>
-                  Total amount due
+                  Agreed total before any account credit
                 </div>
               </div>
 
@@ -415,29 +442,29 @@ function JobPaymentPageContent() {
                 {/* Protected Payment steps */}
                 <div className='bg-gray-50 rounded-xl p-4 mt-2'>
                   <div className='text-xs font-semibold uppercase tracking-wider text-gray-400 mb-3'>
-                    How Protected Payment Works
+                    How payment works
                   </div>
                   <div className='space-y-3'>
                     {[
                       {
                         icon: Banknote,
-                        label: 'You pay into Protected Payment',
-                        desc: 'Funds held securely',
+                        label: 'You pay through Stripe',
+                        desc: 'The contractor is paid separately',
                       },
                       {
                         icon: Building2,
                         label: 'Contractor completes work',
-                        desc: 'Verified with photos',
+                        desc: 'Review the completion photos',
                       },
                       {
                         icon: CheckCircle2,
-                        label: 'You approve the work',
-                        desc: 'Release payment',
+                        label: 'Review the work',
+                        desc: 'Approve it or report a problem',
                       },
                       {
                         icon: ArrowRight,
-                        label: 'Contractor gets paid',
-                        desc: 'Automatic transfer',
+                        label: 'Transfer to the contractor',
+                        desc: 'Subject to checks, holds and dispute review',
                       },
                     ].map((step, i) => (
                       <div key={i} className='flex items-start gap-3'>
@@ -461,16 +488,16 @@ function JobPaymentPageContent() {
                 <div className='flex items-center justify-center gap-4 pt-3 border-t border-gray-100'>
                   <div className='flex items-center gap-1 text-[11px] text-gray-400'>
                     <ShieldCheck size={12} className='text-green-500' />
-                    Protected Payment
+                    Conditional transfer
                   </div>
                   <div className='w-px h-3 bg-gray-200' />
                   <div className='flex items-center gap-1 text-[11px] text-gray-400'>
                     <Lock size={12} className='text-green-500' />
-                    256-bit SSL
+                    Stripe payments
                   </div>
                 </div>
               </div>
-            </MotionDiv>
+            </div>
           </div>
         </div>
       </div>
@@ -479,9 +506,10 @@ function JobPaymentPageContent() {
 }
 
 export default function JobPaymentPage() {
+  const params = useParams();
   return (
     <ErrorBoundary componentName='JobPaymentPage'>
-      <JobPaymentPageContent />
+      <JobPaymentPageContent key={String(params?.id)} />
     </ErrorBoundary>
   );
 }

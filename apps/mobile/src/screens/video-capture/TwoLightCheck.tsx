@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AppState,
   Image,
@@ -85,12 +85,12 @@ export function TwoLightCheck({
   const [last, setLast] = useState<Frame>();
   const [result, setResult] = useState<Outcome>();
   const [error, setError] = useState('');
-  function forget() {
+  const forget = useCallback(() => {
     epoch.current++;
     for (const uri of owned.current) removeTemporary(uri);
     owned.current.clear();
-  }
-  function reset() {
+  }, []);
+  const reset = useCallback(() => {
     forget();
     setScanning(false);
     setStrongGuide(false);
@@ -99,7 +99,7 @@ export function TwoLightCheck({
     setFirst(undefined);
     setLast(undefined);
     setResult(undefined);
-  }
+  }, [forget]);
   useEffect(() => {
     const listener = AppState.addEventListener('change', (state) => {
       setForeground(state === 'active');
@@ -112,7 +112,7 @@ export function TwoLightCheck({
       listener.remove();
       forget();
     };
-  }, []);
+  }, [forget, reset]);
   async function capture() {
     if (lock.current || !foreground || !ready || !camera.current || result)
       return;
@@ -365,15 +365,15 @@ export function TwoLightCheck({
               <Text style={s.head}>{explanations[result][0]}</Text>
               {last.crop && (
                 <Text style={s.detail}>
-                  Mint AI compared the outlined area in both views. Check that
-                  it includes the spot you meant to scan.
+                  This on-device visual check compares the outlined area in both
+                  views. Check that it includes the spot you meant to scan.
                 </Text>
               )}
               <Text style={s.detail}>{explanations[result][1]}</Text>
             </View>
             {onAssess && (
               <Button
-                title='Send first photo to Mint AI'
+                title='Preview first photo for analysis'
                 action={() => {
                   if (owned.current.delete(first.uri)) onAssess(first.uri);
                 }}
@@ -423,13 +423,13 @@ function WallScan({
   const [frames, setFrames] = useState<SavedFrame[]>([]);
   const [message, setMessage] = useState('');
   const [elapsed, setElapsed] = useState(0);
-  function discard(uri: string) {
+  const discard = useCallback((uri: string) => {
     if (owned.current.delete(uri)) removeTemporary(uri);
-  }
-  function clear() {
+  }, []);
+  const clear = useCallback(() => {
     for (const uri of owned.current) discard(uri);
-  }
-  function stop() {
+  }, [discard]);
+  const stop = useCallback(() => {
     clearInterval(ticker.current);
     if (!recording.current) return;
     recording.current = false;
@@ -438,7 +438,7 @@ function WallScan({
     } catch {
       /* Native recording also has a hard limit. */
     }
-  }
+  }, []);
   useEffect(() => {
     active.current = true;
     const cancel = () => {
@@ -453,7 +453,7 @@ function WallScan({
       listener.remove();
       cancel();
     };
-  }, []);
+  }, [clear, stop]);
   function transfer(frame: Frame, receive: (frame: Frame) => void) {
     if (!active.current || !owned.current.delete(frame.uri)) return;
     active.current = false;
@@ -624,7 +624,7 @@ function WallScan({
             />
             {onAssess && (
               <Button
-                title='Send this photo to Mint AI'
+                title='Preview this photo for analysis'
                 action={() =>
                   transfer(frame, (selected) => onAssess(selected.uri))
                 }

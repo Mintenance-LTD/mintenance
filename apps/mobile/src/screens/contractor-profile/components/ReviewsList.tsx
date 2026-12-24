@@ -10,6 +10,7 @@ import { View, Text, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import type { Review } from '../viewmodels/ContractorProfileViewModel';
 import { me } from '../../../design-system/mint-editorial';
+import { ReportContent } from '../../../components/ContentSafety';
 
 interface ReviewsListProps {
   reviews: Review[];
@@ -110,6 +111,7 @@ export const ReviewsList: React.FC<ReviewsListProps> = ({
           <Text style={styles.featuredComment} numberOfLines={4}>
             {featured.comment}
           </Text>
+          <ReportContent kind='review' subjectId={featured.id} />
           <View style={styles.featuredFooter}>
             <View style={styles.reviewerAvatar}>
               <Ionicons name='person' size={14} color={me.ink3} />
@@ -165,6 +167,7 @@ export const ReviewsList: React.FC<ReviewsListProps> = ({
           <Text style={styles.reviewComment} numberOfLines={3}>
             {review.comment}
           </Text>
+          <ReportContent kind='review' subjectId={review.id} />
         </View>
       ))}
 

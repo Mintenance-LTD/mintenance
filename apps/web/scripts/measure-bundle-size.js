@@ -1,228 +1,121 @@
-import { logger } from '@mintenance/shared';
 #!/usr/bin/env node
+'use strict';
+const fs = require('node:fs');
+const path = require('node:path');
+const { gzipSync } = require('node:zlib');
 
-/**
- * Bundle Size Measurement Script
- *
- * Analyzes Next.js build output to track bundle size improvements
- * Run after: npm run build
- *
- * Usage:
- *   node scripts/measure-bundle-size.js
- *   node scripts/measure-bundle-size.js --save baseline.json
- *   node scripts/measure-bundle-size.js --compare baseline.json
- */
-
-const fs = require('fs');
-const path = require('path');
-
-const BUILD_DIR = path.join(__dirname, '../.next');
-const STATS_FILE = path.join(BUILD_DIR, 'build-manifest.json');
-
-function formatBytes(bytes) {
-  if (bytes === 0) return '0 B';
-  const k = 1024;
-  const sizes = ['B', 'KB', 'MB', 'GB'];
-  const i = Math.floor(Math.log(bytes) / Math.log(k));
-  return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
+const ROUTES = [
+  '/page',
+  '/login/page',
+  '/discover/page',
+  '/contractor/(dashboard)/discover/page',
+  '/jobs/create/page',
+  '/messages/page',
+  '/jobs/[id]/payment/page',
+];
+const LIMIT = 524288;
+const read = (file) => fs.readFileSync(file, 'utf8');
+// Next's FlightManifestPlugin merges the client modules of each ancestor
+// segment, including its standalone page entry. /jobs/page and /jobs/[id]/page
+// are separate navigations, not layouts of /jobs/[id]/payment/page. Retain any
+// chunk referenced by the current page, shared layout, loading or error UI.
+function routeChunks(clientModules, route) {
+  const ancestors = new Set();
+  const parts = route.split('/').slice(1, -1);
+  for (let i = 0; i < parts.length; i++) {
+    ancestors.add('/' + [...parts.slice(0, i), 'page'].join('/'));
+  }
+  let sawTarget = false;
+  let sawOtherPage = false;
+  const result = [];
+  for (const { chunks } of Object.values(clientModules)) {
+    if (!Array.isArray(chunks) || chunks.length % 2)
+      throw Error('Invalid client manifest for ' + route);
+    const group = chunks
+      .filter((_, i) => i % 2 === 1)
+      .map((asset) => decodeURIComponent(asset.split('?')[0]));
+    const pages = group
+      .map(
+        (asset) =>
+          /^static\/chunks\/app(\/(?:.*\/)?page)-[a-f0-9]+\.js$/.exec(
+            asset
+          )?.[1]
+      )
+      .filter(Boolean);
+    if (pages.includes(route)) sawTarget = true;
+    if (pages.length && pages.every((page) => ancestors.has(page))) {
+      sawOtherPage = true;
+      continue;
+    }
+    result.push(...group);
+  }
+  // /discover is a server-only role redirect. Its destination is measured too.
+  if (sawOtherPage && !sawTarget && route !== '/discover/page')
+    throw Error('Missing page entry for ' + route);
+  return result;
 }
 
-function analyzeBundleSize() {
-  if (!fs.existsSync(BUILD_DIR)) {
-    logger.error('❌ Build directory not found. Run `npm run build` first.', [object Object], { service: 'general' });
-    process.exit(1);
-  }
-
-  logger.info('📊 Analyzing Next.js bundle size...\n', [object Object], { service: 'general' });
-
-  // Read build manifest
-  let manifest = {};
-  if (fs.existsSync(STATS_FILE)) {
-    manifest = JSON.parse(fs.readFileSync(STATS_FILE, 'utf8'));
-  }
-
-  // Calculate total size
-  const staticDir = path.join(BUILD_DIR, 'static');
-  let totalSize = 0;
-  let fileCount = 0;
-  const chunks = {};
-
-  function walkDir(dir, prefix = '') {
-    if (!fs.existsSync(dir)) return;
-
-    const files = fs.readdirSync(dir);
-    files.forEach(file => {
-      const filePath = path.join(dir, file);
-      const stat = fs.statSync(filePath);
-
-      if (stat.isDirectory()) {
-        walkDir(filePath, prefix + file + '/');
-      } else if (file.endsWith('.js') || file.endsWith('.css')) {
-        const size = stat.size;
-        totalSize += size;
-        fileCount++;
-
-        const category = prefix.includes('chunks/pages') ? 'pages' :
-                        prefix.includes('chunks/') ? 'chunks' :
-                        'static';
-
-        if (!chunks[category]) {
-          chunks[category] = { size: 0, count: 0, files: [] };
-        }
-        chunks[category].size += size;
-        chunks[category].count++;
-        chunks[category].files.push({
-          name: prefix + file,
-          size: size,
-          formatted: formatBytes(size)
-        });
+function measure(
+  build = path.resolve(__dirname, '../.next'),
+  routes = ROUTES,
+  limit = LIMIT
+) {
+  const base = JSON.parse(
+    read(path.join(build, 'build-manifest.json'))
+  ).rootMainFiles;
+  if (!Array.isArray(base) || !base.some((file) => file.endsWith('.js')))
+    throw Error('Missing App Router runtime');
+  const sizes = new Map();
+  const rows = routes.map((route) => {
+    const source = read(
+      path.join(build, 'server/app', route + '_client-reference-manifest.js')
+    ).trim();
+    // Parse only the emitted JSON assignment. Never execute the build output.
+    const marker = 'globalThis.__RSC_MANIFEST[' + JSON.stringify(route) + ']=';
+    if (!source.includes(marker))
+      throw Error('Missing route manifest ' + route);
+    const manifest = JSON.parse(
+      source.slice(source.indexOf(marker) + marker.length).replace(/;$/, '')
+    );
+    const chunks = routeChunks(manifest.clientModules, route);
+    if (!chunks.length) throw Error('No client chunks for ' + route);
+    const assets = new Set([
+      ...base.map((s) => decodeURIComponent(s.split('?')[0])),
+      ...chunks,
+    ]);
+    let bytes = 0,
+      gzip = 0;
+    for (const file of assets) {
+      if (
+        !file.startsWith('static/chunks/') ||
+        !file.endsWith('.js') ||
+        file.includes('..') ||
+        file.includes('\\')
+      )
+        throw Error('Unexpected JS asset ' + file);
+      if (!sizes.has(file)) {
+        const data = fs.readFileSync(path.join(build, file));
+        if (!data.length) throw Error('Empty asset ' + file);
+        sizes.set(file, { bytes: data.length, gzip: gzipSync(data).length });
       }
-    });
-  }
-
-  walkDir(staticDir);
-
-  // Sort files by size
-  Object.keys(chunks).forEach(category => {
-    chunks[category].files.sort((a, b) => b.size - a.size);
+      bytes += sizes.get(file).bytes;
+      gzip += sizes.get(file).gzip;
+    }
+    return {
+      route,
+      chunks: assets.size,
+      bytes,
+      gzip,
+      pass: gzip > 0 && gzip <= limit,
+    };
   });
-
-  // Display results
-  logger.info('📦 Bundle Size Summary', [object Object], { service: 'general' });
-  logger.info('═'.repeat(60', [object Object], { service: 'general' }));
-  logger.info('Total Size: ${formatBytes(totalSize', [object Object], { service: 'general' })}`);
-  logger.info('Total Files: %s', [object Object], { service: 'general' });
-  logger.info('', [object Object], { service: 'general' });
-
-  logger.info('📁 By Category:', [object Object], { service: 'general' });
-  Object.entries(chunks).forEach(([category, data]) => {
-    const percentage = ((data.size / totalSize) * 100).toFixed(1);
-    logger.info('  ${category.padEnd(20', [object Object], { service: 'general' })} ${formatBytes(data.size).padStart(12)} (${percentage}%)`);
-  });
-  logger.info('', [object Object], { service: 'general' });
-
-  // Show largest files
-  logger.info('🔍 Largest Files (Top 10', [object Object], { service: 'general' }):');
-  const allFiles = Object.values(chunks).flatMap(c => c.files);
-  allFiles.sort((a, b) => b.size - a.size);
-  allFiles.slice(0, 10).forEach((file, i) => {
-    logger.info('  ${(i + 1', [object Object], { service: 'general' }).toString().padStart(2)}. ${file.formatted.padStart(12)} - ${file.name}`);
-  });
-  logger.info('', [object Object], { service: 'general' });
-
-  // Performance recommendations
-  const recommendedMaxSize = 300 * 1024; // 300KB
-  if (totalSize > recommendedMaxSize) {
-    const excess = totalSize - recommendedMaxSize;
-    logger.warn('⚠️  Performance Warning:', [object Object], { service: 'general' });
-    logger.info('   Bundle exceeds recommended size by ${formatBytes(excess', [object Object], { service: 'general' })}`);
-    logger.info('   Consider code splitting or removing unused dependencies', [object Object], { service: 'general' });
-    logger.info('', [object Object], { service: 'general' });
-  } else {
-    logger.info('✅ Bundle size is within recommended limits', [object Object], { service: 'general' });
-    logger.info('', [object Object], { service: 'general' });
-  }
-
-  return {
-    totalSize,
-    fileCount,
-    chunks,
-    timestamp: new Date().toISOString()
-  };
+  if (!rows.length) throw Error('No route budgets');
+  return rows;
 }
-
-function saveBaseline(data, filename) {
-  fs.writeFileSync(filename, JSON.stringify(data, null, 2));
-  logger.info('💾 Baseline saved to %s', [object Object], { service: 'general' });
+if (require.main === module) {
+  const rows = measure();
+  console.table(rows);
+  console.log('Per-route gzip JS limit (bytes)', LIMIT);
+  if (rows.some((row) => !row.pass)) process.exitCode = 1;
 }
-
-function compareWithBaseline(current, baselineFile) {
-  if (!fs.existsSync(baselineFile)) {
-    logger.error('❌ Baseline file not found: %s', [object Object], { service: 'general' });
-    process.exit(1);
-  }
-
-  const baseline = JSON.parse(fs.readFileSync(baselineFile, 'utf8'));
-
-  logger.info('📊 Comparison with Baseline', [object Object], { service: 'general' });
-  logger.info('═'.repeat(60', [object Object], { service: 'general' }));
-
-  const diff = current.totalSize - baseline.totalSize;
-  const percentChange = ((diff / baseline.totalSize) * 100).toFixed(1);
-
-  logger.info('Baseline:  ${formatBytes(baseline.totalSize', [object Object], { service: 'general' })} (${baseline.timestamp})`);
-  logger.info('Current:   ${formatBytes(current.totalSize', [object Object], { service: 'general' })}`);
-
-  if (diff > 0) {
-    logger.info('Change:    +${formatBytes(diff', [object Object], { service: 'general' })} (+${percentChange}%) ⬆️  INCREASED`);
-  } else if (diff < 0) {
-    logger.info('Change:    ${formatBytes(diff', [object Object], { service: 'general' })} (${percentChange}%) ⬇️  DECREASED`);
-  } else {
-    logger.info('Change:    No change ➡️', [object Object], { service: 'general' });
-  }
-  logger.info('', [object Object], { service: 'general' });
-
-  // Category comparison
-  logger.info('📁 By Category:', [object Object], { service: 'general' });
-  const categories = new Set([
-    ...Object.keys(baseline.chunks),
-    ...Object.keys(current.chunks)
-  ]);
-
-  categories.forEach(category => {
-    const baseSize = baseline.chunks[category]?.size || 0;
-    const currSize = current.chunks[category]?.size || 0;
-    const catDiff = currSize - baseSize;
-    const catPercent = baseSize ? ((catDiff / baseSize) * 100).toFixed(1) : 'N/A';
-
-    let indicator = '➡️';
-    if (catDiff > 0) indicator = '⬆️';
-    if (catDiff < 0) indicator = '⬇️';
-
-    logger.info('  ${category.padEnd(20', [object Object], { service: 'general' })} ${formatBytes(currSize).padStart(12)} (${catPercent}% ${indicator})`);
-  });
-  logger.info('', [object Object], { service: 'general' });
-}
-
-// CLI handling
-const args = process.argv.slice(2);
-
-if (args.includes('--help') || args.includes('-h')) {
-  logger.info('
-Bundle Size Measurement Tool
-
-Usage:
-  node scripts/measure-bundle-size.js              # Analyze current build
-  node scripts/measure-bundle-size.js --save FILE  # Save baseline
-  node scripts/measure-bundle-size.js --compare FILE  # Compare with baseline
-
-Examples:
-  node scripts/measure-bundle-size.js --save baseline-before.json
-  # ... make changes ...
-  npm run build
-  node scripts/measure-bundle-size.js --compare baseline-before.json
-  ', {
-        service: 'general'
-      });
-  process.exit(0);
-}
-
-const currentData = analyzeBundleSize();
-
-if (args.includes('--save')) {
-  const filename = args[args.indexOf('--save') + 1] || 'bundle-baseline.json';
-  saveBaseline(currentData, filename);
-} else if (args.includes('--compare')) {
-  const filename = args[args.indexOf('--compare') + 1];
-  if (!filename) {
-    logger.error('❌ Please provide baseline file: --compare FILE', [object Object], { service: 'general' });
-    process.exit(1);
-  }
-  compareWithBaseline(currentData, filename);
-}
-
-logger.info('💡 Tips:', [object Object], { service: 'general' });
-logger.info('   - Run `npm run build:analyze` for detailed bundle visualization', [object Object], { service: 'general' });
-logger.info('   - Use dynamic imports for components > 50KB', [object Object], { service: 'general' });
-logger.info('   - Check for duplicate dependencies with `npm ls [package]`', [object Object], { service: 'general' });
-logger.info('', [object Object], { service: 'general' });
+module.exports = { measure };

@@ -220,7 +220,7 @@ export const DisputeScreen: React.FC<Props> = ({ route, navigation }) => {
       // generic "Failed to submit dispute". Guard with a clear message.
       if (!escrowResponse?.escrow?.id) {
         setFormError(
-          'No payment was found for this job. A dispute can only be raised once a payment is held in escrow.'
+          'No payment was found for this job. A dispute can only be raised once a payment is held for release.'
         );
         setSubmitting(false);
         return;
@@ -234,7 +234,7 @@ export const DisputeScreen: React.FC<Props> = ({ route, navigation }) => {
         setFormError(
           escrowResponse.escrow.status === 'disputed'
             ? 'A dispute is already open for this job. View the dispute record for updates.'
-            : 'This payment is no longer held in escrow, so a new payment dispute cannot be opened. View the dispute record or contact support about any further problem.'
+            : 'This payment is no longer held for release, so a new payment dispute cannot be opened. View the dispute record or contact support about any further problem.'
         );
         return;
       }

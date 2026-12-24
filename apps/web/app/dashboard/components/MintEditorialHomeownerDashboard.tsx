@@ -67,7 +67,7 @@ export function MintEditorialHomeownerDashboard({
       tone: 'gold',
     },
     {
-      label: 'Held in escrow',
+      label: 'Held for release',
       value: formatGBP(escrowHeld),
       Icon: ShieldCheck,
       href: '/payments',

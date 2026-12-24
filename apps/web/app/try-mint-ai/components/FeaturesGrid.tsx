@@ -28,39 +28,39 @@ export function FeaturesGrid() {
   const features = [
     {
       icon: Zap,
-      title: 'Instant Analysis',
+      title: 'Photo check',
       description:
-        'Get AI-powered assessment results in seconds, not days. No waiting for quotes.',
+        'Check whether your photos give enough detail for a discussion about repairs.',
     },
     {
       icon: TrendingUp,
-      title: 'Cost Estimates',
+      title: 'Preparing for a quote',
       description:
-        'Accurate repair cost ranges based on UK property data and current market rates.',
+        'Take a wider view and a close-up to share with a contractor when you ask for a quote.',
     },
     {
       icon: ShieldCheck,
-      title: 'Expert Validation',
+      title: 'Professional review',
       description:
-        'AI-powered assessment using image recognition and UK property data. Final quotes still come from real tradespeople on the platform.',
+        'Arrange an inspection with a qualified professional before deciding on any work.',
     },
     {
       icon: Layers,
-      title: 'Multiple Damage Types',
+      title: 'Multiple views',
       description:
-        'Identifies roofs, walls, foundations, plumbing, electrical, and structural issues.',
+        'Select up to three photos of the same area, from safe positions.',
     },
     {
       icon: Gauge,
-      title: 'Confidence Scores',
+      title: 'Limits of photos',
       description:
-        'Transparent AI predictions with confidence levels so you know what to trust.',
+        'A visual check can miss problems and cannot confirm that a property is safe.',
     },
     {
       icon: RefreshCcw,
-      title: 'Continuous Learning',
+      title: 'Your choice',
       description:
-        'Your feedback helps improve the AI, making it more accurate with every assessment.',
+        'Review the selected photos on your device and remove anything you do not want to send.',
     },
   ];
 
@@ -89,13 +89,13 @@ export function FeaturesGrid() {
               letterSpacing: '-0.02em',
             }}
           >
-            Why Choose Mint AI?
+            Getting the most from your photos
           </h2>
           <p
             className='text-xl max-w-3xl mx-auto'
             style={{ color: 'var(--me-ink-2)' }}
           >
-            Powered by cutting-edge technology and real-world expertise
+            Prepare for a conversation with a qualified professional.
           </p>
         </MotionDiv>
 
@@ -158,181 +158,6 @@ export function FeaturesGrid() {
               </MotionDiv>
             );
           })}
-        </MotionDiv>
-
-        {/* Trust indicators */}
-        <MotionDiv
-          variants={fadeIn}
-          initial='hidden'
-          whileInView='visible'
-          viewport={{ once: true }}
-          transition={{ duration: 0.5, delay: 0.3 }}
-          className='mt-16 text-center'
-        >
-          <div
-            className='p-8 sm:p-12'
-            style={{
-              background: 'var(--me-surface)',
-              borderRadius: 'var(--me-radius-card)',
-              boxShadow: 'var(--me-shadow-pop)',
-              border: '2px solid var(--me-brand-soft)',
-            }}
-          >
-            <div
-              className='grid grid-cols-1 sm:grid-cols-3 gap-8 divide-y sm:divide-y-0 sm:divide-x'
-              style={{ borderColor: 'var(--me-line)' }}
-            >
-              <div className='pt-8 sm:pt-0'>
-                <div
-                  className='text-4xl mb-2'
-                  style={{
-                    color: 'var(--me-brand)',
-                    fontFamily: 'var(--me-font-display)',
-                    fontWeight: 500,
-                  }}
-                >
-                  Visual AI
-                </div>
-                <div
-                  className='font-medium'
-                  style={{ color: 'var(--me-ink-2)' }}
-                >
-                  Building Assessment
-                </div>
-              </div>
-              <div className='pt-8 sm:pt-0'>
-                <div
-                  className='text-4xl mb-2'
-                  style={{
-                    color: 'var(--me-brand)',
-                    fontFamily: 'var(--me-font-display)',
-                    fontWeight: 500,
-                  }}
-                >
-                  Beta
-                </div>
-                <div
-                  className='font-medium'
-                  style={{ color: 'var(--me-ink-2)' }}
-                >
-                  Accuracy Improving Daily
-                </div>
-              </div>
-              <div className='pt-8 sm:pt-0'>
-                <div
-                  className='text-4xl mb-2'
-                  style={{
-                    color: 'var(--me-brand)',
-                    fontFamily: 'var(--me-font-display)',
-                    fontWeight: 500,
-                  }}
-                >
-                  Review
-                </div>
-                <div
-                  className='font-medium'
-                  style={{ color: 'var(--me-ink-2)' }}
-                >
-                  Human Oversight Available
-                </div>
-              </div>
-            </div>
-          </div>
-        </MotionDiv>
-
-        {/* Technical details */}
-        <MotionDiv
-          variants={fadeIn}
-          initial='hidden'
-          whileInView='visible'
-          viewport={{ once: true }}
-          transition={{ duration: 0.5, delay: 0.4 }}
-          className='mt-12'
-        >
-          <div
-            className='p-8 sm:p-12'
-            style={{
-              background:
-                'linear-gradient(170deg, var(--me-brand-2) 0%, var(--me-brand) 100%)',
-              borderRadius: 'var(--me-radius-card)',
-              color: 'var(--me-on-brand)',
-            }}
-          >
-            <h3
-              className='text-2xl mb-6 text-center'
-              style={{
-                fontFamily: 'var(--me-font-display)',
-                fontWeight: 500,
-                letterSpacing: '-0.01em',
-              }}
-            >
-              Powered by Advanced AI Technology
-            </h3>
-            <div className='grid grid-cols-1 sm:grid-cols-2 gap-6'>
-              <div className='flex items-start gap-4'>
-                <div
-                  className='w-2 h-2 rounded-full mt-2 flex-shrink-0'
-                  style={{ background: 'var(--me-warm)' }}
-                />
-                <div>
-                  <h4 className='font-semibold mb-1'>
-                    Vision-Language Analysis
-                  </h4>
-                  <p
-                    className='text-sm'
-                    style={{ color: 'var(--me-brand-soft)' }}
-                  >
-                    Image understanding with explicit model attribution
-                  </p>
-                </div>
-              </div>
-              <div className='flex items-start gap-4'>
-                <div
-                  className='w-2 h-2 rounded-full mt-2 flex-shrink-0'
-                  style={{ background: 'var(--me-warm)' }}
-                />
-                <div>
-                  <h4 className='font-semibold mb-1'>Safety-Aware Output</h4>
-                  <p
-                    className='text-sm'
-                    style={{ color: 'var(--me-brand-soft)' }}
-                  >
-                    Structured hazards, urgency, confidence, and escalation
-                  </p>
-                </div>
-              </div>
-              <div className='flex items-start gap-4'>
-                <div
-                  className='w-2 h-2 rounded-full mt-2 flex-shrink-0'
-                  style={{ background: 'var(--me-warm)' }}
-                />
-                <div>
-                  <h4 className='font-semibold mb-1'>Quality Feedback</h4>
-                  <p
-                    className='text-sm'
-                    style={{ color: 'var(--me-brand-soft)' }}
-                  >
-                    Human-reviewed assessments improve future model evaluation
-                  </p>
-                </div>
-              </div>
-              <div className='flex items-start gap-4'>
-                <div
-                  className='w-2 h-2 rounded-full mt-2 flex-shrink-0'
-                  style={{ background: 'var(--me-warm)' }}
-                />
-                <div>
-                  <h4 className='font-semibold mb-1'>UK Property Data</h4>
-                  <p
-                    className='text-sm'
-                    style={{ color: 'var(--me-brand-soft)' }}
-                  >
-                    Cost estimates based on local market rates
-                  </p>
-                </div>
-              </div>
-            </div>
-          </div>
         </MotionDiv>
       </div>
     </section>

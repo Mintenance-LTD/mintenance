@@ -14,7 +14,7 @@ export default function HomeownerEscrowApproveError({
       </h2>
       <p className='mb-4 max-w-md text-gray-600'>
         {error.message ||
-          'Something went wrong whilst loading the work for your review. Your payment is still safely held in escrow.'}
+          'Something went wrong whilst loading the work for your review. Check the payment status before trying again.'}
       </p>
       <button
         onClick={reset}

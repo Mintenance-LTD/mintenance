@@ -38,7 +38,13 @@ export async function checkAutoApprovalEligibility(
         auto_approval_date,
         auto_release_enabled,
         photo_verification_status,
-        photo_verification_score
+        photo_verification_score,
+        photo_quality_passed,
+        geolocation_verified,
+        timestamp_verified,
+        before_after_comparison_score,
+        evidence_review_ticket_id,
+        admin_hold_status
       `
       )
       .eq('id', escrowId)
@@ -46,21 +52,42 @@ export async function checkAutoApprovalEligibility(
 
     if (error || !escrow) return false;
     if (escrow.homeowner_approval) return false;
-    if (!escrow.auto_release_enabled) return false;
+    if (
+      !escrow.auto_release_enabled ||
+      escrow.evidence_review_ticket_id ||
+      !['none', 'admin_approved'].includes(escrow.admin_hold_status ?? 'none')
+    )
+      return false;
 
     const autoApprovalDate = escrow.auto_approval_date
       ? new Date(escrow.auto_approval_date)
       : null;
-    if (!autoApprovalDate || autoApprovalDate > new Date()) return false;
+    if (
+      !autoApprovalDate ||
+      !Number.isFinite(autoApprovalDate.getTime()) ||
+      autoApprovalDate > new Date()
+    )
+      return false;
 
     if (escrow.photo_verification_status !== 'verified') return false;
-    if ((escrow.photo_verification_score || 0) < 0.7) return false;
+    if (
+      !(
+        escrow.photo_verification_score >= 0.7 &&
+        escrow.photo_verification_score <= 1
+      ) ||
+      !escrow.photo_quality_passed ||
+      !escrow.geolocation_verified ||
+      !escrow.timestamp_verified ||
+      (escrow.before_after_comparison_score != null &&
+        escrow.before_after_comparison_score < 0.6)
+    )
+      return false;
 
     const { data: activeDisputes, error: disputeError } = await serverSupabase
       .from('disputes')
       .select('id')
       .eq('job_id', escrow.job_id)
-      .in('status', ['open', 'under_review', 'pending'])
+      .in('status', ['open', 'under_review', 'pending', 'escalated'])
       .limit(1);
 
     if (disputeError) {

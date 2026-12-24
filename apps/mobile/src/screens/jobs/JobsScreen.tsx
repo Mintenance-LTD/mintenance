@@ -63,25 +63,36 @@ const JobsScreen: React.FC<{
     return () => clearTimeout(timer);
   }, [searchQuery]);
 
+  const savedKey = user?.id ? 'saved_jobs:' + user.id : null;
   useEffect(() => {
-    AsyncStorage.getItem('saved_jobs')
+    setSavedJobIds(new Set());
+    if (!savedKey) return;
+    let active = true;
+    AsyncStorage.getItem(savedKey)
       .then((v) => {
-        if (v) setSavedJobIds(new Set(JSON.parse(v) as string[]));
+        if (active && v) setSavedJobIds(new Set(JSON.parse(v) as string[]));
       })
       .catch(() => {});
-  }, []);
+    return () => {
+      active = false;
+    };
+  }, [savedKey]);
 
-  const toggleSave = useCallback(async (jobId: string) => {
-    setSavedJobIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(jobId)) next.delete(jobId);
-      else next.add(jobId);
-      AsyncStorage.setItem('saved_jobs', JSON.stringify([...next])).catch(
-        () => {}
-      );
-      return next;
-    });
-  }, []);
+  const toggleSave = useCallback(
+    async (jobId: string) => {
+      if (!savedKey) return;
+      setSavedJobIds((prev) => {
+        const next = new Set(prev);
+        if (next.has(jobId)) next.delete(jobId);
+        else next.add(jobId);
+        AsyncStorage.setItem(savedKey, JSON.stringify([...next])).catch(
+          () => {}
+        );
+        return next;
+      });
+    },
+    [savedKey]
+  );
 
   const {
     data: allJobs = [],

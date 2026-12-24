@@ -34,131 +34,39 @@ export const POST = withApiHandler(
     const { email } = parsed.data;
     const normalizedEmail = email.toLowerCase().trim();
 
+    const accepted = () =>
+      NextResponse.json({
+        message: 'Request received. Existing opt-outs will be respected.',
+      });
     try {
-      // Check if email already exists
-      const { data: existing, error: checkError } = await serverSupabase
+      // The unique address constraint, not a check-then-update race, protects
+      // an earlier opt-out. Re-enrolment requires verified mailbox ownership.
+      const { data, error } = await serverSupabase
         .from('newsletter_subscriptions')
-        .select('id, email, is_active, unsubscribe_token')
-        .eq('email', normalizedEmail)
-        .eq('is_active', true)
-        .maybeSingle();
-
-      if (checkError && checkError.code !== 'PGRST116') {
-        logger.error('Error checking newsletter subscription', {
-          service: 'newsletter',
-          error: checkError,
-          email: normalizedEmail,
-        });
-      }
-
-      if (existing && existing.is_active) {
-        logger.info('Newsletter subscription already exists', {
-          service: 'newsletter',
-          email: normalizedEmail,
-        });
-        return NextResponse.json(
-          { message: "You're already subscribed!", subscribed: true },
-          { status: 200 }
-        );
-      }
-
-      // Insert new subscription (or reactivate if exists but inactive)
-      const subscriptionData = {
-        email: normalizedEmail,
-        source: 'footer' as const,
-        is_active: true,
-        subscribed_at: new Date().toISOString(),
-        unsubscribed_at: null,
-      };
-
-      const { data: inserted, error: insertError } = await serverSupabase
-        .from('newsletter_subscriptions')
-        .insert(subscriptionData)
-        .select('id, unsubscribe_token')
+        .insert({ email: normalizedEmail, source: 'footer', is_active: true })
+        .select('unsubscribe_token')
         .single();
-
-      let unsubscribeToken = inserted?.unsubscribe_token;
-
-      if (insertError) {
-        if (insertError.code === '23505') {
-          // Unique constraint violation - reactivate
-          const { data: reactivated, error: updateError } = await serverSupabase
-            .from('newsletter_subscriptions')
-            .update({
-              is_active: true,
-              subscribed_at: new Date().toISOString(),
-              unsubscribed_at: null,
-              source: 'footer',
-            })
-            .eq('email', normalizedEmail)
-            .select('id, unsubscribe_token')
-            .single();
-
-          if (updateError) {
-            logger.error('Error reactivating newsletter subscription', {
-              service: 'newsletter',
-              error: updateError,
-              email: normalizedEmail,
-            });
-            throw new Error('Failed to subscribe. Please try again later.');
-          }
-
-          unsubscribeToken = reactivated.unsubscribe_token;
-
-          logger.info('Newsletter subscription reactivated', {
-            service: 'newsletter',
-            email: normalizedEmail,
-          });
-        } else {
-          logger.error('Error inserting newsletter subscription', {
-            service: 'newsletter',
-            error: insertError,
-            email: normalizedEmail,
-          });
-          throw new Error('Failed to subscribe. Please try again later.');
-        }
-      } else {
-        logger.info('Newsletter subscription successful', {
-          service: 'newsletter',
-          email: normalizedEmail,
-          subscriptionId: inserted?.id,
-        });
-      }
-
-      // Send welcome email only when the DB returned the token required by
-      // the one-click unsubscribe link. Never send an email with a broken or
-      // address-based unsubscribe URL.
-      if (unsubscribeToken) {
+      if (error?.code === '23505') return accepted();
+      if (error || !data) throw new Error('Subscription unavailable');
+      if (data.unsubscribe_token) {
         EmailService.sendNewsletterWelcomeEmail(
           normalizedEmail,
-          unsubscribeToken
-        ).catch((err) => {
-          logger.error('Failed to send newsletter welcome email', {
+          data.unsubscribe_token
+        ).catch(() =>
+          logger.error('Newsletter welcome email unavailable', {
             service: 'newsletter',
-            error: err,
-            email: normalizedEmail,
-          });
-        });
+          })
+        );
       } else {
-        logger.error('Newsletter subscription has no unsubscribe token', {
+        logger.error('Newsletter unsubscribe token unavailable', {
           service: 'newsletter',
-          email: normalizedEmail,
         });
       }
-
-      return NextResponse.json(
-        { message: 'Successfully subscribed to newsletter', subscribed: true },
-        { status: 200 }
-      );
-    } catch (dbError) {
-      logger.error('Newsletter subscription database error', {
+      return accepted();
+    } catch {
+      logger.error('Newsletter subscription unavailable', {
         service: 'newsletter',
-        error: dbError,
-        email: normalizedEmail,
       });
-
-      // Do not acknowledge a subscription that was never persisted. A false
-      // success makes the form look healthy while the user receives nothing.
       return NextResponse.json(
         { error: 'Unable to subscribe right now. Please try again later.' },
         { status: 503 }

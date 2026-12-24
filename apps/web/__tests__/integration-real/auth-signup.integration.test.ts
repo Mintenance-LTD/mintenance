@@ -22,6 +22,7 @@
  */
 import { describe, it, expect, beforeAll, afterEach } from 'vitest';
 import { randomUUID } from 'crypto';
+import { reserveFixtureId } from '../../test/integration/fixtures';
 import {
   createServiceClient,
   isLocalSupabaseAvailable,
@@ -48,13 +49,27 @@ describe('auth signup → profiles trigger (real DB)', () => {
     createdUserIds.length = 0;
   });
 
+  it('denies unapproved signup regardless of supplied metadata', async () => {
+    const admin = createServiceClient();
+    const attempt = await admin.auth.admin.createUser({
+      email: `itest_${randomUUID()}@test.local`,
+      password: `TestPass9_${randomUUID().slice(0, 8)}!`,
+      email_confirm: true,
+      user_metadata: { test_user: true, role: 'admin', invited_at: new Date().toISOString() },
+    });
+    if (attempt.data.user) createdUserIds.push(attempt.data.user.id);
+    expect(attempt.error).not.toBeNull();
+    expect(attempt.data.user).toBeNull();
+  });
+
   it('creating an auth user auto-creates a profile row (trigger fires)', async () => {
     const admin = createServiceClient();
     const email = `itest_${randomUUID()}@test.local`;
 
     const { data: userData, error: userErr } = await admin.auth.admin.createUser({
+      id: await reserveFixtureId(admin, email),
       email,
-      password: `TestPass_${randomUUID().slice(0, 8)}!`,
+      password: `TestPass9_${randomUUID().slice(0, 8)}!`,
       email_confirm: true,
     });
     expect(userErr).toBeNull();
@@ -80,8 +95,9 @@ describe('auth signup → profiles trigger (real DB)', () => {
     const email = `itest_${randomUUID()}@test.local`;
 
     const { data: userData } = await admin.auth.admin.createUser({
+      id: await reserveFixtureId(admin, email),
       email,
-      password: `TestPass_${randomUUID().slice(0, 8)}!`,
+      password: `TestPass9_${randomUUID().slice(0, 8)}!`,
       email_confirm: true,
     });
     const userId = userData.user!.id;
@@ -102,8 +118,9 @@ describe('auth signup → profiles trigger (real DB)', () => {
     const email = `itest_${randomUUID()}@test.local`;
 
     const { data: userData } = await admin.auth.admin.createUser({
+      id: await reserveFixtureId(admin, email),
       email,
-      password: `TestPass_${randomUUID().slice(0, 8)}!`,
+      password: `TestPass9_${randomUUID().slice(0, 8)}!`,
       email_confirm: true,
     });
     const userId = userData.user!.id;
@@ -126,8 +143,9 @@ describe('auth signup → profiles trigger (real DB)', () => {
     const email = `itest_${randomUUID()}@test.local`;
 
     const { data: userData } = await admin.auth.admin.createUser({
+      id: await reserveFixtureId(admin, email),
       email,
-      password: `TestPass_${randomUUID().slice(0, 8)}!`,
+      password: `TestPass9_${randomUUID().slice(0, 8)}!`,
       email_confirm: true,
     });
     const userId = userData.user!.id;
@@ -158,8 +176,9 @@ describe('auth signup → profiles trigger (real DB)', () => {
     const email = `itest_${randomUUID()}@test.local`;
 
     const { data: userData } = await admin.auth.admin.createUser({
+      id: await reserveFixtureId(admin, email),
       email,
-      password: `TestPass_${randomUUID().slice(0, 8)}!`,
+      password: `TestPass9_${randomUUID().slice(0, 8)}!`,
       email_confirm: true,
     });
     const userId = userData.user!.id;
@@ -185,8 +204,9 @@ describe('auth signup → profiles trigger (real DB)', () => {
     const email = `itest_${randomUUID()}@test.local`;
 
     const { data: userData } = await admin.auth.admin.createUser({
+      id: await reserveFixtureId(admin, email),
       email,
-      password: `TestPass_${randomUUID().slice(0, 8)}!`,
+      password: `TestPass9_${randomUUID().slice(0, 8)}!`,
       email_confirm: true,
     });
     const userId = userData.user!.id;
@@ -206,8 +226,9 @@ describe('auth signup → profiles trigger (real DB)', () => {
     const email = `itest_${randomUUID()}@test.local`;
 
     const { data: userData } = await admin.auth.admin.createUser({
+      id: await reserveFixtureId(admin, email),
       email,
-      password: `TestPass_${randomUUID().slice(0, 8)}!`,
+      password: `TestPass9_${randomUUID().slice(0, 8)}!`,
       email_confirm: true,
     });
     const userId = userData.user!.id;
@@ -215,8 +236,9 @@ describe('auth signup → profiles trigger (real DB)', () => {
 
     // Try to create a second user with same email
     const { data: second, error } = await admin.auth.admin.createUser({
+      id: await reserveFixtureId(admin, email),
       email,
-      password: `TestPass_${randomUUID().slice(0, 8)}!`,
+      password: `TestPass9_${randomUUID().slice(0, 8)}!`,
       email_confirm: true,
     });
 

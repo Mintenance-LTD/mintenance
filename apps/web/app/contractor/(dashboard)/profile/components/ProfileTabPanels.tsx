@@ -23,7 +23,6 @@ interface ProfileTabPanelsProps {
     | 'certifications';
   contractor: ContractorProfileData;
   metrics: ProfileMetrics;
-  skills: Array<{ skill_name: string; skill_icon?: string }>;
   currentSkills: Array<{ skill_name: string; skill_icon?: string }>;
   reviews: ContractorReview[];
   posts: ContractorPost[];
@@ -52,7 +51,6 @@ export function ProfileTabPanels({
   activeTab,
   contractor,
   metrics,
-  skills,
   currentSkills,
   reviews,
   posts,
@@ -312,7 +310,7 @@ export function ProfileTabPanels({
                 </button>
               )}
             </div>
-            {skills.length === 0 ? (
+            {currentSkills.length === 0 ? (
               <div className='text-center py-12 border-2 border-dashed border-gray-200 rounded-xl'>
                 <Award className='w-16 h-16 text-gray-300 mx-auto mb-4' />
                 <p className='text-gray-600 mb-2'>No skills added yet</p>
@@ -335,8 +333,9 @@ export function ProfileTabPanels({
                     </span>
                     {isEditMode && (
                       <button
+                        aria-label={'Remove '+skill.skill_name}
                         onClick={() => onRemoveSkill(index)}
-                        className='absolute -top-2 -right-2 opacity-0 group-hover:opacity-100 p-1.5 bg-red-500 hover:bg-red-600 rounded-full transition-all'
+                        className='absolute -top-2 -right-2 opacity-100 md:opacity-0 md:group-hover:opacity-100 focus:opacity-100 p-1.5 bg-red-500 hover:bg-red-600 rounded-full transition-all'
                       >
                         <X className='w-3 h-3 text-white' />
                       </button>

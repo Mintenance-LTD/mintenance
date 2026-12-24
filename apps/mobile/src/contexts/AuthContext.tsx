@@ -1,3 +1,7 @@
+import {
+  setOutboxAccount,
+  currentLease,
+} from '../services/offline/outboxSession';
 import { ActivityIndicator, Modal, Text, View } from 'react-native';
 import { me } from '../design-system/mint-editorial';
 import { BiometricService } from '../services/BiometricService';
@@ -6,6 +10,7 @@ import React, {
   useContext,
   useState,
   useEffect,
+  useLayoutEffect,
   useCallback,
   useMemo,
 } from 'react';
@@ -53,6 +58,23 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
   const [session, setSession] = useState<AuthSession | null>(null);
   const [loading, setLoading] = useState(true);
 
+  useLayoutEffect(() => {
+    const lease = setOutboxAccount(user?.id ?? null);
+    if (!lease) return;
+    void import('../services/OfflineManager')
+      .then(({ OfflineManager }) => OfflineManager.activate(lease))
+      .then(async () => {
+        if (currentLease() !== lease) return;
+        const { drainLegacySqliteQueue } =
+          await import('../services/offline/LegacyQueueDrain');
+        if (currentLease() === lease) await drainLegacySqliteQueue(lease.owner);
+      })
+      .catch(() => logger.warn('Offline recovery unavailable'));
+    return () => {
+      if (currentLease()?.owner === lease.owner) setOutboxAccount(null);
+    };
+  }, [user?.id]);
+
   const biometricAuth = useBiometricAuth();
   const { checkBiometricAvailability } = biometricAuth;
   const dispatch = useMemo(() => ({ setUser, setSession, setLoading }), []);
@@ -91,6 +113,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
           }
 
           if (event === 'SIGNED_OUT') {
+            setOutboxAccount(null);
             setUser(null);
             setSession(null);
             setUserContext(null);
@@ -148,6 +171,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
 
   const [signingOut, setSigningOut] = useState(false);
   const signOut = useCallback(async () => {
+    setOutboxAccount(null);
     setSigningOut(true);
     try {
       await performSignOut(user, dispatch);

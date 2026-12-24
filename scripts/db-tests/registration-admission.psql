@@ -1,0 +1,132 @@
+-- Fresh disposable database only. No email or Auth service is used.
+\set ON_ERROR_STOP on
+\ir directory-registration.psql
+ALTER TABLE auth.users ADD COLUMN id uuid DEFAULT gen_random_uuid(), ADD COLUMN raw_user_meta_data jsonb;
+CREATE TABLE public.customer_communication_outbox(event_key text PRIMARY KEY,recipient_email text,channel text,
+  subject text,body text,action_url text,status text DEFAULT 'pending',last_error text);
+
+\ir ../../supabase/migrations/20261223185520_scoped_registration_admission.sql
+
+INSERT INTO public.profiles(id,role) VALUES
+  ('10000000-0000-4000-8000-000000000001','admin'),('10000000-0000-4000-8000-000000000002','homeowner');
+DO $tests$
+DECLARE
+  actor uuid := '10000000-0000-4000-8000-000000000001';
+  other_id uuid := '10000000-0000-4000-8000-000000000002';
+  staff_id uuid;
+  reservation uuid;
+  invite_id uuid;
+  address text;
+  caller text;
+  operation text;
+BEGIN
+  FOREACH caller IN ARRAY ARRAY['anon','authenticated','service_role'] LOOP
+    IF has_schema_privilege(caller,'registration_control','USAGE')
+      OR has_table_privilege(caller,'registration_control.provisioning','SELECT,INSERT,UPDATE,DELETE')
+      OR has_table_privilege(caller,'registration_control.invitations','SELECT,INSERT,UPDATE,DELETE')
+      OR has_function_privilege(caller,'public.issue_registration_admission(text,text,uuid)','EXECUTE')<>(caller='service_role')
+      OR has_function_privilege(caller,'public.manage_beta_invitation(text,text,uuid)','EXECUTE')<>(caller='service_role')
+    THEN RAISE EXCEPTION 'Unexpected privileges for %',caller; END IF;
+  END LOOP;
+
+  SET LOCAL ROLE service_role;
+  FOREACH operation IN ARRAY ARRAY[
+    'SELECT public.issue_registration_admission(''staff@mintenance.co.uk'',''staff'',NULL)',
+    'SELECT public.issue_registration_admission(''staff@mintenance.co.uk'',''staff'','''||other_id||''')',
+    'SELECT public.issue_registration_admission(''user@example.test'',''staff'','''||actor||''')',
+    'SELECT public.issue_registration_admission(''user@example.test'',''fixture'')',
+    'SELECT public.issue_registration_admission(''test-admin@example.com'',''browser_fixture'')',
+    'SELECT public.issue_registration_admission(''staff@mintenance.co.uk'',''unknown'')',
+    'SELECT public.manage_beta_invitation(''user@example.test'',''issue'','''||other_id||''')'
+  ] LOOP
+    BEGIN
+      EXECUTE operation;
+      RAISE EXCEPTION 'Denied provisioning operation incorrectly accepted %',operation;
+    EXCEPTION WHEN insufficient_privilege THEN NULL;
+    END;
+  END LOOP;
+  staff_id := public.issue_registration_admission(' Staff@Mintenance.co.uk ','staff',actor);
+  RESET ROLE;
+
+  FOREACH address IN ARRAY ARRAY['staff@mintenance.co.uk','test-admin@example.com','test123456789012345@example.com'] LOOP
+    BEGIN
+      INSERT INTO auth.users(email,raw_user_meta_data) VALUES(address,'{"role":"admin","invited_at":"now","test_user":true}');
+      RAISE EXCEPTION 'Unapproved public signup allowed';
+    EXCEPTION WHEN insufficient_privilege THEN NULL;
+    END;
+  END LOOP;
+  BEGIN
+    INSERT INTO auth.users(id,email) VALUES(staff_id,'wrong@mintenance.co.uk');
+    RAISE EXCEPTION 'Staff admission was not bound to address';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+  UPDATE public.profiles SET deleted_at=now() WHERE id=actor;
+  BEGIN
+    INSERT INTO auth.users(id,email) VALUES(staff_id,'staff@mintenance.co.uk');
+    RAISE EXCEPTION 'Deleted authorizer still active';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+  UPDATE public.profiles SET deleted_at=NULL WHERE id=actor;
+  INSERT INTO auth.users(id,email) VALUES(staff_id,'staff@mintenance.co.uk');
+  BEGIN
+    INSERT INTO auth.users(id,email) VALUES(staff_id,'staff@mintenance.co.uk');
+    RAISE EXCEPTION 'Staff reservation replayed';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+
+  FOREACH address IN ARRAY ARRAY['itest_'||gen_random_uuid()||'@test.local','guard-'||gen_random_uuid()||'@example.invalid',
+    'test-homeowner@example.com','test-contractor@example.com','test-contractor-no-location@example.com','test-admin@example.com'] LOOP
+    SET LOCAL ROLE service_role;
+    reservation := public.issue_registration_admission(address,'fixture');
+    RESET ROLE;
+    INSERT INTO auth.users(id,email) VALUES(reservation,address);
+  END LOOP;
+  reservation := public.issue_registration_admission('test-homeowner@example.com','fixture');
+  UPDATE registration_control.provisioning SET expires_at=now()-interval '1 minute' WHERE expected_id=reservation;
+  BEGIN
+    INSERT INTO auth.users(id,email) VALUES(reservation,'test-homeowner@example.com');
+    RAISE EXCEPTION 'Expired reservation accepted';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+
+  SET LOCAL ROLE service_role;
+  PERFORM public.issue_registration_admission('test123456789012345@example.com','browser_fixture');
+  RESET ROLE;
+  INSERT INTO auth.users(email) VALUES('test123456789012345@example.com');
+  IF EXISTS (SELECT FROM public.customer_communication_outbox) THEN RAISE EXCEPTION 'Unexpected fixture mail'; END IF;
+  SET LOCAL ROLE service_role;
+  invite_id := public.manage_beta_invitation(' Beta@Example.test ','issue',actor);
+  RESET ROLE;
+  IF NOT EXISTS (SELECT FROM public.customer_communication_outbox WHERE event_key='beta-invitation:'||invite_id
+     AND recipient_email='beta@example.test' AND status='pending') THEN RAISE EXCEPTION 'Missing delivery'; END IF;
+  BEGIN
+    PERFORM public.manage_beta_invitation('beta@example.test','issue',actor);
+    RAISE EXCEPTION 'Duplicate invite';
+  EXCEPTION WHEN unique_violation THEN NULL;
+  END;
+  PERFORM public.manage_beta_invitation('beta@example.test','revoke',actor);
+  IF EXISTS(SELECT FROM public.customer_communication_outbox WHERE status='pending') THEN RAISE EXCEPTION 'Revoked email queued'; END IF;
+  BEGIN
+    INSERT INTO auth.users(email) VALUES('beta@example.test');
+    RAISE EXCEPTION 'Revoked invite allowed';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+  PERFORM public.manage_beta_invitation('beta@example.test','issue',actor);
+  INSERT INTO auth.users(email) VALUES('Beta@Example.test');
+  BEGIN
+    INSERT INTO auth.users(email) VALUES('beta@example.test');
+    RAISE EXCEPTION 'Duplicate consumption';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+  BEGIN
+    PERFORM public.manage_beta_invitation('beta@example.test','revoke',actor);
+    RAISE EXCEPTION 'Consumed invite incorrectly revoked';
+  EXCEPTION WHEN no_data_found THEN NULL;
+  END;
+  BEGIN
+    PERFORM public.manage_beta_invitation('beta@example.test','issue',actor);
+    RAISE EXCEPTION 'Existing user invited';
+  EXCEPTION WHEN unique_violation THEN NULL;
+  END;
+END $tests$;
+\echo 'PASS: role grants, staff ID and address binding, issuer recheck, 6 fixture types, expiry, browser registration, delivery, revocation and replay'

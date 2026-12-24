@@ -125,7 +125,12 @@ test('FAQ and newsletter give feedback without leaving the page', async ({
     await route.fulfill(
       attempts === 1
         ? { status: 503, json: { error: 'Please try again later.' } }
-        : { status: 200, json: { subscribed: true } }
+        : {
+            status: 200,
+            json: {
+              message: 'Request received. Existing opt-outs will be respected.',
+            },
+          }
     );
   });
   await visit(page, '/');
@@ -149,7 +154,11 @@ test('FAQ and newsletter give feedback without leaving the page', async ({
     'Please try again later.'
   );
   await subscribe.click();
-  await expect(footer.getByRole('status')).toContainText('You’re on the list');
+  const status = footer.getByRole('status');
+  await expect(status).toContainText('Request received.');
+  await expect(status).toContainText('If you previously opted out');
+  await expect(status).toContainText('support@mintenance.co.uk');
+  await expect(status).not.toContainText('You’re on the list');
   await expect(input).toHaveValue('');
   expect(attempts).toBe(2);
 });
@@ -166,4 +175,69 @@ test('help search fits small screens and carries the query into FAQs', async ({
   await expect(
     page.getByLabel('Search frequently asked questions')
   ).toHaveValue('payments', { timeout: 60000 });
+});
+
+test('photo selection stays local until consent and interrupted submissions remain retryable', async ({
+  page,
+}) => {
+  const uploads: { consent?: boolean; imageUrls?: string[] }[] = [];
+  // Keep both synthetic calls isolated from the IP budget of other browser workers.
+  const csrfHeaders: string[] = [];
+  await page.route('**/api/csrf', (route) =>
+    route.fulfill({ json: { token: 'fixture-photo-token' } })
+  );
+  await page.route('**/api/building-surveyor/demo', async (route) => {
+    csrfHeaders.push(route.request().headers()['x-csrf-token']);
+    uploads.push(route.request().postDataJSON());
+    await route.fulfill(
+      uploads.length === 1
+        ? { status: 503, json: {} }
+        : {
+            json: {
+              decision: 'escalate',
+              diagnosisStatus: 'not_established',
+              action: 'review',
+              signs: [],
+            },
+          }
+    );
+  });
+  await visit(page, '/try-mint-ai');
+  const png = await page.evaluate(() => {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 64;
+    canvas.getContext('2d')!.fillRect(0, 0, 64, 64);
+    return canvas.toDataURL('image/png').split(',')[1];
+  });
+  const photo = {
+    name: 'test.png',
+    mimeType: 'image/png',
+    buffer: Buffer.from(png, 'base64'),
+  };
+  const picker = page.getByLabel('Choose property damage photos');
+  await picker.setInputFiles(photo);
+  await expect(page.getByText(/OpenAI/).first()).toBeVisible();
+  await page.getByRole('button', { name: 'Remove image 1' }).click();
+  await expect(
+    page.getByRole('button', { name: 'Send for analysis' })
+  ).toHaveCount(0);
+  await picker.setInputFiles(photo);
+  const send = page.getByRole('button', { name: 'Send for analysis' });
+  await expect(send).toBeVisible();
+  expect(uploads).toHaveLength(0);
+  await send.click();
+  await expect(page.getByText(/Photo check unavailable/)).toBeVisible();
+  await page
+    .getByRole('button', { name: 'Retry sending for analysis' })
+    .click();
+  await expect(
+    page.getByRole('heading', { name: 'Arrange a professional inspection.' })
+  ).toBeVisible();
+  expect(uploads).toHaveLength(2);
+  expect(csrfHeaders).toEqual(['fixture-photo-token', 'fixture-photo-token']);
+  for (const upload of uploads) {
+    expect(upload.consent).toBe(true);
+    expect(upload.imageUrls).toHaveLength(1);
+    expect(upload.imageUrls?.[0]).toMatch(/^data:image\/jpeg;base64,/);
+  }
 });

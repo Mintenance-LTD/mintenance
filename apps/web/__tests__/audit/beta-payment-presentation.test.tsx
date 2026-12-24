@@ -159,7 +159,7 @@ it.each(['released', 'completed'])(
       screen.getByRole('link', { name: 'View payment record' })
     ).toHaveAttribute('href', '/contractor/payments/escrow-id');
     expect(
-      screen.queryByText(/held in escrow|awaiting homeowner review/i)
+      screen.queryByText(/held for release|awaiting homeowner review/i)
     ).toBeNull();
     expect(steps.find((step) => step.id === 'paid')).toMatchObject({
       label: 'Release',

@@ -27,14 +27,14 @@ const shareImage = publicShareCard(
 export const metadata: Metadata = {
   title: 'For Contractors - Grow Your Trade Business | Mintenance',
   description:
-    'Join the Mintenance tradesperson network. Get matched with homeowners, manage jobs, track finances, and get paid securely through escrow.',
+    'Join the Mintenance tradesperson network. Match with homeowners, manage jobs, track finances and receive payments through Stripe.',
   keywords:
-    'contractor platform, tradesperson jobs, find work UK, secure payments, escrow, property maintenance jobs',
+    'contractor platform, tradesperson jobs, find work UK, secure payments, property maintenance jobs',
   alternates: { canonical },
   openGraph: {
     title: 'For Contractors - Grow Your Trade Business | Mintenance',
     description:
-      'Join the Mintenance tradesperson network. Get matched with homeowners, manage jobs, and get paid securely through escrow.',
+      'Join the Mintenance tradesperson network. Match with homeowners, manage jobs and receive payments through Stripe.',
     type: 'website',
     url: canonical,
     images: [shareImage],

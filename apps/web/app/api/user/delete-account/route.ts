@@ -270,7 +270,7 @@ export const POST = withApiHandler(
         );
       }
       const message =
-        'Your erasure request has been recorded for review because financial records or shared organization data need assessment. Your account has not been deleted. Contact admin@mintenance.co.uk with reference ' +
+        'Your erasure request has been recorded for review because financial records or shared information need assessment. Your account has not been deleted. Contact admin@mintenance.co.uk with reference ' +
         requestId +
         '.';
       return NextResponse.json(
@@ -317,7 +317,7 @@ export const POST = withApiHandler(
           ? 'Account deleted. Signed contract evidence is retained with restricted access where applicable.'
           : status === 'needs_review'
             ? 'Your profile has been removed. Some account cleanup requires support review. Keep this request reference.'
-            : 'Your profile has been removed. Login removal or subscription cancellation is still processing and will be retried automatically.',
+            : 'Your profile has been removed. Account and private file cleanup is still processing and will be retried automatically.',
       },
       { status: completed ? 200 : 202 }
     );

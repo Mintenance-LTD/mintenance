@@ -46,3 +46,10 @@ export function marketplaceArea(postcode: unknown): string {
 }
 
 export const MARKETPLACE_SEARCH_MARGIN_KM = 2;
+
+export function visibleMarketplaceBudget<T>(
+  show: boolean | null | undefined,
+  amount: T
+): T | null {
+  return show === true ? amount : null;
+}

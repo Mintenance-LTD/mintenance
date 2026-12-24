@@ -1,6 +1,8 @@
 import type { z } from 'zod';
 import {
   paymentIntentRequestSchema,
+  matchesJobFundingAgreement,
+  type JobFundingAgreement,
   type PaymentIntentRequest,
 } from '@mintenance/api-contracts';
 import { supabase } from '../../config/supabase';
@@ -31,12 +33,14 @@ import type {
  * Exported for the schema-drift contract test.
  */
 export function buildCreateIntentBody(input: {
+  agreement?: JobFundingAgreement;
   jobId: string;
   amount: number;
   contractorId: string;
   paymentMethodId?: string;
 }): PaymentIntentRequest & { paymentMethodId?: string } {
   const candidate = {
+    ...(input.agreement ? { agreement: input.agreement } : {}),
     jobId: input.jobId,
     amount: input.amount,
     contractorId: input.contractorId,
@@ -158,7 +162,8 @@ export class PaymentIntentService {
     jobId: string,
     amount: number,
     paymentMethodId?: string,
-    contractorId?: string
+    contractorId?: string,
+    agreement?: JobFundingAgreement
   ): Promise<CreatePaymentIntentResponse> {
     try {
       // Use the API contract read rather than a direct Supabase query here.
@@ -166,7 +171,11 @@ export class PaymentIntentService {
       // contract's `homeowner_id`; a direct client query can therefore be
       // filtered by contracts RLS before the payment request is reached.
       const { contracts } = await apiRequest<{
-        contracts?: { status?: string }[];
+        contracts?: {
+          id?: string;
+          status?: string;
+          cancellation_requested_at?: string | null;
+        }[];
       }>(`/api/contracts?job_id=${encodeURIComponent(jobId)}`, {
         method: 'GET',
       });
@@ -175,6 +184,14 @@ export class PaymentIntentService {
       if (!contract) {
         throw new Error(
           'Contract must be signed by both parties before payment'
+        );
+      }
+      if (
+        contract.cancellation_requested_at ||
+        (agreement && agreement.contractId !== contract.id)
+      ) {
+        throw new Error(
+          'Check the current agreement and payment status before paying.'
         );
       }
 
@@ -193,6 +210,7 @@ export class PaymentIntentService {
       // z.input) and invalid values fail here with a readable message
       // instead of a silent 400 at the API boundary.
       const body = buildCreateIntentBody({
+        agreement,
         jobId,
         amount,
         contractorId,
@@ -216,6 +234,11 @@ export class PaymentIntentService {
         body,
         headers: { 'Idempotency-Key': makeIdempotencyKey(jobId) },
       });
+
+      if (agreement && !matchesJobFundingAgreement(agreement, data))
+        throw new Error(
+          'The payment amount or agreement changed. Review the job before paying.'
+        );
 
       return {
         clientSecret: data.clientSecret,

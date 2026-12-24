@@ -6,6 +6,8 @@ const mocks = vi.hoisted(() => ({
   retrieve: vi.fn(),
   cancel: vi.fn(),
   statuses: vi.fn(),
+  remove: vi.fn(),
+  list: vi.fn(),
 }));
 vi.mock('@/lib/api/supabaseServer', () => ({
   serverSupabase: {
@@ -13,7 +15,12 @@ vi.mock('@/lib/api/supabaseServer', () => ({
     auth: {
       admin: { deleteUser: mocks.deleteUser, getUserById: mocks.getUserById },
     },
-    from: () => ({ select: () => ({ eq: mocks.statuses }) }),
+    storage: { from: () => ({ remove: mocks.remove, list: mocks.list }) },
+    from: () => ({
+      select: () => ({
+        eq: () => ({ order: () => ({ limit: mocks.statuses }) }),
+      }),
+    }),
   },
 }));
 vi.mock('@/lib/stripe', () => ({
@@ -59,6 +66,39 @@ const expectOutcome = (outcome: string) =>
     p_outcome: outcome,
   });
 describe('durable deletion cleanup', () => {
+  const photoPath = 'quick-ai/' + userId + '/1666666666666-0.jpg';
+  const photoStep = (path: string) =>
+    mocks.rpc.mockImplementation(async (name: string) =>
+      name === 'claim_account_cleanup_step'
+        ? { data: { ...step, kind: 'assessment_photo', resource_id: path } }
+        : { error: null }
+    );
+  it('only removes owned single photos and verifies absence after a lost response', async () => {
+    photoStep(photoPath);
+    mocks.remove
+      .mockResolvedValueOnce({ error: {} })
+      .mockResolvedValue({ data: [] });
+    await run();
+    expectOutcome('retry');
+    mocks.list
+      .mockResolvedValueOnce({ data: [{}] })
+      .mockResolvedValueOnce({ data: [] });
+    await run();
+    expectOutcome('retry');
+    await run();
+    expectOutcome('completed');
+    expect(mocks.remove).toHaveBeenCalledWith([photoPath]);
+  });
+  it.each([
+    'quick-ai/another/1666666666666-0.jpg',
+    'quick-ai/' + userId + '/../another.jpg',
+    'assessments/shared/0.jpg',
+  ])('leaves ambiguous file %s for review', async (path) => {
+    photoStep(path);
+    await run();
+    expectOutcome('needs_review');
+    expect(mocks.remove).not.toHaveBeenCalled();
+  });
   it('confirms empty deletion responses with a fresh absence check and retries ambiguous checks', async () => {
     mocks.rpc.mockImplementation(async (name: string) =>
       name === 'claim_account_cleanup_step'

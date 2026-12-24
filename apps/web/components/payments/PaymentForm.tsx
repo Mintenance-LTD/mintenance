@@ -12,6 +12,10 @@ import {
 import { Loader2, Lock } from 'lucide-react';
 import { logger } from '@mintenance/shared';
 import { getCsrfToken } from '@/lib/csrf-client';
+import {
+  matchesJobFundingAgreement,
+  type JobFundingAgreement,
+} from '@mintenance/api-contracts';
 
 const stripePromise = loadStripe(
   process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY || ''
@@ -22,6 +26,7 @@ interface PaymentFormProps {
   contractorId: string;
   jobTitle: string;
   defaultAmount?: number;
+  agreement?: JobFundingAgreement;
   onSuccess: (paymentIntentId: string) => void;
   onError: (error: string) => void;
   onCancel?: () => void;
@@ -160,6 +165,7 @@ export const PaymentForm: React.FC<PaymentFormProps> = ({
   jobId,
   contractorId,
   defaultAmount = 0,
+  agreement,
   onSuccess,
   onError,
   onCancel,
@@ -199,7 +205,12 @@ export const PaymentForm: React.FC<PaymentFormProps> = ({
       setLoadingIntent(false);
       return;
     }
-    const identity = JSON.stringify([jobId, contractorId, amountInPence]);
+    const identity = JSON.stringify([
+      jobId,
+      contractorId,
+      amountInPence,
+      agreement,
+    ]);
     if (idempotencyKeyRef.current?.identity !== identity) {
       const c = globalThis.crypto as Crypto | undefined;
       const uuid = c?.randomUUID
@@ -233,6 +244,7 @@ export const PaymentForm: React.FC<PaymentFormProps> = ({
             },
             body: JSON.stringify({
               amount: amountInPence / 100,
+              agreement,
               currency: 'gbp',
               jobId,
               contractorId,
@@ -257,6 +269,7 @@ export const PaymentForm: React.FC<PaymentFormProps> = ({
         const gross = Number(data.grossAmount ?? data.amount);
         const credit = Number(data.creditApplied ?? 0);
         if (
+          (agreement && !matchesJobFundingAgreement(agreement, data)) ||
           ![cash, gross, credit].every(Number.isFinite) ||
           cash <= 0 ||
           credit < 0 ||
@@ -287,7 +300,7 @@ export const PaymentForm: React.FC<PaymentFormProps> = ({
     return () => {
       active = false;
     };
-  }, [jobId, contractorId, amountInPence, setupAttempt]);
+  }, [jobId, contractorId, amountInPence, setupAttempt, agreement]);
 
   const appearance = {
     theme: 'stripe' as const,

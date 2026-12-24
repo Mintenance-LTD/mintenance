@@ -1,4 +1,5 @@
 'use client';
+import { ReportContent } from '@/components/support/ContentSafety';
 
 /**
  * Mint Editorial port of `/contractor/reviews`.
@@ -393,7 +394,14 @@ export function MintEditorialReviewsView({
                 >
                   <Briefcase size={11} strokeWidth={1.75} />
                   {review.jobTitle}
-                  {review.jobId && <Link className='ml-2 underline' href={`/contractor/jobs/${review.jobId}`}>View job</Link>}
+                  {review.jobId && (
+                    <Link
+                      className='ml-2 underline'
+                      href={`/contractor/jobs/${review.jobId}`}
+                    >
+                      View job
+                    </Link>
+                  )}
                 </span>
               </div>
 
@@ -411,6 +419,7 @@ export function MintEditorialReviewsView({
               </p>
 
               {/* Existing response sub-block */}
+              <ReportContent kind='review' subjectId={review.id} />
               {review.responded && review.response ? (
                 <div
                   style={{

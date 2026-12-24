@@ -42,7 +42,7 @@ export const GET = withApiHandler(
       .select(
         `
         *,
-        job:jobs!job_id(id, title, status, latitude, longitude, location),
+        job:jobs!job_id(id, title, status, contractor_id, latitude, longitude, location),
         appointment:appointments!appointment_id(id, title, appointment_date, start_time, location_address)
       `
       )

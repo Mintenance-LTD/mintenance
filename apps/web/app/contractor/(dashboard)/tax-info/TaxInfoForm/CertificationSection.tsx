@@ -39,8 +39,8 @@ export function CertificationSection({
             me for HMRC purposes.
           </li>
           <li>
-            I understand Mintenance uses this information for HMRC reporting and
-            to produce my annual earnings statements.
+            I understand Mintenance uses this information for identity checks,
+            earnings statements and any applicable reporting.
           </li>
           <li>I will update these details promptly if any of them change.</li>
         </ol>

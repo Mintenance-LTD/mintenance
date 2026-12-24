@@ -456,13 +456,17 @@ describe('UserService', () => {
       } as never);
 
       expect(result).toBe(true);
-      expect(mockApi.put).toHaveBeenCalledWith('/api/users/profile', {
-        first_name: 'Updated',
-        last_name: 'Name',
-        phone: '+1111111111',
-        bio: 'Updated bio',
-        location: undefined,
-      });
+      expect(mockApi.put).toHaveBeenCalledWith(
+        '/api/users/profile',
+        {
+          first_name: 'Updated',
+          last_name: 'Name',
+          phone: '+1111111111',
+          bio: 'Updated bio',
+          location: undefined,
+        },
+        { expectedUserId: userId }
+      );
     });
 
     it('should handle update failure', async () => {

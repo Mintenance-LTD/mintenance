@@ -258,6 +258,20 @@ async function handleCheckoutMarketplacePayment(
   }
 
   const paymentIntent = await stripe.paymentIntents.retrieve(paymentIntentId);
+  // Checkout completion can precede payment. Replays must never move a
+  // disputed, cancelled, refunded or previously released escrow back to held.
+  if (paymentIntent.status !== 'succeeded' || session.payment_status !== 'paid')
+    return;
+  if (
+    paymentIntent.currency !== 'gbp' ||
+    session.currency !== 'gbp' ||
+    !Number.isSafeInteger(paymentIntent.amount_received) ||
+    paymentIntent.amount_received <= 0 ||
+    paymentIntent.amount_received !== session.amount_total
+  )
+    throw new Error(
+      'Checkout payment does not match the session amount and currency'
+    );
   const chargeId =
     typeof paymentIntent.latest_charge === 'string'
       ? paymentIntent.latest_charge
@@ -273,8 +287,11 @@ async function handleCheckoutMarketplacePayment(
       updated_at: new Date().toISOString(),
     })
     .eq('stripe_checkout_session_id', session.id)
+    .eq('job_id', jobId)
+    .eq('amount', paymentIntent.amount_received / 100)
+    .in('status', ['pending', 'held'])
     .select()
-    .single();
+    .maybeSingle();
 
   if (escrowError) {
     logger.error(
@@ -286,9 +303,10 @@ async function handleCheckoutMarketplacePayment(
         paymentIntentId,
       }
     );
-    return;
+    throw new Error('Could not persist checkout payment');
   }
 
+  if (escrowTransaction?.status === 'pending_review') return;
   if (!escrowTransaction) {
     logger.warn('No escrow transaction found for checkout session', {
       service: 'stripe-webhook',
@@ -338,11 +356,17 @@ async function handleCheckoutMarketplacePayment(
 
   // Update platform fee and contractor payout if present
   if (session.metadata?.platformFeeAmount) {
-    const platformFee = Math.round(Number(session.metadata.platformFeeAmount));
-    const totalAmount = Math.round(
-      Number(session.metadata.totalAmount || escrowTransaction.amount)
+    const feeMinor = Math.round(
+      Number(session.metadata.platformFeeAmount) * 100
     );
-    const contractorAmount = totalAmount - platformFee;
+    if (
+      !Number.isSafeInteger(feeMinor) ||
+      feeMinor < 0 ||
+      feeMinor > paymentIntent.amount_received
+    )
+      throw new Error('Invalid platform fee on marketplace payment');
+    const platformFee = feeMinor / 100;
+    const contractorAmount = (paymentIntent.amount_received - feeMinor) / 100;
 
     const { error: feeUpdateError } = await serverSupabase
       .from('escrow_transactions')
@@ -372,12 +396,16 @@ async function handleCheckoutMarketplacePayment(
     .eq('id', jobId);
 
   if (jobPaymentError) {
-    logger.error('Failed to persist checkout job payment status', jobPaymentError, {
-      service: 'stripe-webhook',
-      jobId,
-      sessionId: session.id,
-      paymentIntentId,
-    });
+    logger.error(
+      'Failed to persist checkout job payment status',
+      jobPaymentError,
+      {
+        service: 'stripe-webhook',
+        jobId,
+        sessionId: session.id,
+        paymentIntentId,
+      }
+    );
     throw new Error('Failed to persist checkout job payment status');
   }
 

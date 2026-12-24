@@ -13,6 +13,13 @@ const state = vi.hoisted(() => ({
     status: 'assigned',
   },
   bid: { amount: '200.50' } as { amount: unknown } | null,
+  agreement: {
+    id: 'contract',
+    contract_version: 2,
+    amount: 200.5,
+    status: 'accepted',
+    cancellation_requested_at: null as string | null,
+  },
   bidError: null as unknown,
   filters: [] as unknown[][],
 }));
@@ -38,7 +45,13 @@ vi.mock('@/lib/api/supabaseServer', () => ({
           return query;
         },
         single: async () => ({ data: state.job, error: null }),
-        maybeSingle: async () => ({ data: state.bid, error: state.bidError }),
+        maybeSingle: async () =>
+          table === 'contracts'
+            ? { data: state.agreement, error: null }
+            : {
+                data: state.bid && { id: 'bid', ...state.bid },
+                error: state.bidError,
+              },
       };
       return query;
     },
@@ -60,6 +73,8 @@ describe('payment details accepted-bid quote', () => {
     state.actor = 'owner';
     state.job.contractor_id = 'contractor';
     state.bid = { amount: '200.50' };
+    state.agreement.amount = 200.5;
+    state.agreement.cancellation_requested_at = null;
     state.bidError = null;
     state.filters = [];
   });
@@ -80,6 +95,24 @@ describe('payment details accepted-bid quote', () => {
       Math.round((200.5 - fee) * 100) / 100
     );
     expect(body.fees.totalAmount).toBe(200.5);
+    expect(body.agreement).toMatchObject({
+      contractId: 'contract',
+      contractVersion: 2,
+      bidId: 'bid',
+      grossMinor: 20050,
+      currency: 'gbp',
+    });
+  });
+  it.each([199, 201])(
+    'blocks a mismatched signed price of £%s',
+    async (amount) => {
+      state.agreement.amount = amount;
+      await expect(request()).rejects.toMatchObject({ statusCode: 400 });
+    }
+  );
+  it('does not quote a cancelled agreement', async () => {
+    state.agreement.cancellation_requested_at = '2026-11-01T00:00:00Z';
+    await expect(request()).rejects.toMatchObject({ statusCode: 400 });
   });
   it('normalizes numeric strings and binds the quote to the assigned contractor', async () => {
     const body = await (await request()).json();

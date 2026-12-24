@@ -29,13 +29,13 @@ export function HowItWorksSection() {
       icon: Cpu,
       title: 'AI Analysis',
       description:
-        'Our advanced computer vision AI analyzes the images, identifies damage types, and assesses severity levels.',
+        'Choose Send for analysis to check selected photos for visible signs and missing detail.',
     },
     {
       icon: FileText,
       title: 'Get Results',
       description:
-        'Receive instant cost estimates, severity ratings, and professional recommendations for repairs.',
+        'Review the next step. A qualified professional needs to inspect the property before you decide on repairs.',
     },
   ];
 
@@ -71,7 +71,7 @@ export function HowItWorksSection() {
             className='text-xl max-w-3xl mx-auto'
             style={{ color: 'var(--me-ink-2)' }}
           >
-            Get professional property assessments in three simple steps
+            Prepare photos for a professional inspection
           </p>
         </MotionDiv>
 
@@ -290,8 +290,8 @@ export function HowItWorksSection() {
               className='text-center mt-6'
               style={{ color: 'var(--me-ink-2)' }}
             >
-              Pro tip: Take photos in good natural light for the most accurate
-              analysis
+              Use even natural light and stay away from potentially dangerous
+              areas.
             </p>
           </div>
         </MotionDiv>

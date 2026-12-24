@@ -2,7 +2,7 @@ import { styles } from './DataExportScreen.styles';
 /**
  * Data Export Screen (GDPR Compliance)
  *
- * Allows users to request a full export of their personal data
+ * Allows users to request a download of selected account records
  * in compliance with GDPR Article 20 (Right to Data Portability).
  *
  * @filesize Target: <200 lines
@@ -102,11 +102,7 @@ const DATA_CATEGORIES = [
   },
 ] as const;
 
-// 2026-05-23 audit-15 P2: `completed` = "Delivered" (file is delivered
-// inline in the synchronous POST response, so by the time a row shows
-// `completed` the user already has the saved file — surface it as
-// Delivered rather than Ready-to-Download to avoid promising a
-// re-download we can't honour).
+// The server can confirm generation but cannot guarantee local file delivery.
 const STATUS_CONFIG: Record<
   string,
   { label: string; color: string; icon: string }
@@ -120,7 +116,7 @@ const STATUS_CONFIG: Record<
     icon: 'checkmark-circle-outline',
   },
   completed: {
-    label: 'Delivered',
+    label: 'Generated',
     color: me.brand,
     icon: 'checkmark-circle-outline',
   },
@@ -280,7 +276,7 @@ export const DataExportScreen: React.FC = () => {
   const handleRequest = () => {
     Alert.alert(
       'Request Data Export',
-      'We will prepare a complete export of all your personal data. This may take up to 48 hours.',
+      'Generate a file of selected account records now? Store it somewhere private.',
       [
         { text: 'Cancel', style: 'cancel' },
         { text: 'Request Export', onPress: () => requestMutation.mutate() },
@@ -337,8 +333,10 @@ export const DataExportScreen: React.FC = () => {
             <Text style={styles.title}>Your Data, Your Right</Text>
           </View>
           <Text style={styles.bodyText}>
-            Under GDPR, you have the right to receive a copy of all personal
-            data we hold about you in a portable format.
+            This file includes selected account records, assessment dates and
+            status, privacy requests and preferences. For files, complete
+            assessments, tenant data or other personal information, request
+            assisted access at admin@mintenance.co.uk.
           </Text>
         </View>
 

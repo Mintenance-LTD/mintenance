@@ -129,6 +129,7 @@ describe('drainLegacySqliteQueue', () => {
     const result = await drainLegacySqliteQueue(USER);
 
     expect(mockOfflineManager.queueAction).toHaveBeenCalledWith({
+      sourceId: expect.stringMatching(/^legacy-(action|message|user):/),
       type: 'CREATE',
       entity: 'message',
       data: {
@@ -193,7 +194,7 @@ describe('drainLegacySqliteQueue', () => {
     expect(result.dropped).toBe(1);
   });
 
-  it('drains JOB actions as-is (server-side ownership is the backstop)', async () => {
+  it('drops job updates that cannot be attributed locally', async () => {
     mockLocalDatabase.getOfflineActions.mockResolvedValue([
       legacyAction({
         id: 'legacy-job',
@@ -205,13 +206,9 @@ describe('drainLegacySqliteQueue', () => {
 
     const result = await drainLegacySqliteQueue(USER);
 
-    expect(mockOfflineManager.queueAction).toHaveBeenCalledWith({
-      type: 'UPDATE',
-      entity: 'job',
-      data: { jobId: 'job-9', status: 'in_progress' },
-      maxRetries: 3,
-    });
-    expect(result.drained).toBe(1);
+    expect(mockOfflineManager.queueAction).not.toHaveBeenCalled();
+    expect(result.dropped).toBe(1);
+    expect(result.drained).toBe(0);
   });
 
   it('dead-letters corrupt JSON immediately', async () => {
@@ -287,6 +284,7 @@ describe('drainLegacySqliteQueue', () => {
     const result = await drainLegacySqliteQueue(USER);
 
     expect(mockOfflineManager.queueAction).toHaveBeenCalledWith({
+      sourceId: expect.stringMatching(/^legacy-(action|message|user):/),
       type: 'UPDATE',
       entity: 'profile',
       data: {
@@ -337,6 +335,7 @@ describe('drainLegacySqliteQueue', () => {
     const result = await drainLegacySqliteQueue(USER);
 
     expect(mockOfflineManager.queueAction).toHaveBeenCalledWith({
+      sourceId: expect.stringMatching(/^legacy-(action|message|user):/),
       type: 'CREATE',
       entity: 'message',
       data: {

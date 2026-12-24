@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { env } from '@/lib/env';
+import { stripeKeysAllowedOnDeployment } from '@/lib/stripe/preview';
 import { logger } from '@mintenance/shared';
 import { CURRENT_API_VERSION, addVersionHeaders } from '@/lib/api-version';
 import { serverSupabase } from '@/lib/api/supabaseServer';
@@ -143,7 +144,14 @@ async function checkPayments(): Promise<ServiceCheckResult> {
     // previews must still probe Stripe, and must never report full readiness
     // without webhook verification. Production continues to fail closed.
     const missingWebhook = !env.STRIPE_WEBHOOK_SECRET;
-    if (!env.STRIPE_SECRET_KEY || (missingWebhook && process.env.VERCEL_ENV !== 'preview')) {
+    if (
+      !env.STRIPE_SECRET_KEY ||
+      !stripeKeysAllowedOnDeployment(
+        env.STRIPE_SECRET_KEY,
+        env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY
+      ) ||
+      (missingWebhook && process.env.VERCEL_ENV !== 'preview')
+    ) {
       return { status: 'error', latencyMs: Date.now() - start };
     }
 

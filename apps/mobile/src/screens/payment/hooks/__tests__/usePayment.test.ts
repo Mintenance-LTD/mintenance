@@ -39,6 +39,14 @@ const alertSpy = Alert.alert as jest.Mock;
 
 // Default GBP amount used across most tests: £200.00
 const AMOUNT = 200;
+const AGREEMENT = {
+  schemaVersion: 1,
+  contractId: 'contract',
+  contractVersion: 1,
+  bidId: 'bid',
+  grossMinor: 20000,
+  currency: 'gbp',
+};
 
 const DEFAULT_METHOD = {
   id: 'pm_card_default',
@@ -98,6 +106,7 @@ beforeEach(() => {
     error: null,
   } as never);
   mockApi.get.mockResolvedValue({
+    agreement: AGREEMENT,
     fees: { platformFee: 24, contractorPayout: 172.8, totalAmount: AMOUNT },
   } as never);
   mockApi.post.mockResolvedValue({ success: true, status: 'held' } as never);
@@ -233,8 +242,19 @@ describe('usePayment — initial load', () => {
 });
 
 describe('usePayment — authoritative quote', () => {
+  it('blocks conflicting signed gross and displayed totals', async () => {
+    mockApi.get.mockResolvedValue({
+      agreement: { ...AGREEMENT, grossMinor: 19000 },
+      fees: { platformFee: 16, contractorPayout: 184, totalAmount: 200 },
+    } as never);
+    const { result } = renderHook(() => usePayment(baseOptions()));
+    await waitFor(() => expect(result.current.quoteLoading).toBe(false));
+    expect(result.current.quoteError).toBeTruthy();
+    expect(result.current.totalAmount).toBe(0);
+  });
   it('uses the server amount instead of stale navigation parameters', async () => {
     mockApi.get.mockResolvedValue({
+      agreement: AGREEMENT,
       fees: { platformFee: 16, contractorPayout: 184, totalAmount: 200 },
     } as never);
     const { result } = renderHook(() =>
@@ -321,7 +341,8 @@ describe('usePayment — escrow payment (happy path)', () => {
       'job-abc',
       AMOUNT,
       'pm_card_default',
-      'contractor-xyz'
+      'contractor-xyz',
+      AGREEMENT
     );
     expect(mockPaymentService.confirmPayment).toHaveBeenCalledWith({
       clientSecret: 'cs_live_123',
@@ -333,7 +354,7 @@ describe('usePayment — escrow payment (happy path)', () => {
     });
     expect(alertSpy).toHaveBeenCalledWith(
       'Payment Successful',
-      expect.stringContaining('escrow'),
+      'Your payment is held for release. Release depends on approval and payment checks.',
       expect.any(Array)
     );
     expect(onSuccess).toHaveBeenCalledTimes(1);

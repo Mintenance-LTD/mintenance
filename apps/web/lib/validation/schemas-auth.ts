@@ -1,8 +1,9 @@
+import { personName } from '@mintenance/api-contracts';
 /**
  * Auth & GDPR Validation Schemas
  */
 import { z } from 'zod';
-import { sanitizeText, sanitizeEmail } from '@/lib/sanitizer';
+import { sanitizeEmail } from '@/lib/sanitizer';
 import { CUSTOMER_TERMS_VERSION } from '@mintenance/shared';
 
 export const loginSchema = z
@@ -32,18 +33,8 @@ export const registerSchema = z
         /[^A-Za-z0-9]/,
         'Password must contain at least one special character'
       ),
-    firstName: z
-      .string()
-      .min(1, 'First name required')
-      .max(100, 'First name too long')
-      .regex(/^[a-zA-Z\s-']+$/, 'First name contains invalid characters')
-      .transform((val) => sanitizeText(val, 100)),
-    lastName: z
-      .string()
-      .min(1, 'Last name required')
-      .max(100, 'Last name too long')
-      .regex(/^[a-zA-Z\s-']+$/, 'Last name contains invalid characters')
-      .transform((val) => sanitizeText(val, 100)),
+    firstName: personName('First'),
+    lastName: personName('Last'),
     role: z.enum(['homeowner', 'contractor']),
     phone: z.preprocess(
       (val) => {

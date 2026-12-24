@@ -4,6 +4,8 @@ import React from 'react';
 import Link from 'next/link';
 import { theme } from '@/lib/theme';
 import {
+  Shield,
+  Lock,
   Badge,
   MessageCircle,
   Briefcase,
@@ -21,20 +23,33 @@ export function ProfileQuickActions(props: ProfileQuickActionsProps) {
 
   const actions = [
     {
+      href: '/contractor/settings?section=privacy',
+      icon: <Shield className='h-5 w-5' />,
+      label: 'Privacy and data',
+      description:
+        'Export your records or request help accessing personal data',
+    },
+    {
+      href: '/contractor/settings?section=account',
+      icon: <Lock className='h-5 w-5' />,
+      label: 'Account and security',
+      description: 'Manage sign-in and account deletion',
+    },
+    {
       href: '/contractor/verification',
       icon: <Badge className='h-5 w-5' />,
       label: 'Company & License Verification',
       description: 'Add company name and license to build homeowner trust',
     },
     {
-      href: '/messages',
+      href: '/contractor/messages',
       icon: <MessageCircle className='h-5 w-5' />,
       label: 'Messages',
       description: 'Respond to new homeowner inquiries',
       badge: unreadMessagesCount,
     },
     {
-      href: '/jobs',
+      href: '/contractor/jobs',
       icon: <Briefcase className='h-5 w-5' />,
       label: 'Jobs Board',
       description: 'Browse open projects that match your skills',

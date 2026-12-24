@@ -3,11 +3,31 @@ import { PropertyViewSwitcher } from '@/components/properties/PropertyViewSwitch
 
 import { useEffect, useState, type ReactNode } from 'react';
 import { usePathname } from 'next/navigation';
-import { Menu, X } from 'lucide-react';
+import { Bell, Menu, X } from 'lucide-react';
+import dynamic from 'next/dynamic';
+import Link from 'next/link';
 import { HomeownerPageFinder } from './HomeownerPageFinder';
-import { NotificationBell } from '@/components/notifications/NotificationBell';
 import { MintEditorialSidebar } from './MintEditorialSidebar';
 import { MintEditorialTopNav } from './MintEditorialTopNav';
+
+// Keep notifications accessible while the optional realtime client loads.
+const NotificationBell = dynamic(
+  () =>
+    import('@/components/notifications/NotificationBell').then(
+      (m) => m.NotificationBell
+    ),
+  {
+    loading: () => (
+      <Link
+        href='/notifications'
+        className='btn btn-ghost btn-sm'
+        aria-label='Notifications'
+      >
+        <Bell size={15} strokeWidth={1.75} />
+      </Link>
+    ),
+  }
+);
 
 interface MintEditorialShellProps {
   /** Display name shown in the sidebar user card. */

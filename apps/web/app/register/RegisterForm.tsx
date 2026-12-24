@@ -183,7 +183,7 @@ export function RegisterForm() {
           className='t-body'
           style={{ marginBottom: 22, color: 'var(--me-ink-2)' }}
         >
-          Takes 90 seconds. You can change role later.
+            Beta access is by invitation. Use the email address on your current invitation.
         </p>
 
         {/* Success */}

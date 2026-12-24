@@ -1,6 +1,7 @@
 import { getCurrentUserFromCookies } from '@/lib/auth';
 import { redirect } from 'next/navigation';
-import { SubscriptionCheckoutClient } from '@/components/checkout/SubscriptionCheckoutClient';
+import { SubscriptionCheckout } from '@/components/checkout/SubscriptionCheckout';
+import { subscriptionReference } from '@mintenance/api-contracts';
 
 export const metadata = {
   title: 'Complete Subscription | Mintenance',
@@ -10,28 +11,17 @@ export const metadata = {
 export default async function SubscriptionCheckoutPage({
   searchParams,
 }: {
-  searchParams: Promise<{
-    clientSecret?: string;
-    subscriptionId?: string;
-    planType?: string;
-  }>;
+  searchParams: Promise<{ ref?: string }>;
 }) {
-  const { clientSecret, subscriptionId, planType } = await searchParams;
   const user = await getCurrentUserFromCookies();
-
-  if (!user || user.role !== 'contractor') {
-    redirect('/login');
-  }
-
-  if (!clientSecret || !subscriptionId) {
-    redirect('/contractor/subscription');
-  }
-
+  if (!user || user.role !== 'contractor') redirect('/login');
+  const ref = subscriptionReference.safeParse((await searchParams).ref);
+  if (!ref.success) redirect('/contractor/subscription');
   return (
-    <SubscriptionCheckoutClient
-      clientSecret={clientSecret}
-      subscriptionId={subscriptionId}
-      planType={planType || 'basic'}
+    <SubscriptionCheckout
+      key={ref.data}
+      reference={ref.data}
+      role='contractor'
     />
   );
 }

@@ -22,11 +22,11 @@ export function TravelTrackingPanel({ travel }: { travel: TravelState }) {
   return (
     <View style={styles.travelTrackingSection}>
       <Text style={styles.sectionTitle}>Travel Tracking</Text>
+      <Text>Location sharing ends when you leave this screen or tap Stop.</Text>
       {!travel.isTracking ? (
         <TouchableOpacity
           style={[styles.travelButton, styles.startTravelButton]}
           onPress={travel.startTracking}
-          disabled={travel.error !== null}
         >
           <Ionicons name='navigate' size={24} color={me.onBrand} />
           <Text style={styles.travelButtonText}>Start Traveling</Text>

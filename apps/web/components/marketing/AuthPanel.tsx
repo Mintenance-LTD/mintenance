@@ -22,16 +22,26 @@ export function AuthPanel({ register = false }: { register?: boolean }) {
         s.panel
       }
     >
-      <Image
-        src={
-          register ? '/media/landing/visit.webp' : '/media/landing/street.webp'
-        }
-        alt=''
-        fill
-        sizes='46vw'
-        className={s.photo}
-        unoptimized
-      />
+      <picture>
+        {/* The panel is hidden on narrow screens. Do not request its photo there. */}
+        <source
+          media='(max-width: 1023px)'
+          srcSet='data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs='
+        />
+        <Image
+          src={
+            register
+              ? '/media/landing/visit.webp'
+              : '/media/landing/street.webp'
+          }
+          alt=''
+          fill
+          sizes='46vw'
+          loading='eager'
+          fetchPriority='high'
+          className={s.photo}
+        />
+      </picture>
       <Link href='/' className={s.logo} aria-label='Mintenance home'>
         <LeafMark size={36} />
         Mintenance

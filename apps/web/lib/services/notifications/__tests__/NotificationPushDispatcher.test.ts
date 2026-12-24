@@ -86,6 +86,37 @@ function response(data: unknown) {
   return { ok: true, json: async () => ({ data }) };
 }
 
+it('keeps previews and arbitrary metadata off shared devices', async () => {
+  state.fetch.mockResolvedValue(
+    response([
+      { status: 'ok', id: 'a' },
+      { status: 'ok', id: 'b' },
+    ])
+  );
+  await sendPushToDevice({
+    ...params,
+    notificationType: 'message_received',
+    title: 'Private sender',
+    body: 'Private message',
+    data: {
+      type: 'message_received',
+      preview: 'Private message',
+      senderName: 'Private sender',
+      metadata: { phone: 'Private' },
+      actionUrl: '/messages?name=Private',
+      recipientUserId: 'forged',
+    },
+  });
+  const body = state.fetch.mock.calls[0][1].body;
+  expect(body).not.toContain('Private');
+  for (const device of JSON.parse(body)) {
+    expect(device.title).toBe('Mintenance');
+    expect(device.data).toEqual({
+      type: 'message_received',
+      recipientUserId: 'owner',
+    });
+  }
+});
 it('dispatches a homeowner location request to the assigned contractor only', async () => {
   state.tables.jobs = [
     {

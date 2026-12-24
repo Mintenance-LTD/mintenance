@@ -1,3 +1,4 @@
+import { savedCardsResponse } from '@mintenance/api-contracts';
 import { readAccountDeletionOutcome } from '@/lib/account-deletion-outcome';
 import { logger } from '@mintenance/shared';
 import toast from 'react-hot-toast';
@@ -15,25 +16,29 @@ import type { ProfileData, PasswordData } from './types';
 export async function saveProfile(
   profileData: ProfileData,
   csrfToken: string | null,
-  refresh: () => void
+  refresh: () => void,
+  original: ProfileData
 ): Promise<boolean> {
   try {
-    // The canonical PUT route's Zod schema is snake_case and
-    // text-only — no `profileImageUrl` (avatar lives on its own
-    // endpoint). Keep the trim() guards to drop unchanged-empty
-    // pre-fill values so optional-field validation doesn't trip.
-    const body: Record<string, string> = {};
-    if (profileData.first_name?.trim())
-      body.first_name = profileData.first_name.trim();
-    if (profileData.last_name?.trim())
-      body.last_name = profileData.last_name.trim();
-    if (profileData.phone?.trim()) body.phone = profileData.phone.trim();
-    if (profileData.bio?.trim()) body.bio = profileData.bio.trim();
-    if (profileData.address?.trim()) body.address = profileData.address.trim();
-    if (profileData.city?.trim()) body.city = profileData.city.trim();
-    if (profileData.postcode?.trim())
-      body.postcode = profileData.postcode.trim();
-
+    const body: Record<string, string | null> = {};
+    for (const key of [
+      'first_name',
+      'last_name',
+      'phone',
+      'bio',
+      'address',
+      'city',
+      'postcode',
+    ] as const) {
+      const next = profileData[key].trim();
+      if (next === original[key].trim()) continue;
+      if ((key === 'first_name' || key === 'last_name') && !next) {
+        toast.error('First and last names are required');
+        return false;
+      }
+      body[key] = next || (key === 'bio' || key === 'city' ? '' : null);
+    }
+    if (Object.keys(body).length === 0) return true;
     const response = await fetch('/api/users/profile', {
       method: 'PUT',
       headers: {
@@ -44,8 +49,29 @@ export async function saveProfile(
     });
 
     if (response.ok) {
+      const saved = await response.json();
+      await refresh();
+      if (
+        saved?.success !== true ||
+        !saved.profile ||
+        Object.entries(body).some(([key, value]) => {
+          if (!Object.prototype.hasOwnProperty.call(saved.profile, key)) return true;
+          const canonical = (text: unknown) => {
+            const normalized = String(text ?? '')
+              .normalize('NFC')
+              .trim()
+              .replace(/\s+/g, ' ');
+            return key === 'postcode' ? normalized.toUpperCase() : normalized;
+          };
+          return canonical(saved.profile[key]) !== canonical(value);
+        })
+      ) {
+        toast.error(
+          'We could not confirm all changes. Check your profile before trying again.'
+        );
+        return false;
+      }
       toast.success('Profile updated successfully');
-      refresh();
       return true;
     } else {
       toast.error('Failed to update profile');
@@ -367,22 +393,14 @@ export interface PaymentMethod {
 }
 
 export async function fetchPaymentMethods(): Promise<PaymentMethod[]> {
-  try {
-    const res = await fetch('/api/payments/methods');
-    if (!res.ok) return [];
-    const data = await res.json();
-    return (data.paymentMethods || []).map((pm: Record<string, unknown>) => ({
-      id: pm.id as string,
-      brand: ((pm.card as Record<string, unknown>)?.brand as string) || 'card',
-      last4: ((pm.card as Record<string, unknown>)?.last4 as string) || '****',
-      expMonth:
-        ((pm.card as Record<string, unknown>)?.exp_month as number) || 0,
-      expYear: ((pm.card as Record<string, unknown>)?.exp_year as number) || 0,
-      isDefault: (pm.isDefault as boolean) || false,
-    }));
-  } catch {
-    return [];
-  }
+  const res = await fetch('/api/payments/methods', { cache: 'no-store' });
+  if (!res.ok) throw new Error('Unable to load saved cards');
+  const { paymentMethods } = savedCardsResponse.parse(await res.json());
+  return paymentMethods.map(({ id, card, isDefault }) => ({
+    id,
+    ...card,
+    isDefault,
+  }));
 }
 
 /** Fetch privacy settings */
@@ -394,12 +412,14 @@ export async function fetchPrivacySettings(): Promise<{
     const res = await fetch('/api/users/settings');
     if (res.ok) {
       const json = await res.json();
-      if (json.data?.privacy) {
-        return json.data.privacy as {
-          profileVisible: boolean;
-          shareActivityData: boolean;
+      const privacy = json.privacy ?? json.data?.privacy;
+      if (privacy && typeof privacy === 'object')
+        return {
+          profileVisible:
+            (privacy.profileVisible ?? privacy.profile_visible ?? true) ===
+            true,
+          shareActivityData: privacy.shareActivityData === true,
         };
-      }
     }
   } catch {
     // defaults are fine

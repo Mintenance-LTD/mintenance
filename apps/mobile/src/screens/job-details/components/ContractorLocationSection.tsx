@@ -1,3 +1,4 @@
+import { useIsFocused } from '@react-navigation/native';
 import React from 'react';
 import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -24,6 +25,7 @@ export const ContractorLocationSection: React.FC<Props> = ({
   jobId,
   destination,
 }) => {
+  const isVisible = useIsFocused();
   const hasDestination =
     !!destination &&
     Number.isFinite(destination.latitude) &&
@@ -43,7 +45,7 @@ export const ContractorLocationSection: React.FC<Props> = ({
       latitude: Number.NaN,
       longitude: Number.NaN,
     },
-    autoStartIfPermitted: false,
+    isVisible,
   });
 
   return (
@@ -59,8 +61,8 @@ export const ContractorLocationSection: React.FC<Props> = ({
             marginBottom: 12,
           }}
         >
-          Start a trip to share your live location with the homeowner. You can
-          stop sharing here at any time.
+          Starting a trip shares your live location with the homeowner while
+          this screen is open. Tap Stop or leave this screen to stop sharing.
         </Text>
       )}
       {error && <Text style={styles.errorText}>{error}</Text>}

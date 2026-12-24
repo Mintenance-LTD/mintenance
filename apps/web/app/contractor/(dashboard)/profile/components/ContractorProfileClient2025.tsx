@@ -6,6 +6,7 @@ import toast from 'react-hot-toast';
 import { useCSRF } from '@/lib/hooks/useCSRF';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { SkillsManagementModal } from './SkillsManagementModal';
+import { ProfileQuickActions } from './ProfileQuickActions';
 import { ProfileHeroSection } from './ProfileHeroSection';
 import { ProfileTabPanels } from './ProfileTabPanels';
 import { CompletedJobPortfolio } from './CompletedJobPortfolio';
@@ -165,11 +166,13 @@ export function ContractorProfileClient2025({
       setCurrentSkills(skillsToSave);
       toast.success('Skills updated successfully');
       router.refresh();
+      return true;
     } catch (error) {
       logger.error('Error saving skills:', error, { service: 'ui' });
       toast.error(
         error instanceof Error ? error.message : 'Failed to save skills'
       );
+      return false;
     }
   };
 
@@ -236,10 +239,8 @@ export function ContractorProfileClient2025({
         (formData.company_name || '').trim()
       );
       formDataToSend.append('bio', (formData.bio || '').trim());
-      formDataToSend.append('city', (contractor.city || '').trim());
-      formDataToSend.append('country', (contractor.country || '').trim());
-      formDataToSend.append('phone', (contractor.phone || '').trim());
-      formDataToSend.append('isAvailable', 'true');
+      // The endpoint preserves omitted values. This editor owns only the
+      // name, company and bio, and must never toggle availability.
 
       const response = await fetch('/api/contractor/update-profile', {
         method: 'POST',
@@ -347,6 +348,7 @@ export function ContractorProfileClient2025({
                 return (
                   <button
                     key={tab.id}
+                    aria-pressed={activeTab === tab.id}
                     onClick={() => setActiveTab(tab.id)}
                     style={{
                       flex: 1,
@@ -382,6 +384,7 @@ export function ContractorProfileClient2025({
               {tabs.map((tab) => (
                 <button
                   key={tab.id}
+                  aria-pressed={activeTab === tab.id}
                   onClick={() => setActiveTab(tab.id)}
                   className={`flex-1 min-w-fit px-6 py-4 font-medium text-sm transition-colors border-b-2 flex items-center justify-center gap-2 ${
                     activeTab === tab.id
@@ -409,7 +412,6 @@ export function ContractorProfileClient2025({
           activeTab={activeTab}
           contractor={contractor}
           metrics={metrics}
-          skills={skills}
           currentSkills={currentSkills}
           reviews={reviews}
           posts={posts}
@@ -418,12 +420,13 @@ export function ContractorProfileClient2025({
           onFormChange={setFormData}
           onRemoveSkill={async (index) => {
             const updated = currentSkills.filter((_, i) => i !== index);
-            setCurrentSkills(updated);
             await handleSaveSkills(updated);
           }}
           onAddSkillClick={() => setShowAddSkillModal(true)}
           onAddPortfolioClick={() => setShowAddPortfolioModal(true)}
         />
+
+        {activeTab === 'overview' && <ProfileQuickActions />}
 
         <PhotoUploadDialog
           open={showAddPortfolioModal}
@@ -436,8 +439,8 @@ export function ContractorProfileClient2025({
             currentSkills={currentSkills}
             onClose={() => setShowAddSkillModal(false)}
             onSave={async (skillsToSave) => {
-              await handleSaveSkills(skillsToSave);
-              setShowAddSkillModal(false);
+              if (await handleSaveSkills(skillsToSave))
+                setShowAddSkillModal(false);
             }}
           />
         )}

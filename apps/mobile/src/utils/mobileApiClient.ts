@@ -13,6 +13,11 @@ import {
 } from '@mintenance/api-client';
 import { supabase } from '../config/supabase';
 import { logger } from './logger';
+import {
+  currentLease,
+  checkLease,
+  type OutboxLease,
+} from '../services/offline/outboxSession';
 import { decodeJWTPayload } from '../services/auth/jwt';
 
 /**
@@ -205,16 +210,34 @@ class MobileApiClient extends ApiClient {
     });
   }
 
-  /**
-   * Override request to automatically add auth token and handle 401 with refresh.
-   * Uses a queue to prevent concurrent refresh attempts (race condition fix).
-   */
+  private assertOwner(
+    lease: OutboxLease | null,
+    expected: string,
+    token: string | null
+  ) {
+    checkLease(lease);
+    if (
+      lease.owner !== expected ||
+      !token ||
+      decodeJWTPayload(token)?.sub !== expected
+    )
+      throw new Error('Your sign-in changed. Please try the action again.');
+  }
+
   protected async request<T>(
     url: string,
-    options: RequestOptions = {}
+    requestOptions: RequestOptions & { expectedUserId?: string } = {}
   ): Promise<T> {
     this.assertTrustedUrl(url);
+    const { expectedUserId, ...options } = requestOptions;
+    const lease = currentLease();
+    if (expectedUserId) {
+      checkLease(lease);
+      options.signal = lease.signal;
+      options.retries = 0;
+    }
     const token = await getAuthTokenWithDeadline(options.signal ?? undefined);
+    if (expectedUserId) this.assertOwner(lease, expectedUserId, token);
 
     const headers = {
       ...options.headers,
@@ -228,6 +251,7 @@ class MobileApiClient extends ApiClient {
       if (apiError.statusCode === 401) {
         // Wait for token refresh (queued if another refresh is in progress)
         const newToken = await this.refreshForRequest(token);
+        if (expectedUserId) this.assertOwner(lease, expectedUserId, newToken);
         const retryHeaders = {
           ...options.headers,
           Authorization: `Bearer ${newToken}`,
@@ -391,9 +415,13 @@ class MobileApiClient extends ApiClient {
     this.assertTrustedUrl(url);
     const fullUrl = `${API_BASE_URL}${url}`;
 
+    const lease = currentLease();
     const doRequest = async (token: string | null): Promise<Response> => {
-      const controller = timeoutMs ? new AbortController() : undefined;
-      const timer = controller
+      if (lease) this.assertOwner(lease, lease.owner, token);
+      const controller = new AbortController();
+      const cancel = () => controller.abort();
+      lease?.signal.addEventListener('abort', cancel);
+      const timer = timeoutMs
         ? setTimeout(() => controller.abort(), timeoutMs)
         : undefined;
       try {
@@ -419,10 +447,11 @@ class MobileApiClient extends ApiClient {
         return response;
       } finally {
         if (timer) clearTimeout(timer);
+        lease?.signal.removeEventListener('abort', cancel);
       }
     };
 
-    const initialToken = await getAuthTokenWithDeadline();
+    const initialToken = await getAuthTokenWithDeadline(lease?.signal);
     let response = await doRequest(initialToken);
 
     if (response.status === 401) {
@@ -465,7 +494,7 @@ class MobileApiClient extends ApiClient {
   async post<T>(
     url: string,
     data?: unknown,
-    options?: RequestOptions
+    options?: RequestOptions & { expectedUserId?: string }
   ): Promise<T> {
     return this.request<T>(url, {
       ...options,
@@ -480,7 +509,7 @@ class MobileApiClient extends ApiClient {
   async put<T>(
     url: string,
     data?: unknown,
-    options?: RequestOptions
+    options?: RequestOptions & { expectedUserId?: string }
   ): Promise<T> {
     return this.request<T>(url, {
       ...options,

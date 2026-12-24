@@ -133,13 +133,7 @@ export default function AdminLoginPage() {
             Admin Sign In
           </h2>
           <p className='text-gray-600 mb-8'>
-            Or{' '}
-            <Link
-              href='/admin/register'
-              className='font-medium text-primary hover:text-primary-light'
-            >
-              create an admin account
-            </Link>
+            New staff need an invitation from an existing administrator.
           </p>
 
           <form onSubmit={handleSubmit(onSubmit)} className='space-y-6'>

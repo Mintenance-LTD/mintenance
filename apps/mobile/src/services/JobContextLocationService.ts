@@ -5,6 +5,8 @@ import { estimateTravelMinutes } from './travelEta';
  * Available mode. (Single-responsibility: location tracking only.)
  */
 
+import { checkLease, currentLease } from './offline/outboxSession';
+import { requireActiveTravel, MAX_TRIP_MS } from './TravelAuthorization';
 import * as Location from 'expo-location';
 import { supabase } from '../config/supabase';
 import { logger } from '../utils/logger';
@@ -43,6 +45,31 @@ export class JobContextLocationService {
   // 2026-05-26 audit-67 P2: when true, stopJobTracking skips the
   // is_active=false write so the homeowner UI keeps showing "Arrived".
   private arrivalCommitted = false;
+  private generation = 0;
+  private cancel: AbortController | null = null;
+  private detach?: () => void;
+  private heartbeat?: ReturnType<typeof setInterval>;
+  private expires = 0;
+
+  private halt() {
+    this.generation++;
+    this.cancel?.abort();
+    this.cancel = null;
+    this.detach?.();
+    this.detach = undefined;
+    clearInterval(this.heartbeat);
+    this.watchSubscription?.remove();
+    this.watchSubscription = null;
+  }
+
+  private check(generation: number) {
+    if (
+      generation !== this.generation ||
+      !this.cancel ||
+      Date.now() >= this.expires
+    )
+      throw new Error('Location sharing stopped.');
+  }
 
   /**
    * Start tracking when contractor begins traveling to a job/meeting
@@ -58,8 +85,34 @@ export class JobContextLocationService {
     // homeowner "X is on the way" + all admins), skip the redundant
     // enable-location-sharing homeowner notify to avoid double-pinging
     // the homeowner within the same gesture.
-    options?: { skipShareNotify?: boolean }
+    options?: {
+      skipShareNotify?: boolean;
+      signal?: AbortSignal;
+      onStopped?: () => void;
+    }
   ): Promise<void> {
+    const lease = currentLease();
+    checkLease(lease);
+    if (lease.owner !== contractorId || options?.signal?.aborted)
+      throw new Error('Location sharing stopped.');
+    this.halt();
+    const generation = this.generation;
+    const controller = new AbortController();
+    this.cancel = controller;
+    this.expires = Date.now() + MAX_TRIP_MS;
+    const end = () => {
+      if (generation !== this.generation) return;
+      void this.stopJobTracking().catch(() =>
+        logger.warn('Failed to mark location inactive')
+      );
+      options?.onStopped?.();
+    };
+    lease.signal.addEventListener('abort', end);
+    options?.signal?.addEventListener('abort', end);
+    this.detach = () => {
+      lease.signal.removeEventListener('abort', end);
+      options?.signal?.removeEventListener('abort', end);
+    };
     try {
       this.contractorId = contractorId;
       this.activeJobId = jobId;
@@ -70,6 +123,7 @@ export class JobContextLocationService {
 
       // Request location permissions
       const { status } = await Location.requestForegroundPermissionsAsync();
+      this.check(generation);
       if (status !== 'granted') {
         throw new Error('Location permission not granted');
       }
@@ -82,7 +136,8 @@ export class JobContextLocationService {
         try {
           await mobileApiClient.post(
             `/api/jobs/${jobId}/enable-location-sharing`,
-            { enabled: true }
+            { enabled: true },
+            { expectedUserId: contractorId }
           );
         } catch (notifyErr) {
           logger.warn(
@@ -98,10 +153,12 @@ export class JobContextLocationService {
         }
       }
 
+      this.check(generation);
       // Get initial location
       const initialLocation = await Location.getCurrentPositionAsync({
         accuracy: Location.Accuracy.Balanced,
       });
+      this.check(generation);
       this.lastLocation = initialLocation;
 
       // Calculate initial ETA
@@ -112,53 +169,68 @@ export class JobContextLocationService {
         jobId,
         meetingId,
         initialLocation,
-        initialETA
+        initialETA,
+        generation
       );
+      this.check(generation);
 
       // Start watching position
       const config = this.getAdaptiveConfig();
 
-      this.watchSubscription = await Location.watchPositionAsync(
+      let pending = false;
+      const watcher = await Location.watchPositionAsync(
         {
           accuracy: config.accuracy,
           distanceInterval: config.distanceFilter,
           timeInterval: config.updateInterval,
         },
         async (location) => {
-          this.updateMovementState(location);
-
-          const eta = await this.calculateETA(location, destination);
-
-          // Update contractor location in database
-          await this.updateContractorLocation(jobId, meetingId, location, eta);
-
-          // Notify via callback
-          if (onLocationUpdate) {
-            onLocationUpdate(location, eta);
+          if (
+            pending ||
+            generation !== this.generation ||
+            this.arrivalCommitted
+          )
+            return;
+          pending = true;
+          try {
+            this.updateMovementState(location);
+            const eta = await this.calculateETA(location, destination);
+            await this.updateContractorLocation(
+              jobId,
+              meetingId,
+              location,
+              eta,
+              generation
+            );
+            this.check(generation);
+            onLocationUpdate?.(location, eta);
+            this.lastLocation = location;
+          } catch {
+            end();
+          } finally {
+            pending = false;
           }
-
-          this.lastLocation = location;
         }
       );
-
-      logger.info('Started job travel tracking', {
-        contractorId,
-        jobId,
-        meetingId,
-        destination,
-      });
-
-      // Audit 2026-04-16 P2 #14: also engage background task so tracking
-      // survives app minimization. Fail-soft — foreground watcher stays up
-      // even if background permission is denied.
-      void BackgroundLocationTask.start({
-        contractorId,
-        jobId,
-        meetingId,
-        destination,
-      });
+      if (generation !== this.generation) {
+        watcher.remove();
+        return;
+      }
+      this.watchSubscription = watcher;
+      // A stationary phone may receive no GPS callback for minutes.
+      this.heartbeat = setInterval(() => {
+        if (pending) return;
+        if (Date.now() >= this.expires) return end();
+        void requireActiveTravel(
+          contractorId,
+          jobId,
+          meetingId,
+          controller.signal
+        ).catch(end);
+      }, 30000);
     } catch (error) {
-      logger.error('Error starting job tracking', error);
+      if (generation === this.generation) this.halt();
+      logger.warn('Could not start foreground sharing');
       throw error;
     }
   }
@@ -170,6 +242,10 @@ export class JobContextLocationService {
    * the existing-active-trip guard. Tolerates absence.
    */
   async markArrived(jobId: string, meetingId: string | null): Promise<void> {
+    const generation = this.generation;
+    this.check(generation);
+    if (this.activeJobId !== jobId || this.activeMeetingId !== meetingId)
+      throw new Error('Trip changed.');
     // 2026-05-26 audit-48 P1: fall back to a fresh position read if
     // lastLocation is null (permission edge case, GPS cold-start, app
     // resume); re-throw only if the recovery read also fails.
@@ -187,13 +263,28 @@ export class JobContextLocationService {
       }
     }
 
+    this.check(generation);
     this.currentContext = ContractorLocationContext.ON_JOB;
     this.arrivalCommitted = true;
 
     // Update database with arrival status (is_active stays true so the
     // homeowner UI keeps showing the live card — see arrivalCommitted
     // doc above).
-    await this.updateContractorLocation(jobId, meetingId, this.lastLocation, 0);
+    try {
+      await this.updateContractorLocation(
+        jobId,
+        meetingId,
+        this.lastLocation,
+        0,
+        generation
+      );
+      this.check(generation);
+      this.halt();
+    } catch (error) {
+      this.arrivalCommitted = false;
+      await this.stopJobTracking();
+      throw error;
+    }
 
     // Close the contractor_trips en_route row if one exists.
     try {
@@ -217,15 +308,6 @@ export class JobContextLocationService {
       );
     }
 
-    // 2026-05-26 audit-67 P2: stop the GPS watcher inline rather than
-    // calling stopJobTracking (which would set is_active=false and
-    // drop the contractor off the homeowner card). arrivalCommitted
-    // tells the eventual stopJobTracking (via registry release) to
-    // preserve the row.
-    if (this.watchSubscription) {
-      this.watchSubscription.remove();
-      this.watchSubscription = null;
-    }
     try {
       await BackgroundLocationTask.stop();
     } catch (bgErr) {
@@ -246,10 +328,8 @@ export class JobContextLocationService {
    * Stop tracking when contractor completes job or cancels
    */
   async stopJobTracking(): Promise<void> {
-    if (this.watchSubscription) {
-      this.watchSubscription.remove();
-      this.watchSubscription = null;
-    }
+    this.halt();
+    const stopped = this.generation;
 
     // 2026-05-26 audit-67 P2: post-arrival, leave is_active=true so
     // the homeowner UI keeps rendering "Arrived". Final deactivation
@@ -266,6 +346,7 @@ export class JobContextLocationService {
     // Stop background task + clear persisted context.
     await BackgroundLocationTask.stop();
 
+    if (stopped !== this.generation) return;
     this.currentContext = ContractorLocationContext.OFF_DUTY;
     this.activeJobId = null;
     this.activeMeetingId = null;
@@ -368,8 +449,10 @@ export class JobContextLocationService {
     jobId: string,
     meetingId: string | null,
     location: Location.LocationObject,
-    eta: number
+    eta: number,
+    generation: number
   ): Promise<void> {
+    this.check(generation);
     if (!this.contractorId) {
       throw new Error('Contractor ID not set');
     }
@@ -414,6 +497,20 @@ export class JobContextLocationService {
       .eq('is_active', true)
       .maybeSingle();
 
+    this.check(generation);
+    await requireActiveTravel(
+      this.contractorId,
+      jobId,
+      meetingId,
+      this.cancel!.signal
+    );
+    this.check(generation);
+    // A late en-route callback must not overwrite a committed arrival.
+    if (
+      this.arrivalCommitted &&
+      payload.context !== ContractorLocationContext.ON_JOB
+    )
+      return;
     const { error } = existing
       ? await supabase
           .from('contractor_locations')

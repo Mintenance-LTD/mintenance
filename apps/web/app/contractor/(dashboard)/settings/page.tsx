@@ -284,8 +284,13 @@ export default function ContractorSettingsPage() {
                     }
                     style={isMintEditorial ? { marginBottom: 16 } : undefined}
                   >
-                    You can request a copy of all your personal data we have
-                    stored.
+                    Download selected account, marketplace and payment records,
+                    assessment dates and status, privacy requests and preferences.
+                    For files, complete assessments or other personal information,
+                    request assisted access at{' '}
+                    <a href='mailto:admin@mintenance.co.uk' className='underline'>
+                      admin@mintenance.co.uk
+                    </a>.
                   </p>
                   <button
                     onClick={handleExportData}

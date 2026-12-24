@@ -188,7 +188,7 @@ export function MintEditorialFinancials({
         }}
       >
         <div className='kpi'>
-          <div className='label'>Held in escrow</div>
+          <div className='label'>Held for release</div>
           <div className='num'>{formatMoney(derived.heldTotal)}</div>
           <div className='sub'>
             <span>

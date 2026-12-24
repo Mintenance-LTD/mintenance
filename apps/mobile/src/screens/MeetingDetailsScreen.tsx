@@ -1,3 +1,4 @@
+import { useIsFocused } from '@react-navigation/native';
 /**
  * MeetingDetailsScreen — meeting info, map + live tracking,
  * contractor travel controls, action buttons, and updates timeline.
@@ -75,7 +76,9 @@ const MeetingDetailsScreen: React.FC<Props> = ({ route, navigation }) => {
   const locationSubscription = useRef<{ unsubscribe: () => void } | null>(null);
   const meetingSubscription = useRef<{ unsubscribe: () => void } | null>(null);
 
+  const isVisible = useIsFocused();
   const travelTracking = useJobTravelTracking({
+    isVisible,
     meetingId,
     jobId: meeting?.job_id,
     destination:
@@ -185,7 +188,6 @@ const MeetingDetailsScreen: React.FC<Props> = ({ route, navigation }) => {
       locationSubscription.current?.unsubscribe();
       meetingSubscription.current?.unsubscribe();
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [meetingId, retry, user?.role, navigation]);
 
   if (!loading && !meeting)
@@ -244,9 +246,10 @@ const MeetingDetailsScreen: React.FC<Props> = ({ route, navigation }) => {
         {asContractor &&
           !!meeting.job_id &&
           !!(meeting.latitude || meeting.longitude) &&
-          ['scheduled', 'confirmed', 'rescheduled'].includes(
-            meeting.status
-          ) && <TravelTrackingPanel travel={travelTracking} />}
+          (travelTracking.isTracking ||
+            ['scheduled', 'confirmed', 'rescheduled', 'in_progress'].includes(
+              meeting.status
+            )) && <TravelTrackingPanel travel={travelTracking} />}
 
         <MeetingActionsRow
           canChange={

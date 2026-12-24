@@ -17,6 +17,22 @@ function run(cmd, opts = {}) {
 
 console.log('=== Mintenance Build ===');
 console.log(`Node.js ${process.version}`);
+if (process.env.MINTENANCE_QA_PREVIEW === 'true') {
+  const env = process.env;
+  if (
+    env.VERCEL_ENV !== 'preview' ||
+    env.REQUIRE_SCHEMA_CHECK !== 'true' ||
+    env.NEXT_PUBLIC_APP_URL?.replace(/\/$/, '') !==
+      'https://mintenance-native-qa-mintenance.vercel.app' ||
+    env.NEXT_PUBLIC_SUPABASE_URL?.replace(/\/$/, '') !==
+      'https://pzothyoipifjwnypzcuv.supabase.co' ||
+    !env.STRIPE_SECRET_KEY?.startsWith('sk_test_') ||
+    !env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY?.startsWith('pk_test_')
+  ) {
+    throw new Error('QA preview requires the staging project and Stripe test keys');
+  }
+  console.log('QA target and Stripe test mode verified');
+}
 // Git deployments run independently of the GitHub production preflight.
 if (process.env.VERCEL_ENV === 'production') {
   run('node scripts/ci/verify-hosted-auth.cjs');

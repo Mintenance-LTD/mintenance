@@ -20,6 +20,7 @@ export class JobService {
     // themselves and the homeowner picks from the bids.
     budget?: number;
     homeownerId?: string;
+    submissionId?: string;
     homeowner_id?: string;
     category?: string;
     subcategory?: string;

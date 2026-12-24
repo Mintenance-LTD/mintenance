@@ -39,10 +39,10 @@ export const EscrowInfoModal: React.FC<EscrowInfoModalProps> = ({
             <Ionicons name='shield-checkmark' size={24} color={me.brand} />
           </View>
           <View style={styles.escrowStepContent}>
-            <Text style={styles.escrowStepTitle}>Payment Held Securely</Text>
+            <Text style={styles.escrowStepTitle}>Payment through Stripe</Text>
             <Text style={styles.escrowStepDescription}>
-              Your payment is held with Protected Payment until the job is
-              complete
+              Stripe processes your payment. Mintenance checks the release
+              conditions on the job before instructing a transfer.
             </Text>
           </View>
         </View>

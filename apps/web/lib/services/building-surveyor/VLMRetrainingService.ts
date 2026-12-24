@@ -6,6 +6,7 @@
  * VLM student retraining + calibration when thresholds are met.
  */
 
+import { isTrainingReuseAllowed } from './training-reuse-policy';
 import { serverSupabase } from '@/lib/api/supabaseServer';
 import { logger } from '@mintenance/shared';
 import { KnowledgeDistillationService } from './KnowledgeDistillationService';
@@ -29,6 +30,8 @@ export class VLMRetrainingService {
    * Check buffer and timing thresholds, then trigger VLM retraining if needed.
    */
   static async checkAndRetrain(): Promise<RetrainingResult> {
+    if (!isTrainingReuseAllowed())
+      return { retraining: false, message: 'Training reuse is on hold' };
     // 1. Check buffer size
     const { count: bufferCount } = await serverSupabase
       .from('vlm_training_buffer')

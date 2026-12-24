@@ -1,7 +1,7 @@
 type EscrowState = { status: string; release_blocked_reason?: string };
 export type EscrowGroup =
   | 'Needs attention'
-  | 'Held in escrow'
+  | 'Held for release'
   | 'Pending payment'
   | 'Released'
   | 'Refunded or cancelled';
@@ -17,7 +17,7 @@ export function getEscrowPresentation(record: EscrowState): {
     return {
       group: 'Refunded or cancelled',
       label: 'Refunded',
-      description: 'Refund recorded. These funds are no longer held in escrow.',
+      description: 'Refund recorded. These funds are no longer held for release.',
       stage: null,
     };
   if (record.status === 'cancelled')
@@ -50,14 +50,14 @@ export function getEscrowPresentation(record: EscrowState): {
     };
   if (record.status === 'held')
     return {
-      group: 'Held in escrow',
+      group: 'Held for release',
       label: 'Held',
-      description: 'Confirmed funds held in escrow.',
+      description: 'Confirmed funds held for release.',
       stage: 1,
     };
   if (record.status === 'release_pending')
     return {
-      group: 'Held in escrow',
+      group: 'Held for release',
       label: 'Awaiting release',
       description: 'Work approved; funds remain held while release checks run.',
       stage: 2,
@@ -73,7 +73,7 @@ export function getEscrowPresentation(record: EscrowState): {
 
 const GROUPS: EscrowGroup[] = [
   'Needs attention',
-  'Held in escrow',
+  'Held for release',
   'Pending payment',
   'Released',
   'Refunded or cancelled',

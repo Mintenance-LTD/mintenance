@@ -27,10 +27,9 @@ import { HapticService } from './src/utils/haptics';
 import { BackgroundSyncService } from './src/services/BackgroundSyncService';
 import { NotificationService } from './src/services/NotificationService';
 import { runStorageMigrations } from './src/config/storageMigrations';
-// Side-effect import: registers the contractor background-location TaskManager
-// task at module-load so that Expo can resume delivery after the app relaunches
-// from a killed state. See BackgroundLocationTask.ts for details.
-import './src/services/BackgroundLocationTask';
+// Remove registrations left by versions that supported background sharing.
+import {BackgroundLocationTask} from './src/services/BackgroundLocationTask';
+void BackgroundLocationTask.stop();
 
 // ============================================================================
 // SPLASH SCREEN - prevent auto-hide so we control when it dismisses

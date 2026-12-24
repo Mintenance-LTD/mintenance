@@ -24,6 +24,7 @@ export interface SubscriptionStatus {
     planName?: string;
     status: string;
     amount?: number;
+    billingCycle?: 'monthly' | 'yearly';
     currentPeriodEnd?: string;
     cancelAtPeriodEnd?: boolean;
   } | null;

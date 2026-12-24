@@ -1,0 +1,57 @@
+-- Catalogue only. Run after the migrations as an operator in each environment.
+-- Separately inspect the privileged function list. Extension flags need review too.
+BEGIN READ ONLY;
+DO $controls$
+BEGIN
+  IF NOT EXISTS (
+    SELECT FROM pg_class c JOIN pg_roles r ON r.oid=c.relowner
+    WHERE c.oid='public.profile_directory'::regclass
+      AND r.rolname='profile_directory_reader' AND NOT r.rolcanlogin
+      AND NOT r.rolsuper AND NOT r.rolbypassrls
+      AND 'security_barrier=true'=ANY(c.reloptions)
+  ) OR EXISTS (
+    SELECT FROM pg_roles WHERE rolname IN ('anon','authenticated','authenticator','service_role')
+    AND pg_has_role(rolname,'profile_directory_reader','MEMBER')
+  ) OR has_any_column_privilege('anon','public.profile_directory','SELECT')
+    OR has_any_column_privilege('anon','public.profiles','SELECT')
+    OR has_table_privilege('authenticated','public.profiles','SELECT')
+    OR NOT has_table_privilege('authenticated','public.profile_directory','SELECT')
+    OR has_table_privilege('authenticated','public.profile_directory','INSERT,UPDATE,DELETE,TRUNCATE')
+    OR has_any_column_privilege('authenticated','public.profile_directory','INSERT,UPDATE')
+    OR NOT (SELECT relrowsecurity FROM pg_class WHERE oid='public.profiles'::regclass)
+    OR EXISTS (
+      SELECT FROM pg_attribute WHERE attrelid='public.profile_directory'::regclass
+      AND attnum>0 AND NOT attisdropped AND attname NOT IN (
+        'id','role','first_name','last_name','bio','city','country','profile_image_url','avatar_url',
+        'rating','total_jobs_completed','verified','admin_verified','skills','is_available','company_name',
+        'hourly_rate','years_experience','portfolio_images','created_at','latitude','longitude'
+      )
+    ) OR EXISTS (
+      SELECT FROM pg_attribute WHERE attrelid='public.profiles'::regclass
+      AND attnum>0 AND NOT attisdropped AND (
+        (attname IN ('email','phone','address','settings') AND has_column_privilege('profile_directory_reader',attrelid,attnum,'SELECT'))
+        OR (attname IN ('totp_secret','date_of_birth_encrypted','stripe_customer_id') AND has_column_privilege('authenticated',attrelid,attnum,'SELECT'))
+      )
+    ) THEN RAISE EXCEPTION 'Review profile directory grants, owner, columns and RLS'; END IF;
+  IF NOT EXISTS (
+    SELECT FROM pg_trigger t JOIN pg_proc p ON p.oid=t.tgfoid
+    WHERE t.tgrelid='public.spatial_ref_sys'::regclass
+      AND t.tgname='guard_spatial_reference_writes'
+      AND t.tgenabled IN ('O','A') AND t.tgtype=62 AND t.tgqual IS NULL
+      AND p.oid='public.guard_spatial_reference_writes()'::regprocedure AND NOT p.prosecdef
+  ) THEN RAISE EXCEPTION 'Verify the PostGIS write guard'; END IF;
+  IF NOT EXISTS (
+    SELECT FROM pg_trigger t WHERE t.tgrelid='auth.users'::regclass
+    AND t.tgname='mintenance_invited_signup' AND t.tgenabled IN ('O','A')
+    AND t.tgtype=7 AND t.tgfoid='registration_control.require_invitation()'::regprocedure
+  ) THEN RAISE EXCEPTION 'Invitation enforcement missing'; END IF;
+END $controls$;
+SELECT p.oid::regprocedure AS function_name, r.rolname AS granted_to,
+       pg_get_userbyid(p.proowner) AS owner_name, e.extname AS extension
+FROM pg_proc p CROSS JOIN pg_roles r
+LEFT JOIN pg_depend d ON d.objid=p.oid AND d.classid='pg_proc'::regclass AND d.deptype='e'
+LEFT JOIN pg_extension e ON e.oid=d.refobjid
+WHERE p.pronamespace='public'::regnamespace AND p.prosecdef
+AND r.rolname IN ('anon','authenticated') AND has_function_privilege(r.oid,p.oid,'EXECUTE')
+ORDER BY 1,2;
+ROLLBACK;

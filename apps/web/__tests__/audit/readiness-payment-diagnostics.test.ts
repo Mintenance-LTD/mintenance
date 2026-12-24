@@ -172,7 +172,14 @@ const JOB = {
   budget: 500,
   status: 'assigned',
 };
-const CONTRACT = { id: 'contract-1', status: 'accepted', quote_id: null };
+const CONTRACT = {
+  id: 'contract-1',
+  status: 'accepted',
+  quote_id: null,
+  amount: 500,
+  contract_version: 1,
+  cancellation_requested_at: null as string | null,
+};
 const ACCEPTED_BID = {
   id: 'bid-1',
   amount: 500,
@@ -426,6 +433,11 @@ describe('create-intent header-less duplicate protection', () => {
     claimStore.clear();
     escrowInserts.length = 0;
     fundingReservation = null;
+    Object.assign(CONTRACT, {
+      amount: 500,
+      contract_version: 1,
+      cancellation_requested_at: null,
+    });
     profileCustomerId = null;
     profileUpdates.length = 0;
 
@@ -480,6 +492,52 @@ describe('create-intent header-less duplicate protection', () => {
     });
   });
 
+  it.each([
+    { amount: 499.99 },
+    { amount: 510 },
+    { cancellation_requested_at: '2026-11-06T10:00:00Z' },
+  ])(
+    'rejects a changed agreement before spending credit or creating a charge %j',
+    async (override) => {
+      Object.assign(CONTRACT, override);
+      expect((await callRoute(makeHeaderlessRequest())).status).toBe(400);
+      expect(mocks.stripePaymentIntentsCreate).not.toHaveBeenCalled();
+      expect(mocks.spendCredit).not.toHaveBeenCalled();
+    }
+  );
+
+  it.each([
+    {
+      amount: 499,
+    },
+    {
+      amount: 500,
+      agreement: {
+        schemaVersion: 1,
+        contractId: CONTRACT.id,
+        contractVersion: 2,
+        bidId: ACCEPTED_BID.id,
+        grossMinor: 50000,
+        currency: 'gbp',
+      },
+    },
+  ])(
+    'requires renewed consent for stale checkout details %j',
+    async (override) => {
+      mocks.validateRequest.mockResolvedValueOnce({
+        data: {
+          currency: 'gbp',
+          jobId: JOB.id,
+          contractorId: JOB.contractor_id,
+          ...override,
+        },
+      });
+      expect((await callRoute(makeHeaderlessRequest())).status).toBe(400);
+      expect(mocks.stripePaymentIntentsCreate).not.toHaveBeenCalled();
+      expect(mocks.spendCredit).not.toHaveBeenCalled();
+    }
+  );
+
   it('resumes the same pending payment after its escrow insert is visible', async () => {
     const first = await callRoute(makeHeaderlessRequest());
     expect(first.status).toBe(200);
@@ -511,6 +569,8 @@ describe('create-intent header-less duplicate protection', () => {
     { metadata: { contractorId: 'other-contractor' } },
     { metadata: { jobId: 'other-job' } },
     { metadata: { bidId: 'other-bid' } },
+    { metadata: { contractId: 'other-agreement' } },
+    { metadata: { contractVersion: '2' } },
     { metadata: { creditAppliedPence: '-1' } },
   ])(
     'does not resume mismatched or non-resumable payment %j',

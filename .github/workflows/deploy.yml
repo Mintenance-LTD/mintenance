@@ -40,6 +40,8 @@ jobs:
       - name: Verify production Auth password protection
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         env:
+          MINTENANCE_RELEASE_STAGE: ${{ vars.MINTENANCE_RELEASE_STAGE }}
+          PUBLIC_RELEASE_EVIDENCE: ${{ secrets.PUBLIC_RELEASE_EVIDENCE }}
           NEXT_PUBLIC_SUPABASE_URL: https://ukrjudtlvapiajkjbcrd.supabase.co
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
         run: node scripts/ci/verify-hosted-auth.cjs

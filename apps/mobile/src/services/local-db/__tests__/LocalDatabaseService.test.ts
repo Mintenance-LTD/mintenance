@@ -155,7 +155,10 @@ describe('init', () => {
     expect(mockOpenDatabaseAsync).toHaveBeenCalledTimes(1);
 
     // The payer index belongs to migration 3. A v2 install has no such column yet.
-    expect(fakeDb.execAsync).toHaveBeenCalledTimes(18);
+    expect(fakeDb.execAsync).toHaveBeenCalledTimes(19);
+    expect(fakeDb.execAsync).toHaveBeenCalledWith(
+      expect.stringContaining('mobile_outbox')
+    );
 
     const sql = fakeDb.execAsync.mock.calls.map((c) => c[0] as string);
     expect(sql.some((s) => s.includes('idx_jobs_payer'))).toBe(false);

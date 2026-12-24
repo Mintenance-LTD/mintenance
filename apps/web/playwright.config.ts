@@ -6,6 +6,8 @@ const localHttps =
   process.env.CI &&
   process.env.PLAYWRIGHT_TEST_BASE_URL === 'https://localhost:3000';
 
+const publicJourneys = /(?:public-property-journeys|smoke)\.spec\.ts$/;
+
 // Load environment variables from .env.local for E2E tests
 // This ensures Supabase credentials are available for test data seeding
 dotenv.config({ path: path.resolve(__dirname, '.env.local') });
@@ -73,8 +75,10 @@ export default defineConfig({
     // Unauthenticated tests (auth flows, public pages)
     {
       name: 'unauthenticated',
-      testMatch:
+      testMatch: [
         /auth-flow\.spec\.ts|account-help\.spec\.ts|contractor-billing\.spec\.ts/,
+        publicJourneys,
+      ],
       use: { ...devices['Desktop Chrome'] },
     },
 
@@ -149,7 +153,7 @@ export default defineConfig({
     // Mobile responsive regression suite (fixed mobile viewport)
     {
       name: 'regression-mobile',
-      testMatch: /regression\/mobile-responsive\.spec\.ts/,
+      testMatch: [/regression\/mobile-responsive\.spec\.ts/, publicJourneys],
       use: {
         ...devices['Desktop Chrome'],
         viewport: { width: 375, height: 667 },

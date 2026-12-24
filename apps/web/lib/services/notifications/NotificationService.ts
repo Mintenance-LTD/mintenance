@@ -34,6 +34,7 @@ import {
   type UserNotificationPreferences,
 } from './NotificationPreferenceResolver';
 import { sendPushToDevice } from './NotificationPushDispatcher';
+import { directContactAllowed } from '../support/contact-safety';
 
 interface CreateNotificationParams {
   /** Surface persistence failures to callers that track durable delivery. */
@@ -220,6 +221,10 @@ export class NotificationService {
     params: CreateNotificationParams,
     prefs: UserNotificationPreferences
   ): Promise<string | null> {
+    if (
+      !(await directContactAllowed(params.type, params.metadata, params.userId))
+    )
+      return null;
     // Strict callers need a durable receipt even when in-app delivery is
     // disabled. Queue push-only delivery rather than returning an ambiguous
     // null after a provider attempt; the processor records its final outcome.

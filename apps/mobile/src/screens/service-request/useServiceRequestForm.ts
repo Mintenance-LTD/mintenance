@@ -1,4 +1,5 @@
-import { useState, useEffect } from 'react';
+import { jobSubmission } from '../../utils/jobSubmission';
+import { useState, useRef, useEffect } from 'react';
 import { Alert, Platform, ActionSheetIOS } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import { useQuery } from '@tanstack/react-query';
@@ -55,6 +56,14 @@ export function useServiceRequestForm(onSuccess: (jobId: string) => void) {
   );
   const [photos, setPhotos] = useState<string[]>([]);
   const [loading, setLoading] = useState(false);
+  const submission =
+    useRef(
+      jobSubmission<{
+        photos: string[];
+        latitude?: number;
+        longitude?: number;
+      }>()
+    );
   const [selectedProperty, setSelectedProperty] = useState<Property | null>(
     null
   );
@@ -226,27 +235,40 @@ export function useServiceRequestForm(onSuccess: (jobId: string) => void) {
 
     setLoading(true);
     try {
-      // Audit follow-up (2026-04-29): the upload-then-feed-URLs
-      // loop is now in the shared `utils/uploadJobPhotos` helper so
-      // `JobPostingScreen` can reuse it. Behaviour identical to
-      // before — sequential POSTs to `/api/jobs/upload-photos`.
-      const { uploadJobPhotos } = await import('../../utils/uploadJobPhotos');
-      const uploadedPhotoUrls = await uploadJobPhotos(photos);
-
-      // Capture device geolocation for contractor proximity matching
-      let latitude: number | undefined;
-      let longitude: number | undefined;
-      try {
-        const userLocation = await LocationService.getCurrentLocation();
-        if (userLocation) {
-          latitude = userLocation.latitude;
-          longitude = userLocation.longitude;
+      const {
+        submissionId,
+        latitude,
+        longitude,
+        photos: uploadedPhotoUrls,
+      } = await submission.current(
+        [
+          user.id,
+          title,
+          description,
+          location,
+          priority,
+          selectedProperty?.id,
+          selectedCategory.id,
+          selectedSubcategory,
+          roomIds,
+          photos,
+        ],
+        async () => {
+          const { uploadJobPhotos } =
+            await import('../../utils/uploadJobPhotos');
+          const uploaded = await uploadJobPhotos(photos);
+          const fix = await LocationService.getCurrentLocation().catch(
+            () => null
+          );
+          return {
+            photos: uploaded,
+            latitude: fix?.latitude,
+            longitude: fix?.longitude,
+          };
         }
-      } catch {
-        // Geolocation is optional — continue without it
-      }
-
+      );
       const job = await JobService.createJob({
+        submissionId,
         title: sanitize.text(title, 200),
         description: sanitize.jobDescription(description),
         location: sanitize.address(location),

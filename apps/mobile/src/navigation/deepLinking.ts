@@ -53,7 +53,8 @@ const linkingConfig = {
         JobsTab: {
           initialRouteName: 'JobsList',
           screens: {
-            JobsList: 'jobs',
+            JobsList: { path: 'jobs', alias: ['jobs/tracking'] },
+            JobPosting: { path: 'jobs/create', alias: ['jobs/new'] },
             JobDetails: 'jobs/:jobId',
             JobPayment: 'payment/:jobId',
             ContractView: 'contracts/:jobId',
@@ -79,7 +80,15 @@ const linkingConfig = {
           screens: {
             ProfileMain: 'profile',
             InvoiceManagement: 'profile/invoices',
-            Properties: 'properties',
+            Properties: {
+              path: 'properties',
+              alias: [
+                'properties/compliance',
+                'properties/invitations',
+                'properties/work-queue',
+              ],
+            },
+            AddProperty: { path: 'properties/add', alias: ['properties/new'] },
             PropertyDetail: 'properties/:propertyId',
             PropertyInspection: 'properties/:propertyId/inspections/:reportId',
             // 2026-05-26 audit-57 P2: the TeamAccess invite flow opens
@@ -103,6 +112,7 @@ const linkingConfig = {
     },
     Modal: {
       screens: {
+        QuickJobPost: 'jobs/quick-create',
         ServiceRequest: 'request',
         ContractorProfile: 'contractors/:contractorId',
         Notifications: 'notifications',

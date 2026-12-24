@@ -121,21 +121,13 @@ Report safety concerns or suspicious activity to keep Mintenance safe.
       content: 'Understanding coverage and protection for your projects.',
       fullContent: `# Insurance and Guarantees
 
-Mintenance provides protection and peace of mind for your projects.
+Your agreement with the contractor sets the scope, materials and timing. Ask for any workmanship or material warranty in writing, including its duration, exclusions and claims process.
 
-## Platform Protection
+## Payment release
 
-### Escrow Protection
-- Funds held securely
-- Payment protection
-- Dispute resolution
-- Refund protection
+Stripe processes job payments. Mintenance checks the recorded release conditions before instructing a transfer. Raise concerns through the job promptly and keep photos, messages and receipts.
 
-### Guarantees
-- Work quality guarantee
-- Completion guarantee
-- Material guarantee
-- Timeline protection
+Payment handling does not guarantee the work, completion date, insurance cover or a refund. Your statutory rights still apply. If you need help with a payment, contact admin@mintenance.co.uk with the job reference. Never send card details or passwords.
 
 ## Tradesperson Insurance
 
@@ -156,9 +148,8 @@ Mintenance provides protection and peace of mind for your projects.
 
 - Document the issue
 - Contact support
-- Provide evidence
-- Follow process
-- Get resolution
+- Provide evidence to the contractor or insurer
+- Follow the deadlines in your policy
 
 ## Protection Tips
 

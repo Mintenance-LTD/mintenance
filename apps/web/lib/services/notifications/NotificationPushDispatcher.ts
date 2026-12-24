@@ -39,6 +39,25 @@ export interface PushDispatchParams {
   acceptedDeviceIds?: string[];
 }
 
+// Match the native routing table. Never put names, previews, arbitrary
+// metadata or URLs in a push payload even when retrying an older queue row.
+function privatePushData(params: PushDispatchParams) {
+  const safe: Record<string, string> = { recipientUserId: params.userId };
+  const type = params.notificationType ?? params.data?.type;
+  if (typeof type === 'string' && /^[a-z_]{1,64}$/.test(type)) safe.type = type;
+  for (const [key, value] of Object.entries(params.data ?? {})) {
+    if (
+      /^(?:appointment|conversation|escrow|job|meeting|notification|property|quote|sender|thread|phoneCall|phone_call|workWindowProposal)(?:Id|_id)$/.test(
+        key
+      ) &&
+      typeof value === 'string' &&
+      /^[a-zA-Z0-9_-]{1,80}$/.test(value)
+    )
+      safe[key] = value;
+  }
+  return safe;
+}
+
 export interface PushDispatchResult {
   sent: boolean;
   reason?: string;
@@ -150,12 +169,14 @@ export async function sendPushToDevice(
       const batch = tokens.slice(offset, offset + 100);
       const messages = batch.map((t) => ({
         to: t.push_token,
-        title: params.title,
-        body: params.body,
+        // Tokens can remain valid after an offline logout. The OS renders
+        // banners before the app can check the current authenticated user.
+        title: 'Mintenance',
+        body: 'Open the app to see your update.',
         sound: 'default',
         // A queued notification may be tapped after an account switch.
         // Only the server's delivery target can identify its recipient.
-        data: { ...params.data, recipientUserId: params.userId },
+        data: privatePushData(params),
         ...(t.platform === 'android' && {
           channelId: androidChannel(
             params.notificationType ?? params.data?.type

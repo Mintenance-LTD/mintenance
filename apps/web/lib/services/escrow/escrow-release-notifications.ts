@@ -12,6 +12,7 @@
 import { logger } from '@mintenance/shared';
 import { NotificationService } from '@/lib/services/notifications/NotificationService';
 import { contractorPaymentHref } from '@/lib/contractor/payment-links';
+import type { releaseBasis } from './approval-evidence';
 
 export interface AutoReleaseNotifyContext {
   escrowId: string;
@@ -21,6 +22,7 @@ export interface AutoReleaseNotifyContext {
   homeownerId: string;
   contractorAmount: number;
   mode: 'direct' | 'accumulated';
+  basis?: ReturnType<typeof releaseBasis>;
 }
 
 /**
@@ -34,10 +36,16 @@ export async function notifyAutoRelease(
   try {
     const amount = `\u00a3${Number(ctx.contractorAmount).toLocaleString()}`;
     const jobTitle = ctx.jobTitle || 'your job';
-    const contractorMessage =
-      ctx.mode === 'accumulated'
-        ? `${amount} for "${jobTitle}" has been released to your payout balance after the 7-day review window.`
-        : `${amount} for "${jobTitle}" has been released to your Stripe account after the 7-day review window.`;
+    const reason = ctx.basis ?? 'release_checks';
+    const explanation = {
+      inspection_48h: 'after payer approval and the 48-hour cooling-off period',
+      inspection: 'after payer approval',
+      auto_release_7day: 'after the 7-day review window and evidence checks',
+      release_checks: 'after release checks were completed',
+    }[reason];
+    const destination =
+      ctx.mode === 'accumulated' ? 'payout balance' : 'Stripe account';
+    const contractorMessage = `${amount} for "${jobTitle}" has been released to your ${destination} ${explanation}.`;
 
     await Promise.allSettled([
       NotificationService.createNotification({
@@ -49,19 +57,19 @@ export async function notifyAutoRelease(
         metadata: {
           jobId: ctx.jobId,
           escrowId: ctx.escrowId,
-          reason: 'auto_release_7day',
+          reason,
         },
       }),
       NotificationService.createNotification({
         userId: ctx.homeownerId,
         type: 'escrow_auto_released',
-        title: 'Payment Auto-Released',
-        message: `Payment for "${jobTitle}" was released to the contractor after the 7-day review window passed without a change request.`,
+        title: 'Payment Released',
+        message: `Payment for "${jobTitle}" was released to the contractor ${explanation}.`,
         actionUrl: `/jobs/${ctx.jobId}`,
         metadata: {
           jobId: ctx.jobId,
           escrowId: ctx.escrowId,
-          reason: 'auto_release_7day',
+          reason,
         },
       }),
     ]);

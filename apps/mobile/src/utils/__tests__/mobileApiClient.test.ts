@@ -1027,3 +1027,40 @@ describe('account-bound retries', () => {
     });
   });
 });
+
+describe('account-bound mobile writes', () => {
+  function accountClient() {
+    process.env.EXPO_PUBLIC_API_URL = 'https://api.test';
+    let api!: typeof import('../mobileApiClient').mobileApiClient;
+    let session!: typeof import('../../services/offline/outboxSession');
+    jest.isolateModules(() => {
+      api = jest.requireActual<typeof import('../mobileApiClient')>(
+        '../mobileApiClient'
+      ).mobileApiClient;
+      session = jest.requireActual<
+        typeof import('../../services/offline/outboxSession')
+      >('../../services/offline/outboxSession');
+    });
+    session.setOutboxAccount('account-a');
+    return { api, session };
+  }
+
+  it('does not use another account token for a protected write', async () => {
+    const { api } = accountClient();
+    mockSupabaseAuth.getSession.mockResolvedValue(
+      sessionWith(accountToken('other', 'account-b'))
+    );
+    await expect(
+      api.post('/send', {}, { expectedUserId: 'account-a' })
+    ).rejects.toThrow(/sign-in changed/);
+    expect(global.fetch).not.toHaveBeenCalled();
+  });
+
+  it('cancels a pending upload when the original session is revoked', async () => {
+    const { api, session } = accountClient();
+    const upload = api.postFormData('/upload', new FormData());
+    session.setOutboxAccount(null);
+    await expect(upload).rejects.toThrow();
+    expect(global.fetch).not.toHaveBeenCalled();
+  });
+});

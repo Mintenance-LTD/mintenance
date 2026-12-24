@@ -1,3 +1,7 @@
+import {
+  currentLease,
+  subscribeOutbox,
+} from '../services/offline/outboxSession';
 import React from 'react';
 import {
   useQuery,
@@ -169,95 +173,47 @@ export const useOfflineMutation = <TVariables = unknown, TData = unknown>({
   getQueryKey,
   retryCount = 3,
 }: OfflineMutationOptions<TVariables, TData>) => {
-  const { isOnline, connectionQuality } = useNetworkState();
+  const { isOnline } = useNetworkState();
   const queryClient = useQueryClient();
-
-  const mutationConfig = React.useMemo(
-    () => ({
-      retry: onlineOnly ? (isOnline ? 2 : 0) : 1,
-      retryDelay: connectionQuality === 'poor' ? 3000 : 1000,
-    }),
-    [onlineOnly, isOnline, connectionQuality]
+  const lease = React.useSyncExternalStore(
+    subscribeOutbox,
+    currentLease,
+    currentLease
   );
 
   return useMutation<TData, Error, TVariables>({
-    ...mutationConfig,
+    // Do not let React Query pause and replay a write under a later login.
+    networkMode: 'always',
+    retry: false,
     mutationFn: async (variables: TVariables) => {
-      // Enhanced validation
-      if (onlineOnly && !isOnline) {
-        const error = new Error('This action requires an internet connection');
-        logger.warn('Offline mutation blocked:', { entity, actionType });
-        throw error;
-      }
-
-      // Try online execution first
+      if (lease !== currentLease())
+        throw new Error('Your sign-in changed. Please try again.');
+      const canQueue =
+        !onlineOnly && entity === 'message' && actionType === 'CREATE';
+      if (!isOnline && !canQueue)
+        throw new Error('This action requires an internet connection');
       if (isOnline) {
         try {
-          const result = await mutationFn(variables);
-          logger.info('Mutation executed successfully', { entity, actionType });
-          return result;
+          return await mutationFn(variables);
         } catch (error) {
-          // Enhanced error handling
-          logger.error('Mutation failed online:', error, {
-            entity,
-            actionType,
-            willQueue: !onlineOnly,
-          });
-
-          // Queue for offline sync if supported
-          if (!onlineOnly) {
-            const actionId = await OfflineManager.queueAction({
-              type: actionType,
-              entity,
-              data: variables,
-              maxRetries: retryCount,
-              // Persist a mutable copy for offline storage
-              queryKey: getQueryKey?.(variables) as unknown as string[],
-            });
-
-            logger.info('Mutation queued for offline sync', {
-              entity,
-              actionType,
-              actionId,
-            });
-
-            // Return optimistic data if available
-            if (optimisticUpdate) {
-              return optimisticUpdate(variables) as TData;
-            }
-          }
-
-          throw error;
+          if (!canQueue || isClientError(error) || lease !== currentLease())
+            throw error;
+          // Message delivery is unknown. Store for review without automatic replay.
         }
       }
-
-      // Handle offline execution
-      const actionId = await OfflineManager.queueAction({
+      await OfflineManager.queueAction({
         type: actionType,
         entity,
         data: variables,
+        review: isOnline,
         maxRetries: retryCount,
-        // Persist a mutable copy for offline storage
-        queryKey: getQueryKey?.(variables) as unknown as string[],
+        queryKey: getQueryKey?.(variables) as string[] | undefined,
       });
-
-      logger.info('Offline mutation queued', {
-        entity,
-        actionType,
-        actionId,
-      });
-
-      // Return optimistic data if available
-      if (optimisticUpdate) {
-        return optimisticUpdate(variables) as TData;
-      }
-
-      // Create a more informative error for offline actions without optimistic updates
-      const error = new Error(
-        `${entity} ${actionType.toLowerCase()} has been queued and will sync when connection is restored`
+      if (optimisticUpdate) return optimisticUpdate(variables);
+      throw Object.assign(
+        new Error('Message saved on this device. Check pending changes.'),
+        { name: 'OfflineQueuedError' }
       );
-      error.name = 'OfflineQueuedError';
-      throw error;
     },
     onMutate: async (variables: TVariables) => {
       // Apply optimistic update to cache if provided
@@ -267,6 +223,7 @@ export const useOfflineMutation = <TVariables = unknown, TData = unknown>({
         // Cancel any outgoing refetches
         await queryClient.cancelQueries({ queryKey });
 
+        if (lease !== currentLease()) throw new Error('Your sign-in changed.');
         // Snapshot the previous value
         const previousData = queryClient.getQueryData(queryKey);
 
@@ -285,20 +242,32 @@ export const useOfflineMutation = <TVariables = unknown, TData = unknown>({
       }
     },
     onError: (error, variables, context: unknown) => {
+      if (lease !== currentLease()) return;
       // Rollback optimistic update on error
       const ctx = context as
-        { previousData?: unknown; queryKey?: QueryKey } | undefined;
-      if (ctx?.previousData && ctx?.queryKey) {
+        | {
+            previousData?: unknown;
+            queryKey?: QueryKey;
+            optimisticData?: { id?: string };
+          }
+        | undefined;
+      if (ctx?.queryKey && actionType === 'CREATE' && ctx.optimisticData?.id) {
+        queryClient.setQueryData(ctx.queryKey, (old: unknown) =>
+          Array.isArray(old)
+            ? old.filter((item) => item?.id !== ctx.optimisticData?.id)
+            : old
+        );
+      } else if (ctx?.previousData && ctx?.queryKey) {
         queryClient.setQueryData(ctx.queryKey, ctx.previousData);
       }
 
       logger.error('Mutation error:', error, {
         entity,
         actionType,
-        variables,
       });
     },
     onSuccess: (data, variables, context) => {
+      if (lease !== currentLease()) return;
       // For CREATE actions, replace the temp optimistic entry with real data
       // instead of invalidating (which clears the cache and causes flashing)
       if (getQueryKey && actionType === 'CREATE' && data) {

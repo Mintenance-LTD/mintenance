@@ -129,6 +129,14 @@ describe('PaymentScreen', () => {
       methods: [method],
     });
     (mobileApiClient.get as jest.Mock).mockResolvedValue({
+      agreement: {
+        schemaVersion: 1,
+        contractId: 'contract',
+        contractVersion: 1,
+        bidId: 'bid',
+        grossMinor: 35000,
+        currency: 'gbp',
+      },
       fees: { platformFee: 20, contractorPayout: 330, totalAmount: 350 },
     });
     (PaymentService.createPaymentIntent as jest.Mock).mockResolvedValue({
@@ -246,7 +254,8 @@ describe('PaymentScreen', () => {
       'job-1',
       350,
       'pm_test',
-      'contractor-1'
+      'contractor-1',
+      expect.objectContaining({ contractVersion: 1, grossMinor: 35000 })
     );
     expect(mobileApiClient.post).toHaveBeenCalledWith(
       '/api/payments/confirm-intent',

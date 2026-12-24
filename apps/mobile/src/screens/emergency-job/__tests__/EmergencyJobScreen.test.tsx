@@ -3,6 +3,10 @@ import { render, fireEvent, waitFor } from '@testing-library/react-native';
 import { EmergencyJobScreen } from '../EmergencyJobScreen';
 import { JobService } from '../../../services/JobService';
 
+jest.mock('expo-crypto', () => ({
+  randomUUID: () => '00000000-0000-4000-8000-000000000067',
+}));
+
 jest.mock('../../../contexts/AuthContext', () => ({
   useAuth: () => ({ user: { id: 'homeowner' } }),
 }));
@@ -21,7 +25,7 @@ jest.mock('../../../services/JobService', () => ({
   JobService: { createJob: jest.fn() },
 }));
 jest.mock('../../../services/LocationService', () => ({
-  LocationService: { getCurrentLocation: jest.fn() },
+  LocationService: { getCurrentLocation: jest.fn().mockResolvedValue(null) },
 }));
 jest.mock('@tanstack/react-query', () => ({
   useQuery: () => ({ data: [{ id: 'property', address: '1 Example Road' }] }),

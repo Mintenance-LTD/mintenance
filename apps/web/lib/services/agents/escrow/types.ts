@@ -37,6 +37,7 @@ export interface AutoReleaseRule {
 // Job info type for escrow queries
 export interface EscrowJobInfo {
   id: string;
+  completed_at?: string | null;
   status: string;
   contractor_id: string;
   homeowner_id: string;

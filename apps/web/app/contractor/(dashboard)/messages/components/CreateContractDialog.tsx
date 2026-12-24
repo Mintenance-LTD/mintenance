@@ -166,7 +166,9 @@ export function CreateContractDialog(props: CreateContractDialogProps) {
             ? fetch(`/api/contracts?job_id=${jobId}`)
             : Promise.resolve(null),
           jobId
-            ? fetch(`/api/contractor/bids?status=accepted`)
+            ? fetch(
+                `/api/contracts/preparation-data?jobId=${encodeURIComponent(jobId)}`
+              )
             : Promise.resolve(null),
         ]);
 
@@ -202,7 +204,7 @@ export function CreateContractDialog(props: CreateContractDialogProps) {
           }
         }
 
-        // Get amount: prefer contract amount > 0, else fall back to accepted bid amount
+        // Editing a draft cannot change the accepted bid amount.
         let amount: number | null = null;
 
         if (contractRes?.ok) {
@@ -213,18 +215,12 @@ export function CreateContractDialog(props: CreateContractDialogProps) {
             setValue('materials_terms', existing.terms?.materials_terms || '');
             setValue('warranty_terms', existing.terms?.warranty_terms || '');
             setValue('terms', existing.terms?.additional_terms || '');
-            if (existing.amount && Number(existing.amount) > 0) {
-              amount = Number(existing.amount);
-            }
           }
         }
 
-        if (amount === null && bidsRes?.ok) {
+        if (bidsRes?.ok) {
           const bidsData = await bidsRes.json();
-          const acceptedBid = (bidsData.bids || []).find(
-            (b: { job_id: string; status: string; amount: number }) =>
-              b.job_id === jobId
-          );
+          const acceptedBid = bidsData.acceptedBid;
           if (acceptedBid?.amount && Number(acceptedBid.amount) > 0) {
             amount = Number(acceptedBid.amount);
           }
@@ -392,6 +388,7 @@ export function CreateContractDialog(props: CreateContractDialogProps) {
             <Label htmlFor='amount'>Contract Amount (£) *</Label>
             <Input
               id='amount'
+              readOnly
               type='number'
               step='0.01'
               min='0.01'
@@ -400,7 +397,8 @@ export function CreateContractDialog(props: CreateContractDialogProps) {
               placeholder='0.00'
             />
             <p className='text-xs text-gray-500'>
-              Payment will be held securely in escrow via Mintenance
+              The accepted bid sets the price. Agree a quote amendment before
+              changing it.
             </p>
           </div>
 

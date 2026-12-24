@@ -101,8 +101,8 @@ Accepting a bid starts your project with a tradesperson.
 
 ## Payment
 
-- Deposit is held in escrow
-- Payment released upon completion
+- Check the amount and funding stages in your signed agreement
+- Release depends on approval and applicable checks
 - Review work before final payment
 - Report any issues promptly
 - Leave a review after completion`

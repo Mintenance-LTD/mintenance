@@ -22,7 +22,7 @@ export async function sendApprovalRequestNotification(
     await NotificationService.createNotification({
       userId: homeownerId,
       title: 'Review Completion Photos',
-      message: `Please review the completion photos for your job. You have ${AUTO_APPROVAL_DAYS} days to approve or the payment will be automatically released.`,
+      message: `Please review the completion photos within ${AUTO_APPROVAL_DAYS} days. Automatic approval depends on evidence and payment checks.`,
       type: 'escrow_approval_request',
       metadata: {
         escrowId,
@@ -48,7 +48,7 @@ export async function sendApprovalNotification(
       userId: contractorId,
       title: 'Homeowner Approved Completion',
       message:
-        'The homeowner has approved your completion photos. Funds will be released after a 48-hour cooling-off period.',
+        'The payer has approved your completion photos. Check payment status for remaining release conditions.',
       type: 'escrow_approved',
       metadata: { escrowId },
     });
@@ -92,7 +92,7 @@ export async function sendReminderNotification(
     await NotificationService.createNotification({
       userId: homeownerId,
       title: `Reminder: Review Completion Photos (${daysRemaining} days remaining)`,
-      message: `You have ${daysRemaining} days to review and approve the completion photos. After ${daysRemaining} days, the payment will be automatically released.`,
+      message: `Please review the photos within ${daysRemaining} day${daysRemaining === 1 ? '' : 's'}. Automatic approval depends on evidence and payment checks.`,
       type: 'escrow_reminder',
       metadata: { escrowId, daysRemaining },
     });
@@ -112,9 +112,9 @@ export async function sendFinalWarningNotification(
   try {
     await NotificationService.createNotification({
       userId: homeownerId,
-      title: 'Final Warning: Auto-Approval Tomorrow',
+      title: 'Completion review due tomorrow',
       message:
-        'If you do not review the completion photos by tomorrow, the payment will be automatically released.',
+        'Please review the photos by tomorrow. Automatic approval depends on evidence and payment checks.',
       type: 'escrow_final_warning',
       metadata: { escrowId },
     });

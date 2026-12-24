@@ -27,6 +27,7 @@ SELECT md5(jsonb_build_array(
   (SELECT jsonb_agg(m ORDER BY id) FROM public.messages m),
   (SELECT jsonb_agg(s ORDER BY id) FROM auth.sessions s),
   (SELECT jsonb_agg(b ORDER BY id) FROM storage.buckets b),
+  (SELECT jsonb_agg(p ORDER BY job_id) FROM public.drill_receipts p),
   (SELECT jsonb_agg(p ORDER BY policyname) FROM pg_policies p WHERE schemaname = 'public'),
   public.release_security_status()
 )::text);
@@ -65,6 +66,19 @@ try {
                 if ((Invoke-DrillQuery "select to_regclass('public.jobs') is null and to_regclass('public.messages') is null and to_regrole('authenticated') is null") -ne 't') { throw 'Rollback incomplete' }
                 Write-Output 'Role matrix passed. Rollback removed fixture objects and grants.'
                 $null = Invoke-DrillTool psql @('-X','-w','-f',"$drill/commit.psql")
+                # Model a private object separately from its database record.
+                # pg_dump does not back up the bytes in an object store.
+                $null = New-Item -ItemType Directory -Path "$drill/source-files"
+                Set-Content -LiteralPath "$drill/source-files/job-2.txt" -Value 'Synthetic job 2 receipt. Funded 20000p. Fee 2400p. Contractor 17600p.' -Encoding utf8
+                $objectHash = (Get-FileHash -LiteralPath "$drill/source-files/job-2.txt").Hash
+                Compress-Archive -LiteralPath "$drill/source-files/job-2.txt" -DestinationPath "$drill/private.zip"
+                $null = Invoke-DrillQuery @"
+CREATE TABLE public.drill_receipts (job_id integer PRIMARY KEY, bucket text REFERENCES storage.buckets(id),
+  object_hash text, funded integer, fee integer, contractor integer);
+ALTER TABLE public.drill_receipts ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON public.drill_receipts FROM PUBLIC, anon, authenticated;
+INSERT INTO public.drill_receipts VALUES(2,'job-attachments','$objectHash',20000,2400,17600);
+"@
                 $before = Get-DrillDigest
                 $null = Invoke-DrillTool pg_dump @('-Fc','-f',"$drill/data.dump",'postgres')
                 $hash = (Get-FileHash "$drill/data.dump").Hash
@@ -73,6 +87,17 @@ try {
                 $null = Invoke-DrillQuery 'CREATE ROLE anon; CREATE ROLE authenticated; CREATE ROLE service_role BYPASSRLS;'
                 $null = Invoke-DrillTool pg_restore @('-e','--single-transaction','-d','postgres',"$drill/data.dump")
                 if (!$before -or (Get-DrillDigest) -ne $before) { throw 'Digest mismatch' }
+                Expand-Archive -LiteralPath "$drill/private.zip" -DestinationPath "$drill/restored-files"
+                $restoredHash = (Get-FileHash -LiteralPath "$drill/restored-files/job-2.txt").Hash
+                $reconciled = Invoke-DrillQuery @"
+SELECT count(*)=1 FROM public.drill_receipts r
+JOIN storage.buckets b ON b.id=r.bucket JOIN public.jobs j ON j.id=r.job_id
+WHERE b.public=false AND r.object_hash='$restoredHash'
+AND r.funded=j.budget*100 AND r.funded=r.fee+r.contractor
+AND NOT has_table_privilege('anon','public.drill_receipts','SELECT')
+AND NOT has_table_privilege('authenticated','public.drill_receipts','SELECT');
+"@
+                if ($reconciled -ne 't') { throw 'Restored private receipt or ledger mismatch' }
                 $check = Invoke-DrillQuery @'
 BEGIN;
 SET LOCAL ROLE authenticated;
@@ -85,7 +110,7 @@ ROLLBACK;
 '@
                 if (($check -join ',') -ne 't,t') { throw 'Restored role assertions failed' }
                 $watch.Stop()
-                Write-Output "Separate cluster restore verified in $($watch.ElapsedMilliseconds) ms including bootstrap. Synthetic database only."
+                Write-Output "Separate cluster restore verified in $($watch.ElapsedMilliseconds) ms including bootstrap. Synthetic database, private file and ledger only."
             }
         } finally { $null = Invoke-DrillTool pg_ctl @('-D',$cluster,'-m','fast','-w','stop') }
     }

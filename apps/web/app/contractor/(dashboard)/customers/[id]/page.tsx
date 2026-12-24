@@ -389,7 +389,7 @@ export default async function CustomerDetailPage({
                         ? 'Payment in review'
                         : payment === 'held' ||
                             payment === 'awaiting_homeowner_approval'
-                          ? 'Held in escrow'
+                          ? 'Held for release'
                           : payment === 'pending'
                             ? 'Payment pending'
                             : null;

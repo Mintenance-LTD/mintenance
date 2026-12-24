@@ -1,6 +1,10 @@
 'use client';
 
 import React from 'react';
+import {
+  ReportContent,
+  ContactControls,
+} from '@/components/support/ContentSafety';
 import Image from 'next/image';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
@@ -363,6 +367,13 @@ export function ChatPanel({
                         <span className='text-slate-500 font-medium'>
                           {formatMessageTime(message.created_at)}
                         </span>
+                        {!isCurrentUser &&
+                          message.message_type !== 'system' && (
+                            <ReportContent
+                              kind='message'
+                              subjectId={message.id}
+                            />
+                          )}
                         {isCurrentUser && (
                           <CheckCheck
                             className={`w-4 h-4 ${message.read ? 'text-teal-500' : 'text-slate-400'}`}
@@ -410,68 +421,74 @@ export function ChatPanel({
       </div>
 
       {/* Message Input Area */}
-      <div className='p-6 border-t border-slate-200 bg-white'>
-        <div className='flex items-end gap-4'>
-          <button
-            className='p-3.5 hover:bg-slate-100 rounded-2xl transition-all text-slate-600 flex-shrink-0'
-            title='Attach File'
-          >
-            <Paperclip className='w-5 h-5' />
-          </button>
-          <div className='flex-1 relative'>
-            <textarea
-              placeholder='Type your message...'
-              value={messageInput}
-              onChange={(e) => onMessageInputChange(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' && !e.shiftKey) {
-                  e.preventDefault();
-                  onSendMessage();
-                }
-              }}
-              rows={1}
-              className='w-full px-5 py-3.5 bg-slate-50 border border-slate-200 rounded-2xl text-sm text-slate-900 placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-teal-500 focus:border-transparent resize-none transition-all'
-              style={{ minHeight: '48px', maxHeight: '120px' }}
-            />
+      <ContactControls
+        key={conversation.id}
+        jobId={conversation.id}
+        peerId={conversation.otherUser.id}
+      >
+        <div className='p-6 border-t border-slate-200 bg-white'>
+          <div className='flex items-end gap-4'>
+            <button
+              className='p-3.5 hover:bg-slate-100 rounded-2xl transition-all text-slate-600 flex-shrink-0'
+              title='Attach File'
+            >
+              <Paperclip className='w-5 h-5' />
+            </button>
+            <div className='flex-1 relative'>
+              <textarea
+                placeholder='Type your message...'
+                value={messageInput}
+                onChange={(e) => onMessageInputChange(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && !e.shiftKey) {
+                    e.preventDefault();
+                    onSendMessage();
+                  }
+                }}
+                rows={1}
+                className='w-full px-5 py-3.5 bg-slate-50 border border-slate-200 rounded-2xl text-sm text-slate-900 placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-teal-500 focus:border-transparent resize-none transition-all'
+                style={{ minHeight: '48px', maxHeight: '120px' }}
+              />
+            </div>
+            <button
+              onClick={onSendMessage}
+              disabled={!messageInput.trim() || sending}
+              className='p-3.5 bg-gradient-to-r from-slate-900 to-slate-800 text-white rounded-2xl hover:from-slate-800 hover:to-slate-700 transition-all disabled:opacity-50 disabled:cursor-not-allowed shadow-sm hover:shadow-xl flex-shrink-0'
+              title='Send Message'
+            >
+              {sending ? (
+                <div className='animate-spin rounded-full h-5 w-5 border-2 border-white border-t-transparent' />
+              ) : (
+                <Send className='w-5 h-5' />
+              )}
+            </button>
           </div>
-          <button
-            onClick={onSendMessage}
-            disabled={!messageInput.trim() || sending}
-            className='p-3.5 bg-gradient-to-r from-slate-900 to-slate-800 text-white rounded-2xl hover:from-slate-800 hover:to-slate-700 transition-all disabled:opacity-50 disabled:cursor-not-allowed shadow-sm hover:shadow-xl flex-shrink-0'
-            title='Send Message'
-          >
-            {sending ? (
-              <div className='animate-spin rounded-full h-5 w-5 border-2 border-white border-t-transparent' />
-            ) : (
-              <Send className='w-5 h-5' />
-            )}
-          </button>
+          <div className='flex items-center gap-3 mt-4'>
+            <span className='text-xs text-slate-500 font-medium'>
+              Quick actions:
+            </span>
+            <button
+              onClick={onSendQuote}
+              disabled={!jobContext}
+              className='px-4 py-2 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-2xl transition-all disabled:opacity-50 disabled:cursor-not-allowed'
+            >
+              Send Quote
+            </button>
+            <button
+              onClick={onScheduleMeeting}
+              className='px-4 py-2 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-2xl transition-all disabled:opacity-50 disabled:cursor-not-allowed'
+            >
+              Schedule Meeting
+            </button>
+            <button
+              onClick={onShareDocument}
+              className='px-4 py-2 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-2xl transition-all disabled:opacity-50 disabled:cursor-not-allowed'
+            >
+              Share Document
+            </button>
+          </div>
         </div>
-        <div className='flex items-center gap-3 mt-4'>
-          <span className='text-xs text-slate-500 font-medium'>
-            Quick actions:
-          </span>
-          <button
-            onClick={onSendQuote}
-            disabled={!jobContext}
-            className='px-4 py-2 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-2xl transition-all disabled:opacity-50 disabled:cursor-not-allowed'
-          >
-            Send Quote
-          </button>
-          <button
-            onClick={onScheduleMeeting}
-            className='px-4 py-2 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-2xl transition-all disabled:opacity-50 disabled:cursor-not-allowed'
-          >
-            Schedule Meeting
-          </button>
-          <button
-            onClick={onShareDocument}
-            className='px-4 py-2 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-2xl transition-all disabled:opacity-50 disabled:cursor-not-allowed'
-          >
-            Share Document
-          </button>
-        </div>
-      </div>
+      </ContactControls>
     </>
   );
 }

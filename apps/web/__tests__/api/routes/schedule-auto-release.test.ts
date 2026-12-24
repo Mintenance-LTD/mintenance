@@ -1,8 +1,6 @@
 /**
- * Tests for scheduleAutoReleaseForCompletion — specifically the 2026-07-20
- * addition that stamps the 7-day auto-approval clock and propagates after-photo
- * verification onto the escrow row so the auto-release safety net can clear its
- * own eligibility gate (evaluate.ts gate 2/3).
+ * The legacy completion path may start a 7-day review clock and record photo
+ * quality and location. Only independent evidence review can verify the work.
  *
  * Route helper: apps/web/app/api/jobs/[id]/photos/after/_schedule-auto-release.ts
  *
@@ -36,6 +34,9 @@ interface EscrowRow {
   auto_release_date: string | null;
   auto_approval_date: string | null;
   homeowner_approval: boolean | null;
+  evidence_review_ticket_id?: string | null;
+  auto_release_enabled?: boolean;
+  admin_hold_status?: string | null;
 }
 type AfterPhoto = {
   verified: boolean | null;
@@ -73,6 +74,8 @@ function wire(escrowRow: EscrowRow | null, afterPhotos: AfterPhoto[]) {
       return b;
     };
     b.single = () => Promise.resolve({ data: escrowRow, error: null });
+    b.maybeSingle = () =>
+      Promise.resolve({ data: { id: escrowRow?.id }, error: null });
     b.then = (resolve: (v: unknown) => unknown) =>
       resolve({ data: null, error: null });
     return b;
@@ -84,6 +87,9 @@ const HELD_UNAPPROVED: EscrowRow = {
   auto_release_date: null,
   auto_approval_date: null,
   homeowner_approval: false,
+  auto_release_enabled: true,
+  evidence_review_ticket_id: null,
+  admin_hold_status: null,
 };
 
 beforeEach(() => {
@@ -91,21 +97,42 @@ beforeEach(() => {
 });
 
 describe('scheduleAutoReleaseForCompletion — approval clock + verification stamp', () => {
-  it('stamps auto_approval_date and verified photo columns when after-photos carry geo proof', async () => {
+  it('records the review date, quality and location without declaring the work verified', async () => {
     wire(HELD_UNAPPROVED, [{ verified: true, geolocation_verified: true }]);
 
     await scheduleAutoReleaseForCompletion('job-1', 'contractor-1');
 
     const stamp = escrowUpdates.find((u) => 'auto_approval_date' in u);
     expect(stamp).toBeDefined();
-    expect(stamp!.photo_verification_status).toBe('verified');
     expect(stamp!.photo_quality_passed).toBe(true);
     expect(stamp!.geolocation_verified).toBe(true);
-    expect(stamp!.timestamp_verified).toBe(true);
+    expect(mocks.logger.error).not.toHaveBeenCalled();
+    for (const update of escrowUpdates) {
+      expect(update).not.toHaveProperty('photo_verification_status');
+      expect(update).not.toHaveProperty('photo_verification_score');
+      expect(update).not.toHaveProperty('timestamp_verified');
+    }
     // 7-day clock in the future
     expect(
       new Date(stamp!.auto_approval_date as string).getTime()
     ).toBeGreaterThan(Date.now());
+  });
+
+  it.each([
+    { evidence_review_ticket_id: 'ticket-1' },
+    { auto_release_enabled: false },
+    { admin_hold_status: 'pending_review' },
+    { admin_hold_status: 'admin_hold' },
+  ])('leaves a blocked escrow untouched for %o', async (hold) => {
+    wire({ ...HELD_UNAPPROVED, ...hold }, [
+      { verified: true, geolocation_verified: true },
+    ]);
+
+    await scheduleAutoReleaseForCompletion('job-1', 'contractor-1');
+
+    expect(escrowUpdates).toHaveLength(0);
+    expect(mocks.calculateAutoReleaseDate).not.toHaveBeenCalled();
+    expect(mocks.logger.error).not.toHaveBeenCalled();
   });
 
   it('stamps geolocation_verified=false when no after-photo has geo proof (safe default)', async () => {

@@ -10,6 +10,7 @@ import {
 } from 'react-native';
 import * as Crypto from 'expo-crypto';
 import { mobileApiClient } from '../utils/mobileApiClient';
+import { SafetyDecisions } from './ContentSafety';
 type Ticket = { id: string; subject: string; status: string };
 type Message = {
   id: string;
@@ -108,6 +109,7 @@ export function CustomerSupport({
           emergency service.
         </Text>
         <ScrollView keyboardShouldPersistTaps='handled'>
+          {!selected && <SafetyDecisions />}
           <Pressable
             accessibilityRole='button'
             style={{ paddingVertical: 14 }}

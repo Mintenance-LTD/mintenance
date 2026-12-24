@@ -195,7 +195,8 @@ export async function handlePaymentIntentSucceeded(
       paymentIntent.amount,
       paymentIntent.currency
     );
-    if (!escrowTransaction) return;
+    if (!escrowTransaction || escrowTransaction.status === 'pending_review')
+      return;
 
     await reconcileInvoicePayment(paymentIntent);
 

@@ -29,6 +29,10 @@ export async function reservePaymentFunding(input: {
     p_gross_minor: input.grossMinor,
   });
   const reservation = Array.isArray(data) ? data[0] : data;
+  if (error?.code === '23514')
+    throw new ConflictError(
+      'Funding details changed or payment is paused. Refresh the job before continuing.'
+    );
   if (
     error ||
     !reservation ||

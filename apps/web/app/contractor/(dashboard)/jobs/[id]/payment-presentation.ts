@@ -88,15 +88,15 @@ export function contractorPaymentPresentation({
             kind: 'held',
             label: 'Awaiting homeowner review',
             detail:
-              'The customer payment is held in escrow. The homeowner can review the work, and release depends on the recorded approval and payment checks.',
+              'The customer payment is held for release. The homeowner can review the work, and release depends on the recorded approval and payment checks.',
             funded: true,
           } as const);
     }
     return {
       kind: 'held',
-      label: 'Payment held in escrow',
+      label: 'Payment held for release',
       detail:
-        'The customer payment was received and is held in escrow until the review and release checks are complete.',
+        'The customer payment was received and is held until the review and release checks are complete.',
       funded: true,
     } as const;
   }

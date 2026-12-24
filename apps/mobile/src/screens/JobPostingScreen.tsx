@@ -1,3 +1,5 @@
+import { jobSubmission } from '../utils/jobSubmission';
+import { currentLease } from '../services/offline/outboxSession';
 import React, { useState, useEffect } from 'react';
 import {
   View,
@@ -75,6 +77,8 @@ const JobPostingScreen: React.FC<Props> = ({ navigation, route }) => {
     payerEmail: '',
   });
 
+  const submission = React.useRef(jobSubmission<{ photos: string[] }>());
+  const posting = React.useRef(false);
   const createJobMutation = useCreateJob();
   const phoneVerification = usePhoneVerificationGate();
   // 2026-05-23: silver-mode users used to be auto-routed to a
@@ -249,6 +253,9 @@ const JobPostingScreen: React.FC<Props> = ({ navigation, route }) => {
       return;
     }
 
+    if (posting.current) return;
+    posting.current = true;
+    const lease = currentLease();
     setIsSubmitting(true);
     try {
       logger.info('Submitting job posting', {
@@ -271,9 +278,22 @@ const JobPostingScreen: React.FC<Props> = ({ navigation, route }) => {
       // `/api/jobs/upload-photos` and feed the resulting public URLs
       // into the create payload. Same pattern `useServiceRequestForm`
       // uses; both call the shared `uploadJobPhotos` helper now.
-      const uploadedPhotoUrls = await uploadJobPhotos(photos);
-
+      const { photos: uploadedPhotoUrls, submissionId } =
+        await submission.current(
+          [
+            user.id,
+            title,
+            description,
+            location,
+            category,
+            urgency,
+            tenancy,
+            photos,
+          ],
+          async () => ({ photos: await uploadJobPhotos(photos) })
+        );
       const result = await createJobMutation.mutateAsync({
+        submissionId,
         title: title.trim(),
         description: description.trim(),
         location: location.trim(),
@@ -284,13 +304,17 @@ const JobPostingScreen: React.FC<Props> = ({ navigation, route }) => {
         is_rental_property: tenancy.isRentalProperty || undefined,
         tenancy_metadata: tenancyMetadata,
       });
+      if (!result?.id || result.id.startsWith('temp_'))
+        throw new Error('Job not confirmed. Check your jobs before retrying.');
+      if (lease !== currentLease()) return;
       setSubmissionSuccess(true);
       const delay = process.env.NODE_ENV === 'test' ? 0 : 1500;
       setTimeout(() => {
         // Bypass the discard prompt — the post just succeeded so
         // there's nothing to lose by navigating to the job page.
+        if (lease !== currentLease()) return;
         allowExit();
-        navigation.navigate('JobDetails', { jobId: result?.id || 'job-1' });
+        navigation.navigate('JobDetails', { jobId: result.id });
       }, delay);
     } catch (error) {
       // Homeowner phone-verification 403 → open the verify modal and
@@ -305,6 +329,7 @@ const JobPostingScreen: React.FC<Props> = ({ navigation, route }) => {
         severity: ErrorSeverity.HIGH,
       });
     } finally {
+      posting.current = false;
       setIsSubmitting(false);
       PerformanceOptimizer.endMetric('job-submission');
     }

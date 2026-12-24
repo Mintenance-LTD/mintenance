@@ -20,7 +20,7 @@ const BENEFITS = [
       'See the scope and photos before preparing your quote. There are no per-lead fees.',
   },
   {
-    title: 'Escrow-protected payment',
+    title: 'Payment processed by Stripe',
     description:
       PAYMENT_RELEASE_TIMING,
   },

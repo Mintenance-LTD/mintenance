@@ -52,7 +52,7 @@ interface Props {
 const STEP_COPY = [
   {
     title: 'Create your account',
-    sub: 'Takes about 90 seconds. You can change role later.',
+    sub: 'Beta access is by invitation. Use the email address on your current invitation.',
   },
   {
     title: 'Who are we addressing?',

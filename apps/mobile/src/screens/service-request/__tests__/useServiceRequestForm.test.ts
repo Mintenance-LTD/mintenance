@@ -21,6 +21,10 @@ import { LocationService } from '../../../services/LocationService';
 import { useServiceRequestForm } from '../useServiceRequestForm';
 import { serviceCategories } from '../types';
 
+jest.mock('expo-crypto', () => ({
+  randomUUID: () => '00000000-0000-4000-8000-000000000067',
+}));
+
 // ---------------------------------------------------------------------------
 // Mocks (declared before importing the unit under test)
 // ---------------------------------------------------------------------------
@@ -58,7 +62,7 @@ jest.mock('../../../services/JobService', () => ({
 }));
 
 jest.mock('../../../services/LocationService', () => ({
-  LocationService: { getCurrentLocation: jest.fn() },
+  LocationService: { getCurrentLocation: jest.fn().mockResolvedValue(null) },
 }));
 
 const mockUploadJobPhotos = jest.fn();
@@ -378,7 +382,7 @@ describe('useServiceRequestForm — image picker (iOS ActionSheet)', () => {
     });
     // ActionSheetIOS is not in the RN mock; attach a controllable stub.
 
-    const RN = require('react-native');
+    const RN = jest.requireActual('react-native');
     showActionSheet = jest.fn();
     RN.ActionSheetIOS = { showActionSheetWithOptions: showActionSheet };
   });

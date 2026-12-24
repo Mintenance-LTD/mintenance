@@ -13,6 +13,7 @@ import React from 'react';
 import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { me } from '../../design-system/mint-editorial';
+import { ReportContent } from '../../components/ContentSafety';
 
 export interface Review {
   id: string;
@@ -123,6 +124,7 @@ export const ReviewCard: React.FC<{
       {review.comment && (
         <Text style={styles.reviewComment}>{review.comment}</Text>
       )}
+      <ReportContent kind='review' subjectId={review.id} />
 
       {!!review.job_id && onViewJob && (
         <TouchableOpacity

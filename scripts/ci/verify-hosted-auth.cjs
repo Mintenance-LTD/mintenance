@@ -65,6 +65,7 @@ if (require.main === module) {
     url: process.env.NEXT_PUBLIC_SUPABASE_URL,
   })
     .then(async (mode) => {
+      require('./public-release-evidence.cjs').checkStage(mode, process.env);
       await checkBreachService();
       console.log('Verified password protection mode: ' + mode);
     })

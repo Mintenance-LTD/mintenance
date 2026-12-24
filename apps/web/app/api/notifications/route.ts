@@ -289,7 +289,23 @@ export const GET = withApiHandler(
         (senders || []).map((s: SenderRecord) => [s.id, s])
       );
 
+      const { directContactAllowed } =
+        await import('@/lib/services/support/contact-safety');
+      const allowed = new Set(
+        await Promise.all(
+          senderIds.map(async (senderId) =>
+            (await directContactAllowed(
+              'message_received',
+              { senderId },
+              userId
+            ))
+              ? senderId
+              : null
+          )
+        )
+      );
       unreadMessages.forEach((msg) => {
+        if (!allowed.has(msg.sender_id)) return;
         const existingNotif = mappedNotifications.find(
           (n) => n.id === `msg-${msg.id}`
         );

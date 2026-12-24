@@ -107,7 +107,13 @@ async function run() {
         /^Mw1![a-f0-9]{64}$/.test(result.ticket),
       'bound staging approval'
     );
+    const approval = await admin.rpc('issue_registration_admission', {
+      p_email: email,
+      p_purpose: 'fixture',
+    });
+    ok(!approval.error && approval.data, 'synthetic account reservation');
     const created = await admin.auth.admin.createUser({
+      id: approval.data,
       email,
       password: result.ticket,
       email_confirm: true,
@@ -117,7 +123,11 @@ async function run() {
         last_name: 'Fixture',
       },
     });
-    if (created.data.user?.email === email) uid = created.data.user.id;
+    if (
+      created.data.user?.email === email &&
+      created.data.user.id === approval.data
+    )
+      uid = created.data.user.id;
     ok(uid && !created.error, 'created confirmed synthetic staging fixture');
     let login = await user.auth.signInWithPassword({
       email,

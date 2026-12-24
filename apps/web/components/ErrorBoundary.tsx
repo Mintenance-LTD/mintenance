@@ -2,7 +2,7 @@
 
 import React, { Component, ErrorInfo, ReactNode } from 'react';
 import { logger } from '@mintenance/shared';
-import * as Sentry from '@sentry/nextjs';
+import { captureException, showReportDialog } from '@sentry/nextjs';
 import {
   colors,
   typography,
@@ -112,8 +112,8 @@ export class ErrorBoundary extends Component<
 
     // Log to Sentry in production (if available)
     let eventId: string | null = null;
-    if (process.env.NODE_ENV === 'production' && Sentry) {
-      eventId = Sentry.captureException(error, {
+    if (process.env.NODE_ENV === 'production') {
+      eventId = captureException(error, {
         contexts: {
           react: {
             componentStack: errorInfo.componentStack,
@@ -143,8 +143,8 @@ export class ErrorBoundary extends Component<
   };
 
   handleReportFeedback = () => {
-    if (this.state.eventId && Sentry) {
-      Sentry.showReportDialog({ eventId: this.state.eventId });
+    if (this.state.eventId) {
+      showReportDialog({ eventId: this.state.eventId });
     }
   };
 

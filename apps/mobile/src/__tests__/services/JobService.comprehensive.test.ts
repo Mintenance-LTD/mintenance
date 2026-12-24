@@ -100,7 +100,8 @@ describe('JobService - Comprehensive Tests', () => {
 
       expect(mobileApiClient.post).toHaveBeenCalledWith(
         '/api/jobs',
-        expect.objectContaining({ title: 'Kitchen Repair' })
+        expect.objectContaining({ title: 'Kitchen Repair' }),
+        expect.objectContaining({ expectedUserId: 'user-1' })
       );
       expect(result).toEqual(
         expect.objectContaining({

@@ -24,7 +24,10 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   INSPECTION_KINDS,
   isInspectionDate,
-  isOutsideTenancy,
+  reviewInspectionDraft,
+  hasReversedTenancyDates,
+  MAX_INSPECTION_PHOTOS,
+  type InspectionKind,
   inspectionReportPath,
   uploadedPhotoLabel,
   uploadedBeforeTenancy,
@@ -48,7 +51,7 @@ const inspectionDrafts = createConversationDraftStore();
 type NativeDraft = {
   label: string;
   starts: string;
-  kind: string;
+  kind: InspectionKind;
   notes: string;
   dateReason: string;
   selected: string[];
@@ -109,7 +112,7 @@ function TenancyWorkspace({
   const [label, setLabel] = useState('');
   const [starts, setStarts] = useState('');
   const [ends, setEnds] = useState('');
-  const [kind, setKind] = useState('check_in');
+  const [kind, setKind] = useState<InspectionKind>('check_in');
   const [notes, setNotes] = useState('');
   const [dateReason, setDateReason] = useState('');
   const [dateWarning, setDateWarning] = useState(false);
@@ -141,17 +144,7 @@ function TenancyWorkspace({
     readDraft
   );
   const draft = storedDraft ? (JSON.parse(storedDraft) as NativeDraft) : null;
-  const evidenceReview =
-    mode === 'report' &&
-    kind !== 'routine' &&
-    !notes.trim() &&
-    !selected.length &&
-    !noIssues;
-  const invalidEnd =
-    mode === 'folder' &&
-    isInspectionDate(starts) &&
-    isInspectionDate(ends) &&
-    ends < starts;
+  const invalidEnd = mode === 'folder' && hasReversedTenancyDates(starts, ends);
   useEffect(() => {
     if (mode !== 'report' || !draftKey) return;
     inspectionDrafts.write(
@@ -198,12 +191,6 @@ function TenancyWorkspace({
   const tenancy =
     correction?.folder ??
     folders.data?.items.find((item) => item.id === folder);
-  const exception =
-    mode === 'report' &&
-    (dateWarning ||
-      (!!tenancy &&
-        isInspectionDate(starts) &&
-        isOutsideTenancy(starts, tenancy.starts_on, tenancy.ends_on)));
   const detail = useQuery({
     queryKey: [...key, 'detail', report],
     enabled: !!accountId && !!report,
@@ -216,12 +203,24 @@ function TenancyWorkspace({
     queryFn: () =>
       mobileApiClient.get<{ photos: DatedRoomPhoto[] }>(base + '/room-photos'),
   });
-  const availablePhotos = photos.data?.photos.filter(
-    (photo) => !photo.deletion_pending
+  const review = reviewInspectionDraft(
+    {
+      kind,
+      title: label,
+      inspectedOn: starts,
+      notes,
+      reason: dateReason,
+      noIssues,
+      confirmedNoEvidence,
+      photoIds: selected,
+      serverDateWarning: dateWarning,
+    },
+    tenancy,
+    photos.data?.photos
   );
-  const unavailableSelections = availablePhotos
-    ? selected.filter((id) => !availablePhotos.some((photo) => photo.id === id))
-    : [];
+  const { availablePhotos, unavailableSelections } = review;
+  const exception = mode === 'report' && review.exception;
+  const evidenceReview = mode === 'report' && review.evidenceReview;
   function begin(next: 'folder' | 'report') {
     setMode(next);
     setCorrection(null);
@@ -307,6 +306,11 @@ function TenancyWorkspace({
       setError('Enter a name and valid dates in YYYY-MM-DD format.');
       return;
     }
+    if (
+      mode === 'report' &&
+      (review.blocked || photos.isLoading || photos.isError)
+    )
+      return;
     setBusy(true);
     setError('');
     try {
@@ -342,19 +346,9 @@ function TenancyWorkspace({
           base + '/inspections',
           {
             folder_id: draftFolder,
-            ...(correction ? { corrects_report_id: correction.report.id } : {}),
-            title: label.trim(),
-            inspected_on: starts,
-            kind,
-            notes,
-            photo_ids: selected,
+            ...review.fields,
             request_id: requestId,
-            ...(exception ? { date_exception_reason: dateReason.trim() } : {}),
-            ...(noIssues
-              ? { outcome: 'no_issues_found' }
-              : evidenceReview
-                ? { outcome: 'evidence_free' }
-                : {}),
+            ...(correction ? { corrects_report_id: correction.report.id } : {}),
           }
         );
         if (!saved?.id) throw new Error('The report save was not confirmed.');
@@ -792,7 +786,15 @@ function TenancyWorkspace({
                     label='Inspection type'
                     value={kind}
                     options={INSPECTION_KINDS}
-                    onChange={setKind}
+                    onChange={(value) => {
+                      const choice = INSPECTION_KINDS.find(
+                        (option) => option.value === value
+                      );
+                      if (choice) {
+                        setKind(choice.value);
+                        setConfirmedNoEvidence(false);
+                      }
+                    }}
                   />
                 )}
                 <Field
@@ -824,7 +826,7 @@ function TenancyWorkspace({
                     onPress={() => void photos.refetch()}
                   />
                 )}
-                {availablePhotos?.map((photo) => (
+                {availablePhotos?.map((photo: DatedRoomPhoto) => (
                   <TouchableOpacity
                     key={photo.id}
                     accessibilityRole='checkbox'
@@ -840,7 +842,7 @@ function TenancyWorkspace({
                       setSelected((ids) =>
                         ids.includes(photo.id)
                           ? ids.filter((id) => id !== photo.id)
-                          : ids.length < 50
+                          : ids.length < MAX_INSPECTION_PHOTOS
                             ? [...ids, photo.id]
                             : ids
                       );
@@ -942,12 +944,8 @@ function TenancyWorkspace({
               disabled={
                 busy ||
                 invalidEnd ||
-                (evidenceReview && !confirmedNoEvidence) ||
-                (exception && !dateReason.trim()) ||
                 (mode === 'report' &&
-                  (photos.isLoading ||
-                    photos.isError ||
-                    unavailableSelections.length > 0))
+                  (review.blocked || photos.isLoading || photos.isError))
               }
               onPress={() => void save()}
             />

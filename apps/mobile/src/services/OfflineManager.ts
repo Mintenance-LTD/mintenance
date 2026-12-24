@@ -1,20 +1,19 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { logger } from '../utils/logger';
-import { queryClient } from '../lib/queryClient';
-import * as sentry from '../config/sentry';
 import NetInfo from '@react-native-community/netinfo';
-import { EntityVersionTracker } from './offline/EntityVersionTracker';
-import { DataMerger } from './offline/DataMerger';
+import { randomUUID } from 'expo-crypto';
+import { Platform } from 'react-native';
+import { queryClient } from '../lib/queryClient';
+import { logger } from '../utils/logger';
 import { ActionExecutor } from './offline/ActionExecutor';
-import { ConflictManager } from './offline/ConflictManager';
-import type {
-  OfflineAction,
-  OfflineActionWithRetry,
-  SyncStatus,
-  DataConflict,
-} from './offline/types';
+import {
+  checkLease,
+  currentLease,
+  setOutboxAccount,
+  type OutboxLease,
+} from './offline/outboxSession';
+import type { OfflineAction, SyncStatus } from './offline/types';
+import { LocalDatabase } from './LocalDatabase';
 
-// Re-export public types so existing imports from this module continue to work
 export type {
   ConflictResolutionStrategy,
   DataConflict,
@@ -22,391 +21,290 @@ export type {
   SyncStatus,
 } from './offline/types';
 
-class OfflineManagerClass {
-  private readonly OFFLINE_QUEUE_KEY = 'OFFLINE_QUEUE';
-  private readonly MAX_RETRIES = 3;
-  private readonly CHUNK_SIZE = 50;
-  private syncInProgress = false;
-  private syncCompletion: Promise<void> | null = null;
-  private resolveSyncCompletion: (() => void) | null = null;
-  private retryTimer: NodeJS.Timeout | null = null;
-  // CRITICAL FIX: Memory leak prevention - use unsubscribe from onSyncStatusChange()
-  private syncListeners: ((
-    status: SyncStatus,
-    pendingCount: number
-  ) => void)[] = [];
+type NewAction = Omit<OfflineAction, 'id' | 'timestamp' | 'retryCount'>;
+type Listener = (status: SyncStatus, count: number) => void;
+const obsoleteKeys = [
+  'OFFLINE_QUEUE',
+  'ENTITY_VERSIONS',
+  'CONFLICT_QUEUE',
+  'saved_jobs',
+];
 
-  private readonly versionTracker = new EntityVersionTracker();
-  private readonly dataMerger = new DataMerger();
-  private readonly actionExecutor = new ActionExecutor();
-  private readonly conflictManager: ConflictManager;
-
-  // OFFLINE QUEUE CONSOLIDATION FIX: Always use AsyncStorage for consistency
-  private get shouldUseAsyncStorage(): boolean {
-    return true;
-  }
-
-  constructor() {
-    this.conflictManager = new ConflictManager(
-      this.versionTracker,
-      this.dataMerger,
-      (action) => this.queueAction(action)
+// Only explicit creates with an independently verifiable actor are eligible.
+// Uncertain writes (including old versions' partially attempted actions) must
+// be reviewed before another attempt. Never trust the current login as author.
+function owned(action: NewAction, owner: string): boolean {
+  const data = action?.data as Record<string, unknown> | undefined;
+  if (!data || typeof data !== 'object') return false;
+  if (action.type === 'CREATE' && action.entity === 'message')
+    return data.senderId === owner && !!data.receiverId && !!data.jobId;
+  if (action.type === 'CREATE' && action.entity === 'job')
+    return (
+      (data.homeowner_id ?? data.homeownerId) === owner &&
+      (!data.homeownerId || data.homeownerId === owner)
     );
+  return (
+    action.type === 'UPDATE' &&
+    action.entity === 'profile' &&
+    data.userId === owner
+  );
+}
+
+function withSubmissionId(action: OfflineAction) {
+  if (action.entity === 'job' && action.type === 'CREATE') {
+    const job = action.data as Record<string, unknown>;
+    return {
+      ...action,
+      data: { ...job, submissionId: job.submissionId ?? randomUUID() },
+    };
+  }
+  return action;
+}
+
+export class OfflineManagerClass {
+  private readonly listeners = new Set<Listener>();
+  private readonly executor = new ActionExecutor();
+  private worker: { lease: OutboxLease; done: Promise<void> } | null = null;
+  private writes: Promise<void> = Promise.resolve();
+
+  // Serialize only local writes. Network latency must never delay logout.
+  private serial<T>(work: () => Promise<T>): Promise<T> {
+    const result = this.writes.then(work);
+    this.writes = result.then(
+      () => undefined,
+      () => undefined
+    );
+    return result;
   }
 
-  async queueAction(
-    action: Omit<OfflineAction, 'id' | 'timestamp' | 'retryCount'>
-  ): Promise<string> {
-    sentry.addBreadcrumb?.('offline.queue_action', 'offline');
-    const actionId = `${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
-    try {
-      const existing =
-        (await AsyncStorage.getItem(this.OFFLINE_QUEUE_KEY)) || '[]';
-      let queue: OfflineAction[];
-      try {
-        queue = JSON.parse(existing);
-      } catch (parseError) {
-        // MSV-P1-3: queue is corrupted. Reset to empty but log loudly so ops
-        // can investigate data loss.
-        logger.error('Offline queue JSON corrupt in queueAction; resetting', {
-          parseError,
-        });
-        queue = [];
+  private async open(lease: OutboxLease) {
+    checkLease(lease);
+    if (Platform.OS === 'web')
+      throw new Error(
+        'Encrypted offline storage is unavailable on this device.'
+      );
+    await LocalDatabase.init();
+    checkLease(lease);
+  }
+
+  async activate(lease: OutboxLease): Promise<void> {
+    await this.serial(async () => {
+      await this.open(lease);
+      await LocalDatabase.purgeOutbox(lease.owner);
+      checkLease(lease);
+      const raw = await AsyncStorage.getItem('OFFLINE_QUEUE');
+      checkLease(lease);
+      if (raw) {
+        let records: OfflineAction[] = [];
+        try {
+          const legacy = JSON.parse(raw);
+          if (Array.isArray(legacy)) records = legacy;
+        } catch {
+          logger.warn('Discarding unreadable legacy offline data');
+        }
+        for (const row of records) {
+          if (!row || !row.id || typeof row.id !== 'string') continue;
+          if (typeof row.data === 'string') {
+            try {
+              row.data = JSON.parse(row.data);
+            } catch {
+              continue;
+            }
+          }
+          if (!owned(row, lease.owner)) continue;
+          const item = { ...row, review: true };
+          checkLease(lease);
+          await LocalDatabase.putOutbox(
+            lease.owner,
+            item.id,
+            JSON.stringify(withSubmissionId(item)),
+            true
+          );
+        }
       }
+      checkLease(lease);
+      await AsyncStorage.multiRemove(obsoleteKeys);
+    });
+    await this.publish(lease);
+    checkLease(lease);
+    await this.syncQueue();
+  }
 
-      const baseVersion = action.entityId
-        ? await this.versionTracker.getEntityVersion(
-            action.entity,
-            action.entityId
-          )
-        : undefined;
-      const strategy =
-        action.strategy ||
-        this.conflictManager.getDefaultStrategy(action.entity, action.type);
+  async queueAction(action: NewAction): Promise<string> {
+    const lease = currentLease();
+    checkLease(lease);
+    if (!owned(action, lease.owner))
+      throw new Error('The pending change has no matching owner.');
+    const id = action.sourceId ?? randomUUID();
+    // Only a message known never to have left this phone can be sent
+    // automatically. Recovery of any other operation requires confirmation.
+    const item: OfflineAction = {
+      ...action,
+      id,
+      timestamp: Date.now(),
+      retryCount: 0,
+      review:
+        !!action.review || !!action.sourceId || action.entity !== 'message',
+    };
+    const payload = JSON.stringify(withSubmissionId(item));
+    await this.serial(async () => {
+      await this.open(lease);
+      await LocalDatabase.putOutbox(lease.owner, id, payload, true);
+    });
+    checkLease(lease);
+    await this.publish(lease);
+    return id;
+  }
 
-      const queued: OfflineAction = {
-        id: actionId,
-        type: action.type,
-        entity: action.entity,
-        data: action.data,
-        timestamp: Date.now(),
-        retryCount: 0,
-        maxRetries: action.maxRetries || this.MAX_RETRIES,
-        queryKey: action.queryKey,
-        version: action.version,
-        entityId: action.entityId,
-        baseVersion,
-        strategy,
-      };
-      queue.push(queued);
-      await AsyncStorage.setItem(this.OFFLINE_QUEUE_KEY, JSON.stringify(queue));
-      logger.info('Action queued for offline sync', {
-        actionId,
-        type: action.type,
-        entity: action.entity,
-        version: action.version,
-        baseVersion,
-        strategy,
-      });
-
-      const networkState = await NetInfo.fetch();
-      if (networkState.isConnected && networkState.isInternetReachable) {
-        // Keep the queue operation's lifecycle tied to the immediate sync.
-        // Fire-and-forget here allowed action execution to outlive the
-        // caller, causing unhandled work during screen/test teardown.
-        await this.syncQueue();
-      }
-
-      const pendingCount = await this.getPendingActionsCount();
-      this.notifySyncListeners('pending', pendingCount);
-      return actionId;
-    } catch (error) {
-      logger.error('Failed to queue offline action:', error, { action });
-      throw error;
-    }
+  private async read(lease: OutboxLease): Promise<OfflineAction[]> {
+    await this.open(lease);
+    const rows = await LocalDatabase.readOutbox(lease.owner);
+    checkLease(lease);
+    return rows.map((raw) => {
+      const item = JSON.parse(raw) as OfflineAction;
+      if (!owned(item, lease.owner))
+        throw new Error('Pending changes require review.');
+      return item;
+    });
   }
 
   async getQueue(): Promise<OfflineAction[]> {
-    try {
-      const existing = await AsyncStorage.getItem(this.OFFLINE_QUEUE_KEY);
-      if (!existing) return [];
-      try {
-        return JSON.parse(existing);
-      } catch (parseError) {
-        // MSV-P1-3: queue JSON is corrupt. Previously returned silently.
-        logger.error(
-          'Offline queue JSON corrupt in getQueue; returning empty',
-          {
-            parseError,
-          }
-        );
-        return [];
-      }
-    } catch (error) {
-      logger.error('Failed to get offline queue:', error);
-      return [];
-    }
+    const lease = currentLease();
+    if (!lease) return [];
+    return this.read(lease);
   }
 
   async clearQueue(): Promise<void> {
-    try {
-      await AsyncStorage.removeItem(this.OFFLINE_QUEUE_KEY);
-      this.notifySyncListeners('synced', 0);
-      logger.info('Offline queue cleared');
-    } catch (error) {
-      logger.error('Failed to clear offline queue:', error);
-    }
-  }
-
-  async syncQueue(): Promise<void> {
-      sentry.addBreadcrumb?.('offline.sync_start', 'offline');
-    const networkState = await NetInfo.fetch();
-    if (this.syncInProgress) {
-      logger.debug('Sync already in progress, skipping');
-      // A caller that arrived during an active sync must wait for that sync
-      // to finish. Returning immediately let queued actions continue after
-      // the caller had already torn down (and could leave work after logout
-      // or test teardown).
-      await this.syncCompletion;
-      return;
-    }
-    if (!networkState.isConnected || !networkState.isInternetReachable) {
-      logger.debug('Device is offline, skipping sync');
-      return;
-    }
-
-    this.syncInProgress = true;
-    this.syncCompletion = new Promise<void>((resolve) => {
-      this.resolveSyncCompletion = resolve;
-    });
-    this.notifySyncListeners('syncing', 0);
-
-    try {
-      const queue = await this.getQueue();
-      if (queue.length === 0) {
-        this.notifySyncListeners('synced', 0);
-        return;
-      }
-      logger.info('Starting offline queue sync', { queueLength: queue.length });
-
-      const failedActions: OfflineAction[] = [];
-      let syncedCount = 0;
-
-      for (let start = 0; start < queue.length; start += this.CHUNK_SIZE) {
-        const batch = queue.slice(start, start + this.CHUNK_SIZE);
-        for (const action of batch) {
-          try {
-            const conflict = await this.conflictManager.detectConflict(action);
-            if (conflict) {
-              const resolved =
-                await this.conflictManager.resolveConflict(conflict);
-              if (!resolved) {
-                await this.conflictManager.addToConflictQueue(conflict);
-                this.notifySyncListeners('conflict', failedActions.length);
-                logger.warn('Conflict requires manual resolution', {
-                  actionId: action.id,
-                });
-                continue;
-              }
-              if (conflict.resolution === 'merged' && conflict.mergedData) {
-                action.data = conflict.mergedData;
-              } else if (conflict.resolution === 'server') {
-                logger.info('Conflict resolved: server version kept', {
-                  actionId: action.id,
-                });
-                continue;
-              }
-            }
-
-            await this.actionExecutor.executeAction(action);
-            syncedCount++;
-
-            if (action.entityId) {
-              await this.versionTracker.updateEntityVersion(
-                action.entity,
-                action.entityId
-              );
-            }
-            if (action.queryKey) {
-              await queryClient.invalidateQueries({
-                queryKey: action.queryKey,
-              });
-            }
-            logger.debug('Action synced successfully', {
-              actionId: action.id,
-              type: action.type,
-            });
-          } catch (error) {
-            action.retryCount++;
-            if (action.retryCount < action.maxRetries) {
-              const actionWithRetry = action as OfflineActionWithRetry;
-              actionWithRetry.nextRetryAt =
-                Date.now() +
-                Math.min(30000, 500 * Math.pow(2, action.retryCount - 1));
-              failedActions.push(action);
-              logger.warn('Action failed, will retry', {
-                actionId: action.id,
-                retryCount: action.retryCount,
-                error: (error as Error).message,
-              });
-            } else {
-              logger.error(
-                'Action failed permanently, removed from queue',
-                error,
-                {
-                  actionId: action.id,
-                  type: action.type,
-                  entity: action.entity,
-                }
-              );
-            }
-          }
+    // Revoke before clearing even if sign-out came from a session event.
+    setOutboxAccount(null);
+    await this.serial(async () => {
+      try {
+        await AsyncStorage.multiRemove(obsoleteKeys);
+      } finally {
+        if (Platform.OS !== 'web') {
+          await LocalDatabase.init();
+          await LocalDatabase.purgeOutbox();
         }
       }
+    });
+    this.notify('synced', 0);
+  }
 
-      if (this.shouldUseAsyncStorage) {
-        await AsyncStorage.setItem(
-          this.OFFLINE_QUEUE_KEY,
-          JSON.stringify(failedActions.map((a) => ({ ...a })))
-        );
-      }
+  async discard(id: string): Promise<void> {
+    const lease = currentLease();
+    checkLease(lease);
+    await this.serial(async () => {
+      await this.open(lease);
+      const item = (await this.read(lease)).find((row) => row.id === id);
+      checkLease(lease);
+      await LocalDatabase.removeOutbox(lease.owner, id);
+      if (item?.queryKey)
+        void queryClient.invalidateQueries({ queryKey: item.queryKey });
+    });
+    await this.publish(lease);
+  }
 
-      const status: SyncStatus = failedActions.length > 0 ? 'error' : 'synced';
-      this.notifySyncListeners(status, failedActions.length);
-      logger.info('Offline queue sync completed', {
-        totalActions: queue.length,
-        syncedActions: syncedCount,
-        failedActions: failedActions.length,
+  private async publish(lease: OutboxLease): Promise<void> {
+    const queue = await this.read(lease);
+    checkLease(lease);
+    this.notify(
+      queue.some((item) => item.review)
+        ? 'error'
+        : queue.length
+          ? 'pending'
+          : 'synced',
+      queue.length
+    );
+  }
+
+  async syncQueue(retryId?: string): Promise<void> {
+    const lease = currentLease();
+    if (!lease) return;
+    if (this.worker?.lease === lease) return this.worker.done;
+    const done = this.drain(lease, retryId)
+      .catch(() => {
+        if (currentLease() !== lease) return;
+        this.notify('error', 0);
+        logger.warn('Cannot open pending changes. Reconnect and try again.');
+      })
+      .finally(() => {
+        if (this.worker?.lease === lease) this.worker = null;
       });
+    this.worker = { lease, done };
+    return done;
+  }
 
-      if (failedActions.length > 0) {
-        const now = Date.now();
-        const minDelay = Math.max(
-          250,
-          Math.min(
-            30000,
-            Math.min(
-              ...failedActions.map((a) => {
-                const ar = a as OfflineActionWithRetry;
-                return Math.max(0, (ar.nextRetryAt || now + 500) - now);
-              })
-            )
-          )
+  private async drain(lease: OutboxLease, retryId?: string) {
+    const net = await NetInfo.fetch();
+    checkLease(lease);
+    if (!net.isConnected || !net.isInternetReachable) return;
+    const queue = await this.read(lease);
+    for (const item of queue) {
+      if (retryId ? item.id !== retryId : item.review) continue;
+      checkLease(lease);
+      this.notify('syncing', queue.length);
+      // Write ahead of the request. A crash or lost response leaves an
+      // actionable item; reopening the app cannot silently send it twice.
+      const claimed = await this.serial(async () => {
+        const latest = await this.read(lease);
+        const row = latest.find((entry) => entry.id === item.id);
+        if (!row || (row.review && !retryId)) return false;
+        checkLease(lease);
+        await LocalDatabase.putOutbox(
+          lease.owner,
+          item.id,
+          JSON.stringify({
+            ...item,
+            review: true,
+            retryCount: item.retryCount + 1,
+          })
         );
-        this.scheduleNextSync(minDelay);
+        return true;
+      });
+      if (!claimed) continue;
+      checkLease(lease);
+      if (!owned(item, lease.owner)) throw new Error('Account changed');
+      try {
+        await this.executor.executeAction(item);
+      } catch {
+        // Neither a refusal nor a timeout proves that re-sending is safe.
+        continue;
       }
-    } catch (error) {
-      logger.error('Failed to sync offline queue:', error);
-      this.notifySyncListeners('error', 0);
-    } finally {
-      this.syncInProgress = false;
-      this.resolveSyncCompletion?.();
-      this.resolveSyncCompletion = null;
-      this.syncCompletion = null;
+      checkLease(lease);
+      await this.serial(async () => {
+        checkLease(lease);
+        await LocalDatabase.removeOutbox(lease.owner, item.id);
+      });
+      checkLease(lease);
+      if (item.queryKey)
+        await queryClient.invalidateQueries({ queryKey: item.queryKey });
     }
+    await this.publish(lease);
   }
 
-  private scheduleNextSync(delayMs: number): void {
-    try {
-      if (this.retryTimer) {
-        clearTimeout(this.retryTimer);
-        this.retryTimer = null;
-      }
-      sentry.addBreadcrumb?.(`offline.schedule_retry:${delayMs}`, 'offline');
-      this.retryTimer = setTimeout(
-        () => {
-          this.retryTimer = null;
-          this.syncQueue();
-        },
-        Math.max(0, delayMs | 0)
-      );
-      if (
-        this.retryTimer &&
-        typeof (this.retryTimer as NodeJS.Timeout).unref === 'function'
-      ) {
-        (this.retryTimer as NodeJS.Timeout).unref();
-      }
-    } catch (error) {
-      logger.warn('OfflineManager: scheduleNextSync threw', { error, delayMs });
-    }
-  }
-
-  /**
-   * Subscribe to sync status changes.
-   * CRITICAL FIX: Returns unsubscribe function to prevent memory leaks.
-   * Always call the returned function on component unmount.
-   */
-  onSyncStatusChange(
-    callback: (status: SyncStatus, pendingCount: number) => void
-  ): () => void {
-    this.syncListeners.push(callback);
+  onSyncStatusChange(listener: Listener) {
+    this.listeners.add(listener);
     return () => {
-      const index = this.syncListeners.indexOf(callback);
-      if (index > -1) this.syncListeners.splice(index, 1);
+      this.listeners.delete(listener);
     };
   }
 
-  private notifySyncListeners(status: SyncStatus, pendingCount: number): void {
-    this.syncListeners.forEach((callback) => {
+  private notify(status: SyncStatus, count: number) {
+    for (const listener of this.listeners) {
       try {
-        callback(status, pendingCount);
-      } catch (error) {
-        logger.error('Error in sync status callback:', error);
+        listener(status, count);
+      } catch {
+        logger.warn('Sync listener failed');
       }
-    });
+    }
   }
 
   async getPendingActionsCount(): Promise<number> {
-    try {
-      const existing = await AsyncStorage.getItem(this.OFFLINE_QUEUE_KEY);
-      if (!existing) return 0;
-      try {
-        const queue = JSON.parse(existing);
-        return Array.isArray(queue) ? queue.length : 0;
-      } catch (parseError) {
-        // MSV-P1-3: queue corrupt; reporting 0 hides pending work. Log loudly.
-        logger.error(
-          'Offline queue JSON corrupt in getPendingActionsCount; reporting 0',
-          { parseError }
-        );
-        return 0;
-      }
-    } catch (error) {
-      logger.error('Failed to get pending actions count:', error);
-      return 0;
-    }
+    return (await this.getQueue()).length;
   }
 
   async hasPendingActions(): Promise<boolean> {
     return (await this.getPendingActionsCount()) > 0;
-  }
-
-  // ---- Conflict management delegation ----
-
-  async getConflicts(): Promise<DataConflict[]> {
-    return this.conflictManager.getConflicts();
-  }
-
-  async resolveConflictManually(
-    conflictId: string,
-    resolution: 'client' | 'server' | 'merged',
-    mergedData?: unknown
-  ): Promise<void> {
-    return this.conflictManager.resolveConflictManually(
-      conflictId,
-      resolution,
-      mergedData
-    );
-  }
-
-  async clearResolvedConflicts(): Promise<void> {
-    return this.conflictManager.clearResolvedConflicts();
-  }
-
-  onConflictDetected(
-    callback: (conflicts: DataConflict[]) => void
-  ): () => void {
-    return this.conflictManager.onConflictDetected(callback);
   }
 }
 

@@ -78,5 +78,39 @@ export const STATUS_OPTIONS: {
   { value: 'all', label: 'All' },
   { value: 'pending', label: 'Pending' },
   { value: 'generated', label: 'Generated' },
-  { value: 'filed', label: 'Filed' },
+  { value: 'filed', label: 'Marked internally' },
 ];
+
+// The historical API field 'filed' is an internal bookkeeping marker only.
+// Use contractor references instead of names, emails and tax identifiers.
+export function statementCsv(
+  rows: Pick<
+    ContractorTaxRow,
+    | 'contractorId'
+    | 'grossEarnings'
+    | 'netPaid'
+    | 'statementGenerated'
+    | 'statementFiled'
+  >[]
+) {
+  const content = rows.map((row) => {
+    const ref = row.contractorId;
+    if (
+      !/^[a-z0-9-]+$/i.test(ref) ||
+      !Number.isFinite(row.grossEarnings) ||
+      !Number.isFinite(row.netPaid)
+    )
+      throw new Error('Invalid statement row');
+    const status = statementStatus(row);
+    return [
+      'contractor-' + ref,
+      row.grossEarnings.toFixed(2),
+      row.netPaid.toFixed(2),
+      status === 'filed' ? 'Marked internally' : status,
+    ].join(',');
+  });
+  return [
+    'Contractor reference,Gross earnings (GBP),Net paid (GBP),Internal statement status',
+    ...content,
+  ].join('\r\n');
+}

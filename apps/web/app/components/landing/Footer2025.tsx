@@ -216,7 +216,10 @@ export function Footer2025() {
                 </button>
               </div>
               {subscribed && (
-                <p role='status'>You’re on the list. Thank you!</p>
+                <p role='status'>
+                  Request received. If you previously opted out, contact
+                  support@mintenance.co.uk to confirm you want to rejoin.
+                </p>
               )}
               {emailError && (
                 <p id='newsletter-error' role='alert'>

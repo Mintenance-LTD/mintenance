@@ -11,6 +11,10 @@
  */
 
 import { logger } from '@mintenance/shared';
+import {
+  assertTrainingReuseAllowed,
+  isTrainingReuseAllowed,
+} from './training-reuse-policy';
 import { serverSupabase } from '@/lib/api/supabaseServer';
 import { getRoboflowConfig } from '@/lib/config/roboflow.config';
 import { YOLOCorrectionService } from './YOLOCorrectionService';
@@ -78,6 +82,7 @@ export class YOLORetrainingService {
    * Check if retraining should be triggered
    */
   static async shouldRetrain(): Promise<boolean> {
+    if (!isTrainingReuseAllowed()) return false;
     try {
       const stats = await YOLOCorrectionService.getCorrectionStats();
 
@@ -150,6 +155,7 @@ export class YOLORetrainingService {
    * Trigger retraining manually
    */
   static async triggerRetraining(): Promise<RetrainingJob> {
+    assertTrainingReuseAllowed();
     if (this.isRetraining) {
       throw new Error('Retraining already in progress');
     }
@@ -330,13 +336,11 @@ export class YOLORetrainingService {
           (f: string) =>
             f.startsWith('yolov11-continuous-') && f.endsWith('.onnx')
         )
-        .map(
-          (f: string): FileWithMtime => ({
-            name: f,
-            path: join(modelsDir, f),
-            mtime: fs.statSync(join(modelsDir, f)).mtime,
-          })
-        )
+        .map((f: string): FileWithMtime => ({
+          name: f,
+          path: join(modelsDir, f),
+          mtime: fs.statSync(join(modelsDir, f)).mtime,
+        }))
         .sort(
           (a: FileWithMtime, b: FileWithMtime) =>
             b.mtime.getTime() - a.mtime.getTime()

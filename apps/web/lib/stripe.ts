@@ -4,6 +4,7 @@
  */
 
 import Stripe from 'stripe';
+import { stripeKeysAllowedOnDeployment } from './stripe/preview';
 
 let _stripe: Stripe | null = null;
 
@@ -13,6 +14,14 @@ function getStripe(): Stripe {
       throw new Error(
         'STRIPE_SECRET_KEY is not defined in environment variables'
       );
+    }
+    if (
+      !stripeKeysAllowedOnDeployment(
+        process.env.STRIPE_SECRET_KEY,
+        process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY
+      )
+    ) {
+      throw new Error('Stripe previews require a pair of test keys');
     }
     // No apiVersion override: stripe-node sends the API version its bundled
     // typings are generated from (v22 -> 2026-06-24.dahlia). The previous

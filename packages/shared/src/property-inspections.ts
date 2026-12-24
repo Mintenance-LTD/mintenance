@@ -190,3 +190,79 @@ export function inspectionReportPath(
     encodeURIComponent(reportId)
   );
 }
+
+// Both editors must agree on which dated photos can still be submitted,
+// when an explicit confirmation is needed and which optional fields to send.
+export const MAX_INSPECTION_PHOTOS = 50;
+
+export function hasReversedTenancyDates(starts: string, ends: string): boolean {
+  return isInspectionDate(starts) && isInspectionDate(ends) && ends < starts;
+}
+
+export function reviewInspectionDraft<
+  T extends { id: string; deletion_pending?: boolean },
+>(
+  draft: {
+    kind: InspectionKind;
+    title: string;
+    inspectedOn: string;
+    notes: string;
+    reason: string;
+    noIssues: boolean;
+    confirmedNoEvidence: boolean;
+    photoIds: string[];
+    serverDateWarning: boolean;
+  },
+  folder: Pick<TenancyFolder, 'starts_on' | 'ends_on'> | undefined,
+  photos: T[] | undefined
+) {
+  const availablePhotos = photos?.filter((photo) => !photo.deletion_pending);
+  const availableIds =
+    availablePhotos && new Set(availablePhotos.map((photo) => photo.id));
+  const unavailableSelections = availableIds
+    ? draft.photoIds.filter((id) => !availableIds.has(id))
+    : [];
+  const validDate = isInspectionDate(draft.inspectedOn);
+  const exception =
+    draft.serverDateWarning ||
+    !!(
+      folder &&
+      validDate &&
+      isOutsideTenancy(draft.inspectedOn, folder.starts_on, folder.ends_on)
+    );
+  const evidenceReview =
+    draft.kind !== 'routine' &&
+    !draft.notes.trim() &&
+    draft.photoIds.length === 0 &&
+    !draft.noIssues;
+  const outcome: InspectionOutcome | null = draft.noIssues
+    ? 'no_issues_found'
+    : evidenceReview && draft.confirmedNoEvidence
+      ? 'evidence_free'
+      : null;
+  const blocked =
+    !folder ||
+    !availablePhotos ||
+    !draft.title.trim() ||
+    !validDate ||
+    !!unavailableSelections.length ||
+    draft.photoIds.length > MAX_INSPECTION_PHOTOS ||
+    (exception && !draft.reason.trim()) ||
+    (evidenceReview && !draft.confirmedNoEvidence);
+  return {
+    availablePhotos,
+    unavailableSelections,
+    exception,
+    evidenceReview,
+    blocked,
+    fields: {
+      title: draft.title.trim(),
+      kind: draft.kind,
+      inspected_on: draft.inspectedOn,
+      notes: draft.notes,
+      photo_ids: draft.photoIds,
+      ...(outcome ? { outcome } : {}),
+      ...(exception ? { date_exception_reason: draft.reason.trim() } : {}),
+    },
+  };
+}
