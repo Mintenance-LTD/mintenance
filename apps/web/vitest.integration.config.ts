@@ -59,6 +59,9 @@ export default defineConfig({
 
   resolve: {
     alias: {
+      ...(process.env.PAYMENT_SANDBOX_TESTS === '1'
+        ? { '@/lib/stripe': path.resolve(__dirname, 'test/integration/isolated-stripe.ts') }
+        : {}),
       '@': path.resolve(__dirname, './'),
       '@mintenance/types': path.resolve(__dirname, '../../packages/types/src'),
       '@mintenance/auth': path.resolve(__dirname, '../../packages/auth/src'),

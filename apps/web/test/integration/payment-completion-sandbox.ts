@@ -335,6 +335,7 @@ export async function verifySandboxDispute(journey: SandboxJourney) {
       limit: 100,
     });
     assert.equal(refunds.data.length, 1);
+    assert.equal(refunds.data[0].metadata?.mintenance_target, 'isolated_ci_v1');
     assert.equal(refunds.data[0].status, 'succeeded');
     assert.equal(refunds.data[0].amount, 500);
     const persisted = await escrowFor(journey.jobId);

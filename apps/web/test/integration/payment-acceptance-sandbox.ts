@@ -245,6 +245,8 @@ export async function verifySandboxAcceptance(
         paid.ok && payment.success,
         `Payment: ${JSON.stringify(payment.error)}`
       );
+      const intent = await stripe.paymentIntents.retrieve(payment.paymentIntentId);
+      assert.equal(intent.metadata.mintenance_target, 'isolated_ci_v1');
     }
     assert.equal(
       (await db.from('jobs').select('payment_status').eq('id', job.id).single())

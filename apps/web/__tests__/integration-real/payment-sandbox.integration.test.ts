@@ -4,6 +4,7 @@ import { describe, it, expect, beforeAll } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { NextRequest } from 'next/server';
 import { stripe } from '@/lib/stripe';
+import { stripe as baseStripe } from '../../lib/stripe';
 import { serverSupabase as db } from '@/lib/api/supabaseServer';
 import {
   createTestUser,
@@ -58,6 +59,7 @@ describe.skipIf(process.env.PAYMENT_SANDBOX_TESTS !== '1')(
     }, 420000);
 
     beforeAll(async () => {
+      expect(stripe).not.toBe(baseStripe);
       if (
         process.env.NEXT_PUBLIC_SUPABASE_URL !== 'http://127.0.0.1:57321' ||
         !process.env.STRIPE_SECRET_KEY?.startsWith('sk_test_')
@@ -79,6 +81,7 @@ describe.skipIf(process.env.PAYMENT_SANDBOX_TESTS !== '1')(
           metadata: { readiness: 'phase6' },
         });
         expect(seed.livemode).toBe(false);
+        expect(seed.metadata.mintenance_target).toBe('isolated_ci_v1');
       }
     });
 
@@ -134,6 +137,7 @@ describe.skipIf(process.env.PAYMENT_SANDBOX_TESTS !== '1')(
         { idempotencyKey: `readiness_${reservation.id}` }
       );
       expect(intent.livemode).toBe(false);
+      expect(intent.metadata.mintenance_target).toBe('isolated_ci_v1');
       expect(intent.status).toBe('succeeded');
       const escrow = await attachPaymentFunding(reservation.id, intent.id);
       const payload = JSON.stringify({
@@ -192,9 +196,9 @@ describe.skipIf(process.env.PAYMENT_SANDBOX_TESTS !== '1')(
       expect(first.state).toBe('succeeded');
       const retry = await recoverRefund(op);
       expect(retry.provider_refund_id).toBe(first.provider_refund_id);
-      expect(
-        (await stripe.refunds.list({ payment_intent: f.intent.id })).data
-      ).toHaveLength(1);
+      const refunds = await stripe.refunds.list({ payment_intent: f.intent.id });
+      expect(refunds.data).toHaveLength(1);
+      expect(refunds.data[0].metadata?.mintenance_target).toBe('isolated_ci_v1');
       const balance = await db
         .from('escrow_refund_balances')
         .select('*')
@@ -220,6 +224,9 @@ describe.skipIf(process.env.PAYMENT_SANDBOX_TESTS !== '1')(
         .single();
       const intent = await stripe.paymentIntents.retrieve(f.intent.id, {
         expand: ['latest_charge'],
+      });
+      expect(intent.latest_charge).toMatchObject({
+        metadata: { mintenance_target: 'isolated_ci_v1' },
       });
       const source = {
         ...stored.data,
@@ -430,9 +437,10 @@ describe.skipIf(process.env.PAYMENT_SANDBOX_TESTS !== '1')(
             .single()
         ).data?.payment_status
       ).toBe('paid');
-      expect(
-        (await stripe.paymentIntents.retrieve(body.paymentIntentId)).livemode
-      ).toBe(false);
+      expect(await stripe.paymentIntents.retrieve(body.paymentIntentId)).toMatchObject({
+        livemode: false,
+        metadata: { mintenance_target: 'isolated_ci_v1' },
+      });
       await auth.auth.signOut();
     }, 60000);
   }

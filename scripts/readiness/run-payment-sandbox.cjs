@@ -4,6 +4,7 @@ const path = require('node:path');
 const { spawnSync, spawn } = require('node:child_process');
 const { randomBytes } = require('node:crypto');
 const dotenv = require('dotenv');
+const { paymentBrowserSource } = require('./payment-browser-source.cjs');
 const root = path.resolve(__dirname, '../..');
 const [envFile, statusFile] = process.argv.slice(2);
 if (!envFile || !statusFile)
@@ -57,6 +58,7 @@ Object.assign(env, {
 async function run() {
   let server;
   let log;
+  let browserSource;
   if (process.env.PAYMENT_BROWSER_TESTS === '1') {
     if (process.platform !== 'linux')
       throw new Error(
@@ -84,6 +86,8 @@ async function run() {
       NEXT_TELEMETRY_DISABLED: '1',
     });
     fs.mkdirSync(path.join(root, 'output'), { recursive: true });
+    browserSource = paymentBrowserSource(root);
+    process.once('exit', browserSource.cleanup);
     log = fs.openSync(
       path.join(root, 'output/payment-browser-server.log'),
       'w',
@@ -100,7 +104,7 @@ async function run() {
         '3000',
       ],
       {
-        cwd: web,
+        cwd: browserSource.directory,
         env: { ...env, NODE_ENV: 'development' },
         detached: true,
         stdio: ['ignore', log, log],

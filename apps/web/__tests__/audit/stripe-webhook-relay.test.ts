@@ -48,6 +48,35 @@ describe('Stripe sandbox relay', () => {
     expect((await handler(request(body))).status).toBe(503);
     expect(fetch).not.toHaveBeenCalled();
   });
+  const isolated = (type: string, livemode = false, target = 'isolated_ci_v1') =>
+    JSON.stringify({
+      id: 'evt_ci', type, livemode,
+      data: { object: { metadata: { mintenance_target: target } } },
+    });
+  it.each(['charge.succeeded', 'payment_intent.succeeded', 'charge.refunded',
+    'refund.created', 'refund.updated'])('keeps signed CI %s outside staging', async type => {
+    const { handler, fetch } = staging();
+    const response = await handler(request(isolated(type)));
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ received: true });
+    expect(fetch).not.toHaveBeenCalled();
+  });
+  it('validates the signature and mode before applying the test marker', async () => {
+    const { handler, fetch } = staging();
+    const marked = isolated('charge.succeeded');
+    expect((await handler(request(marked, sign(body)))).status).toBe(400);
+    expect((await handler(request(isolated('charge.succeeded', true)))).status).toBe(400);
+    expect(fetch).not.toHaveBeenCalled();
+    const other = request(isolated('charge.succeeded', false, 'unknown'));
+    other.headers.set('mintenance_target', 'isolated_ci_v1');
+    expect((await handler(other)).status).toBe(200);
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+  it('always forwards live events regardless of test metadata', async () => {
+    const { handler, fetch } = setup();
+    expect((await handler(request(isolated('charge.succeeded', true)))).status).toBe(200);
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe('Stripe public relay', () => {

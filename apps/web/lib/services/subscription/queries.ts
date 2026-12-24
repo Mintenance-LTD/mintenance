@@ -32,7 +32,9 @@ export async function getAvailablePlans(): Promise<SubscriptionPlanDetails[]> {
   try {
     const { data: features, error } = await serverSupabase
       .from('subscription_features')
-      .select('*')
+      .select(
+        'plan_type, max_jobs, max_active_jobs, priority_support, advanced_analytics, custom_branding, api_access'
+      )
       .order('plan_type');
 
     if (error) {
@@ -44,7 +46,9 @@ export async function getAvailablePlans(): Promise<SubscriptionPlanDetails[]> {
     }
 
     return (features || [])
-      .filter((feature) => feature.plan_type !== 'free')
+      .filter((feature) =>
+        ['basic', 'professional', 'enterprise'].includes(feature.plan_type)
+      )
       .map((feature) => {
         const planPricing = PLAN_PRICING[feature.plan_type as SubscriptionPlan];
         const amountInPence = planPricing?.amount || 0;
@@ -65,7 +69,8 @@ export async function getAvailablePlans(): Promise<SubscriptionPlanDetails[]> {
             advancedAnalytics: feature.advanced_analytics || false,
             customBranding: feature.custom_branding || false,
             apiAccess: feature.api_access || false,
-            additionalFeatures: feature.additional_features || {},
+            // Keep the response shape without publishing unrestricted JSON.
+            additionalFeatures: {},
           },
         };
       });

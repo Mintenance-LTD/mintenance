@@ -16,6 +16,21 @@ import { isValidJwtFormat, extractBearerToken } from '../middleware/helpers';
 import { NextRequest } from 'next/server';
 
 describe('isPublicRoute', () => {
+  it('only exposes the exact subscription catalogue before login', () => {
+    expect(isPublicRoute('/api/subscriptions/plans')).toBe(true);
+    for (const path of [
+      '/api/subscriptions/plans/private',
+      '/api/subscriptions/plans-private',
+      '/api/subscriptions/status',
+      '/api/subscriptions/create',
+      '/api/subscriptions/checkout',
+      '/api/subscriptions/cancel',
+      '/api/payments/methods',
+      '/api/payments/history',
+    ]) {
+      expect(isPublicRoute(path)).toBe(false);
+    }
+  });
   it.each(['/api/contact', '/api/health', '/api/version', '/api/ai/search-suggestions', '/api/ai/search', '/api/ai/trending-searches'])(
     'allows the exact public endpoint %s without opening adjacent paths', route => {
       expect(isPublicRoute(route)).toBe(true);

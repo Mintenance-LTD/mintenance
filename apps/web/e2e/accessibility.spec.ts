@@ -150,7 +150,10 @@ const pages = [
 // ============================================
 
 test.describe('Accessibility Tests', () => {
+  const skipLinkTest = 'should have skip to content link';
   test.beforeEach(async ({ page }, testInfo) => {
+    // This test attaches its listener before the first dashboard navigation.
+    if (testInfo.title === skipLinkTest) return;
     if (testInfo.title.startsWith('Contractor Discover ')) {
       expect(
         await establishSessionInContext(page, TEST_USERS.contractorNoLocation)
@@ -403,13 +406,14 @@ test.describe('Accessibility Tests', () => {
   });
 
   // Test skip links
-  test('should have skip to content link', async ({ page }) => {
+  test(skipLinkTest, async ({ page }) => {
     const progressResponse = page.waitForResponse(
       (response) =>
         response.url().endsWith('/api/onboarding/progress') &&
         response.request().method() === 'GET'
     );
-    await page.goto('/dashboard');
+    // A second navigation can discard the first response before JSON is read.
+    await loginAsHomeowner(page);
     const progress = await progressResponse;
     expect(progress.ok()).toBe(true);
     const { progress: journeys } = await progress.json();

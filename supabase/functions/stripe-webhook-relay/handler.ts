@@ -1,7 +1,22 @@
 export const UPSTREAM = 'https://www.mintenance.co.uk/api/webhooks/stripe';
 export const MAX_BODY_BYTES = 1024 * 1024;
 
-type VerifiedEvent = { id: string; livemode: boolean; type: string };
+type VerifiedEvent = {
+  id: string;
+  livemode: boolean;
+  type: string;
+  data?: { object?: unknown };
+};
+
+// The isolated integration runner processes its own signed callbacks against
+// its disposable database. Only that runner tags its test-mode Stripe objects.
+function belongsToIsolatedRunner(event: VerifiedEvent) {
+  const item = event.data?.object;
+  if (!item || typeof item !== 'object' || !('metadata' in item)) return false;
+  const metadata = item.metadata;
+  return !!metadata && typeof metadata === 'object' &&
+    'mintenance_target' in metadata && metadata.mintenance_target === 'isolated_ci_v1';
+}
 type Dependencies = {
   signingSecret: string;
   bypassSecret: string;
@@ -91,6 +106,8 @@ function receiver(deps: Dependencies, live: boolean) {
       if (event.livemode !== live || typeof event.id !== 'string' || typeof event.type !== 'string') {
         return reply(400, live ? 'Expected live Stripe event' : 'Expected test Stripe event');
       }
+      // Check only the verified event, never the caller's headers or query.
+      if (!live && belongsToIsolatedRunner(event)) return reply(200, '');
       try {
         const response = await deps.fetch(destination, {
           method: 'POST', redirect: 'manual', signal: abort.signal,

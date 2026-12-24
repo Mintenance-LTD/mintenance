@@ -234,6 +234,7 @@ export async function verifySandboxBrowserJourney() {
           .click();
         await ownerPage.waitForURL(`${origin}/payments`, { timeout: 90000 });
         const intent = await stripe.paymentIntents.retrieve(intentId);
+        assert.equal(intent.metadata.mintenance_target, 'isolated_ci_v1');
         assert.equal(intent.livemode, false);
         assert.equal(intent.status, 'succeeded');
         assert.equal(intent.amount_received, 500);
