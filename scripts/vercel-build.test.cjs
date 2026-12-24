@@ -69,6 +69,14 @@ test('QA requires preview, schema verification, staging URLs and two test keys',
   };
   const start = (env, target = 'preview') => simulate(undefined, target, env);
   assert.equal(start(qa).commands.at(-1), 'npx next build');
+  const probe = 'node scripts/readiness/review-staging-payments.cjs';
+  const checks = { ...qa, QA_HOSTED_CHECKS: 'true' };
+  assert.ok(!start(qa).commands.includes(probe));
+  assert.ok(!start({ QA_HOSTED_CHECKS: 'true' }).commands.includes(probe));
+  const hosted = start(checks).commands;
+  assert.ok(hosted.includes(probe));
+  assert.ok(hosted.some((cmd) => cmd.includes('password-guard-hosted.cts')));
+  assert.equal(simulate((cmd) => cmd === probe, 'preview', checks).exitCode, 7);
   assert.throws(() => start(qa, 'production'), /QA preview/);
   for (const key of Object.keys(qa).slice(1)) {
     assert.throws(() => start({ ...qa, [key]: undefined }), /QA preview/);
@@ -116,6 +124,9 @@ test('production requires hosted Auth verification before building', () => {
   const failed = simulate((cmd) => cmd === verify, 'production');
   assert.equal(failed.exitCode, 7);
   assert.deepEqual(failed.commands, [verify]);
-  assert.equal(simulate(undefined, 'production').commands.at(-1), 'npx next build');
+  assert.equal(
+    simulate(undefined, 'production').commands.at(-1),
+    'npx next build'
+  );
   assert.ok(!simulate().commands.includes(verify));
 });

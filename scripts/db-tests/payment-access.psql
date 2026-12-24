@@ -1,0 +1,49 @@
+-- Run in an empty local PostgreSQL 17 database with psql -X.
+\set ON_ERROR_STOP on
+BEGIN;
+CREATE ROLE anon;
+CREATE ROLE authenticated;
+CREATE ROLE service_role;
+CREATE TABLE public.escrow_transactions(id uuid);
+CREATE TABLE public.contracts(id uuid);
+CREATE TABLE public.escrow_photo_verification(id uuid);
+CREATE TABLE public.escrow_release_status_log(id uuid);
+CREATE TABLE public.homeowner_approval_history(id uuid);
+CREATE TABLE public.service_areas(center point);
+CREATE INDEX idx_service_areas_center ON public.service_areas USING gist (center);
+CREATE INDEX idx_service_areas_center_gist ON public.service_areas USING gist (center);
+CREATE FUNCTION public.is_job_participant(uuid) RETURNS boolean LANGUAGE sql AS $$SELECT false$$;
+CREATE FUNCTION public.is_group_admin(uuid,uuid) RETURNS boolean LANGUAGE sql AS $$SELECT false$$;
+GRANT ALL ON ALL TABLES IN SCHEMA public TO anon, authenticated, service_role;
+GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA public TO anon, authenticated, service_role;
+\ir ../../supabase/migrations/20261224002600_restrict_payment_reads_and_verified_helpers.sql
+\ir ../../supabase/migrations/20261224002600_restrict_payment_reads_and_verified_helpers.sql
+DO $assert$
+DECLARE t regclass;
+BEGIN
+  FOREACH t IN ARRAY ARRAY['public.contracts','public.escrow_transactions',
+    'public.escrow_photo_verification','public.escrow_release_status_log',
+    'public.homeowner_approval_history']::regclass[]
+  LOOP
+    IF has_table_privilege('anon',t,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+      OR has_table_privilege('authenticated',t,'INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+      OR NOT has_table_privilege('authenticated',t,'SELECT')
+      OR NOT has_table_privilege('service_role',t,'INSERT')
+    THEN RAISE EXCEPTION 'Unexpected permissions on %', t; END IF;
+  END LOOP;
+  IF has_function_privilege('anon','public.is_group_admin(uuid,uuid)','EXECUTE')
+    OR NOT has_function_privilege('authenticated','public.is_group_admin(uuid,uuid)','EXECUTE')
+    OR has_function_privilege('authenticated','public.is_job_participant(uuid)','EXECUTE')
+    OR has_function_privilege('anon','public.is_job_participant(uuid)','EXECUTE')
+    OR NOT has_function_privilege('service_role','public.is_job_participant(uuid)','EXECUTE')
+    OR to_regclass('public.idx_service_areas_center_gist') IS NOT NULL
+    OR to_regclass('public.idx_service_areas_center') IS NULL
+  THEN RAISE EXCEPTION 'Review helper grants and indexes'; END IF;
+END $assert$;
+CREATE INDEX idx_service_areas_center_gist ON public.service_areas USING gist (center) WHERE center IS NOT NULL;
+\ir ../../supabase/migrations/20261224002600_restrict_payment_reads_and_verified_helpers.sql
+DO $$ BEGIN
+  IF to_regclass('public.idx_service_areas_center_gist') IS NULL
+    THEN RAISE EXCEPTION 'Non-equivalent index must be retained'; END IF;
+END $$;
+ROLLBACK;

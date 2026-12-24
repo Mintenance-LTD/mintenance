@@ -29,7 +29,9 @@ if (process.env.MINTENANCE_QA_PREVIEW === 'true') {
     !env.STRIPE_SECRET_KEY?.startsWith('sk_test_') ||
     !env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY?.startsWith('pk_test_')
   ) {
-    throw new Error('QA preview requires the staging project and Stripe test keys');
+    throw new Error(
+      'QA preview requires the staging project and Stripe test keys'
+    );
   }
   console.log('QA target and Stripe test mode verified');
 }
@@ -58,6 +60,21 @@ run('npm run build --workspace=packages/design-tokens --if-present');
 run('npm run build --workspace=packages/security --if-present');
 run('npm run build --workspace=packages/shared-ui --if-present');
 
+// Only an explicit QA build may exercise a temporary Auth account.
+// Credentials stay on the builder. The normal web bundle contains no QA routes.
+if (
+  process.env.MINTENANCE_QA_PREVIEW === 'true' &&
+  process.env.QA_HOSTED_CHECKS === 'true'
+) {
+  run('node scripts/readiness/review-staging-payments.cjs');
+  run(
+    'npx tsx ../../scripts/db-tests/password-guard-hosted.cts --isolated-staging',
+    {
+      cwd: 'apps/web',
+    }
+  );
+}
+
 console.log('=== Copying public assets for Vercel ===');
 run('cp -r apps/web/public ./public');
 
@@ -81,7 +98,9 @@ console.log('=== Testing web app ===');
 // original environment below.
 const testEnvironment = Object.fromEntries(
   Object.entries(process.env).filter(([name]) =>
-    /^(PATH|HOME|USERPROFILE|SYSTEMROOT|COMSPEC|TMPDIR|TMP|TEMP|CI)$/i.test(name)
+    /^(PATH|HOME|USERPROFILE|SYSTEMROOT|COMSPEC|TMPDIR|TMP|TEMP|CI)$/i.test(
+      name
+    )
   )
 );
 run('npx vitest run --maxWorkers=2', {

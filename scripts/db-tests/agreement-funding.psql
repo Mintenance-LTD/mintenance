@@ -15,7 +15,8 @@ CREATE TABLE public.jobs(id uuid PRIMARY KEY,homeowner_id uuid,payer_user_id uui
 CREATE TABLE public.contracts(id uuid PRIMARY KEY,job_id uuid,homeowner_id uuid,contractor_id uuid,status text,
  amount numeric,contract_version integer DEFAULT 1,contractor_signed_at timestamptz,homeowner_signed_at timestamptz,
  terms jsonb,quote_id uuid,cancellation_requested_at timestamptz,title text);
-CREATE TABLE public.bids(id uuid PRIMARY KEY,job_id uuid,contractor_id uuid,status text,amount numeric,quote_id uuid);
+CREATE TABLE public.bids(id uuid PRIMARY KEY,job_id uuid,contractor_id uuid,status text,amount numeric,quote_id uuid,
+ materials_included boolean,warranty_months integer);
 CREATE TABLE public.escrow_transactions(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),job_id uuid,payer_id uuid,payee_id uuid,
  status text,amount numeric,metadata jsonb,payment_intent_id text,release_reason text,release_blocked_reason text,
  admin_hold_status text,auto_release_enabled boolean DEFAULT true,updated_at timestamptz,created_at timestamptz DEFAULT now(),
@@ -72,6 +73,7 @@ BEGIN
    CASE WHEN scenario='manual' THEN 'Existing hold' END);
  END LOOP;
 END $$;
+\ir ../../supabase/migrations/20261114213000_explicit_contract_obligations.sql
 \ir ../../supabase/migrations/20261223181939_agreement_funding_and_approval_evidence.sql
 \ir ../../supabase/migrations/20261224001300_guard_unsigned_legacy_funding.sql
 
@@ -125,7 +127,8 @@ BEGIN
   INSERT INTO public.jobs(id,homeowner_id,payer_user_id,contractor_id,status) VALUES(j,owner_id,payer,worker,'assigned');
   INSERT INTO public.bids VALUES(b,j,worker,'accepted',100.05,NULL);
   INSERT INTO public.contracts(id,job_id,homeowner_id,contractor_id,status,amount,terms)
-    VALUES(c,j,owner_id,worker,'draft',100.05,jsonb_build_object('bid_id',b));
+    VALUES(c,j,owner_id,worker,'draft',100.05,jsonb_build_object('bid_id',b,
+      'materials_terms','Synthetic test. No materials supplied.','warranty_terms','Synthetic test. No additional warranty.'));
   BEGIN
    UPDATE public.contracts SET contractor_signed_at=now(),status='accepted' WHERE id=c;
    RAISE EXCEPTION 'accepted single signature';
