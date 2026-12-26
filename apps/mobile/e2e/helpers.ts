@@ -394,6 +394,18 @@ export async function expectConversationList() {
   await waitFor(history).not.toExist().withTimeout(10000);
 }
 
+export function paymentHoldControl() {
+  // On Android by.label also matches the button's nested Text. Select
+  // the labelled control that contains the matching visible message.
+  const label = 'Payment on hold';
+  const control = by.label(label);
+  return element(
+    device.getPlatform() === 'android'
+      ? control.withDescendant(by.text(label))
+      : control
+  );
+}
+
 export async function expectAssignedJob(fixture: Fixture = 'standard') {
   // Match the accessible card with its location, never its title child.
   const job = element(

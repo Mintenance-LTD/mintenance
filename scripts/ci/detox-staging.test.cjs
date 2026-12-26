@@ -371,6 +371,42 @@ test('offline Android login keeps polling through cache writes and verifies the 
   assert.deepEqual(sync, ['disable', 'enable']);
 });
 
+test('the held payment matches one labelled button even with a matching Android text child', (t) => {
+  const { require: loadTs } = require('tsx/cjs/api');
+  const { paymentHoldControl } = loadTs('../../apps/mobile/e2e/helpers.ts', __filename);
+  const text = { text: 'Payment on hold' };
+  const button = { label: 'Payment on hold', children: [text] };
+  let platform = 'android';
+  const globals = {
+    device: { getPlatform: () => platform },
+    by: {
+      text: (title) => (view) => view.text === title,
+      label: (title) => {
+        const match = (view) =>
+          view.label === title || (platform === 'android' && view.text === title);
+        match.withDescendant = (child) => (view) =>
+          match(view) && !!view.children?.some(child);
+        return match;
+      },
+    },
+    element: (matcher) => [button, text].filter(matcher),
+  };
+  for (const [key, value] of Object.entries(globals)) {
+    const previous = global[key];
+    t.after(() => {
+      if (previous === undefined) delete global[key];
+      else global[key] = previous;
+    });
+    global[key] = value;
+  }
+  assert.deepEqual(paymentHoldControl(), [button]);
+  text.text = 'Another action';
+  assert.deepEqual(paymentHoldControl(), []);
+  platform = 'ios';
+  button.children = [];
+  assert.deepEqual(paymentHoldControl(), [button]);
+});
+
 test('tab badges and card titles select the intended native control', async (t) => {
   const { require: loadTs } = require('tsx/cjs/api');
   const { tabButton, expectAssignedJob } = loadTs(

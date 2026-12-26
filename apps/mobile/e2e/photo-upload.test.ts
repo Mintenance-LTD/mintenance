@@ -8,6 +8,7 @@ import {
   loginAsContractor,
   loginAsHomeowner,
   navigateToTab,
+  paymentHoldControl,
 } from './helpers';
 
 describe('Signed-in photo job on payment review', () => {
@@ -17,7 +18,7 @@ describe('Signed-in photo job on payment review', () => {
     await navigateToTab('Jobs');
     const job = await expectAssignedJob('photos');
     await job.tap();
-    const held = element(by.label('Payment on hold'));
+    const held = paymentHoldControl();
     await waitFor(held).toBeVisible().withTimeout(15000);
     await expect(element(by.id('before-photos-button'))).not.toExist();
     await expect(element(by.label('Upload Before Photos'))).not.toExist();
