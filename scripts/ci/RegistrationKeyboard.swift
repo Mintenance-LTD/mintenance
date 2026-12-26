@@ -25,14 +25,14 @@ final class RegistrationKeyboard: XCTestCase {
         let keyboard = app.keyboards.firstMatch
         XCTAssertTrue(keyboard.waitForExistence(timeout: 8))
         print("Mint QA software keyboard visible")
-        // Classify only the public strength text at each stage. Never
-        // inspect the secure field or export screenshots from the simulator.
-        func reportProgress(_ step: String) {
-            let prefix = NSPredicate(format: "label CONTAINS %@", "of 5 password requirements met")
-            let progress = app.staticTexts.matching(prefix).firstMatch
-            if progress.exists, let count = progress.label.first, "012345".contains(count) {
-                print("Mint QA " + step + " rules met " + String(count))
-            }
+        // Wait for the public rule count before entering the next character.
+        // The last key replaces this element, so never re-read its label.
+        func expectProgress(_ step: String, _ count: Int) {
+            let expected = "\(count) of 5 password requirements met"
+            let predicate = NSPredicate(format: "label BEGINSWITH %@", expected)
+            let progress = app.staticTexts.matching(predicate).firstMatch
+            XCTAssertTrue(progress.waitForExistence(timeout: 10), "Missing rule count after \(step)")
+            print("Mint QA " + step + " rules met " + String(count))
         }
         func press(_ names: [String]) {
             let predicate = NSPredicate(format: "label IN %@ OR identifier IN %@", names, names)
@@ -42,22 +42,15 @@ final class RegistrationKeyboard: XCTestCase {
         }
         if !keyboard.keys["P"].exists { press(["shift", "Shift"]) }
         press(["P"])
-        reportProgress("first")
+        expectProgress("first", 1)
         for letter in "assword" { press([String(letter)]) }
         print("Mint QA letter keys tapped")
-        reportProgress("letters")
+        expectProgress("letters", 3)
         press(["more", "123", "numbers", "Numbers"])
         press(["1"])
+        expectProgress("number", 4)
         press(["!","exclamation mark"])
         print("Mint QA number and symbol tapped")
-        reportProgress("final")
-        if field.label == "Format length reached" {
-            print("Mint QA native editor reached minimum")
-        } else if field.label == "Editing started" {
-            print("Mint QA native editor below minimum")
-        } else {
-            print("Mint QA native signal absent")
-        }
         // Check the rendered rule label even if the native identifier
         // remains that of the initial incomplete state. Never read a field.
         let ready = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Format requirements met")).firstMatch
