@@ -5,6 +5,37 @@ import { loadPreferences } from '@/lib/services/notifications/NotificationPrefer
 import { escapeHtml } from '@/lib/email-templates';
 import { agreementRecordEmail } from '@/lib/email-templates/agreement-record';
 
+// manage_beta_invitation queues the production URL even on staging. Only the
+// protected QA deployment verified by scripts/vercel-build.js may replace it.
+function betaInvitationBody(body: string, actionUrl: string | null) {
+  const qaApp = 'https://mintenance-native-qa-mintenance.vercel.app';
+  const qaProject = 'https://pzothyoipifjwnypzcuv.supabase.co';
+  const app = process.env.NEXT_PUBLIC_APP_URL?.replace(/\/$/, '');
+  const project = process.env.NEXT_PUBLIC_SUPABASE_URL?.replace(/\/$/, '');
+  const qa = process.env.MINTENANCE_QA_PREVIEW === 'true';
+  if (
+    process.env.VERCEL_ENV === 'production' &&
+    !qa &&
+    app !== qaApp &&
+    project !== qaProject
+  )
+    return body;
+
+  const links = body.match(/https?:\/\/\S+/gi);
+  if (
+    process.env.VERCEL_ENV !== 'preview' ||
+    !qa ||
+    app !== qaApp ||
+    project !== qaProject ||
+    actionUrl !== '/register' ||
+    links?.length !== 1 ||
+    links[0] !== 'https://mintenance.co.uk/register'
+  )
+    return null;
+
+  return body.replace(links[0], `${app}/register`);
+}
+
 export async function drainCustomerCommunications() {
   const deadline = Date.now() + 22000;
   const stale = await db
@@ -45,7 +76,14 @@ export async function drainCustomerCommunications() {
     let failure: string | null = null;
     try {
       if (row.channel === 'email') {
-        if (!env.BREVO_API_KEY) {
+        const body = row.event_key.startsWith('beta-invitation:')
+          ? betaInvitationBody(row.body, row.action_url)
+          : row.body;
+        if (body === null) {
+          status = 'needs_review';
+          failure =
+            'Invitation not sent. Check the deployment and registration link.';
+        } else if (!env.BREVO_API_KEY) {
           status = 'failed';
           failure = 'Brevo is not configured';
         } else {
@@ -59,9 +97,13 @@ export async function drainCustomerCommunications() {
             status = 'accepted';
             failure = 'Suppressed by recipient email preference';
           } else {
-            const content = agreementRecordEmail(row.event_key, row.subject, row.body) ?? {
-              textContent: row.body,
-              htmlContent: `<div style="white-space:pre-wrap;font-family:Arial,sans-serif">${escapeHtml(row.body)}</div>`,
+            const content = agreementRecordEmail(
+              row.event_key,
+              row.subject,
+              body
+            ) ?? {
+              textContent: body,
+              htmlContent: `<div style="white-space:pre-wrap;font-family:Arial,sans-serif">${escapeHtml(body)}</div>`,
             };
             const r = await fetch('https://api.brevo.com/v3/smtp/email', {
               method: 'POST',

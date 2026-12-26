@@ -2,6 +2,7 @@ import { parseMultipartRequest } from '@/lib/api/request-fingerprint';
 import { NextResponse } from 'next/server';
 import { serverSupabase } from '@/lib/api/supabaseServer';
 import { signJobStoragePath } from '@/lib/api/job-storage';
+import { requireWorkClearance } from '@/lib/services/contracts/require-work-clearance';
 import { PhotoVerificationService } from '@/lib/services/escrow/PhotoVerificationService';
 import { logger } from '@mintenance/shared';
 import {
@@ -41,7 +42,7 @@ export const POST = withApiHandler(
     // Verify user is contractor for this job (include location for geolocation check)
     const { data: job, error: jobError } = await serverSupabase
       .from('jobs')
-      .select('id, contractor_id, latitude, longitude')
+      .select('id, status, contractor_id, latitude, longitude')
       .eq('id', jobId)
       .single();
 
@@ -90,6 +91,7 @@ export const POST = withApiHandler(
       idempotencyKey,
       'photos_before',
       async () => {
+        await requireWorkClearance(job);
         const formData = multipart.form;
         // Accept both 'photos' (web) and 'photo' (mobile) field names
         let photoFiles = formData

@@ -66,7 +66,10 @@ beforeEach(() => {
   mocks.prefs.mockResolvedValue({ email_enabled: true });
   vi.stubGlobal('fetch', mocks.fetch);
 });
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+});
 function queued(message = row) {
   mocks.results.push(
     { error: null },
@@ -75,6 +78,86 @@ function queued(message = row) {
     { error: null }
   );
 }
+describe('beta invitation routing', () => {
+  const origin = 'https://mintenance-native-qa-mintenance.vercel.app';
+  const registration = 'https://mintenance.co.uk/register';
+  const invite = {
+    ...row,
+    event_key: 'beta-invitation:22222222-2222-4222-8222-222222222222',
+    action_url: '/register',
+    body: `You are invited to the Mintenance beta. Visit ${registration} with this email address before 31 Dec 2026 10:30 UTC. If you did not request access, ignore this email.`,
+  };
+  beforeEach(() => {
+    vi.stubEnv('VERCEL_ENV', 'preview');
+    vi.stubEnv('MINTENANCE_QA_PREVIEW', 'true');
+    vi.stubEnv('NEXT_PUBLIC_APP_URL', `${origin}/`);
+    vi.stubEnv(
+      'NEXT_PUBLIC_SUPABASE_URL',
+      'https://pzothyoipifjwnypzcuv.supabase.co'
+    );
+    mocks.fetch.mockResolvedValue(Response.json({ messageId: 'provider-1' }));
+  });
+  it('uses the protected registration URL in both formats and retains the deadline', async () => {
+    queued(invite);
+    await drainCustomerCommunications();
+    const sent = JSON.parse(mocks.fetch.mock.calls[0][1].body);
+    const expected = invite.body.replace(registration, `${origin}/register`);
+    expect(sent.textContent).toBe(expected);
+    expect(sent.htmlContent).toContain(expected);
+    expect(sent.htmlContent).not.toContain(registration);
+    expect(mocks.updates.at(-1)).toMatchObject({ status: 'accepted' });
+  });
+  it('leaves the production invitation verbatim', async () => {
+    vi.stubEnv('VERCEL_ENV', 'production');
+    vi.stubEnv('MINTENANCE_QA_PREVIEW', undefined);
+    vi.stubEnv('NEXT_PUBLIC_APP_URL', 'https://www.mintenance.co.uk');
+    vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', 'https://production.example.test');
+    queued(invite);
+    await drainCustomerCommunications();
+    const sent = JSON.parse(mocks.fetch.mock.calls[0][1].body);
+    expect(sent.textContent).toBe(invite.body);
+    expect(sent.htmlContent).toContain(invite.body);
+  });
+  it('never rewrites links in other email types on staging', async () => {
+    const body = `${registration} and ${registration}?token=example`;
+    queued({ ...row, body });
+    await drainCustomerCommunications();
+    const sent = JSON.parse(mocks.fetch.mock.calls[0][1].body);
+    expect(sent.textContent).toBe(body);
+    expect(sent.htmlContent).toContain(body);
+  });
+  it.each([
+    ['NEXT_PUBLIC_APP_URL', undefined],
+    ['NEXT_PUBLIC_APP_URL', 'https://mintenance.co.uk'],
+    ['NEXT_PUBLIC_APP_URL', `${origin}.example.test`],
+    ['NEXT_PUBLIC_SUPABASE_URL', 'https://different.example.test'],
+    ['VERCEL_ENV', 'production'],
+    ['MINTENANCE_QA_PREVIEW', undefined],
+  ] as const)(
+    'holds the invitation for review with %s set to %s',
+    async (key, value) => {
+      vi.stubEnv(key, value);
+      queued(invite);
+      await drainCustomerCommunications();
+      expect(mocks.fetch).not.toHaveBeenCalled();
+      expect(mocks.updates.at(-1)).toMatchObject({
+        status: 'needs_review',
+        provider_id: null,
+      });
+    }
+  );
+  it.each([
+    { action_url: '/other' },
+    { body: `Visit ${registration}?token=example` },
+    { body: `${invite.body} https://other.example.test` },
+    { body: 'No registration URL' },
+  ])('holds unexpected invitation content for review', async (override) => {
+    queued({ ...invite, ...override });
+    await drainCustomerCommunications();
+    expect(mocks.fetch).not.toHaveBeenCalled();
+    expect(mocks.updates.at(-1)).toMatchObject({ status: 'needs_review' });
+  });
+});
 describe('customer communication delivery', () => {
   it('escapes HTML and records provider acceptance without claiming delivery', async () => {
     queued();

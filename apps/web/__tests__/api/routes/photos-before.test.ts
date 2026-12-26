@@ -8,6 +8,10 @@
  * geolocation verification, success path with quality scoring.
  */
 import { NextRequest } from 'next/server';
+import {
+  workClearanceQuery,
+  type ClearanceOverrides,
+} from '../work-clearance-fixture';
 
 // ---------------------------------------------------------------------------
 // Hoisted mocks
@@ -258,7 +262,7 @@ function setupDefaultMocks() {
 }
 
 function setupJobMock(
-  overrides: {
+  overrides: ClearanceOverrides & {
     jobData?: unknown;
     jobError?: unknown;
   } = {}
@@ -266,6 +270,7 @@ function setupJobMock(
   const jobResult = {
     data: overrides.jobData ?? {
       id: 'job-1',
+      status: 'assigned',
       contractor_id: 'contractor-1',
       latitude: 51.5074,
       longitude: -0.1278,
@@ -283,6 +288,8 @@ function setupJobMock(
         }),
       };
     }
+    if (table === 'contracts' || table === 'escrow_transactions')
+      return workClearanceQuery(table, overrides);
     if (table === 'job_photos_metadata') {
       return {
         insert: vi.fn().mockResolvedValue({ error: null }),
@@ -299,6 +306,7 @@ describe('POST /api/jobs/[id]/photos/before', () => {
   let POST: typeof import('@/app/api/jobs/[id]/photos/before/route').POST;
 
   beforeEach(async () => {
+    vi.clearAllMocks();
     setupDefaultMocks();
     const mod = await import('@/app/api/jobs/[id]/photos/before/route');
     POST = mod.POST;
@@ -353,6 +361,45 @@ describe('POST /api/jobs/[id]/photos/before', () => {
     const body = await res.json();
     expect(body.error.message).toContain('Not authorized');
   });
+
+  it.each([
+    ['unsigned customer', { contractData: { homeowner_signed_at: null } }],
+    ['unsigned contractor', { contractData: { contractor_signed_at: null } }],
+    ['cancelled agreement', { contractData: null }],
+    [
+      'cancellation notice',
+      { contractData: { cancellation_requested_at: '2020-01-02T10:00:00Z' } },
+    ],
+    ['admin hold', { escrowData: { admin_hold_status: 'admin_hold' } }],
+    ['legacy hold', { escrowData: { admin_hold_status: 'held' } }],
+    ['review hold', { escrowData: { admin_hold_status: 'pending_review' } }],
+    ['payment under review', { escrowData: { status: 'pending_review' } }],
+    ['unfunded job', { escrowData: null }],
+    [
+      'work already started',
+      {
+        jobData: {
+          id: 'job-1',
+          contractor_id: 'contractor-1',
+          status: 'in_progress',
+        },
+      },
+    ],
+  ] as const)(
+    'blocks before evidence for %s before writing files',
+    async (_, overrides) => {
+      setupJobMock(overrides);
+      const req = createFormDataRequest('/api/jobs/job-1/photos/before', [
+        createMockFile('photo.jpg', 1024, 'image/jpeg'),
+      ]);
+      const res = await POST(req, segmentData('job-1'));
+      expect(res.status).toBe(400);
+      expect(mocks.supabaseStorageFrom).not.toHaveBeenCalled();
+      expect(mocks.supabaseFrom).not.toHaveBeenCalledWith(
+        'job_photos_metadata'
+      );
+    }
+  );
 
   // ---- No files uploaded ----
   it('should return 400 when no photos are provided', async () => {
@@ -573,8 +620,7 @@ describe('POST /api/jobs/[id]/photos/before', () => {
     expect(res.status).toBe(500);
   });
 
-  // ---- Admin can upload photos for any job ----
-  it('should allow admin to upload photos for any job', async () => {
+  it('allows an admin to upload evidence on an eligible job', async () => {
     mocks.getCurrentUserFromCookies.mockResolvedValue({
       id: 'admin-1',
       email: 'admin@test.com',
@@ -585,6 +631,7 @@ describe('POST /api/jobs/[id]/photos/before', () => {
     setupJobMock({
       jobData: {
         id: 'job-1',
+        status: 'assigned',
         contractor_id: 'contractor-1',
         latitude: null,
         longitude: null,

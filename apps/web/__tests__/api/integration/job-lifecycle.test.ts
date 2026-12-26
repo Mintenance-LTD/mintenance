@@ -25,6 +25,7 @@ vi.mock('@/lib/services/payment/EscrowFundingService', () => ({
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { NextRequest } from 'next/server';
+import { workClearanceQuery } from '../work-clearance-fixture';
 
 // ---------------------------------------------------------------------------
 // Hoisted mocks (shared across all describe blocks)
@@ -1538,6 +1539,7 @@ describe('Job Lifecycle - 6. Before photos uploaded', () => {
                 data: {
                   id: JOB_ID,
                   contractor_id: contractorUser.id,
+                  status: 'assigned',
                   latitude: 51.5,
                   longitude: -0.1,
                 },
@@ -1547,6 +1549,11 @@ describe('Job Lifecycle - 6. Before photos uploaded', () => {
           }),
         };
       }
+      if (table === 'contracts' || table === 'escrow_transactions')
+        return workClearanceQuery(table, {
+          contractData: { id: CONTRACT_ID },
+          escrowData: { id: ESCROW_ID },
+        });
       if (table === 'job_photos_metadata') {
         return {
           insert: vi.fn((row: unknown) => {
@@ -1633,6 +1640,7 @@ describe('Job Lifecycle - 7. Job started', () => {
           update: vi.fn().mockReturnValue({
             eq: vi.fn().mockReturnValue({
               eq: vi.fn().mockReturnValue({
+                eq: vi.fn().mockReturnThis(),
                 select: vi.fn().mockResolvedValue({
                   data: [{ id: JOB_ID }],
                   error: null,
@@ -1642,42 +1650,11 @@ describe('Job Lifecycle - 7. Job started', () => {
           }),
         };
       }
-      if (table === 'contracts') {
-        return {
-          select: vi.fn().mockReturnValue({
-            eq: vi.fn().mockReturnValue({
-              eq: vi.fn().mockReturnValue({
-                limit: vi.fn().mockReturnValue({
-                  single: vi.fn().mockResolvedValue({
-                    data: {
-                      id: CONTRACT_ID,
-                      status: 'accepted',
-                      cancellation_deadline: '2020-01-01T00:00:00Z',
-                    },
-                    error: null,
-                  }),
-                }),
-              }),
-            }),
-          }),
-        };
-      }
-      if (table === 'escrow_transactions') {
-        return {
-          select: vi.fn().mockReturnValue({
-            eq: vi.fn().mockReturnValue({
-              eq: vi.fn().mockReturnValue({
-                limit: vi.fn().mockReturnValue({
-                  single: vi.fn().mockResolvedValue({
-                    data: { id: ESCROW_ID, status: 'held' },
-                    error: null,
-                  }),
-                }),
-              }),
-            }),
-          }),
-        };
-      }
+      if (table === 'contracts' || table === 'escrow_transactions')
+        return workClearanceQuery(table, {
+          contractData: { id: CONTRACT_ID },
+          escrowData: { id: ESCROW_ID },
+        });
       if (table === 'job_photos_metadata') {
         return {
           select: vi.fn().mockReturnValue({
@@ -1747,42 +1724,11 @@ describe('Job Lifecycle - 7. Job started', () => {
           }),
         };
       }
-      if (table === 'contracts') {
-        return {
-          select: vi.fn().mockReturnValue({
-            eq: vi.fn().mockReturnValue({
-              eq: vi.fn().mockReturnValue({
-                limit: vi.fn().mockReturnValue({
-                  single: vi.fn().mockResolvedValue({
-                    data: {
-                      id: CONTRACT_ID,
-                      status: 'accepted',
-                      cancellation_deadline: '2020-01-01T00:00:00Z',
-                    },
-                    error: null,
-                  }),
-                }),
-              }),
-            }),
-          }),
-        };
-      }
-      if (table === 'escrow_transactions') {
-        return {
-          select: vi.fn().mockReturnValue({
-            eq: vi.fn().mockReturnValue({
-              eq: vi.fn().mockReturnValue({
-                limit: vi.fn().mockReturnValue({
-                  single: vi.fn().mockResolvedValue({
-                    data: { id: ESCROW_ID, status: 'held' },
-                    error: null,
-                  }),
-                }),
-              }),
-            }),
-          }),
-        };
-      }
+      if (table === 'contracts' || table === 'escrow_transactions')
+        return workClearanceQuery(table, {
+          contractData: { id: CONTRACT_ID },
+          escrowData: { id: ESCROW_ID },
+        });
       if (table === 'job_photos_metadata') {
         // No before photos
         return {
@@ -1826,23 +1772,8 @@ describe('Job Lifecycle - 7. Job started', () => {
           }),
         };
       }
-      if (table === 'contracts') {
-        // No accepted contract
-        return {
-          select: vi.fn().mockReturnValue({
-            eq: vi.fn().mockReturnValue({
-              eq: vi.fn().mockReturnValue({
-                limit: vi.fn().mockReturnValue({
-                  single: vi.fn().mockResolvedValue({
-                    data: null,
-                    error: { code: 'PGRST116', message: 'no rows' },
-                  }),
-                }),
-              }),
-            }),
-          }),
-        };
-      }
+      if (table === 'contracts')
+        return workClearanceQuery(table, { contractData: null });
       return { select: vi.fn().mockReturnThis(), eq: vi.fn().mockReturnThis() };
     });
 

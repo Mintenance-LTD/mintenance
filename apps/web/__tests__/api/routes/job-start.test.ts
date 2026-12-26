@@ -12,6 +12,11 @@ vi.mock('@/lib/services/payment/EscrowFundingService', () => ({
  * success path.
  */
 import { NextRequest } from 'next/server';
+import { verifyEscrowFunding } from '@/lib/services/payment/EscrowFundingService';
+import {
+  workClearanceQuery,
+  type ClearanceOverrides,
+} from '../work-clearance-fixture';
 
 // ---------------------------------------------------------------------------
 // Hoisted mocks
@@ -218,11 +223,9 @@ function setupDefaultMocks() {
  * then updates jobs, and reads profiles for email.
  */
 function setupStartJobMocks(
-  overrides: {
+  overrides: ClearanceOverrides & {
     jobData?: unknown;
     jobError?: unknown;
-    contractData?: unknown;
-    escrowData?: unknown;
     photoCount?: number;
     updateError?: unknown;
     workWindowEnd?: string;
@@ -231,24 +234,6 @@ function setupStartJobMocks(
   const jobResult = {
     data: overrides.jobData ?? assignedJob,
     error: overrides.jobError ?? null,
-  };
-  const contractResult = {
-    data:
-      'contractData' in overrides
-        ? overrides.contractData
-        : {
-            id: 'contract-1',
-            status: 'accepted',
-            cancellation_deadline: '2020-01-01T00:00:00Z',
-          },
-    error: null,
-  };
-  const escrowResult = {
-    data:
-      'escrowData' in overrides
-        ? overrides.escrowData
-        : { id: 'escrow-1', status: 'held' },
-    error: null,
   };
   const photoCountResult = { count: overrides.photoCount ?? 2, error: null };
   const updateResult = { error: overrides.updateError ?? null };
@@ -264,6 +249,7 @@ function setupStartJobMocks(
         update: vi.fn().mockReturnValue({
           eq: vi.fn().mockReturnValue({
             eq: vi.fn().mockReturnValue({
+              eq: vi.fn().mockReturnThis(),
               select: vi.fn().mockResolvedValue({
                 data: updateResult.error
                   ? null
@@ -280,32 +266,8 @@ function setupStartJobMocks(
         }),
       };
     }
-    if (table === 'contracts') {
-      return {
-        select: vi.fn().mockReturnValue({
-          eq: vi.fn().mockReturnValue({
-            eq: vi.fn().mockReturnValue({
-              limit: vi.fn().mockReturnValue({
-                single: vi.fn().mockResolvedValue(contractResult),
-              }),
-            }),
-          }),
-        }),
-      };
-    }
-    if (table === 'escrow_transactions') {
-      return {
-        select: vi.fn().mockReturnValue({
-          eq: vi.fn().mockReturnValue({
-            eq: vi.fn().mockReturnValue({
-              limit: vi.fn().mockReturnValue({
-                single: vi.fn().mockResolvedValue(escrowResult),
-              }),
-            }),
-          }),
-        }),
-      };
-    }
+    if (table === 'contracts' || table === 'escrow_transactions')
+      return workClearanceQuery(table, overrides);
     if (table === 'job_photos_metadata') {
       return {
         select: vi.fn().mockReturnValue({
@@ -343,6 +305,7 @@ describe('POST /api/jobs/[id]/start', () => {
   let POST: typeof import('@/app/api/jobs/[id]/start/route').POST;
 
   beforeEach(async () => {
+    vi.clearAllMocks();
     setupDefaultMocks();
     const mod = await import('@/app/api/jobs/[id]/start/route');
     POST = mod.POST;
@@ -420,6 +383,53 @@ describe('POST /api/jobs/[id]/start', () => {
 
     const body = await res.json();
     expect(body.error.message).toContain('Contract must be signed');
+  });
+
+  it.each([
+    [
+      'missing homeowner signature',
+      { contractData: { homeowner_signed_at: null } },
+    ],
+    [
+      'missing contractor signature',
+      { contractData: { contractor_signed_at: null } },
+    ],
+    ['different signatory', { contractData: { contractor_id: 'other' } }],
+    ['different payee', { escrowData: { payee_id: 'other' } }],
+    ['ambiguous active payments', { escrowError: { code: 'PGRST116' } }],
+    ['admin hold', { escrowData: { admin_hold_status: 'admin_hold' } }],
+    ['legacy hold', { escrowData: { admin_hold_status: 'held' } }],
+    ['review hold', { escrowData: { admin_hold_status: 'pending_review' } }],
+    ['payment under review', { escrowData: { status: 'pending_review' } }],
+    ['dispute', { escrowData: { status: 'disputed' } }],
+  ] as const)(
+    'rejects %s before checking Stripe or notifying anyone',
+    async (_, overrides) => {
+      setupStartJobMocks(overrides);
+      const res = await POST(
+        createPostRequest('/api/jobs/job-1/start'),
+        segmentData('job-1')
+      );
+      expect(res.status).toBe(400);
+      expect(verifyEscrowFunding).not.toHaveBeenCalled();
+      expect(mocks.notifyJobStatusChange).not.toHaveBeenCalled();
+    }
+  );
+
+  it('rechecks the hold after provider verification', async () => {
+    const escrowData = { admin_hold_status: 'none' };
+    setupStartJobMocks({ escrowData });
+    vi.mocked(verifyEscrowFunding).mockImplementationOnce(async () => {
+      escrowData.admin_hold_status = 'admin_hold';
+      return 'ch_verified';
+    });
+    const res = await POST(
+      createPostRequest('/api/jobs/job-1/start'),
+      segmentData('job-1')
+    );
+    expect(res.status).toBe(400);
+    expect(verifyEscrowFunding).toHaveBeenCalledOnce();
+    expect(mocks.notifyJobStatusChange).not.toHaveBeenCalled();
   });
 
   // ---- No escrow ----

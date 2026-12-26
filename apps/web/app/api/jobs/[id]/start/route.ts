@@ -1,5 +1,4 @@
-import { hasEarlyStartRequest } from '@/lib/services/contracts/early-start';
-import { workStartRestriction } from '@/lib/services/contracts/work-start';
+import { requireWorkClearance } from '@/lib/services/contracts/require-work-clearance';
 import { verifyEscrowFunding } from '@/lib/services/payment/EscrowFundingService';
 /**
  * POST /api/jobs/:id/start
@@ -94,46 +93,9 @@ export const POST = withApiHandler(
         // 3. Validate state transition (assigned → in_progress)
         validateStatusTransition(job.status as JobStatus, 'in_progress');
 
-        // 4. Verify contract is signed by both parties (user-scoped read)
-        const { data: contract } = await userDb
-          .from('contracts')
-          .select(
-            'id, status, cancellation_deadline, cancellation_requested_at'
-          )
-          .eq('job_id', jobId)
-          .eq('status', 'accepted')
-          .limit(1)
-          .single();
-
-        if (!contract) {
-          throw new BadRequestError(
-            'Contract must be signed by both parties before starting the job'
-          );
-        }
-
-        let earlyStartRequested = false;
-        if (Date.now() < Date.parse(contract.cancellation_deadline ?? '')) {
-          earlyStartRequested = await hasEarlyStartRequest(contract.id);
-        }
-        const restriction = workStartRestriction(contract, earlyStartRequested);
-        if (restriction) throw new BadRequestError(restriction);
-
-        // 5. Verify escrow payment is funded (user-scoped read)
-        const { data: escrow } = await userDb
-          .from('escrow_transactions')
-          .select('id, status')
-          .eq('job_id', jobId)
-          .eq('status', 'held')
-          .limit(1)
-          .single();
-
-        if (!escrow) {
-          throw new BadRequestError(
-            'Payment must be secured in escrow before starting the job'
-          );
-        }
-
-        await verifyEscrowFunding(escrow.id);
+        // 4–5. Check signed terms and holds before contacting the provider.
+        const clearance = await requireWorkClearance(job);
+        await verifyEscrowFunding(clearance.escrowId);
 
         // 6. Check at least 1 before photo exists (user-scoped read)
         const { count } = await userDb
@@ -146,6 +108,15 @@ export const POST = withApiHandler(
           throw new BadRequestError(
             'At least one before photo must be uploaded before starting the job'
           );
+        }
+
+        // A hold or replacement payment can arrive during the provider call.
+        const current = await requireWorkClearance(job);
+        if (
+          current.escrowId !== clearance.escrowId ||
+          current.contractId !== clearance.contractId
+        ) {
+          throw new ConflictError('Job funding changed. Refresh and try again.');
         }
 
         // 7. Update job status. 2026-05-27 audit-P1-6: also stamp
@@ -165,6 +136,7 @@ export const POST = withApiHandler(
           })
           .eq('id', jobId)
           .eq('status', job.status)
+          .eq('contractor_id', user.id)
           .select('id, scheduled_start_date, scheduled_end_date');
 
         if (updateError) {

@@ -97,9 +97,16 @@ export async function handlePatch(
     const trimmed = payload.description.trim();
     updatePayload.description = trimmed.length > 0 ? trimmed : null;
   }
-  if (payload.status) {
+  // A general edit cannot substitute for the contractor's checked start
+  // or a support decision on a disputed job. Ignore echoed status values.
+  if (payload.status && payload.status !== existing.status) {
     const newStatus = payload.status.trim() as JobStatus;
     const currentStatus = existing.status as JobStatus;
+    if (newStatus === 'in_progress') {
+      throw new BadRequestError(
+        'Use the job start or dispute resolution process to begin work'
+      );
+    }
 
     try {
       validateStatusTransition(currentStatus, newStatus);
