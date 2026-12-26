@@ -9,13 +9,14 @@ import {
   Users,
   CheckCircle2,
 } from 'lucide-react';
+import { getContractorPlans } from '../pricing/components/pricing-plans';
 
 export const features = [
   {
     icon: Sparkles,
-    title: 'Smart Matching',
+    title: 'Optional photo guidance',
     description:
-      'AI matches you with the right contractor based on job type, location, and reviews.',
+      'Mint AI can help you describe a repair from photos. You choose who to hire.',
   },
   {
     icon: ShieldCheck,
@@ -25,21 +26,21 @@ export const features = [
   },
   {
     icon: Camera,
-    title: 'Photo Verification',
+    title: 'Work photos',
     description:
-      'Before and after photo proof of work so you can see exactly what was done.',
+      'Compare before and after photos when reviewing the completed work.',
   },
   {
     icon: MessageCircle,
-    title: 'Real-Time Chat',
+    title: 'Job messages',
     description:
       'Direct messaging with your contractor to discuss details and stay updated.',
   },
   {
     icon: BarChart3,
-    title: 'Transparent Pricing',
+    title: 'Compare quotes',
     description:
-      'Compare quotes side by side with no hidden fees or surprise charges.',
+      'Review what each quote includes and agree on the price before work begins.',
   },
   {
     icon: LayoutDashboard,
@@ -55,68 +56,30 @@ export const steps = [
     icon: ClipboardList,
     title: 'Post Your Job',
     description:
-      'Describe what needs fixing, upload photos, and set your budget. It takes under two minutes.',
+      'Describe what needs fixing, upload photos and set your budget.',
   },
   {
     number: '2',
     icon: Users,
-    title: 'Get Matched',
+    title: 'Choose a contractor',
     description:
-      'Receive competitive quotes from vetted, local contractors ready to help.',
+      'Compare proposals and check credentials. Both sides sign the agreement before the customer funds the job.',
   },
   {
     number: '3',
     icon: CheckCircle2,
-    title: 'Job Done',
+    title: 'Review the work',
     description:
-      'Approve the completed work with photo evidence and release payment securely.',
+      'Check the work and photos before approving completion. Raise any concerns before you approve.',
   },
 ];
 
-export const pricingPlans = [
-  {
-    name: 'Homeowners',
-    price: 'FREE',
-    period: '',
-    description: 'Everything you need to get your property maintained.',
-    features: [
-      'Post unlimited jobs',
-      'Receive contractor quotes',
-      'Escrow payment protection',
-      'Before/after photo verification',
-      'Real-time messaging',
-    ],
-    cta: 'Get Started Free',
-    highlighted: false,
-  },
-  {
-    name: 'Contractors Professional',
-    price: '\u00A329',
-    period: '/month',
-    description: 'Start winning jobs and growing your business.',
-    features: [
-      'Unlimited job bids',
-      'Featured in search results',
-      'Advanced analytics dashboard',
-      'Priority support',
-      'Lead recommendations',
-    ],
-    cta: 'Go Professional',
-    highlighted: true,
-  },
-  {
-    name: 'Contractors Business',
-    price: '\u00A399',
-    period: '/month',
-    description: 'For established businesses and teams.',
-    features: [
-      'Everything in Professional',
-      'Dedicated account manager',
-      'Team member accounts',
-      'API access & custom branding',
-      'White-label invoicing',
-    ],
-    cta: 'Contact Sales',
-    highlighted: false,
-  },
-];
+export const pricingPlans = getContractorPlans(false).map((plan) => ({
+  name: plan.name,
+  price: `£${plan.price}`,
+  period: '/month',
+  description: plan.description,
+  features: plan.features,
+  cta: 'Join the waitlist',
+  highlighted: plan.id === 'basic',
+}));

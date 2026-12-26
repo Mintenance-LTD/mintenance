@@ -1,23 +1,24 @@
 import type { Metadata } from 'next';
 
+const title = 'Beta waitlist | Mintenance';
+const description =
+  'Join the waitlist for the Mintenance invitation-only beta. Report property repairs, compare contractor quotes and track work through to payment.';
+
 export const metadata: Metadata = {
-  title: 'Coming Soon | Mintenance',
-  description:
-    'Mintenance is launching soon: join the waitlist for a modern UK home maintenance platform with AI-assisted damage assessment, payments processed by Stripe, and a curated tradesperson network.',
+  title,
+  description,
   openGraph: {
     type: 'website',
     locale: 'en_GB',
     siteName: 'Mintenance',
-    title: 'Mintenance: Coming Soon',
-    description:
-      'Join the waitlist for a modern UK home maintenance platform. AI-assisted assessment, escrow payments, curated tradespeople.',
+    title,
+    description,
   },
   twitter: {
     card: 'summary_large_image',
     site: '@mintenance',
-    title: 'Mintenance: Coming Soon',
-    description:
-      "Join the waitlist for the UK's smartest home maintenance platform.",
+    title,
+    description,
   },
 };
 

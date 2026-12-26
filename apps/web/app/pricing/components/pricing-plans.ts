@@ -32,7 +32,7 @@ export function getHomeownerPlans(isAnnual: boolean): PricingPlan[] {
       features: [
         'Post unlimited jobs',
         'Manage 1 property',
-        'AI-powered pro matching',
+        'Compare contractor bids',
         'View contractor profiles',
         'Standard messaging',
         'Payment protection',
@@ -132,7 +132,7 @@ export function getContractorPlans(isAnnual: boolean): PricingPlan[] {
       ],
       notIncluded: [
         'Unlimited bids & active jobs',
-        'Featured in search results',
+        'Matching score boost',
         'Advanced analytics',
       ],
       cta: 'Start Free',
@@ -150,9 +150,9 @@ export function getContractorPlans(isAnnual: boolean): PricingPlan[] {
         'Unlimited job bids',
         'Unlimited active jobs',
         `${CONTRACTOR_FEE_LABELS.professional} platform fee`,
-        'Featured in search results',
+        'Matching score boost',
         'Advanced analytics dashboard',
-        'Priority support (24h response)',
+        'Priority support',
         'Lead recommendations (daily digest)',
       ],
       popular: true,
@@ -169,7 +169,7 @@ export function getContractorPlans(isAnnual: boolean): PricingPlan[] {
       features: [
         'Everything in Professional',
         `${CONTRACTOR_FEE_LABELS.business} platform fee`,
-        'Top placement in search',
+        'Higher matching score boost',
         'Team member accounts (up to 10)',
         'API access',
         'Phone support',

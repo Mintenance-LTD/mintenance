@@ -41,7 +41,7 @@ const CONTRACTOR_SCREENS: AppScreen[] = [
     mobile: '/screenshots/mobile/contractor-marketplace.png',
     desktop: '/screenshots/contractor/discover-jobs.png',
     title: 'Find Work That Pays',
-    description: 'A curated feed of local jobs matched to your trade. Filter by distance, budget, and category. Bid on what suits you.',
+    description: 'Browse local jobs by distance, budget and category. Choose which jobs to bid on.',
     bullets: [
       'Browse jobs on a map or card view',
       'See budgets, categories, and distances upfront',
@@ -52,7 +52,7 @@ const CONTRACTOR_SCREENS: AppScreen[] = [
     mobile: '/screenshots/mobile/contractor-find-jobs.png',
     desktop: '/screenshots/contractor/discover-jobs.png',
     title: 'Jobs on the Map',
-    description: 'See exactly where work is. Filter by plumbing, electrical, roofing, and other trades. Plan efficient routes between jobs.',
+    description: 'Browse nearby jobs on the map and filter by trade to narrow your search.',
     bullets: [
       'Map view with job pins and your location',
       'Filter by trade, distance, and budget',
@@ -73,8 +73,8 @@ const CONTRACTOR_SCREENS: AppScreen[] = [
   {
     mobile: '/screenshots/mobile/contractor-business-hub.png',
     desktop: '/screenshots/contractor/marketing.png',
-    title: 'Run Your Entire Business',
-    description: 'Finance, invoices, quotes, CRM, expenses, payouts, calendar, and time tracking in one app. Replace five tools with one.',
+    title: 'Business tools',
+    description: 'Manage quotes, invoices, expenses and client records in one place.',
     bullets: [
       'Create and send professional invoices',
       'Track expenses and manage client relationships',
@@ -214,13 +214,13 @@ export function AppScreenshotCarousel() {
       <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
         <div className="text-center mb-12">
           <p className="text-sm font-semibold text-teal-600 uppercase tracking-wider mb-2">
-            Coming to iOS &amp; Android
+            iOS and Android preview
           </p>
           <h2 className="text-3xl font-bold tracking-tight text-gray-900 sm:text-4xl">
             A Sneak Peek at the App
           </h2>
           <p className="text-gray-500 mt-3 max-w-lg mx-auto">
-            Real screens from the Mintenance app. What you see is what you get.
+            These example screens show how the app works. Features vary by plan and device.
           </p>
 
           {/* Role tabs */}

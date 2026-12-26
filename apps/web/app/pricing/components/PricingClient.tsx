@@ -313,7 +313,7 @@ export function PricingClient({
                         boxShadow: 'var(--me-shadow-pop)',
                       }}
                     >
-                      MOST POPULAR
+                      FEATURED PLAN
                     </span>
                   </div>
                 )}
@@ -483,7 +483,7 @@ export function PricingClient({
                   {formatPlatformFeePercent(PLATFORM_FEE_RATE_BY_TIER.basic)}
                 </p>
                 <p className='text-sm' style={{ color: 'var(--me-ink-2)' }}>
-                  platform fee per job
+                  standard Basic rate
                 </p>
               </div>
               <div
@@ -513,14 +513,13 @@ export function PricingClient({
                   )}
                 </p>
                 <p className='text-sm' style={{ color: 'var(--me-brand-2)' }}>
-                  Save{' '}
                   {Math.round(
                     (1 -
                       PLATFORM_FEE_RATE_BY_TIER.professional /
                         PLATFORM_FEE_RATE_BY_TIER.basic) *
                       100
                   )}
-                  % on fees
+                  % lower rate than Basic
                 </p>
               </div>
               <div
@@ -549,14 +548,13 @@ export function PricingClient({
                   )}
                 </p>
                 <p className='text-sm' style={{ color: 'var(--me-brand-2)' }}>
-                  Save{' '}
                   {Math.round(
                     (1 -
                       PLATFORM_FEE_RATE_BY_TIER.enterprise /
                         PLATFORM_FEE_RATE_BY_TIER.basic) *
                       100
                   )}
-                  % on fees
+                  % lower rate than Basic
                 </p>
               </div>
             </div>

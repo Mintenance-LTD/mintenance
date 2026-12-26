@@ -116,8 +116,7 @@ export const POST = withApiHandler(
     }
 
     // Send confirmation email (non-blocking)
-    const displayName = name?.trim() || 'there';
-    const referralLink = `${process.env.NEXT_PUBLIC_APP_URL || 'https://mintenance.com'}/coming-soon?ref=${signup?.referral_code || newReferralCode}`;
+    const referralLink = `${process.env.NEXT_PUBLIC_APP_URL || 'https://www.mintenance.co.uk'}/coming-soon?ref=${signup?.referral_code || newReferralCode}`;
 
     EmailService.sendEmail({
       to: normalizedEmail,
@@ -131,25 +130,24 @@ export const POST = withApiHandler(
             Welcome to Mintenance
           </h1>
           <p style="font-size: 16px; color: #374151; line-height: 1.6; margin-bottom: 12px;">
-            Hi ${displayName},
+            Thank you for joining the Mintenance beta waitlist.
           </p>
           <p style="font-size: 16px; color: #374151; line-height: 1.6; margin-bottom: 12px;">
-            You're <strong>#${signup?.position || nextPosition}</strong> on our early access waitlist!
-            We're building a better way to connect homeowners with trusted local contractors.
+            Your waitlist number is <strong>#${signup?.position || nextPosition}</strong>.
           </p>
           <div style="background: #f0fdfa; border: 1px solid #99f6e4; border-radius: 12px; padding: 20px; margin: 24px 0; text-align: center;">
             <p style="font-size: 14px; color: #0d9488; font-weight: 600; margin: 0 0 8px 0;">
-              Move up the list! Share your referral link:
+              Share the waitlist with friends
             </p>
             <a href="${referralLink}" style="font-size: 14px; color: #0d9488; word-break: break-all;">
               ${referralLink}
             </a>
             <p style="font-size: 13px; color: #6b7280; margin: 8px 0 0 0;">
-              Each friend who signs up moves you closer to the front.
+              Friends can use this link to join the waitlist.
             </p>
           </div>
           <p style="font-size: 16px; color: #374151; line-height: 1.6; margin-bottom: 24px;">
-            We'll notify you as soon as the platform is ready. Stay tuned!
+            Beta access requires a separate invitation.
           </p>
           <p style="font-size: 14px; color: #6b7280; line-height: 1.5;">
             Best regards,<br/>The Mintenance Team
@@ -157,7 +155,7 @@ export const POST = withApiHandler(
           ${EmailService.getUnsubscribeFooter()}
         </div>
       `,
-      text: `Hi ${displayName},\n\nYou're #${signup?.position || nextPosition} on our early access waitlist!\n\nShare your referral link to move up: ${referralLink}\n\nEach friend who signs up moves you closer to the front.\n\nWe'll notify you as soon as the platform is ready.\n\nBest regards,\nThe Mintenance Team`,
+      text: `Thank you for joining the Mintenance beta waitlist. Your waitlist number is #${signup?.position || nextPosition}.\n\nFriends can use this link to join the waitlist.\n${referralLink}\n\nBeta access requires a separate invitation.\n\nBest regards,\nThe Mintenance Team`,
     }).catch((emailError) => {
       logger.warn('Failed to send early access confirmation email', {
         service: 'coming-soon',

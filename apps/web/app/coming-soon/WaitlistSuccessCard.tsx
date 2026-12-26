@@ -31,8 +31,8 @@ export function WaitlistSuccessCard({
     if (navigator.share) {
       try {
         await navigator.share({
-          title: 'Join Mintenance Early Access',
-          text: "I'm on the Mintenance waitlist! Join me and get early access to a better way to find trusted contractors.",
+          title: 'Mintenance beta waitlist',
+          text: 'Join the waitlist for the Mintenance invitation-only beta.',
           url: referralLink,
         });
       } catch {
@@ -72,10 +72,10 @@ export function WaitlistSuccessCard({
           </div>
           <div>
             <h3 className='text-base font-semibold text-navy-900'>
-              Move up the waitlist
+              Share the waitlist
             </h3>
             <p className='text-sm text-navy-500'>
-              Each friend who signs up moves you closer to the front
+              Friends can use this link to join the waitlist.
             </p>
           </div>
         </div>
@@ -109,8 +109,7 @@ export function WaitlistSuccessCard({
       </div>
 
       <p className='mt-6 text-center text-sm text-navy-400'>
-        We&apos;ll email you when Mintenance launches. Keep an eye on your
-        inbox!
+        Beta access requires a separate invitation.
       </p>
     </motion.div>
   );

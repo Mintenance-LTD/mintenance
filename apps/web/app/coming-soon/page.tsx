@@ -6,6 +6,7 @@ import { motion, useInView } from 'framer-motion';
 import toast from 'react-hot-toast';
 import { ArrowRight, Check, Loader2, Sparkles } from 'lucide-react';
 import { features, steps, pricingPlans } from './data';
+import { CONTRACTOR_PLAN_FEES } from '@/lib/marketing/public-journey';
 import { WaitlistSuccessCard } from './WaitlistSuccessCard';
 import { AppScreenshotCarousel } from './AppScreenshotCarousel';
 
@@ -170,7 +171,7 @@ function ComingSoonContent() {
             onClick={scrollToSignup}
             className='rounded-lg bg-teal-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-teal-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 focus-visible:ring-offset-2'
           >
-            Get Early Access
+            Join the waitlist
           </button>
         </div>
       </nav>
@@ -192,7 +193,7 @@ function ComingSoonContent() {
                   <span className='absolute inline-flex h-full w-full animate-ping rounded-full bg-teal-400 opacity-75' />
                   <span className='relative inline-flex h-2 w-2 rounded-full bg-teal-500' />
                 </span>
-                Launching Q2 2026
+                Invitation-only beta
               </div>
 
               <h1 className='text-4xl font-bold tracking-tight text-navy-900 sm:text-5xl lg:text-6xl'>
@@ -203,9 +204,8 @@ function ComingSoonContent() {
               </h1>
 
               <p className='mx-auto mt-6 max-w-2xl text-lg leading-relaxed text-navy-500 sm:text-xl'>
-                Mintenance connects homeowners with vetted local contractors.
-                Post a job, compare quotes, and pay securely, all in one
-                platform.
+                Homeowners, letting agents and contractors can keep repair
+                reports, quotes, visits and payments together in Mintenance.
               </p>
 
               <div className='mt-10 flex flex-col items-center justify-center gap-4 sm:flex-row'>
@@ -214,11 +214,11 @@ function ComingSoonContent() {
                   onClick={scrollToSignup}
                   className='group inline-flex items-center gap-2 rounded-xl bg-teal-600 px-6 py-3.5 text-base font-semibold text-white shadow-lg shadow-teal-600/20 transition-all hover:bg-teal-700 hover:shadow-xl hover:shadow-teal-600/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 focus-visible:ring-offset-2'
                 >
-                  Get Early Access
+                  Join the waitlist
                   <ArrowRight className='h-4 w-4 transition-transform group-hover:translate-x-0.5' />
                 </button>
                 <span className='text-sm text-navy-400'>
-                  Free for homeowners. No credit card required.
+                  Joining the waitlist is free.
                 </span>
               </div>
             </motion.div>
@@ -233,7 +233,7 @@ function ComingSoonContent() {
           <div className='mx-auto max-w-7xl px-4 sm:px-6 lg:px-8'>
             <AnimatedSection className='mx-auto max-w-2xl text-center'>
               <h2 className='text-3xl font-bold tracking-tight text-navy-900 sm:text-4xl'>
-                Everything you need, nothing you don&apos;t
+                Manage a repair from start to finish
               </h2>
               <p className='mt-4 text-lg text-navy-500'>
                 A smarter way to manage property maintenance, from first quote
@@ -327,10 +327,11 @@ function ComingSoonContent() {
           <div className='mx-auto max-w-7xl px-4 sm:px-6 lg:px-8'>
             <AnimatedSection className='mx-auto max-w-2xl text-center'>
               <h2 className='text-3xl font-bold tracking-tight text-navy-900 sm:text-4xl'>
-                Simple, transparent pricing
+                Monthly contractor plans
               </h2>
               <p className='mt-4 text-lg text-navy-500'>
-                No hidden fees. Cancel anytime.
+                Homeowners can post jobs for free. Contractors can start on
+                Basic without a subscription charge. {CONTRACTOR_PLAN_FEES}
               </p>
             </AnimatedSection>
 
@@ -353,7 +354,7 @@ function ComingSoonContent() {
                 >
                   {plan.highlighted && (
                     <div className='absolute -top-3.5 left-1/2 -translate-x-1/2 rounded-full bg-teal-600 px-4 py-1 text-xs font-semibold text-white'>
-                      Most Popular
+                      Free plan
                     </div>
                   )}
 
@@ -421,15 +422,15 @@ function ComingSoonContent() {
                       <Sparkles className='h-6 w-6' />
                     </div>
                     <h2 className='text-2xl font-bold tracking-tight text-navy-900 sm:text-3xl'>
-                      Be the First to Know
+                      Join the beta waitlist
                     </h2>
                     <p className='mt-3 text-base text-navy-500'>
-                      Sign up for early access and be notified as soon as we
-                      launch. No spam, ever.
+                      Leave your email to hear about beta access. You will need
+                      an invitation before you can register.
                     </p>
                     {referralCodeFromUrl && (
                       <p className='mt-2 text-sm font-medium text-teal-600'>
-                        You were invited by a friend! Sign up to join them.
+                        A friend shared the waitlist with you.
                       </p>
                     )}
                   </div>
@@ -480,7 +481,7 @@ function ComingSoonContent() {
                         </>
                       ) : (
                         <>
-                          Get Early Access
+                          Join the waitlist
                           <ArrowRight className='h-4 w-4' />
                         </>
                       )}

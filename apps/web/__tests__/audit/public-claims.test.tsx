@@ -6,13 +6,23 @@ import {
 } from '@/app/contractors/components/ContractorBrowseSections';
 import FAQPageClient from '@/app/faq/components/FAQPageClient';
 import PressPage, { metadata } from '@/app/press/page';
-import { PRICING_FAQS } from '@/app/pricing/components/pricing-plans';
+import {
+  getContractorPlans,
+  getHomeownerPlans,
+  PRICING_FAQS,
+} from '@/app/pricing/components/pricing-plans';
+import ComingSoonPage from '@/app/coming-soon/page';
+import { WaitlistSuccessCard } from '@/app/coming-soon/WaitlistSuccessCard';
+import { metadata as waitlistMetadata } from '@/app/coming-soon/layout';
 import {
   CONTRACTOR_PLAN_FEES,
   PAYMENT_METHODS,
 } from '@/lib/marketing/public-journey';
 
 vi.mock('next/image', () => ({ default: () => null }));
+vi.mock('next/navigation', () => ({
+  useSearchParams: () => new URLSearchParams(),
+}));
 vi.mock('@/app/components/landing/LandingNavigation', () => ({
   LandingNavigation: () => null,
 }));
@@ -21,6 +31,42 @@ vi.mock('@/app/components/landing/Footer2025', () => ({
 }));
 
 describe('public product claims', () => {
+  it('shows the beta waitlist and the same fees as the public contractor plans', () => {
+    const { container } = render(<ComingSoonPage />);
+    expect(waitlistMetadata.description).toMatch(/invitation-only beta/i);
+    expect(waitlistMetadata.openGraph?.description).toBe(
+      waitlistMetadata.description
+    );
+    expect(waitlistMetadata.twitter?.description).toBe(
+      waitlistMetadata.description
+    );
+    expect(container).toHaveTextContent(/invitation-only beta/i);
+    expect(container).toHaveTextContent(CONTRACTOR_PLAN_FEES);
+    for (const plan of getContractorPlans(false)) {
+      expect(
+        screen.getByRole('heading', { name: plan.name })
+      ).toBeInTheDocument();
+      expect(screen.getByText(`£${plan.price}`)).toBeInTheDocument();
+    }
+    expect(container).not.toHaveTextContent(
+      /launching Q|escrow|AI matches|most popular|white-label|dedicated account manager/i
+    );
+    const features = [...getContractorPlans(false), ...getHomeownerPlans(false)]
+      .flatMap((plan) => plan.features)
+      .join(' ');
+    expect(features).not.toMatch(
+      /AI-powered pro matching|top placement|24h response/i
+    );
+  });
+
+  it('keeps referrals distinct from invitations and queue priority', () => {
+    const { container } = render(
+      <WaitlistSuccessCard position={6} referralCode='example' />
+    );
+    expect(container).toHaveTextContent(/requires a separate invitation/i);
+    expect(container).not.toHaveTextContent(/move up|closer to the front/i);
+  });
+
   it('describes the beta and optional photo guidance without announcing a launch', () => {
     const { container } = render(<PressPage />);
     expect(metadata.description).toMatch(/invitation-only beta/i);
