@@ -6,6 +6,7 @@ import { PageHead } from '@/components/marketing/Sections';
 import Link from 'next/link';
 import {
   CONTRACTOR_PLAN_FEES,
+  PAYMENT_METHODS,
   PAYMENT_RELEASE_TIMING,
 } from '@/lib/marketing/public-journey';
 import {
@@ -102,7 +103,7 @@ export default function FAQPageClient({
       id: '1',
       question: 'How do I create an account?',
       answer:
-        'Select “Get started” and choose “Hire trades” or “Work on jobs”. Enter your details and verify your email address. Contractors also provide business details, qualifications and insurance information for review.',
+        'Beta access is by invitation. Select “Get started” and choose “Hire trades” or “Work on jobs”. Register with the email address on your invitation and verify it. Contractors also provide business details, qualifications and insurance information for review.',
       category: 'getting-started',
     },
     {
@@ -130,8 +131,7 @@ export default function FAQPageClient({
     {
       id: '5',
       question: 'What payment methods do you accept?',
-      answer:
-        'We accept all major credit and debit cards (Visa, Mastercard, American Express), bank transfers, and digital wallets like Apple Pay and Google Pay. All transactions are processed securely through our encrypted payment system.',
+      answer: PAYMENT_METHODS,
       category: 'payments',
     },
     {
@@ -150,7 +150,7 @@ export default function FAQPageClient({
       id: '8',
       question: "Can I get a refund if I'm not satisfied?",
       answer:
-        "Yes, your satisfaction is important. If work doesn't meet agreed standards, you can request a refund through our dispute resolution process. We review the case, examine evidence from both parties, and make a fair decision. Protected Payment means your money stays held until the outcome is settled.",
+        'If the work does not match the agreement, raise a dispute before approving completion. Include the agreement, photos and messages. Support can explain the current payment status and review your refund request with both parties.',
       category: 'payments',
     },
 
@@ -178,9 +178,9 @@ export default function FAQPageClient({
     },
     {
       id: '12',
-      question: 'How does the matching algorithm work?',
+      question: 'How do I choose a contractor?',
       answer:
-        'Our AI analyses your job requirements (type, budget, location, urgency) and matches them with contractors who have: relevant expertise, high ratings, availability, geographic proximity, and appropriate certifications. This ensures you get quality bids from suitable professionals.',
+        'Compare proposals, profiles and reviews. Check the qualifications and insurance your job requires, then agree the scope, price and dates with your chosen contractor. Mint AI can help you describe the repair from photos. You decide who to hire.',
       category: 'jobs',
     },
     {
@@ -196,7 +196,7 @@ export default function FAQPageClient({
       id: '14',
       question: 'How are contractors checked before they can bid?',
       answer:
-        'Contractors share their credentials (e.g. Gas Safe, NICEIC), insurance details, and business info during onboarding. Our admin team reviews each submission manually before a contractor can bid: automated lookups against the official registers and a background-check provider are on our roadmap, not live today. Past job history, ratings, and dispute records are visible on every contractor profile so you can judge fit for yourself.',
+        'Our team manually reviews the business details, credentials and insurance information contractors submit before they can bid. Ask for up-to-date proof of insurance and check any registrations required for your job with the relevant trade body.',
       category: 'safety',
     },
     {
@@ -210,7 +210,7 @@ export default function FAQPageClient({
       id: '16',
       question: "What if a contractor doesn't show up?",
       answer:
-        'This is rare, but if it happens, contact us immediately. We can review the situation with both parties and explain the available next steps. Check the current payment status and contact support to discuss cancellation or a refund.',
+        'Keep any messages about the visit and check the current payment status. Contact support to discuss rescheduling, cancellation or a refund.',
       category: 'safety',
     },
     {
@@ -226,21 +226,21 @@ export default function FAQPageClient({
       id: '18',
       question: 'How can I contact customer support?',
       answer:
-        'You can reach us via: live chat (bottom right corner of website), email at support@mintenance.co.uk, the contact form, or through the Help Centre. Send your enquiry through the contact page.',
+        'Use the contact form or email support@mintenance.co.uk. If your question is about a job, include its reference and a short description of the issue.',
       category: 'support',
     },
     {
       id: '19',
       question: 'What if I have a dispute with a contractor/homeowner?',
       answer:
-        'We offer free dispute resolution services. Contact our support team, provide details and evidence (photos, messages, contracts), and our mediation team will review the case and help reach a fair resolution, usually within 5-7 business days.',
+        'Raise a dispute on the job as soon as possible. Include photos, messages and the signed agreement so support can review what happened. Review times depend on the evidence needed from both parties.',
       category: 'support',
     },
     {
       id: '20',
       question: 'Can I change my account type from homeowner to contractor?',
       answer:
-        "Yes! Go to Account Settings > Change Account Type. You'll need to provide contractor-specific information (certifications, insurance, etc.) and go through our verification process. You can also have both account types if needed.",
+        'Contact support to discuss your account type before registering again. To bid on jobs as a contractor you will need to provide business details, credentials and insurance information for review.',
       category: 'support',
     },
   ];

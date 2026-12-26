@@ -53,7 +53,7 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
         : '';
     const raw =
       (typeof c.bio === 'string' && c.bio.trim()) ||
-      `View ${name}'s verified profile, reviews and completed work on Mintenance.${ratingSuffix}`;
+      `View ${name}'s contractor profile on Mintenance.${ratingSuffix}`;
     const description = raw.length > 160 ? `${raw.slice(0, 157)}…` : raw;
 
     const url = `${getAppUrl()}/contractors/${id}`;

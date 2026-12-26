@@ -7,7 +7,8 @@ import { ErrorBoundary } from '@/components/ErrorBoundary';
 
 export const metadata: Metadata = {
   title: 'Press | Mintenance',
-  description: 'Press resources and media kit for Mintenance.',
+  description:
+    'Learn about the Mintenance invitation-only beta, request a media kit or contact the team for an interview.',
 };
 
 export default function PressPage() {
@@ -21,7 +22,7 @@ export default function PressPage() {
           className='min-h-screen bg-[#f3f7f4]'
         >
           <PageHead
-            title='Mintenance in the news.'
+            title='About Mintenance.'
             eyebrow='Press and media'
             description='Find company information and contacts for media enquiries.'
             photo='street'
@@ -46,7 +47,7 @@ export default function PressPage() {
 
               <div className='bg-white rounded-3xl border border-[#d8e2da] shadow-sm p-6 sm:p-8'>
                 <h2 className='text-2xl font-semibold text-gray-900 mb-4'>
-                  Press Inquiries
+                  Press enquiries
                 </h2>
                 <p className='text-gray-600 mb-6'>
                   Have a question or want to schedule an interview? Get in touch
@@ -63,29 +64,25 @@ export default function PressPage() {
 
             <div className='bg-white rounded-3xl border border-[#d8e2da] shadow-sm p-6 sm:p-8'>
               <h2 className='text-2xl font-semibold text-gray-900 mb-6'>
-                Recent News
+                What Mintenance does
               </h2>
-              <div className='space-y-6'>
-                <div className='border-b border-gray-200 pb-6'>
-                  <h3 className='text-xl font-semibold text-gray-900 mb-2'>
-                    Mintenance Launches AI-Powered Job Matching
-                  </h3>
-                  <p className='text-gray-600 mb-2'>2025</p>
-                  <p className='text-gray-600'>
-                    Mintenance introduces advanced AI technology to match
-                    homeowners with the perfect contractors for their projects.
-                  </p>
-                </div>
-                <div className='border-b border-gray-200 pb-6'>
-                  <h3 className='text-xl font-semibold text-gray-900 mb-2'>
-                    Platform Launch
-                  </h3>
-                  <p className='text-gray-600 mb-2'>2025</p>
-                  <p className='text-gray-600'>
-                    Mintenance officially launches, connecting homeowners with
-                    local contractors across the UK.
-                  </p>
-                </div>
+              <div className='space-y-4 text-gray-600'>
+                <p>
+                  Mintenance is in an invitation-only beta. Homeowners, letting
+                  agents and contractors can use the platform to report repairs,
+                  compare quotes and track work through to completion.
+                </p>
+                <p>
+                  Mint AI can help people describe an issue from photos. This
+                  step is optional. Customers choose their contractor and agree
+                  the scope and price directly with them.
+                </p>
+                <Link
+                  className='inline-block font-semibold text-[#2f6f5f] underline'
+                  href='/how-it-works'
+                >
+                  See how a repair works
+                </Link>
               </div>
             </div>
           </div>

@@ -21,6 +21,9 @@ export function publicShareCard(
 export const PAYMENT_RELEASE_TIMING =
   'Approval usually starts a 48-hour hold. Release also depends on the job’s evidence, dispute and risk checks. Transfer to the contractor’s Stripe balance and arrival in their bank account are separate steps.';
 
+export const PAYMENT_METHODS =
+  'Stripe processes payments. Choose from the payment methods shown at checkout for your device and transaction.';
+
 export const CONTRACTOR_FEE_LABELS = {
   basic: formatPlatformFeePercent(PLATFORM_FEE_RATE_BY_TIER.basic),
   professional: formatPlatformFeePercent(

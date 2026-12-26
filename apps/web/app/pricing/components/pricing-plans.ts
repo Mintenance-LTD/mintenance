@@ -1,6 +1,10 @@
 import { Star, Building2, Users, Zap, Crown } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
-import { CONTRACTOR_FEE_LABELS, CONTRACTOR_PLAN_FEES } from '@/lib/marketing/public-journey';
+import {
+  CONTRACTOR_FEE_LABELS,
+  CONTRACTOR_PLAN_FEES,
+  PAYMENT_METHODS,
+} from '@/lib/marketing/public-journey';
 
 export interface PricingPlan {
   id: string;
@@ -190,8 +194,7 @@ export const PRICING_FAQS = [
   },
   {
     question: 'What payment methods do you accept?',
-    answer:
-      'We accept all major credit cards, debit cards, and bank transfers. Payments are processed securely through Stripe.',
+    answer: PAYMENT_METHODS,
   },
   {
     question: 'Are there any hidden fees?',

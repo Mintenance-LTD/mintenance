@@ -39,33 +39,33 @@ export function TrustSection() {
   const trustFeatures = [
     {
       icon: Shield,
-      title: 'Background Checks',
+      title: 'Profile review',
       description:
-        'Every contractor undergoes thorough background verification before joining our platform.',
+        'Our team reviews the business details and credentials contractors submit before they can bid.',
       color: 'text-[#2f6f5f]',
       bgColor: 'bg-teal-50',
     },
     {
       icon: BadgeCheck,
-      title: 'Insurance Verified',
+      title: 'Insurance and qualifications',
       description:
-        'All professionals carry valid insurance and licensing for your peace of mind.',
+        'Ask for current proof of insurance and check the qualifications needed for your job.',
       color: 'text-blue-600',
       bgColor: 'bg-blue-50',
     },
     {
       icon: Users,
-      title: 'Review System',
+      title: 'Customer reviews',
       description:
-        'Read authentic reviews from real homeowners to make informed decisions.',
+        'Where reviews are available, read what customers say about similar work.',
       color: 'text-purple-600',
       bgColor: 'bg-purple-50',
     },
     {
       icon: FileCheck,
-      title: 'Payment Protection',
+      title: 'Payment review',
       description:
-        'Secure escrow system ensures your payment is protected until work is complete.',
+        'Stripe processes payments. Check the work and raise any concerns before you approve completion.',
       color: 'text-emerald-600',
       bgColor: 'bg-emerald-50',
     },
@@ -86,9 +86,8 @@ export function TrustSection() {
             Why hire through Mintenance?
           </h2>
           <p className='text-xl text-gray-600 max-w-2xl mx-auto'>
-            We take the guesswork out of hiring. Every contractor on our
-            platform is vetted, verified, and trusted by thousands of
-            homeowners.
+            Compare contractor profiles, agree the work in writing and keep
+            photos and messages with your job.
           </p>
         </div>
 
@@ -117,11 +116,7 @@ export function TrustSection() {
           })}
         </div>
 
-        {/* Stats Bar */}
-        {/* Platform safeguards strip — previously displayed four fabricated
-            stats (100% Verified Professionals, £2M+ Protected Payments, 24/7
-            Customer Support, 98% Satisfaction Rate). Replaced with four
-            verifiable platform behaviours. */}
+        {/* Platform safeguards */}
         <div className='mt-16 bg-white rounded-2xl shadow-lg p-8'>
           <div className='grid grid-cols-2 md:grid-cols-4 gap-8'>
             <div className='text-center'>
@@ -134,18 +129,18 @@ export function TrustSection() {
             </div>
             <div className='text-center'>
               <div className='text-3xl font-bold bg-[#2f6f5f] bg-clip-text text-transparent mb-2'>
-                Escrow
+                Agreement
               </div>
               <div className='text-sm text-gray-600 font-medium'>
-                Payment held until you approve
+                Both parties sign before funding
               </div>
             </div>
             <div className='text-center'>
               <div className='text-3xl font-bold bg-[#2f6f5f] bg-clip-text text-transparent mb-2'>
-                Photo proof
+                Photos
               </div>
               <div className='text-sm text-gray-600 font-medium'>
-                Before & after every job
+                Compare before and after
               </div>
             </div>
             <div className='text-center'>
@@ -190,8 +185,8 @@ export function CTASection() {
 
         {/* Description */}
         <p className='text-xl text-gray-300 mb-10 max-w-2xl mx-auto'>
-          Post your job and let local contractors come to you. Get competitive
-          quotes, compare portfolios, and hire with confidence.
+          Already invited to the beta? Sign in to post a job and compare
+          proposals. The number and timing of quotes depend on local availability.
         </p>
 
         {/* CTA Buttons */}
@@ -219,11 +214,11 @@ export function CTASection() {
           </div>
           <div className='flex items-center gap-2'>
             <CheckCircle2 className='w-5 h-5 text-teal-400' />
-            <span>Get quotes in 24 hours</span>
+            <span>Compare quotes</span>
           </div>
           <div className='flex items-center gap-2'>
             <CheckCircle2 className='w-5 h-5 text-teal-400' />
-            <span>Payment protection included</span>
+            <span>Payments processed by Stripe</span>
           </div>
         </div>
       </div>
