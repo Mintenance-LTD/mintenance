@@ -13,6 +13,30 @@ import { test, expect } from './fixtures';
 import { createClient } from '@supabase/supabase-js';
 import { localTestUrl } from '../test/integration/local-test-url';
 import { randomBytes, randomInt } from 'node:crypto';
+import type { Page } from '@playwright/test';
+
+// Render the real server HTML on a slow connection. Only release the Next
+// scripts once the controls have been checked, regardless of assertion result.
+async function beforeHydration(
+  page: Page,
+  path: string,
+  check: () => Promise<void>
+) {
+  let release!: () => void;
+  const scriptsReady = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route(/\/_next\/static\/.*\.js(?:\?.*)?$/, async (route) => {
+    await scriptsReady;
+    await route.fallback();
+  });
+  try {
+    await page.goto(path, { waitUntil: 'commit' });
+    await check();
+  } finally {
+    release();
+  }
+}
 
 /**
  * Fill every field the register schema requires.
@@ -24,7 +48,7 @@ import { randomBytes, randomInt } from 'node:crypto';
  * therefore never reaches submit — and never surfaces the mismatch error.
  */
 async function fillSignUpForm(
-  page: import('@playwright/test').Page,
+  page: Page,
   {
     email,
     password,
@@ -47,6 +71,53 @@ async function fillSignUpForm(
 }
 
 test.describe('Authentication Flow', () => {
+  for (const path of ['/login', '/register']) {
+    test(`${path} protects early input while client scripts load`, async ({
+      page,
+    }) => {
+      const email = page.getByLabel('Email', { exact: true });
+      const password = page.getByLabel('Password', { exact: true });
+      const checkbox = page.getByRole('checkbox');
+      const reveal = page.getByRole('button', { name: 'Show password' });
+      const contractor = page.getByRole('radio', { name: /Work on jobs/ });
+      await beforeHydration(page, path, async () => {
+        const fields = page.locator('form input:not([type=checkbox])');
+        await expect(fields).toHaveCount(path === '/login' ? 2 : 6);
+        for (const field of await fields.all()) {
+          await expect(field).toHaveAttribute('readonly', '');
+        }
+        await expect(checkbox).toBeDisabled();
+        await expect(page.locator('form button[type=submit]')).toBeDisabled();
+        await expect(reveal.first()).toBeDisabled();
+        if (path === '/register') {
+          await expect(reveal.nth(1)).toBeDisabled();
+          await expect(contractor).toBeDisabled();
+        }
+      });
+
+      await expect(email).toBeEditable();
+      await email.fill('input-test@example.invalid');
+      if (path === '/login') {
+        await email.press('Tab');
+        await expect(page.getByRole('link', { name: /Forgot/ })).toBeFocused();
+        await page.keyboard.press('Tab');
+        await expect(password).toBeFocused();
+      } else {
+        await contractor.click();
+        await expect(contractor).toBeChecked();
+      }
+      await password.fill('example password');
+      await reveal.first().click();
+      await expect(password).toHaveAttribute('type', 'text');
+      await page.getByRole('button', { name: 'Hide password' }).click();
+      await expect(password).toHaveAttribute('type', 'password');
+      await checkbox.check();
+      await expect(checkbox).toBeChecked();
+      await expect(email).toHaveValue('input-test@example.invalid');
+      await expect(password).toHaveValue('example password');
+    });
+  }
+
   test.describe('Sign Up Flow', () => {
     test('user can create new account with valid details', async ({ page }) => {
       // Navigate to signup page
@@ -279,25 +350,12 @@ test.describe('Authentication Flow', () => {
     });
 
     test('shows success message after submitting email', async ({ page }) => {
-      // Hold client scripts so the server-rendered form cannot silently accept
-      // an email that react-hook-form resets when hydration finally runs.
-      let releaseScripts!: () => void;
-      const scriptsReady = new Promise<void>((resolve) => {
-        releaseScripts = resolve;
-      });
-      await page.route(/\/_next\/static\/.*\.js(?:\?.*)?$/, async (route) => {
-        await scriptsReady;
-        await route.continue();
-      });
-      try {
-        await page.goto('/auth/forgot-password', { waitUntil: 'commit' });
+      await beforeHydration(page, '/auth/forgot-password', async () => {
         await expect(page.getByLabel(/email/i)).toHaveAttribute('readonly', '');
         await expect(
           page.getByRole('button', { name: /reset password|send reset link/i })
         ).toBeDisabled();
-      } finally {
-        releaseScripts();
-      }
+      });
 
       await page.getByLabel(/email/i).fill('user@example.com');
       await expect(page.getByLabel(/email/i)).toHaveValue('user@example.com');

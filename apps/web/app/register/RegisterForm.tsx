@@ -93,16 +93,11 @@ export function RegisterForm() {
     resending,
     resendMessage,
   } = useRegisterSubmit();
-  const [mounted, setMounted] = React.useState(false);
-
-  React.useEffect(() => {
-    setMounted(true);
-  }, []);
 
   const {
     register,
     handleSubmit,
-    formState: { errors, isSubmitting },
+    formState: { errors, isReady, isSubmitting },
     setValue,
     control,
   } = useForm<RegisterFormData>({
@@ -279,12 +274,15 @@ export function RegisterForm() {
         <form
           onSubmit={handleSubmit(onSubmit)}
           aria-labelledby='register-heading'
+          aria-busy={!isReady}
           noValidate
         >
+          {/* React Hook Form applies defaults on registration. Do not accept
+              edits or choices until those defaults have been applied. */}
           <RegisterRoleChooser
             value={selectedRole}
             onChange={(role) => setValue('role', role)}
-            disabled={isSubmitting}
+            disabled={!isReady || isSubmitting}
             error={errors.role?.message}
           />
 
@@ -300,6 +298,7 @@ export function RegisterForm() {
                 className='field'
                 placeholder='Eleanor'
                 autoComplete='given-name'
+                readOnly={!isReady}
                 aria-invalid={!!errors.firstName}
                 {...register('firstName')}
               />
@@ -314,6 +313,7 @@ export function RegisterForm() {
                 className='field'
                 placeholder='Mortimer'
                 autoComplete='family-name'
+                readOnly={!isReady}
                 aria-invalid={!!errors.lastName}
                 {...register('lastName')}
               />
@@ -328,6 +328,7 @@ export function RegisterForm() {
               className='field'
               placeholder='you@home.uk'
               autoComplete='email'
+              readOnly={!isReady}
               aria-invalid={!!errors.email}
               {...register('email')}
             />
@@ -348,6 +349,7 @@ export function RegisterForm() {
               className='field'
               placeholder='+44 7700 900000'
               autoComplete='tel'
+              readOnly={!isReady}
               aria-invalid={!!errors.phone}
               {...register('phone')}
             />
@@ -356,6 +358,7 @@ export function RegisterForm() {
           {/* Password + confirm */}
           <RegisterPasswordField
             id='reg-password'
+            ready={isReady}
             label='Password'
             placeholder='At least 8 characters'
             error={errors.password?.message}
@@ -363,6 +366,7 @@ export function RegisterForm() {
           />
           <RegisterPasswordField
             id='reg-confirmPassword'
+            ready={isReady}
             label='Confirm password'
             placeholder='Re-enter your password'
             error={errors.confirmPassword?.message}
@@ -387,6 +391,7 @@ export function RegisterForm() {
               aria-invalid={!!errors.acceptTerms}
               style={{ marginTop: 2, accentColor: 'var(--me-brand)' }}
               {...register('acceptTerms')}
+              disabled={!isReady}
             />
             <span>
               I agree to the{' '}
@@ -417,12 +422,12 @@ export function RegisterForm() {
             type='submit'
             className='btn btn-primary btn-lg'
             style={{ width: '100%', justifyContent: 'center', marginTop: 18 }}
-            disabled={submitting || !csrfToken}
+            disabled={!isReady || submitting || !csrfToken}
           >
             {isSubmitting ? 'Creating account…' : 'Create account'}
           </button>
 
-          {mounted && !csrfToken && !isSubmitting && !csrfLoading && (
+          {isReady && !csrfToken && !isSubmitting && !csrfLoading && (
             <p
               style={{
                 marginTop: 10,

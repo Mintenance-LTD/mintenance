@@ -13,12 +13,14 @@ export function RegisterPasswordField({
   id,
   label,
   placeholder,
+  ready,
   error,
   registration,
 }: {
   id: string;
   label: string;
   placeholder: string;
+  ready: boolean;
   error?: string;
   registration: UseFormRegisterReturn;
 }) {
@@ -45,6 +47,7 @@ export function RegisterPasswordField({
           className='field'
           placeholder={placeholder}
           autoComplete='new-password'
+          readOnly={!ready}
           aria-invalid={!!error}
           aria-describedby={error ? `${id}-error` : undefined}
           style={{ paddingRight: 44 }}
@@ -52,6 +55,7 @@ export function RegisterPasswordField({
         />
         <button
           type='button'
+          disabled={!ready}
           onClick={() => setShow((v) => !v)}
           aria-label={show ? 'Hide password' : 'Show password'}
           style={{

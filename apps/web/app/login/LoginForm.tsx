@@ -41,7 +41,7 @@ export function LoginForm() {
   const {
     register,
     handleSubmit,
-    formState: { errors, isSubmitting },
+    formState: { errors, isReady, isSubmitting },
   } = useForm<LoginFormData>({
     resolver: zodResolver(loginFormSchema),
     mode: 'onSubmit',
@@ -190,9 +190,11 @@ export function LoginForm() {
         <form
           onSubmit={handleSubmit(onSubmit)}
           aria-labelledby='login-heading'
+          aria-busy={!isReady}
           noValidate
         >
-          {/* Email */}
+          {/* Keep focus and tab order while React Hook Form registers the inputs.
+              Edits made before registration would be reset to the defaults. */}
           <div style={{ marginBottom: 14 }}>
             <label
               htmlFor='login-email'
@@ -213,6 +215,7 @@ export function LoginForm() {
               placeholder='you@home.uk'
               autoComplete='email'
               autoFocus
+              readOnly={!isReady}
               aria-required='true'
               aria-invalid={!!errors.email}
               aria-describedby={errors.email ? 'login-email-error' : undefined}
@@ -272,6 +275,7 @@ export function LoginForm() {
                 className='field'
                 placeholder='••••••••••'
                 autoComplete='current-password'
+                readOnly={!isReady}
                 aria-required='true'
                 aria-invalid={!!errors.password}
                 aria-describedby={
@@ -282,6 +286,7 @@ export function LoginForm() {
               />
               <button
                 type='button'
+                disabled={!isReady}
                 onClick={() => setShowPassword((v) => !v)}
                 aria-label={showPassword ? 'Hide password' : 'Show password'}
                 style={{
@@ -336,6 +341,7 @@ export function LoginForm() {
             <input
               type='checkbox'
               {...register('rememberMe')}
+              disabled={!isReady}
               style={{ accentColor: 'var(--me-brand)' }}
             />
             Keep me signed in
@@ -346,7 +352,7 @@ export function LoginForm() {
             type='submit'
             className='btn btn-primary btn-lg'
             style={{ width: '100%', justifyContent: 'center' }}
-            disabled={submitting || !csrfToken}
+            disabled={!isReady || submitting || !csrfToken}
           >
             {isSubmitting ? 'Signing in…' : 'Sign in'}
           </button>
