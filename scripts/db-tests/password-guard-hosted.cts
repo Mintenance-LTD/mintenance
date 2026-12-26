@@ -1,11 +1,47 @@
 // Isolated, opt-in QA probe. No emails or existing account mutations.
 // Run from apps/web with tsx, in a trusted staging environment.
 import { randomBytes, randomUUID } from 'node:crypto';
-import { createClient } from '@supabase/supabase-js';
+import { createClient, type GenerateLinkResponse } from '@supabase/supabase-js';
 import { preparePasswordWrite } from '../../apps/web/lib/checked-password';
 import { hasRecentRecovery } from '../../apps/web/lib/recovery-session';
 
 const stage = 'https://pzothyoipifjwnypzcuv.supabase.co';
+const preview = 'https://mintenance-native-qa-mintenance.vercel.app';
+
+// Never print the generated action, its tokens or the configured destination.
+function redirectCategory(
+  link: GenerateLinkResponse,
+  id: string,
+  email: string
+) {
+  const { properties, user } = link.data;
+  if (link.error || !properties) return 'unavailable';
+  if (user?.id !== id || user.email !== email) return 'identity-mismatch';
+  try {
+    const action = new URL(properties.action_link);
+    const target = properties.redirect_to;
+    if (
+      action.origin !== stage ||
+      action.pathname !== '/auth/v1/verify' ||
+      action.searchParams.getAll('redirect_to').length !== 1 ||
+      action.searchParams.get('redirect_to') !== target
+    )
+      return 'inconsistent';
+    if (target === preview + '/auth/callback') return 'staging-callback';
+    if (target === preview + '/reset-password') return 'staging-reset';
+    if (target === preview || target === preview + '/') return 'staging-root';
+    const url = new URL(target);
+    if (url.origin === preview) return 'staging-other';
+    if (['mintenance.co.uk', 'www.mintenance.co.uk'].includes(url.hostname))
+      return 'production';
+    if (['localhost', '127.0.0.1', '[::1]'].includes(url.hostname))
+      return 'localhost';
+    return 'other';
+  } catch {
+    return 'malformed';
+  }
+}
+
 let phase = 'target';
 function requireCheck(value: unknown, label: string): asserts value {
   if (!value) throw new Error(label);
@@ -31,6 +67,11 @@ async function run() {
   };
   const admin = createClient(stage, service, options);
   const client = createClient(stage, anon, options);
+  const inspectRedirects =
+    process.env.VERCEL_ENV === 'preview' &&
+    process.env.MINTENANCE_QA_PREVIEW === 'true' &&
+    process.env.QA_HOSTED_CHECKS === 'true' &&
+    process.env.NEXT_PUBLIC_APP_URL?.replace(/\/$/, '') === preview;
   const email = 'guard-' + randomUUID() + '@example.invalid';
   const fresh = () =>
     'Mh7!' +
@@ -88,6 +129,9 @@ async function run() {
     const generated = await admin.auth.admin.generateLink({
       type: 'recovery',
       email,
+      ...(inspectRedirects && {
+        options: { redirectTo: preview + '/reset-password' },
+      }),
     });
     requireCheck(
       generated.data.user?.id === id && generated.data.properties?.hashed_token,
@@ -123,6 +167,34 @@ async function run() {
     });
     requireCheck(signedIn.data.user?.id === id, 'new password sign-in');
     await client.auth.signOut();
+    if (inspectRedirects) {
+      // Reuse the confirmed fixture after the recovery assertions. Recovery
+      // generation cannot create a missing account. These unsent probes check
+      // allowed destinations, not email delivery or a new signup.
+      const inspect = async (redirectTo?: string) => {
+        try {
+          const link = await admin.auth.admin.generateLink({
+            type: 'recovery',
+            email,
+            ...(redirectTo && { options: { redirectTo } }),
+          });
+          return redirectCategory(link, id, email);
+        } catch {
+          return 'unavailable';
+        }
+      };
+      console.log(
+        'QA invitation and Auth settings',
+        JSON.stringify({
+          recovery: redirectCategory(generated, id, email),
+          callback: await inspect(preview + '/auth/callback'),
+          defaultSite: await inspect(),
+          canonicalAppOrigin: process.env.NEXT_PUBLIC_APP_URL === preview,
+          mailKeyPresent: Boolean(process.env.BREVO_API_KEY?.trim()),
+          cronSecretPresent: Boolean(process.env.CRON_SECRET?.trim()),
+        })
+      );
+    }
   } finally {
     if (id) {
       const removed = await admin.auth.admin.deleteUser(id);

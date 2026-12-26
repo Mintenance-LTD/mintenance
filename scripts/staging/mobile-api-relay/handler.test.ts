@@ -51,6 +51,107 @@ test('only the exact authenticated quote inbox read is routed to staging', async
   assert.equal(denied.calls.length, 0);
 });
 
+const safetyPath = '/api/safety';
+const peerId = '22222222-2222-4222-8222-222222222222';
+const peerPath = safetyPath + '?peerId=' + peerId;
+
+test('approved members can read safety history, check a peer and submit safety actions', async () => {
+  const f = fixture();
+  for (const path of [safetyPath, peerPath]) {
+    assert.equal((await f.handler(request(path))).status, 200);
+  }
+  const body = JSON.stringify({
+    action: 'block',
+    jobId: id,
+    peerId,
+    blocked: true,
+  });
+  const post = request(safetyPath, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body,
+  });
+  assert.equal((await f.handler(post)).status, 200);
+  assert.equal(f.verifications(), 3);
+  assert.deepEqual(
+    f.calls.map(({ url, init }) => [init.method, url]),
+    [
+      [
+        'GET',
+        'https://mintenance-native-qa-mintenance.vercel.app' + safetyPath,
+      ],
+      ['GET', 'https://mintenance-native-qa-mintenance.vercel.app' + peerPath],
+      [
+        'POST',
+        'https://mintenance-native-qa-mintenance.vercel.app' + safetyPath,
+      ],
+    ]
+  );
+  for (const { init } of f.calls) {
+    assert.equal(
+      new Headers(init.headers).get('authorization'),
+      'Bearer user.jwt.token'
+    );
+  }
+  assert.equal(
+    new TextDecoder().decode(f.calls[2].init.body as Uint8Array),
+    body
+  );
+});
+
+test('safety reads and writes require an authenticated, confirmed beta member', async () => {
+  for (const [method, path] of [
+    ['GET', safetyPath],
+    ['GET', peerPath],
+    ['POST', safetyPath],
+  ]) {
+    const anon = fixture();
+    assert.equal(
+      (await anon.handler(new Request(base + path, { method }))).status,
+      401
+    );
+    assert.equal(anon.calls.length, 0);
+    for (const user of [
+      null,
+      { id, confirmed: false, betaApproved: true },
+      { id: peerId, confirmed: true },
+      { id, confirmed: true, betaApproved: false },
+    ]) {
+      const f = fixture({ verifyUser: async () => user });
+      assert.equal(
+        (await f.handler(request(path, { method }))).status,
+        user ? 403 : 401
+      );
+      assert.equal(f.calls.length, 0);
+    }
+  }
+});
+
+test('safety access excludes other methods, paths and unexpected query parameters', async () => {
+  const f = fixture();
+  for (const [method, path] of [
+    ['PATCH', safetyPath],
+    ['PUT', safetyPath],
+    ['DELETE', safetyPath],
+    ['GET', safetyPath + '/'],
+    ['POST', safetyPath + '/report'],
+    ['GET', '/api/safety-admin'],
+    ['GET', safetyPath + '?peerId=invalid'],
+    ['GET', peerPath + '&peerId=' + id],
+    ['GET', peerPath + '&other=1'],
+    ['GET', safetyPath + '?userId=' + id],
+    ['POST', peerPath],
+  ]) {
+    assert.equal(
+      (await f.handler(request(path, { method }))).status,
+      403,
+      path
+    );
+  }
+  assert.equal(f.verifications(), 0);
+  assert.equal(f.calls.length, 0);
+});
+
 const signupCheckPath = '/api/auth/check-password-breach';
 const sample = 'synthetic-signup-check-only!';
 const signupCheck = (data: object, path = signupCheckPath) =>

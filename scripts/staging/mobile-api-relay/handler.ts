@@ -13,7 +13,20 @@ const AUTHENTICATED_ROUTES = new Set([
   'POST /api/auth/mfa/verify-enrollment',
   'POST /api/auth/mfa/disable',
   'GET /api/agency-work',
+  'GET /api/safety',
+  'POST /api/safety',
 ]);
+// History and safety actions have no query. Only a block lookup takes a peer ID.
+function validSafetyQuery(method: string, search: string) {
+  if (!search) return true;
+  const prefix = '?peerId=';
+  return (
+    method === 'GET' &&
+    search.startsWith(prefix) &&
+    UUID.test(search.slice(prefix.length))
+  );
+}
+
 const PASSWORD_CHECK_PATH = '/api/auth/check-password-breach';
 const PASSWORD_CHECK_WINDOW_MS = 60_000;
 const MAX_PASSWORD_CHECKS_PER_WINDOW = 20;
@@ -271,6 +284,8 @@ export function createMobileRelay(deps: RelayDependencies) {
     if (
       !prefix ||
       (path === resetPath && incoming.search) ||
+      (path === '/api/safety' &&
+        !validSafetyQuery(request.method, incoming.search)) ||
       !/^\/api\/[A-Za-z0-9_/-]+$/.test(path) ||
       path.includes('//') ||
       (!API_GROUPS.has(path.split('/')[2]) &&
