@@ -171,6 +171,7 @@ async function run() {
       // Reuse the confirmed fixture after the recovery assertions. Recovery
       // generation cannot create a missing account. These unsent probes check
       // allowed destinations, not email delivery or a new signup.
+      const fixtureId = id;
       const inspect = async (redirectTo?: string) => {
         try {
           const link = await admin.auth.admin.generateLink({
@@ -178,7 +179,7 @@ async function run() {
             email,
             ...(redirectTo && { options: { redirectTo } }),
           });
-          return redirectCategory(link, id, email);
+          return redirectCategory(link, fixtureId, email);
         } catch {
           return 'unavailable';
         }

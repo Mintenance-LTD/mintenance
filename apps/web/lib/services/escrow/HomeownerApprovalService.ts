@@ -5,6 +5,7 @@ import {
   sendFinalWarningNotification,
 } from './homeowner-approval/notifications';
 import { checkAutoApprovalEligibility } from './homeowner-approval/auto-approval';
+import { isConfirmedOwnerTest } from './owner-test-exclusion';
 import { commitCompletionApproval } from './homeowner-approval/commit-approval';
 import { recordCompletionReview } from './homeowner-approval/record-review';
 
@@ -64,10 +65,11 @@ export class HomeownerApprovalService {
   ): Promise<boolean> {
     const { data: escrow, error } = await serverSupabase
       .from('escrow_transactions')
-      .select('job_id, jobs!inner(id, completed_at)')
+      .select('job_id, metadata, jobs!inner(id, completed_at)')
       .eq('id', escrowId)
       .single();
     if (error || !escrow) throw new Error('Escrow not found');
+    if (options.internal && isConfirmedOwnerTest(escrow.metadata)) return false;
     const joined = escrow.jobs as unknown as
       | { id: string; completed_at: string | null }
       | { id: string; completed_at: string | null }[];

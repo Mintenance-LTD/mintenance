@@ -257,6 +257,76 @@ beforeEach(() => {
 });
 
 describe('EscrowAutoReleaseService.processAutoReleases', () => {
+  it('excludes owner tests in the batch query alongside the existing hold filter', async () => {
+    const query = chain({ data: [], error: null });
+    mocks.supabaseFrom.mockReturnValueOnce(query);
+    await EscrowAutoReleaseService.processAutoReleases();
+    expect(query.or).toHaveBeenCalledWith(
+      'metadata->>reconciliation_exclusion.is.null,metadata->>reconciliation_exclusion.neq.confirmed_owner_test'
+    );
+    expect(query.or).toHaveBeenCalledWith(
+      'admin_hold_status.is.null,admin_hold_status.in.(none,admin_approved)'
+    );
+    expect(query.limit).toHaveBeenCalledWith(50);
+  });
+
+  it.each([false, true])(
+    'does no work for a returned owner test even after approval, accumulation=%s',
+    async (accumulated) => {
+      if (accumulated) process.env.ESCROW_USE_PAYOUT_ACCUMULATION = 'true';
+      configureSupabase({
+        eligible: [
+          makeEscrow({
+            homeowner_approval: true,
+            metadata: { reconciliation_exclusion: 'confirmed_owner_test' },
+          }),
+        ],
+        profiles: [{ id: 'contractor-1', stripe_connect_account_id: 'acct_1' }],
+      });
+      expect(await EscrowAutoReleaseService.processAutoReleases()).toEqual({
+        evaluated: 0,
+        released: 0,
+        errors: 0,
+        delayed: 0,
+      });
+      expect(mocks.supabaseFrom).not.toHaveBeenCalledWith('profiles');
+      expect(mocks.evaluateAutoRelease).not.toHaveBeenCalled();
+      expect(mocks.claim).not.toHaveBeenCalled();
+      expect(mocks.stripeTransfersCreate).not.toHaveBeenCalled();
+      expect(mocks.accumulateEarnings).not.toHaveBeenCalled();
+      expect(mocks.settleFeeOnly).not.toHaveBeenCalled();
+      expect(mocks.getChargeId).not.toHaveBeenCalled();
+      expect(mocks.transferPlatformFee).not.toHaveBeenCalled();
+      expect(mocks.notifyAutoRelease).not.toHaveBeenCalled();
+    }
+  );
+
+  it('still evaluates ordinary payments with absent, null and other classifications', async () => {
+    const metadata = [
+      null,
+      {},
+      { reconciliation_exclusion: null },
+      { reconciliation_exclusion: 'confirmed_owner_test_pending' },
+      { reconciliation_exclusion: 'confirmed_owner_test' },
+    ];
+    configureSupabase({
+      eligible: metadata.map((value, i) =>
+        makeEscrow({ id: String(i), metadata: value })
+      ),
+    });
+    mocks.evaluateAutoRelease.mockResolvedValue(null);
+    expect(await EscrowAutoReleaseService.processAutoReleases()).toMatchObject({
+      evaluated: 4,
+      errors: 0,
+    });
+    expect(mocks.evaluateAutoRelease.mock.calls).toEqual([
+      ['0'],
+      ['1'],
+      ['2'],
+      ['3'],
+    ]);
+  });
+
   it('throws when the eligible-escrow fetch errors', async () => {
     configureSupabase({ eligible: null, eligibleError: { message: 'boom' } });
     await expect(

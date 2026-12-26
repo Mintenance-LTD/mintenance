@@ -9,6 +9,10 @@
 import { serverSupabase } from '@/lib/api/supabaseServer';
 import { logger } from '@mintenance/shared';
 import { HomeownerApprovalService } from './HomeownerApprovalService';
+import {
+  EXCLUDE_CONFIRMED_OWNER_TESTS,
+  isConfirmedOwnerTest,
+} from './owner-test-exclusion';
 import { NotificationService } from '@/lib/services/notifications/NotificationService';
 
 const REMINDER_THRESHOLD_DAYS = 3;
@@ -31,6 +35,7 @@ interface ReminderJob {
 interface EscrowForReminder {
   id: string;
   job_id: string;
+  metadata: unknown;
   auto_approval_date: string | null;
   homeowner_approval: boolean;
   jobs: ReminderJob | ReminderJob[];
@@ -71,6 +76,7 @@ export class HomeownerApprovalReminderService {
           `
         id,
         job_id,
+        metadata,
         auto_approval_date,
         homeowner_approval,
         jobs!inner (
@@ -84,6 +90,7 @@ export class HomeownerApprovalReminderService {
         .in('status', ['held', 'awaiting_homeowner_approval'])
         .eq('jobs.status', 'completed')
         .eq('auto_release_enabled', true)
+        .or(EXCLUDE_CONFIRMED_OWNER_TESTS)
         .or(
           'admin_hold_status.is.null,admin_hold_status.in.(none,admin_approved)'
         )
@@ -110,6 +117,7 @@ export class HomeownerApprovalReminderService {
       cursor =
         escrows.length === 100 ? escrows[escrows.length - 1].id : undefined;
       for (const escrow of escrows as unknown as EscrowForReminder[]) {
+        if (isConfirmedOwnerTest(escrow.metadata)) continue;
         results.checked++;
         const job = getJob(escrow.jobs);
         if (!job) continue;

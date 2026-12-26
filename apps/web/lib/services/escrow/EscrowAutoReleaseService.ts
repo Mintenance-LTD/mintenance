@@ -15,6 +15,10 @@ import { EscrowReleaseAgent } from '@/lib/services/agents/EscrowReleaseAgent';
 import { notifyAutoRelease } from './escrow-release-notifications';
 import { releaseBasis, type ApprovalEvidence } from './approval-evidence';
 import {
+  EXCLUDE_CONFIRMED_OWNER_TESTS,
+  isConfirmedOwnerTest,
+} from './owner-test-exclusion';
+import {
   getChargeId,
   notifyMissingStripeAccount,
   blockEscrow,
@@ -80,7 +84,7 @@ export class EscrowAutoReleaseService {
     const now = new Date();
 
     // Fetch eligible escrows
-    const { data: eligibleEscrows, error: fetchError } = await serverSupabase
+    const { data: rows, error: fetchError } = await serverSupabase
       .from('escrow_transactions')
       .select(
         `
@@ -95,6 +99,7 @@ export class EscrowAutoReleaseService {
       )
       .eq('status', 'held')
       .eq('auto_release_enabled', true)
+      .or(EXCLUDE_CONFIRMED_OWNER_TESTS)
       // Must include NULL: admin_hold_status has no DEFAULT / is unset at escrow
       // creation, so a positive `.in([...])` dropped every normal escrow (IN
       // excludes NULL). The in-loop admin_hold/pending_review skip is the guard.
@@ -112,21 +117,22 @@ export class EscrowAutoReleaseService {
       throw new Error('Failed to fetch eligible escrows');
     }
 
-    if (!eligibleEscrows || eligibleEscrows.length === 0) {
+    const eligibleEscrows = (
+      rows as unknown as EligibleEscrow[] | null
+    )?.filter((row) => !isConfirmedOwnerTest(row.metadata));
+    if (!eligibleEscrows?.length) {
       return results;
     }
 
     // Pre-fetch contractor Stripe accounts to avoid N+1 queries
     const contractorStripeMap = await fetchContractorStripeAccounts(
-      (eligibleEscrows as unknown as EligibleEscrow[])
+      eligibleEscrows
         .map((e) => e.payee_id)
         .filter((id): id is string => Boolean(id))
     );
 
     // Process each escrow
-    for (const rawEscrow of eligibleEscrows) {
-      const escrow = rawEscrow as unknown as EligibleEscrow;
-
+    for (const escrow of eligibleEscrows) {
       try {
         results.evaluated++;
 

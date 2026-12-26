@@ -21,6 +21,7 @@
 
 import { serverSupabase } from '@/lib/api/supabaseServer';
 import { logger } from '@mintenance/shared';
+import { isConfirmedOwnerTest } from '../owner-test-exclusion';
 
 const SERVICE = 'HomeownerApprovalService';
 
@@ -34,6 +35,7 @@ export async function checkAutoApprovalEligibility(
         `
         id,
         job_id,
+        metadata,
         homeowner_approval,
         auto_approval_date,
         auto_release_enabled,
@@ -50,7 +52,7 @@ export async function checkAutoApprovalEligibility(
       .eq('id', escrowId)
       .single();
 
-    if (error || !escrow) return false;
+    if (error || !escrow || isConfirmedOwnerTest(escrow.metadata)) return false;
     if (escrow.homeowner_approval) return false;
     if (
       !escrow.auto_release_enabled ||

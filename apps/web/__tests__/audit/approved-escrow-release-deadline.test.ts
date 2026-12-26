@@ -124,6 +124,13 @@ it.each(['admin_hold', 'pending_review'])(
     expect(await evaluateAutoRelease('escrow')).toBeNull();
   }
 );
+it('rejects a confirmed owner test on the agent re-read even with inspection evidence', async () => {
+  escrow.metadata = { reconciliation_exclusion: 'confirmed_owner_test' };
+  expect(await evaluateAutoRelease('escrow')).toBeNull();
+  expect(m.from).toHaveBeenCalledTimes(1);
+  expect(m.risk).not.toHaveBeenCalled();
+  expect(m.log).not.toHaveBeenCalled();
+});
 it('blocks an active dispute', async () => {
   disputeCount = 1;
   expect(await evaluateAutoRelease('escrow')).toBeNull();

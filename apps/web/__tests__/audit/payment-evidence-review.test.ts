@@ -125,6 +125,49 @@ it('counts only applied approvals, routes failed evidence once and reminds the p
     })
   );
 });
+it('keeps owner tests outside the reminder batch and skips stale results before processing', async () => {
+  const metadata = { reconciliation_exclusion: 'confirmed_owner_test' };
+  const q = chain([
+    { id: 'overdue', jobs, metadata, auto_approval_date: due },
+    { id: 'soon', jobs, metadata, auto_approval_date: '2026-10-14T09:00:00Z' },
+    { id: 'ordinary', jobs, metadata: null, auto_approval_date: due },
+  ]);
+  m.from.mockReturnValue(q);
+  m.approve.mockResolvedValue(true);
+  expect(
+    await HomeownerApprovalReminderService.processPendingApprovalReminders()
+  ).toEqual({
+    checked: 1,
+    remindersSent: 0,
+    autoApproved: 1,
+    manualReviews: 0,
+    errors: 0,
+  });
+  expect(q.or).toHaveBeenCalledWith(
+    'metadata->>reconciliation_exclusion.is.null,metadata->>reconciliation_exclusion.neq.confirmed_owner_test'
+  );
+  expect(q.limit).toHaveBeenCalledWith(100);
+  expect(m.approve).toHaveBeenCalledExactlyOnceWith('ordinary');
+  expect(m.rpc).not.toHaveBeenCalled();
+  expect(m.notify).not.toHaveBeenCalled();
+});
+it('rejects confirmed owner tests on the individual auto-approval check', async () => {
+  m.from.mockReturnValueOnce(
+    chain({
+      job_id: 'job',
+      metadata: { reconciliation_exclusion: 'confirmed_owner_test' },
+      auto_release_enabled: true,
+      auto_approval_date: due,
+      photo_verification_status: 'verified',
+      photo_quality_passed: true,
+      timestamp_verified: true,
+      geolocation_verified: true,
+      photo_verification_score: 1,
+    })
+  );
+  expect(await checkAutoApprovalEligibility('overdue')).toBe(false);
+  expect(m.from).toHaveBeenCalledTimes(1);
+});
 it('does not count a failed notification as sent', async () => {
   m.from.mockReturnValue(
     chain([{ id: 'soon', jobs, auto_approval_date: '2026-10-14T09:00:00Z' }])

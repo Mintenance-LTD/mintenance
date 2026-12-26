@@ -5,6 +5,7 @@
 import { serverSupabase } from '@/lib/api/supabaseServer';
 import { logger } from '@mintenance/shared';
 import { hasPayerInspection } from '../../escrow/approval-evidence';
+import { isConfirmedOwnerTest } from '../../escrow/owner-test-exclusion';
 import { AgentLogger } from '../AgentLogger';
 import { PredictiveAgent } from '../PredictiveAgent';
 import type { AgentResult } from '../types';
@@ -45,6 +46,7 @@ export async function evaluateAutoRelease(
         `
           id,
           job_id,
+          metadata,
           payer_id,
           payee_id,
           amount,
@@ -84,7 +86,7 @@ export async function evaluateAutoRelease(
     if (escrowError || !escrow || escrow.status !== 'held') {
       return null;
     }
-    if (!escrow.auto_release_enabled) {
+    if (!escrow.auto_release_enabled || isConfirmedOwnerTest(escrow.metadata)) {
       return null;
     }
 
@@ -133,10 +135,13 @@ export async function evaluateAutoRelease(
       await HomeownerApprovalService.processAutoApproval(escrowId);
       const { data: updatedEscrow } = await serverSupabase
         .from('escrow_transactions')
-        .select('homeowner_approval, cooling_off_ends_at')
+        .select('homeowner_approval, cooling_off_ends_at, metadata')
         .eq('id', escrowId)
         .single();
-      if (!updatedEscrow?.homeowner_approval) {
+      if (
+        !updatedEscrow?.homeowner_approval ||
+        isConfirmedOwnerTest(updatedEscrow.metadata)
+      ) {
         return null;
       }
       escrow.homeowner_approval = updatedEscrow.homeowner_approval;

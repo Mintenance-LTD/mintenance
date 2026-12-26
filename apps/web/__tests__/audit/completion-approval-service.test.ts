@@ -37,6 +37,33 @@ beforeEach(() => {
   });
 });
 
+it('rechecks owner-test classification immediately before automated approval', async () => {
+  const q = {
+    select: vi.fn(() => q),
+    eq: () => q,
+    single: async () => ({
+      data: {
+        metadata: { reconciliation_exclusion: 'confirmed_owner_test' },
+        jobs: [{ id: 'job', completed_at: completedAt }],
+      },
+      error: null,
+    }),
+  };
+  mocks.from.mockReturnValueOnce(q);
+  expect(
+    await HomeownerApprovalService.approveCompletion(
+      'escrow',
+      'payer',
+      undefined,
+      {
+        internal: true,
+      }
+    )
+  ).toBe(false);
+  expect(q.select).toHaveBeenCalledWith(expect.stringContaining('metadata'));
+  expect(mocks.rpc).not.toHaveBeenCalled();
+});
+
 it.each([
   [{}, false, false],
   [{ internal: true }, true, false],
