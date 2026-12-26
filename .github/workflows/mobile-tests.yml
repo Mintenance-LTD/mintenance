@@ -457,7 +457,7 @@ jobs:
           xcodebuild test -project KeyboardProbe.xcodeproj -scheme KeyboardProbe \
             -destination "platform=iOS Simulator,id=$DETOX_IOS_UDID" \
             -parallel-testing-enabled NO -maximum-test-execution-time-allowance 420 \
-            2>&1 | awk '/^Mint QA / || /RegistrationKeyboard.swift:[0-9]+: error:/{print substr($0,1,150)}'
+            2>&1 | node "$GITHUB_WORKSPACE/scripts/ci/keyboard-log.cjs"
       - run: node e2e/with-fixtures.cjs npx detox test -C ./e2e/detox.ci.cjs -c ios.sim.release
         if: "!cancelled() && steps.ios_boot.outcome == 'success'"
         env:

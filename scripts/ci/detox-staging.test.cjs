@@ -9,6 +9,20 @@ const { prepareAndroid } = require('../../apps/mobile/e2e/prepare-android.cjs');
 const { runAcceptance } = require('../../apps/mobile/e2e/with-fixtures.cjs');
 const { withPhotoFixture } = require('../../apps/mobile/e2e/with-photo-fixture.cjs');
 
+test('keyboard diagnostics report progress without printing input or view trees', () => {
+  const { classify } = require('./keyboard-log.cjs');
+  for (const mark of ['first rules met 1', 'letters rules met 3', 'number rules met 4', 'software keyboard met all five rules']) {
+    assert.equal(classify('Mint QA ' + mark), 'Mint QA ' + mark);
+  }
+  assert.equal(classify('Mint QA registration visible private-data'), null);
+  assert.equal(classify('SecureTextField: private-data'), null);
+  assert.equal(classify('/private/RegistrationKeyboard.swift:33: error: private-data'), 'Keyboard probe failed at Swift line 33');
+  assert.equal(classify('Failed to launch /private/path'), 'Keyboard probe runner startup failed');
+  assert.equal(classify('Test runner timed out with private-data'), 'Keyboard probe timeout');
+  const workflow = fs.readFileSync(path.resolve(__dirname, '../../.github/workflows/mobile-tests.yml'), 'utf8');
+  assert.match(workflow, /set -eo pipefail[^]*xcodebuild test[^]*\| node "\$GITHUB_WORKSPACE\/scripts\/ci\/keyboard-log.cjs"/);
+});
+
 test('the standalone photo UI is injected only for hosted Detox and restored even on build failure', (t) => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'detox-photo-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));

@@ -7,6 +7,7 @@ final class RegistrationKeyboard: XCTestCase {
         continueAfterFailure = false
         let app = XCUIApplication(bundleIdentifier: "com.mintenance.app")
         app.launchArguments.append("-MintSignupKeyboardProbe")
+        print("Mint QA launching app")
         app.launch()
         defer { app.terminate() }
         func control(_ id: String) -> XCUIElement {
@@ -14,13 +15,16 @@ final class RegistrationKeyboard: XCTestCase {
         }
         let signIn = control("Sign in to an existing account")
         XCTAssertTrue(signIn.waitForExistence(timeout: 75))
+        print("Mint QA welcome visible")
         signIn.tap()
         let registration = control("open-registration")
         XCTAssertTrue(registration.waitForExistence(timeout: 25))
+        print("Mint QA login visible")
         if !registration.isHittable { app.swipeUp() }
         registration.tap()
         let field = control("registration-password-input")
         XCTAssertTrue(field.waitForExistence(timeout: 25))
+        print("Mint QA registration visible")
         field.tap()
         let keyboard = app.keyboards.firstMatch
         XCTAssertTrue(keyboard.waitForExistence(timeout: 8))
