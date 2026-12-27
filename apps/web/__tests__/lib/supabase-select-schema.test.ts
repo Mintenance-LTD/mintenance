@@ -54,7 +54,8 @@ const SKIP_DIRS = new Set([
  * column. Nested embeds are parsed recursively so their columns get checked
  * too.
  */
-const EMBED_OPEN_RE = /([a-z_]+):([a-z_]+)!([a-z_]+)\(/g;
+// PostgREST accepts a relationship hint together with the join type.
+const EMBED_OPEN_RE = /([a-z_]+):([a-z_]+)!([a-z_]+)(?:!(?:inner|left))?\(/g;
 /** A nested embed inside a body: `table(` or `alias:table(`. */
 const NESTED_OPEN_RE = /^(?:[a-z_]+:)?([a-z_]+)\($/;
 

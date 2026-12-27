@@ -67,6 +67,11 @@ export const DB_SCHEMA_SNAPSHOT: Readonly<Record<string, readonly string[]>> = {
     'action_url,created_at,delivered_at,email_sent,id,message,metadata,priority,push_sent,read,title,type,updated_at,user_id'.split(
       ','
     ),
+  // Generated from staging information_schema.columns on 2026-12-27.
+  contractor_locations:
+    'accuracy,altitude,context,contractor_id,created_at,device_info,eta_minutes,geohash,heading,id,is_active,is_sharing_location,job_id,latitude,location_timestamp,longitude,meeting_id,metadata,speed,updated_at'.split(
+      ','
+    ),
   contractor_quotes:
     'accepted_at,client_address,client_email,client_name,client_phone,contractor_id,created_at,description,id,job_id,line_items,notes,quote_date,quote_number,sent_at,status,subtotal,tax_amount,tax_rate,template_id,terms,title,total_amount,updated_at,valid_until,viewed_at'.split(
       ','

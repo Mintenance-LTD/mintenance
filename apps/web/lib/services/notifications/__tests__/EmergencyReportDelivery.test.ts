@@ -132,15 +132,31 @@ it.each(['pending', 'failed_push'])(
   }
 );
 
-it('does not defer a time-critical retry in quiet hours', async () => {
-  Object.assign(state.tables.notification_queue[0], {
-    notification_type: 'contractor_en_route',
-    metadata: { jobId: 'job' },
-    status: 'failed_push',
-  });
-  await processQueue();
-  expect(state.push).toHaveBeenCalledOnce();
-});
+it.each([
+  ['current', 60_000, 1, 'sent'],
+  ['expired', 16 * 60_000, 0, 'cancelled'],
+] as const)(
+  'checks a %s departure before a time-critical retry in quiet hours',
+  async (_, age, sends, expected) => {
+    state.tables.contractor_trips = [
+      {
+        id: 'trip',
+        job_id: 'job',
+        contractor_id: 'pro',
+        status: 'en_route',
+        started_at: new Date(Date.now() - age).toISOString(),
+      },
+    ];
+    Object.assign(state.tables.notification_queue[0], {
+      notification_type: 'contractor_en_route',
+      metadata: { jobId: 'job', tripId: 'trip', contractorId: 'pro' },
+      status: 'failed_push',
+    });
+    await processQueue();
+    expect(state.push).toHaveBeenCalledTimes(sends);
+    expect(state.tables.notification_queue[0].status).toBe(expected);
+  }
+);
 it('retains the alert after an in-app persistence failure', async () => {
   state.failTable = 'notifications';
   expect(await processQueue()).toMatchObject({ queuedErrors: 1 });
