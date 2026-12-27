@@ -23,7 +23,7 @@ const env = {
   MOBILE_E2E_HOMEOWNER_PASSWORD: 'synthetic-password',
 };
 const user = {
-  id: 'fixture-owner',
+  id: '00000000-0000-4000-8000-000000000001',
   email: env.MOBILE_E2E_HOMEOWNER_EMAIL,
   role: 'authenticated',
   email_confirmed_at: '2026-01-01T00:00:00Z',
@@ -44,6 +44,7 @@ const legacyKey = (role, ref) =>
 
 function run(data = {}, responses = [session, profile, features, prefs]) {
   const calls = [];
+  const logs = [];
   const result = verifyMobileAvailability(
     { ...env, ...data },
     async (url, init) => {
@@ -52,9 +53,10 @@ function run(data = {}, responses = [session, profile, features, prefs]) {
       if (reply instanceof Error) throw reply;
       if (reply instanceof Response) return reply;
       return Response.json(reply);
-    }
+    },
+    (line) => logs.push(line)
   );
-  return { calls, result };
+  return { calls, logs, result };
 }
 
 test('one password sign-in and only the three approved mobile GETs', async () => {
@@ -205,6 +207,15 @@ test('independent mobile job uses the protected dispatch gate and only four exis
     job.split('\n')[0] + ' && !inputs.mobile_availability_only',
     browserGate
   );
+  assert.match(
+    workflow,
+    /synthetic_photo:\n        description: [^\n]+\n        type: boolean\n        default: false/
+  );
+  assert.match(
+    job,
+    /QA_MOBILE_ONLY: \$\{\{ inputs.mobile_availability_only \}\}/
+  );
+  assert.match(job, /QA_SYNTHETIC_PHOTO: \$\{\{ inputs.synthetic_photo \}\}/);
   assert.match(job, /permissions:\n      contents: read/);
   assert.deepEqual(
     [...job.matchAll(/secrets\.([A-Z_0-9]+)/g)].map((m) => m[1]).sort(),
@@ -220,4 +231,219 @@ test('independent mobile job uses the protected dispatch gate and only four exis
     job,
     /run: node scripts\/readiness\/qa-mobile-availability\.cjs/
   );
+});
+
+const optIn = {
+  QA_MOBILE_ONLY: 'true',
+  QA_SYNTHETIC_PHOTO: 'true',
+  GITHUB_RUN_ATTEMPT: '1',
+};
+const signed =
+  origin +
+  '/storage/v1/object/sign/assessment-photos/quick-ai/' +
+  user.id +
+  '/1700000000000-0.png?token=redacted.token.test';
+const upload = (values = {}) =>
+  Response.json(
+    { stored: 1, skipped: [], urls: [signed], ...values },
+    { status: 201 }
+  );
+const assessmentId = '00000000-0000-4000-8000-000000000002';
+const observation = {
+  scope: 'visible_region',
+  outcome: 'no_visible_defect',
+  observations: [],
+  crackPresent: false,
+  limitations: [],
+};
+const analysis = {
+  assessmentId,
+  protocol: 'observation-only-v1',
+  diagnosisStatus: 'not_established',
+  visualEvidence: {
+    version: 'visible-evidence-v1',
+    diagnosisStatus: 'not_established',
+    photos: [{ photoIndex: 0, model: 'openai/gpt-4o-mini', observation }],
+  },
+};
+const saved = {
+  id: assessmentId,
+  isComplete: true,
+  isFailed: false,
+  processingStatus: 'ready',
+  requiresRecapture: false,
+  assessment: { damageType: null, confidence: null, data: analysis },
+  images: [
+    { image_index: 0, image_url: signed.replace('redacted', 're-signed') },
+  ],
+};
+const readChecks = [session, profile, features, prefs];
+
+test('requires both explicit flags and first attempt before synthetic submission', async () => {
+  for (const bad of [
+    { QA_MOBILE_ONLY: undefined },
+    { QA_MOBILE_ONLY: 'false' },
+    { GITHUB_RUN_ATTEMPT: '2' },
+    { GITHUB_RUN_ATTEMPT: undefined },
+    { QA_EXPECTED_BUILD: '' },
+  ]) {
+    const { result, calls } = run({ ...optIn, ...bad });
+    await assert.rejects(result, /configuration/);
+    assert.deepEqual(calls, []);
+  }
+  for (const flag of [undefined, 'false', '1']) {
+    const { result, calls } = run({ ...optIn, QA_SYNTHETIC_PHOTO: flag });
+    await result;
+    assert.equal(calls.length, 4);
+  }
+  const { result, calls } = run(optIn, [
+    session,
+    profile,
+    features,
+    { user_id: 'other' },
+  ]);
+  await assert.rejects(result, /owner/);
+  assert.equal(calls.length, 4);
+});
+
+test('one generated photo, explicit consent and one matching saved status through the relay', async () => {
+  const { calls, result, logs } = run(optIn, [
+    ...readChecks,
+    upload(),
+    analysis,
+    saved,
+  ]);
+  await result;
+  assert.deepEqual(
+    calls.slice(4).map((c) => [c.method, c.url]),
+    [
+      ['POST', relay + 'assessments/photo-upload'],
+      ['POST', relay + 'building-surveyor/assess'],
+      ['GET', relay + 'assessments/' + assessmentId + '/status'],
+    ]
+  );
+  for (const c of calls.slice(4)) {
+    assert.equal(c.redirect, 'error');
+    assert.equal(c.cache, 'no-store');
+    assert.equal(c.headers.Authorization, 'Bearer synthetic-bearer');
+    assert.ok(c.signal instanceof AbortSignal);
+  }
+  const form = calls[4].body;
+  assert.deepEqual([...form.keys()], ['photos']);
+  assert.equal(form.get('photos').type, 'image/png');
+  const bytes = Buffer.from(await form.get('photos').arrayBuffer());
+  assert.ok(
+    bytes.equals(require('./qa-mobile-availability-wall.cjs').masonryPng())
+  );
+  assert.ok(bytes.length < 1024 * 1024);
+  assert.equal(bytes.subarray(0, 8).toString('hex'), '89504e470d0a1a0a');
+  const { crc32, inflateSync } = require('node:zlib');
+  let i = 8;
+  for (const tag of ['IHDR', 'IDAT', 'IEND']) {
+    const end = i + 8 + bytes.readUInt32BE(i);
+    assert.equal(bytes.toString('ascii', i + 4, i + 8), tag);
+    assert.equal(bytes.readUInt32BE(end), crc32(bytes.subarray(i + 4, end)));
+    if (tag === 'IDAT') {
+      const pixels = inflateSync(bytes.subarray(i + 8, end));
+      assert.equal(pixels.length, (1 + 720 * 3) * 512);
+      assert.ok(new Set(pixels).size > 100);
+    }
+    i = end + 4;
+  }
+  assert.equal(i, bytes.length);
+  assert.deepEqual(JSON.parse(calls[5].body), {
+    imageUrls: [signed],
+    domain: 'building',
+    analysisConsent: 'quick-photos-v1',
+  });
+  assert.equal(calls[6].body, undefined);
+  assert.deepEqual(logs.slice(-7), [
+    'photo upload started',
+    'photo upload HTTP 201',
+    'photo analysis started',
+    'photo analysis HTTP 200',
+    'photo status started',
+    'photo status HTTP 200',
+    'Photo observation and saved status verified',
+  ]);
+  assert.doesNotMatch(
+    logs.join(' '),
+    /00000|token|Bearer|@|https|redacted|no_visible/i
+  );
+});
+
+test('rejects wrong or ambiguous uploads before sending any image to analysis', async () => {
+  for (const bad of [
+    { stored: 2 },
+    { skipped: [0] },
+    { urls: [signed, signed] },
+    ...[
+      signed.replace(origin, 'https://example.test'),
+      signed.replace('assessment-photos', 'job-photos'),
+      signed.replace(user.id, assessmentId),
+      signed.replace('quick-ai', 'assessments'),
+      signed.replace('-0.png', '-1.png'),
+      signed.split('?')[0],
+      signed + '&test=1',
+      signed + '#x',
+      signed.replace('1700000000000', '../1700000000000'),
+    ].map((url) => ({ urls: [url] })),
+  ]) {
+    const { result, calls } = run(optIn, [...readChecks, upload(bad)]);
+    await assert.rejects(result, /photo upload/);
+    assert.equal(calls.length, 5);
+  }
+});
+
+test('only explicit insufficient evidence is a valid 422, with no lookup or retry', async () => {
+  const recapture = Response.json(
+    {
+      outcome: 'insufficient_evidence',
+      code: 'INSUFFICIENT_EVIDENCE',
+      requiresRecapture: true,
+      assessment: null,
+    },
+    { status: 422 }
+  );
+  const { result, calls, logs } = run(optIn, [
+    ...readChecks,
+    upload(),
+    recapture,
+  ]);
+  await result;
+  assert.equal(calls.length, 6);
+  assert.equal(logs.at(-1), 'Photo recapture requested');
+});
+
+test('never retries, prints a signed URL, or accepts an invalid or mismatched assessment', async () => {
+  for (const replies of [
+    [new Error(signed)],
+    [new Response(null, { status: 307, headers: { Location: signed } })],
+    [upload(), new Error(signed)],
+    [upload(), Response.json({ error: signed }, { status: 422 })],
+    [upload(), new Response(signed, { status: 504 })],
+    [upload(), { ...analysis, cached: true }],
+    [upload(), { ...analysis, assessmentId: '../wrong' }],
+    [upload(), { ...analysis, visualEvidence: null }],
+    [upload(), analysis, { ...saved, isFailed: true }],
+    [upload(), analysis, { ...saved, images: [] }],
+    [upload(), analysis, { ...saved, id: user.id }],
+    [
+      upload(),
+      analysis,
+      { ...saved, assessment: { ...saved.assessment, data: {} } },
+    ],
+  ]) {
+    const { result, calls, logs } = run(optIn, [...readChecks, ...replies]);
+    await assert.rejects(result, (error) => {
+      assert.doesNotMatch(
+        [error.message, ...logs].join(' '),
+        /00000|token|Bearer|@|https|redacted|no_visible/i
+      );
+      return true;
+    });
+    assert.equal(calls.length, 4 + replies.length);
+    assert.ok(logs.includes('photo upload started'));
+    if (replies.length > 1) assert.ok(logs.includes('photo analysis started'));
+  }
 });

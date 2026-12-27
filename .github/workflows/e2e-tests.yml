@@ -15,6 +15,10 @@ on:
         description: Check only the existing mobile account, without hosting credentials
         type: boolean
         default: false
+      synthetic_photo:
+        description: With mobile-only QA, upload and assess one generated wall image on the first attempt
+        type: boolean
+        default: false
 
 jobs:
   existing-accounts:
@@ -59,7 +63,7 @@ jobs:
     if: github.event_name == 'workflow_dispatch' && inputs.protected_revision != '' && github.repository == 'Mintenance-LTD/mintenance' && github.ref == 'refs/heads/qa/readiness-20261224'
     name: Existing homeowner on staging mobile API
     runs-on: ubuntu-24.04
-    timeout-minutes: 3
+    timeout-minutes: 6
     permissions:
       contents: read
     steps:
@@ -73,6 +77,8 @@ jobs:
       - name: Check signed-in photo availability and notification preferences
         env:
           QA_EXPECTED_BUILD: ${{ inputs.protected_revision }}
+          QA_MOBILE_ONLY: ${{ inputs.mobile_availability_only }}
+          QA_SYNTHETIC_PHOTO: ${{ inputs.synthetic_photo }}
           EXPO_PUBLIC_SUPABASE_URL_STAGING: ${{ secrets.EXPO_PUBLIC_SUPABASE_URL_STAGING }}
           EXPO_PUBLIC_SUPABASE_ANON_KEY_STAGING: ${{ secrets.EXPO_PUBLIC_SUPABASE_ANON_KEY_STAGING }}
           MOBILE_E2E_HOMEOWNER_EMAIL: ${{ secrets.MOBILE_E2E_HOMEOWNER_EMAIL }}
