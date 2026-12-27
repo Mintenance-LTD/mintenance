@@ -11,6 +11,7 @@ import { useStripe } from '@stripe/stripe-react-native';
 import { ScreenHeader } from '../../components/shared/ScreenHeader';
 import { Button } from '../../components/ui/Button';
 import { mobileApiClient } from '../../utils/mobileApiClient';
+import { mobileScheme } from '../../config/mobileScheme';
 import { logger } from '../../utils/logger';
 import { useToast } from '../../components/ui/Toast';
 import { me } from '../../design-system/mint-editorial';
@@ -68,7 +69,7 @@ const AddPaymentMethodScreen: React.FC = () => {
         setupIntentClientSecret: res.clientSecret,
         // Let Stripe pick up default payment methods; BACS Debit + Card
         // are enabled server-side when the SetupIntent is created
-        returnURL: 'mintenance://payment-methods/return',
+        returnURL: `${mobileScheme}://payment-methods/return`,
         allowsDelayedPaymentMethods: true, // required for BACS
         defaultBillingDetails: undefined, // filled in by user
       });

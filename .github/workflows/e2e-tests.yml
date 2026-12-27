@@ -48,7 +48,8 @@ jobs:
           set +x
           cd "$RUNNER_TEMP/beta"
           test -n "$VERCEL_TOKEN"
-          node_modules/.bin/vercel env run -e preview --scope mintenance -- node existing-accounts.cjs
+          # The project and organisation are pinned above by ID.
+          node_modules/.bin/vercel env run -e preview -- node existing-accounts.cjs
 
   e2e-tests:
     if: github.event_name != 'workflow_dispatch' || inputs.protected_revision == ''

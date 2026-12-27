@@ -12,6 +12,7 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react';
 import {
   View,
+  ScrollView,
   Text,
   StyleSheet,
   TouchableOpacity,
@@ -21,6 +22,7 @@ import {
   Linking,
 } from 'react-native';
 import { styles } from './videoCaptureStyles';
+import { PhotoAnalysisNotice } from '../../components/ai/PhotoAnalysisNotice';
 import {
   CameraView,
   useCameraPermissions,
@@ -76,7 +78,7 @@ interface Props {
 }
 
 export const VideoCaptureScreen: React.FC<Props> = ({ navigation, route }) => {
-  const { assessmentId, propertyId, onComplete, roomId, roomName, roomType } =
+  const { propertyId, onComplete, roomId, roomName, roomType } =
     route.params || {};
   const { t } = useTranslation();
 
@@ -263,8 +265,8 @@ export const VideoCaptureScreen: React.FC<Props> = ({ navigation, route }) => {
   // Standalone VLM walkthrough: extract keyframes on-device, assess via the
   // walkthrough route, then show the survey. Synchronous (no SAM2 polling).
   const processWalkthrough = async () => {
-    if (!capturedVideo) return;
-    if (!propertyId && !assessmentId) {
+    if (!capturedVideo || isProcessing) return;
+    if (!propertyId) {
       Alert.alert(
         'Missing property',
         'A property is required to run an AI walkthrough.'
@@ -551,7 +553,7 @@ export const VideoCaptureScreen: React.FC<Props> = ({ navigation, route }) => {
             <Text style={styles.previewTitle}>Review Your Video</Text>
           </SafeAreaView>
 
-          <View style={styles.videoPreviewContainer}>
+          <ScrollView contentContainerStyle={styles.videoPreviewContainer}>
             <View style={styles.videoPlaceholder}>
               <Icon name='play-circle-outline' size={64} color={me.ink3} />
               <Text style={styles.videoInfo}>
@@ -559,11 +561,13 @@ export const VideoCaptureScreen: React.FC<Props> = ({ navigation, route }) => {
               </Text>
               <Text style={styles.videoInfo}>Quality: HD (720p)</Text>
             </View>
-          </View>
+            <PhotoAnalysisNotice source='walkthrough' />
+          </ScrollView>
 
           <View style={styles.previewActions}>
             <TouchableOpacity
               style={[styles.actionButton, styles.retakeButton]}
+              disabled={isProcessing}
               onPress={retakeVideo}
             >
               <Icon name='refresh' size={24} color={me.ink3} />
@@ -579,8 +583,9 @@ export const VideoCaptureScreen: React.FC<Props> = ({ navigation, route }) => {
                 <Text style={styles.confirmButtonText}>Processing...</Text>
               ) : (
                 <>
-                  <Icon name='check' size={24} color='white' />
-                  <Text style={styles.confirmButtonText}>Use Video</Text>
+                  <Text style={styles.confirmButtonText}>
+                    Send for analysis
+                  </Text>
                 </>
               )}
             </TouchableOpacity>

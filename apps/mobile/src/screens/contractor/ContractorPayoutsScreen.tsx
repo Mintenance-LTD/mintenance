@@ -17,6 +17,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Button } from '../../components/ui/Button';
 import { ScreenHeader } from '../../components/shared';
 import { mobileApiClient } from '../../utils/mobileApiClient';
+import { mobileScheme } from '../../config/mobileScheme';
 import { logger } from '../../utils/logger';
 import { me } from '../../design-system/mint-editorial';
 
@@ -116,7 +117,7 @@ const ContractorPayoutsScreen: React.FC = () => {
       // Open Stripe onboarding in system browser
       const result = await WebBrowser.openAuthSessionAsync(
         res.url,
-        'mintenance://payouts/return'
+        `${mobileScheme}://payouts/return`
       );
 
       if (result.type === 'success' || result.type === 'dismiss') {

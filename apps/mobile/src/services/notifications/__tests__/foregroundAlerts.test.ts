@@ -17,7 +17,10 @@ jest.mock('react-native', () => ({
     },
   },
 }));
-jest.mock('../pushConfig', () => ({ isRemotePushDisabled: () => mockEnabled }));
+jest.mock('../pushConfig', () => ({
+  supportsForegroundFallback: () => mockEnabled,
+  needsForegroundFallback: () => mockEnabled,
+}));
 jest.mock('../../../utils/mobileApiClient', () => ({
   mobileApiClient: { get: (...args: unknown[]) => mockGet(...args) },
 }));
@@ -119,6 +122,20 @@ it('never polls in push-enabled builds', async () => {
   await jest.advanceTimersByTimeAsync(30000);
   stop();
   expect(mockRead).not.toHaveBeenCalled();
+});
+
+it('pauses checks when staged remote delivery registers and resumes if permission is revoked', async () => {
+  mockRead.mockResolvedValue({ data: [] });
+  const stop = watchForegroundAlerts('owner');
+  await jest.advanceTimersByTimeAsync(1);
+  expect(mockRead).toHaveBeenCalledTimes(1);
+  mockEnabled = false;
+  await jest.advanceTimersByTimeAsync(31000);
+  expect(mockRead).toHaveBeenCalledTimes(1);
+  mockEnabled = true;
+  await jest.advanceTimersByTimeAsync(15000);
+  expect(mockRead).toHaveBeenCalledTimes(2);
+  stop();
 });
 
 it.each([

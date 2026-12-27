@@ -34,7 +34,14 @@ try {
   }
 }
 
-require('./staging-build-env.cjs').applyAndroidStagingEnvironment();
+const {
+  applyAndroidStagingEnvironment,
+  isStagingBetaApk,
+  stagingAndroidPackage,
+  isAndroidStagingPush,
+  stagingGoogleServicesFile,
+} = require('./staging-build-env.cjs');
+applyAndroidStagingEnvironment();
 
 // Fail before bundling if a server credential was put in a public setting.
 validatePublicBuildEnvironment();
@@ -86,7 +93,7 @@ const resolveGoogleServicesFile = (envVar, localPath) => {
 // EAS file variables are available on the build worker, after local preflight.
 // Never produce a live Android release with a missing or mismatched FCM app.
 const googleServicesFile = androidStagingProject
-  ? undefined
+  ? stagingGoogleServicesFile()
   : resolveGoogleServicesFile('GOOGLE_SERVICES_JSON', './google-services.json');
 if (
   process.env.EAS_BUILD === 'true' &&
@@ -113,7 +120,9 @@ if (
 
 module.exports = {
   expo: {
-    name: androidStagingProject
+    name: isStagingBetaApk()
+      ? 'Mintenance Beta QA'
+      : androidStagingProject
       ? 'Mintenance Staging'
       : internalBuild
         ? 'Mintenance Internal'
@@ -147,7 +156,7 @@ module.exports = {
       // copy is gitignored AND .easignore'd, so the literal './…' path never
       // exists on the EAS builder; pointing at it shipped builds with no
       // Firebase config (push tokens could never be issued).
-      googleServicesFile: resolveGoogleServicesFile(
+      googleServicesFile: isAndroidStagingPush() ? undefined : resolveGoogleServicesFile(
         'GOOGLE_SERVICES_PLIST',
         './GoogleService-Info.plist'
       ),
@@ -198,10 +207,10 @@ module.exports = {
         },
       },
       package: androidStagingProject
-        ? 'com.mintenance.app.staging'
+        ? stagingAndroidPackage()
         : 'com.mintenance.app',
       // Local version source. Check Play's latest upload before signing.
-      versionCode: androidStagingProject ? 60 : internalBuild ? 66 : betaLoginBuild ? 47 : 67,
+      versionCode: androidStagingProject ? (isAndroidStagingPush() ? 61 : 60) : internalBuild ? 66 : betaLoginBuild ? 47 : 67,
       // See iOS googleServicesFile note: env var IS the file path on EAS.
       googleServicesFile,
       playStoreUrl:
@@ -244,7 +253,9 @@ module.exports = {
     web: {
       favicon: './assets/favicon.png',
     },
-    scheme: androidStagingProject ? 'mintenance-staging' : 'mintenance',
+    scheme: isStagingBetaApk()
+      ? 'mintenance-staging-beta'
+      : androidStagingProject ? 'mintenance-staging' : 'mintenance',
     updates: {
       url: `https://u.expo.dev/${easProjectId}`,
       ...(betaLoginBuild || internalBuild || agencyQaBuild ? { enabled: false } : {}),

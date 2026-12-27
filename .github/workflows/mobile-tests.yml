@@ -8,6 +8,15 @@ on:
         required: false
         type: boolean
         default: false
+      standalone_beta_apk:
+        description: Build only the encrypted Android private beta for the QA branch
+        required: false
+        type: boolean
+        default: false
+      recipient_age:
+        description: Pinned public age recipient for the Android private beta
+        required: false
+        type: string
   push:
     branches: [main, develop]
     paths:
@@ -22,8 +31,8 @@ on:
       - 'packages/**'
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name == 'workflow_dispatch' && github.sha || 'automatic' }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name == 'workflow_dispatch' && github.sha || 'automatic' }}${{ inputs.standalone_beta_apk && '-standalone' || '' }}
+  cancel-in-progress: ${{ !inputs.standalone_beta_apk }}
 
 # Repo default GITHUB_TOKEN is read-only; the quality-gate job posts a PR
 # comment via github-script (would 403 with "Resource not accessible by
@@ -33,7 +42,97 @@ permissions:
   pull-requests: write
 
 jobs:
+  standalone-beta-apk:
+    if: github.event_name == 'workflow_dispatch' && inputs.standalone_beta_apk && github.repository == 'Mintenance-LTD/mintenance' && github.ref == 'refs/heads/qa/readiness-20261224'
+    name: Encrypted Android beta
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    permissions:
+      contents: read
+    env:
+      BETA_RECIPIENT_AGE: ${{ inputs.recipient_age }}
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@53b83947a5a98c8d113130e565377fae1a50d02f
+        with:
+          node-version: '22.23.5'
+          package-manager-cache: false
+      - name: Confirm the pinned recipient and isolated runner
+        run: node scripts/ci/android-beta.cjs preflight
+      - name: Install dependencies
+        env:
+          ONNXRUNTIME_NODE_INSTALL: 'skip'
+        run: npm ci --ignore-scripts=false
+      - run: npm run build:packages
+      - uses: actions/setup-java@c5195efecf7bdfc987ee8bae7a71cb8b11521c00
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407
+        with:
+          packages: platform-tools
+      - name: Install encryption and Android build tools
+        timeout-minutes: 10
+        run: |
+          set -euo pipefail
+          sudo apt-get -o Acquire::Retries=3 update -qq
+          sudo apt-get -o Acquire::Retries=3 install -y --no-install-recommends age
+          ndk=$(awk -F '"' '/^ndkVersion = / {print $2}' node_modules/react-native/gradle/libs.versions.toml)
+          [[ "$ndk" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          for attempt in 1 2 3; do
+            if sdkmanager --install "ndk;$ndk" "build-tools;35.0.0" "platforms;android-35" &&
+               test -x "$ANDROID_HOME/ndk/$ndk/ndk-build"; then break; fi
+            if [[ "$attempt" == 3 ]]; then exit 1; fi
+            sleep $((attempt * 10))
+          done
+          node --test scripts/ci/android-beta.test.cjs
+      - name: Prebuild a standalone staging release for ARM phones
+        env:
+          NODE_ENV: production
+          EAS_BUILD_PROFILE: agency-qa-android-push
+          EAS_BUILD_PLATFORM: android
+          MINTENANCE_ANDROID_STAGING_PROJECT: '1'
+          MINTENANCE_AGENCY_DEVICE_QA: '1'
+          MINTENANCE_STAGING_BETA_APK: '1'
+          MINTENANCE_STAGING_ANDROID_PUSH: '1'
+          EXPO_NO_DOTENV: '1'
+          EXPO_PUBLIC_ENVIRONMENT: staging
+          EXPO_PUBLIC_USE_MOCK: 'false'
+          SENTRY_DISABLE_AUTO_UPLOAD: 'true'
+          MINTENANCE_BETA_GOOGLE_SERVICES_JSON: ${{ secrets.MINTENANCE_BETA_GOOGLE_SERVICES_JSON }}
+          MINTENANCE_STAGING_SUPABASE_URL: ${{ secrets.EXPO_PUBLIC_SUPABASE_URL_STAGING }}
+          MINTENANCE_STAGING_SUPABASE_CLIENT_KEY: ${{ secrets.EXPO_PUBLIC_SUPABASE_ANON_KEY_STAGING }}
+          MINTENANCE_STAGING_API_URL: ${{ secrets.EXPO_PUBLIC_API_URL_STAGING }}
+          MINTENANCE_STAGING_STRIPE_KEY: ${{ secrets.EXPO_PUBLIC_STRIPE_PUBLISHABLE_KEY_TEST }}
+        run: |
+          set +x
+          set -euo pipefail
+          umask 077
+          export MINTENANCE_STAGING_GOOGLE_SERVICES_JSON="$RUNNER_TEMP/google-services.json"
+          trap 'rm -f -- "$MINTENANCE_STAGING_GOOGLE_SERVICES_JSON"' EXIT
+          node scripts/ci/android-beta.cjs stage
+          unset MINTENANCE_BETA_GOOGLE_SERVICES_JSON
+          test ! -e apps/mobile/android
+          (cd apps/mobile && npx --no-install expo prebuild --no-install --platform android)
+          node scripts/ci/android-beta.cjs unsigned
+          cd apps/mobile/android
+          ./gradlew :app:assembleRelease --no-daemon --no-parallel --max-workers=2 \
+            '-Dorg.gradle.jvmargs=-Xmx3072m -XX:MaxMetaspaceSize=1536m' \
+            -PreactNativeArchitectures=arm64-v8a,armeabi-v7a
+      - name: Sign, verify and encrypt the beta on the ephemeral runner
+        run: bash scripts/ci/seal-android-beta.sh
+      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4
+        with:
+          name: private-android-beta
+          path: ${{ runner.temp }}/private-android-beta.tar.gz.age
+          retention-days: 1
+          compression-level: 0
+          if-no-files-found: error
+
   unit-tests:
+    if: ${{ !inputs.standalone_beta_apk }}
     name: Mobile Unit Tests
     runs-on: ubuntu-latest
     env:
@@ -154,6 +253,7 @@ jobs:
           "
 
   integration-tests:
+    if: ${{ !inputs.standalone_beta_apk }}
     name: Mobile Integration Tests
     runs-on: ubuntu-latest
     needs: unit-tests
@@ -195,6 +295,7 @@ jobs:
           retention-days: 30
 
   service-tests:
+    if: ${{ !inputs.standalone_beta_apk }}
     name: Service Layer Tests
     runs-on: ubuntu-latest
 
@@ -263,6 +364,7 @@ jobs:
 
   # Report whether both device jobs have their staging API, Supabase, and Stripe test settings.
   e2e-secrets-gate:
+    if: ${{ !inputs.standalone_beta_apk }}
     name: E2E secrets gate
     runs-on: ubuntu-latest
     outputs:
@@ -288,7 +390,7 @@ jobs:
     runs-on: ubuntu-latest
     needs: [unit-tests, e2e-secrets-gate]
     # Draft PRs run JavaScript tests without compiling native apps.
-    if: (github.event_name != 'pull_request' || github.event.pull_request.draft == false) && needs.e2e-secrets-gate.outputs.has-staging == 'true' && (github.ref == 'refs/heads/main' || github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch')
+    if: (github.event_name != 'pull_request' || github.event.pull_request.draft == false) && needs.e2e-secrets-gate.outputs.has-staging == 'true' && (github.ref == 'refs/heads/main' || github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch') && !inputs.standalone_beta_apk
     timeout-minutes: 60
     env:
       MINTENANCE_AGENCY_DEVICE_QA: '1'
@@ -388,7 +490,7 @@ jobs:
     runs-on: ${{ inputs.intel_simulator && 'macos-15-intel' || 'macos-15' }}
     needs: [unit-tests, e2e-secrets-gate]
     # Draft PRs run JavaScript tests without compiling native apps.
-    if: (github.event_name != 'pull_request' || github.event.pull_request.draft == false) && needs.e2e-secrets-gate.outputs.has-staging == 'true' && (github.ref == 'refs/heads/main' || github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch')
+    if: (github.event_name != 'pull_request' || github.event.pull_request.draft == false) && needs.e2e-secrets-gate.outputs.has-staging == 'true' && (github.ref == 'refs/heads/main' || github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch') && !inputs.standalone_beta_apk
     timeout-minutes: ${{ github.event_name == 'workflow_dispatch' && 180 || 90 }}
     env:
       MINTENANCE_AGENCY_DEVICE_QA: '1'
@@ -477,7 +579,7 @@ jobs:
     name: Test Summary
     runs-on: ubuntu-latest
     needs: [unit-tests, integration-tests, service-tests, e2e-android, e2e-ios]
-    if: always()
+    if: always() && !inputs.standalone_beta_apk
 
     steps:
       - name: Download test artifacts
@@ -503,7 +605,7 @@ jobs:
     name: Quality Gate
     runs-on: ubuntu-latest
     needs: [unit-tests, integration-tests, service-tests, e2e-android, e2e-ios]
-    if: always() && (github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch')
+    if: always() && !inputs.standalone_beta_apk && (github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch')
 
     steps:
       - name: Check test results

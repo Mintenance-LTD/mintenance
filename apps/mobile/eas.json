@@ -95,6 +95,9 @@
       "env": {
         "MINTENANCE_AGENCY_DEVICE_QA": "1",
         "MINTENANCE_ANDROID_STAGING_PROJECT": "1",
+        "MINTENANCE_STAGING_ANDROID_PUSH": "0",
+        "EXPO_PUBLIC_ENABLE_PUSH_NOTIFICATIONS": "false",
+        "EXPO_PUBLIC_STAGING_PUSH_FALLBACK": "false",
         "EXPO_NO_DOTENV": "1",
         "EXPO_PUBLIC_SUPABASE_URL": "https://pzothyoipifjwnypzcuv.supabase.co",
         "EXPO_PUBLIC_API_URL": "https://mintenance-native-qa-mintenance.vercel.app",
@@ -102,6 +105,16 @@
         "EXPO_PUBLIC_WEB_URL": "https://mintenance-native-qa-mintenance.vercel.app",
         "EXPO_PUBLIC_MOBILE_API_GATEWAY_URL": "https://pzothyoipifjwnypzcuv.supabase.co/functions/v1/mobile-api-relay",
         "EXPO_PUBLIC_ENABLE_CRASH_REPORTING": "false"
+      }
+    },
+    "agency-qa-android-push": {
+      "extends": "agency-qa-android",
+      "channel": "agency-native-qa-push",
+      "environment": "preview",
+      "env": {
+        "MINTENANCE_STAGING_ANDROID_PUSH": "1",
+        "EXPO_PUBLIC_ENABLE_PUSH_NOTIFICATIONS": "true",
+        "EXPO_PUBLIC_STAGING_PUSH_FALLBACK": "true"
       }
     },
     "agency-qa-ios-simulator": {

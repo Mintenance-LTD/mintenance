@@ -9,7 +9,7 @@ export async function triggerAIAnalysis(assessmentId: string): Promise<void> {
   try {
     await mobileApiClient.post(
       `/api/assessments/${encodeURIComponent(assessmentId)}/analyze`,
-      {},
+      { analysisConsent: 'property-photos-v1' },
       { timeout: 300_000 }
     );
   } catch (error) {

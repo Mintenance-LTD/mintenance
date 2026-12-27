@@ -7,6 +7,7 @@ import { sanitizeText, sanitizePromptText } from '@/lib/sanitizer';
 // Building Surveyor Schemas
 export const buildingAssessRequestSchema = z
   .object({
+    analysisConsent: z.literal('quick-photos-v1').optional(),
     imageUrls: z
       .array(z.string().url('Invalid image URL'))
       .min(1, 'At least one image required')

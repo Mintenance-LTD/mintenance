@@ -1,3 +1,6 @@
+import { assessmentProvider } from '@/lib/services/building-surveyor/qa-photo-gateway';
+import { observePhotos } from '@/lib/services/building-surveyor/stages/observe-photos';
+import { checkPhotoQuality } from '@/lib/services/building-surveyor/stages/check-photo-quality';
 import { PhotoRecaptureError } from '@/lib/services/building-surveyor/recapture-guidance';
 import { after, NextResponse } from 'next/server';
 import { z } from 'zod';
@@ -30,7 +33,7 @@ const LEASE_MS = 6 * 60 * 1000;
 /** Analyse attached photos in place. Retrying never creates another assessment. */
 export const POST = withApiHandler(
   { rateLimit: { maxRequests: 5 } },
-  async (_request, { user, params }) => {
+  async (request, { user, params }) => {
     const id = z.string().uuid().safeParse(params.id);
     if (!id.success) throw new BadRequestError('Invalid assessment id');
     const assessmentId = id.data;
@@ -85,7 +88,14 @@ export const POST = withApiHandler(
 
     // Older clients may start analysis automatically. Leave the saved
     // assessment untouched when this deployment cannot process photos.
-    if (!process.env.OPENAI_API_KEY?.trim()) {
+    const provider = assessmentProvider();
+    if (provider === 'qa-gateway') {
+      const body = await request.json().catch(() => null);
+      if (body?.analysisConsent !== 'property-photos-v1') {
+        throw new BadRequestError('Choose Analyse saved photos to start this check.');
+      }
+    }
+    if (provider === 'disabled') {
       return NextResponse.json(
         {
           code: 'PHOTO_CHECK_DISABLED',
@@ -146,6 +156,46 @@ export const POST = withApiHandler(
       );
       if (imageUrls.length !== selected.length)
         throw new Error('Assessment photos unavailable');
+      if (provider === 'qa-gateway') {
+        // Do not feed notes, location, user identifiers or room context to the
+        // gateway. Keep the wizard data only in the authorised saved record.
+        const captureWarnings = await checkPhotoQuality(imageUrls);
+        const visualEvidence = await observePhotos(imageUrls, null, captureWarnings, { userId: user.id });
+        if (!visualEvidence) throw new Error('Photo checks are unavailable');
+        const result = {
+          assessmentId,
+          protocol: 'observation-only-v1',
+          diagnosisStatus: 'not_established',
+          visualEvidence,
+          captureWarnings,
+        };
+        const completedAt = new Date().toISOString();
+        const { data: saved, error: saveError } = await serverSupabase
+          .from('building_assessments')
+          .update({
+            validation_status: 'needs_review',
+            updated_at: completedAt,
+            assessment_data: {
+              ...stored,
+              ...result,
+              evidenceSufficient: true,
+              outcome: 'assessed',
+              analysis: {
+                ...analysis, state: 'ready', completedAt,
+                imageIds: selected.map((photo) => photo.id),
+                imagesAssessed: selected.length,
+                imagesAttached: images.length,
+              },
+            },
+          })
+          .eq('id', assessmentId)
+          .eq('user_id', user.id)
+          .eq('assessment_data->analysis->>runId', runId)
+          .select('id')
+          .maybeSingle();
+        if (saveError || !saved) throw new Error('Unable to save photo observations');
+        return NextResponse.json({ assessmentId, status: 'ready', assessment: result });
+      }
       const notes =
         typeof stored.manual_notes === 'string'
           ? stored.manual_notes.slice(0, 4000)

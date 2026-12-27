@@ -243,17 +243,19 @@ export async function assessJobPhotos(
   const lease = currentLease();
   if (!(await photoChecksEnabled())) throw new PhotoCheckDisabled();
   if (currentLease() !== lease) throw new Error('Your sign-in changed.');
-  const imageUrls = await uploadAssessmentPhotos(uris);
+  // Match the request schema before uploading any photos for this check.
+  const imageUrls = await uploadAssessmentPhotos(uris.slice(0, 4));
   const result = await mobileApiClient.post<
     BuildingAssessmentResponse | ObservationResult
   >(
     '/api/building-surveyor/assess',
     {
       imageUrls,
+      analysisConsent: 'quick-photos-v1',
       domain: 'building',
       context: {
         propertyType: 'residential',
-        propertyDetails: description?.trim() || undefined,
+        propertyDetails: description?.trim().slice(0, 1000) || undefined,
       },
     },
     { timeout: 300_000 }

@@ -26,6 +26,12 @@ import {
 } from '../NotificationPushSender';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Platform } from 'react-native';
+import {
+  clearStagingPushRegistration,
+  needsForegroundFallback,
+  setStagingPushRegistration,
+  supportsForegroundFallback,
+} from '../pushConfig';
 
 const mockDelete = jest.fn();
 const mockDismiss = jest.fn();
@@ -106,6 +112,46 @@ beforeEach(() => {
 });
 
 describe('savePushToken', () => {
+  it('only suspends staging foreground banners for the owner of a successfully registered token', async () => {
+    const original = {
+      EXPO_PUBLIC_ENVIRONMENT: process.env.EXPO_PUBLIC_ENVIRONMENT,
+      EXPO_PUBLIC_ENABLE_PUSH_NOTIFICATIONS:
+        process.env.EXPO_PUBLIC_ENABLE_PUSH_NOTIFICATIONS,
+      EXPO_PUBLIC_STAGING_PUSH_FALLBACK:
+        process.env.EXPO_PUBLIC_STAGING_PUSH_FALLBACK,
+    };
+    process.env.EXPO_PUBLIC_ENVIRONMENT = 'staging';
+    process.env.EXPO_PUBLIC_ENABLE_PUSH_NOTIFICATIONS = 'true';
+    process.env.EXPO_PUBLIC_STAGING_PUSH_FALLBACK = 'true';
+    try {
+      expect(supportsForegroundFallback()).toBe(true);
+      expect(needsForegroundFallback('owner')).toBe(true);
+      mockPost.mockRejectedValueOnce(new Error('unavailable'));
+      await expect(savePushToken('owner', 'staging-token')).rejects.toThrow(
+        'unavailable'
+      );
+      expect(needsForegroundFallback('owner')).toBe(true);
+      await savePushToken('owner', 'staging-token');
+      expect(mockPost).toHaveBeenLastCalledWith(
+        '/api/user/push-token',
+        expect.any(Object),
+        { expectedUserId: 'owner' }
+      );
+      expect(needsForegroundFallback('owner')).toBe(false);
+      expect(needsForegroundFallback('second')).toBe(true);
+      setStagingPushRegistration('owner', false);
+      expect(needsForegroundFallback('owner')).toBe(true);
+      process.env.EXPO_PUBLIC_ENVIRONMENT = 'production';
+      expect(supportsForegroundFallback()).toBe(false);
+      expect(needsForegroundFallback('owner')).toBe(false);
+    } finally {
+      clearStagingPushRegistration();
+      for (const [key, value] of Object.entries(original)) {
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+      }
+    }
+  });
   it('POSTs the canonical endpoint + payload with platform from Platform.OS', async () => {
     await savePushToken('user-1', 'ExponentPushToken[abc]');
 

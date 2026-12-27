@@ -4,6 +4,7 @@ function validateReleaseEnvironment(env = process.env) {
     env.EAS_BUILD_PROFILE === 'staging' ||
     env.EXPO_PUBLIC_ENVIRONMENT === 'staging';
   const release =
+    env.MINTENANCE_STAGING_BETA_APK === '1' ||
     env.NODE_ENV === 'production' ||
     env.MINTENANCE_AGENCY_DEVICE_QA === '1' ||
     staging ||
@@ -12,6 +13,21 @@ function validateReleaseEnvironment(env = process.env) {
   if (!release) return;
 
   const errors = [];
+  if (env.MINTENANCE_STAGING_BETA_APK === '1' && (
+    env.EAS_BUILD_PROFILE !== 'agency-qa-android-push' ||
+    env.EAS_BUILD_PLATFORM !== 'android'
+  )) errors.push('The beta APK requires the isolated Android push profile');
+  const stagingPush = env.EAS_BUILD_PROFILE === 'agency-qa-android-push' ||
+    env.MINTENANCE_STAGING_ANDROID_PUSH === '1';
+  if (stagingPush && (
+    env.MINTENANCE_ANDROID_STAGING_PROJECT !== '1' ||
+    env.MINTENANCE_AGENCY_DEVICE_QA !== '1' ||
+    env.MINTENANCE_STAGING_ANDROID_PUSH !== '1' ||
+    env.EXPO_PUBLIC_ENABLE_PUSH_NOTIFICATIONS !== 'true' ||
+    env.EXPO_PUBLIC_STAGING_PUSH_FALLBACK !== 'true' ||
+    (env.EAS_BUILD_PLATFORM && env.EAS_BUILD_PLATFORM !== 'android') ||
+    (env.EAS_BUILD_PROFILE && env.EAS_BUILD_PROFILE !== 'agency-qa-android-push')
+  )) errors.push('Staging push requires the isolated Android push profile');
   const store =
     env.EAS_BUILD_PROFILE === 'production' ||
     (!env.EAS_BUILD_PROFILE && env.EXPO_PUBLIC_ENVIRONMENT === 'production');
@@ -115,7 +131,7 @@ function validateReleaseEnvironment(env = process.env) {
     errors.push('Release builds cannot use mock data');
   if (
     env.MINTENANCE_AGENCY_DEVICE_QA === '1' ||
-    ['agency-qa-android', 'agency-qa-ios-simulator'].includes(
+    ['agency-qa-android', 'agency-qa-android-push', 'agency-qa-ios-simulator'].includes(
       env.EAS_BUILD_PROFILE
     )
   ) {

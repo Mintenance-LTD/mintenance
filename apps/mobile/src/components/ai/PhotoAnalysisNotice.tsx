@@ -5,24 +5,30 @@ import { me } from '../../design-system/mint-editorial';
 
 export function PhotoAnalysisNotice({
   includeDescription = false,
-  multiple = false,
+  source = 'photo',
   action = 'Send for analysis',
 }: {
   includeDescription?: boolean;
-  multiple?: boolean;
+  source?: 'photo' | 'job' | 'property' | 'walkthrough';
   action?: string;
 }) {
+  const shared =
+    source === 'property'
+      ? 'the first four saved photos (or fewer) and, for full assessments, your notes and available room, property type and age details'
+      : source === 'walkthrough'
+        ? 'up to 12 still images from your video and available room, property type and age details'
+        : source === 'job'
+          ? includeDescription
+            ? 'up to four selected photos and the first 1,000 characters of your job description'
+            : 'up to four selected photos'
+          : 'this photo';
   return (
     <View style={{ gap: 8 }}>
       <Text style={{ fontSize: 15, lineHeight: 22, color: me.ink }}>
-        By choosing {action}, you allow Mintenance to share{' '}
-        {includeDescription
-          ? 'your selected photos and job description'
-          : multiple
-            ? 'your selected photos'
-            : 'this photo'}{' '}
-        with its AI providers, including OpenAI, for a visual check. Processing
-        may take place outside the UK.
+        By choosing {action}, you allow Mintenance to share {shared} with its AI
+        providers, including OpenAI. Checks through Vercel AI Gateway use photos
+        only to describe what is visible. Processing may take place outside the
+        UK.
       </Text>
       <Text style={{ fontSize: 15, lineHeight: 22, color: me.ink }}>
         Remove faces, addresses and documents first. Uploads and reports may

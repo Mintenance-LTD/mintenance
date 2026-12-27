@@ -39,6 +39,7 @@ export class CostControlService {
   // that historical rows in `ai_service_costs` still resolve after the
   // 2026-04-15 rename.
   private static readonly COST_RATES = {
+    'openai/gpt-4o-mini': { input: 0.00015, output: 0.0006 }, // gateway USD per 1K tokens
     'gpt-4o': { input: 0.005, output: 0.015 }, // per 1K tokens
     'mint-ai-vlm-v1': { input: 0.0002, output: 0.0006 }, // Mint AI (fine-tuned Qwen2.5-VL-7B), ~25x cheaper than gpt-4o
     'mint-ai-vlm': { input: 0.0002, output: 0.0006 }, // Legacy alias — migrated to mint-ai-vlm-v1

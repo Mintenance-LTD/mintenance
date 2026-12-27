@@ -9,6 +9,7 @@ import * as Linking from 'expo-linking';
 import type { LinkingOptions } from '@react-navigation/native';
 import type { RootStackParamList } from './types';
 import { logger } from '../utils/logger';
+import { mobileScheme } from '../config/mobileScheme';
 
 // ============================================================================
 // LINKING CONFIG — URL → Screen mapping
@@ -140,7 +141,7 @@ export const linking: LinkingOptions<RootStackParamList> = {
   // server-hosted .well-known association files on mintenance.co.uk. Requires
   // an EAS/native rebuild to take effect.
   prefixes: [
-    'mintenance://',
+    `${mobileScheme}://`,
     'https://mintenance.co.uk',
     'https://www.mintenance.co.uk',
   ],

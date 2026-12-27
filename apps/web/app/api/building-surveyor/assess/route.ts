@@ -1,8 +1,13 @@
+import { assessmentProvider } from '@/lib/services/building-surveyor/qa-photo-gateway';
+import { extractAssessmentPath, resignAssessmentUrls } from '@/lib/api/assessment-storage';
+import { buildingAssessRequestSchema } from '@/lib/validation/schemas-building';
+import { rateLimiter } from '@/lib/rate-limiter';
 import { PhotoRecaptureError } from '@/lib/services/building-surveyor/recapture-guidance';
 import { NextResponse, after } from 'next/server';
 import type { Phase1BuildingAssessment } from '@/lib/services/building-surveyor/types';
 import crypto from 'crypto';
 import {
+  logger,
   isAssessmentUnassessable,
   requireAssessmentEvidence,
   InsufficientEvidenceError,
@@ -12,7 +17,7 @@ import { LRUCache } from 'lru-cache';
 import { withApiHandler } from '@/lib/api/with-api-handler';
 import { getClientIp } from '@/lib/request-ip';
 import { canonicalizeDamageType } from '@/lib/services/building-surveyor/normalization-utils';
-import { ServiceUnavailableError } from '@/lib/errors/api-error';
+import { BadRequestError, ServiceUnavailableError } from '@/lib/errors/api-error';
 import { checkAICostBudget } from '@/lib/ai/cost-budget';
 import { loadDependencies } from './_deps';
 import { validateImageUrls } from './_image-validation';
@@ -70,6 +75,7 @@ function generateCacheKey(input: {
   // never share assessment data across users or property anchors: the result
   // may contain context-derived and property-pattern information.
   const canonicalInput = JSON.stringify({
+    ...(assessmentProvider() === 'qa-gateway' ? { provider: 'qa-photo-v1' } : {}),
     observationProtocol:
       process.env.MINT_OBSERVATION_GATE_ENABLED === 'true'
         ? 'observation-only-v1'
@@ -131,34 +137,18 @@ export const GET = withApiHandler({ roles: ['admin'] }, async (_request) => {
 export const POST = withApiHandler(
   { auth: true, rateLimit: false },
   async (request, { user }) => {
-    let deps: Awaited<ReturnType<typeof loadDependencies>>;
-    try {
-      deps = await loadDependencies();
-    } catch (importError) {
-      return NextResponse.json(
-        {
-          error: 'Service temporarily unavailable',
-          details:
-            importError instanceof Error
-              ? importError.message
-              : 'Module load failure',
-        },
-        { status: 503 }
-      );
-    }
-
     // Custom rate limit for expensive AI operations (5/min)
     // SECURITY: Use authenticated user ID as primary identifier (not spoofable x-forwarded-for)
     const identifier = user.id || getClientIp(request);
 
-    const rateLimitResult = await deps.rateLimiter.checkRateLimit({
+    const rateLimitResult = await rateLimiter.checkRateLimit({
       identifier: `building-surveyor:${identifier}`,
       windowMs: 60000,
       maxRequests: 5,
     });
 
     if (!rateLimitResult.allowed) {
-      deps.logger.warn('Building surveyor rate limit exceeded', {
+      logger.warn('Building surveyor rate limit exceeded', {
         service: 'building-surveyor-api',
         identifier,
       });
@@ -186,7 +176,7 @@ export const POST = withApiHandler(
           { status: 503 }
         );
       }
-      deps.logger.warn('Building surveyor cost cap reached', {
+      logger.warn('Building surveyor cost cap reached', {
         service: 'building-surveyor-api',
         userId: user.id,
         reason: budget.reason,
@@ -206,9 +196,9 @@ export const POST = withApiHandler(
     }
 
     const body = await request.json();
-    const validationResult = deps.buildingAssessRequestSchema.safeParse(body);
+    const validationResult = buildingAssessRequestSchema.safeParse(body);
     if (!validationResult.success)
-      throw new deps.BadRequestError('Invalid request');
+      throw new BadRequestError('Invalid request');
 
     const {
       imageUrls,
@@ -222,8 +212,8 @@ export const POST = withApiHandler(
 
     // SECURITY: HTTPS + SSRF validation extracted to _image-validation.ts
     validateImageUrls(imageUrls, {
-      BadRequestError: deps.BadRequestError,
-      logger: deps.logger,
+      BadRequestError,
+      logger,
       userId: user.id,
     });
 
@@ -247,17 +237,44 @@ export const POST = withApiHandler(
       gps: bodyGps,
       roomMetadata: bodyRoomMetadata,
     });
-    const config = deps.getConfig();
-    const apiKey = config.openaiApiKey?.trim();
-    if (!apiKey) {
+    const provider = assessmentProvider();
+    if (provider === 'disabled') {
       return NextResponse.json(
-        {
-          code: 'PHOTO_CHECK_DISABLED',
-          error: 'Photo analysis is not enabled. You can continue without it.',
-        },
+        { code: 'PHOTO_CHECK_DISABLED', error: 'Photo analysis is not enabled. You can continue without it.' },
         { status: 503 }
       );
     }
+    if (provider === 'qa-gateway') {
+      if (validationResult.data.analysisConsent !== 'quick-photos-v1')
+        throw new BadRequestError('Choose Check photos or Send for analysis to start a check.');
+      if (imageUrls.some(url => !extractAssessmentPath(url)?.startsWith('quick-ai/' + user.id + '/')))
+        throw new BadRequestError('Select photos uploaded for your own check.');
+      const photos = await resignAssessmentUrls(imageUrls, 600);
+      if (photos.length !== imageUrls.length)
+        throw new BadRequestError('Some photos are no longer available.');
+      return NextResponse.json(
+        await assessVisibleEvidence({
+          userId: user.id,
+          imageUrls: photos,
+          cacheKey,
+          apiKey: null,
+          jobId: bodyJobId,
+          propertyId: bodyPropertyId,
+          domain: bodyDomain,
+        })
+      );
+    }
+
+    // Only the direct-provider flow needs the full survey pipeline.
+    let deps: Awaited<ReturnType<typeof loadDependencies>>;
+    try {
+      deps = await loadDependencies();
+    } catch {
+      return NextResponse.json({error:'Service temporarily unavailable'}, {status:503});
+    }
+    const config = deps.getConfig();
+    const apiKey = config.openaiApiKey?.trim();
+    if (!apiKey) throw new ServiceUnavailableError('Visual assessment service is unavailable');
     if (process.env.MINT_OBSERVATION_GATE_ENABLED === 'true') {
       return NextResponse.json(
         await assessVisibleEvidence({

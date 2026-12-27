@@ -3,21 +3,35 @@ import { Image } from 'react-native';
 import { currentLease } from './offline/outboxSession';
 import { mobileApiClient } from '../utils/mobileApiClient';
 
-export async function photoChecksEnabled() {
-  const availability = await mobileApiClient.get<{
-    photoChecksEnabled: boolean;
-  }>('/api/assessments/availability', { timeout: 10_000 });
+type AssessmentAvailability = {
+  photoChecksEnabled: boolean;
+  walkthroughEnabled?: boolean;
+};
+
+export async function assessmentAvailability() {
+  const availability = await mobileApiClient.get<AssessmentAvailability>(
+    '/api/assessments/availability',
+    { timeout: 10_000 }
+  );
   if (typeof availability?.photoChecksEnabled !== 'boolean')
     throw new Error('Photo check availability could not be verified.');
-  return availability.photoChecksEnabled;
+  return {
+    photoChecksEnabled: availability.photoChecksEnabled,
+    walkthroughEnabled:
+      availability.walkthroughEnabled ?? availability.photoChecksEnabled,
+  };
 }
 
 // Optimistic UI hint only. The send action checks again before uploading.
-export function usePhotoChecksEnabled() {
-  const [enabled, setEnabled] = useState<boolean>();
+export async function photoChecksEnabled() {
+  return (await assessmentAvailability()).photoChecksEnabled;
+}
+
+export function useAssessmentAvailability() {
+  const [enabled, setEnabled] = useState<AssessmentAvailability>();
   useEffect(() => {
     let current = true;
-    void photoChecksEnabled()
+    void assessmentAvailability()
       .then((value) => {
         if (current) setEnabled(value);
       })
@@ -29,6 +43,10 @@ export function usePhotoChecksEnabled() {
     };
   }, []);
   return enabled;
+}
+
+export function usePhotoChecksEnabled() {
+  return useAssessmentAvailability()?.photoChecksEnabled;
 }
 
 export class PhotoCheckDisabled extends Error {}

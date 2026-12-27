@@ -522,9 +522,8 @@ function CreateJobForm({
                     !buildingAssessment.isAssessing && (
                       <div className='mt-5 rounded-xl bg-emerald-50 p-4 text-sm text-emerald-950'>
                         <p>
-                          Optional. Upload a private copy for a photo check
-                          before posting. Review any findings alongside your own
-                          description.
+                          Optional. Choose Check photos to share up to four photos with OpenAI for a visual check. Staging uses Vercel AI Gateway.
+                          Remove faces, addresses and documents first. You can post without a check.
                         </p>
                         <button
                           type='button'

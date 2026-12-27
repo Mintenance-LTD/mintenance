@@ -7,6 +7,7 @@
  * / network deps are mocked only so the file imports cleanly.
  */
 import {
+  runWalkthrough,
   frameTimestampsMs,
   frameCountForDuration,
   MIN_WALKTHROUGH_FRAMES,
@@ -14,10 +15,12 @@ import {
   type WalkthroughRunResult,
 } from '../KeyframeWalkthroughService';
 
+import { mobileApiClient } from '../../../utils/mobileApiClient';
+import { getThumbnailAsync } from 'expo-video-thumbnails';
 jest.mock('expo-video-thumbnails', () => ({ getThumbnailAsync: jest.fn() }));
 jest.mock('../../../config/supabase', () => ({ supabase: { storage: {} } }));
 jest.mock('../../../utils/mobileApiClient', () => ({
-  mobileApiClient: { post: jest.fn(), postFormData: jest.fn() },
+  mobileApiClient: { get: jest.fn(), post: jest.fn(), postFormData: jest.fn() },
 }));
 jest.mock('@mintenance/shared', () => ({
   logger: { info: jest.fn(), warn: jest.fn(), error: jest.fn() },
@@ -109,4 +112,46 @@ describe('frameCountForDuration', () => {
   it('clamps to the maximum for long clips', () => {
     expect(frameCountForDuration(600_000)).toBe(MAX_WALKTHROUGH_FRAMES);
   });
+});
+
+it('keeps walkthrough files local when provider support is disabled', async () => {
+  jest
+    .mocked(mobileApiClient.get)
+    .mockResolvedValueOnce({
+      photoChecksEnabled: true,
+      walkthroughEnabled: false,
+    });
+  await expect(
+    runWalkthrough({
+      videoUri: 'local.mp4',
+      propertyId: 'property',
+      durationMs: 12000,
+    })
+  ).rejects.toThrow('not enabled');
+  expect(getThumbnailAsync).not.toHaveBeenCalled();
+  expect(mobileApiClient.postFormData).not.toHaveBeenCalled();
+});
+
+it('marks a requested walkthrough and sends stills only after the capability check', async () => {
+  jest
+    .mocked(mobileApiClient.get)
+    .mockResolvedValueOnce({ photoChecksEnabled: true });
+  jest
+    .mocked(getThumbnailAsync)
+    .mockResolvedValue({ uri: 'frame.jpg', width: 200, height: 200 });
+  jest
+    .mocked(mobileApiClient.postFormData)
+    .mockResolvedValueOnce({ assessmentId: 'survey' });
+  const append = jest.spyOn(FormData.prototype, 'append');
+  try {
+    await runWalkthrough({
+      videoUri: 'local.mp4',
+      propertyId: 'property',
+      durationMs: 12000,
+    });
+    expect(append).toHaveBeenCalledWith('analysisConsent', 'walkthrough-v1');
+    expect(JSON.stringify(append.mock.calls)).not.toContain('local.mp4');
+  } finally {
+    append.mockRestore();
+  }
 });

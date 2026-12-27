@@ -64,7 +64,8 @@ async function verify(browser, role, headers) {
       name: 'Reject Non-Essential',
       exact: true,
     });
-    if (await reject.isVisible()) await reject.click();
+    // The consent overlay mounts after hydration on a fresh context.
+    await reject.click({ timeout: 35000 });
     phase = role + ' form';
     await page.locator('#login-email').fill(email);
     await page.locator('#login-password').fill(password);

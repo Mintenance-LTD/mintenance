@@ -10,7 +10,7 @@ export async function assessVisibleEvidence(input: {
   userId: string;
   imageUrls: string[];
   cacheKey: string;
-  apiKey: string;
+  apiKey: string | null;
   jobId?: string;
   propertyId?: string;
   domain?: string;
@@ -89,7 +89,8 @@ export async function assessVisibleEvidence(input: {
     const visualEvidence = await observePhotos(
       input.imageUrls,
       input.apiKey,
-      warnings
+      warnings,
+      input.apiKey === null ? { userId: input.userId } : undefined
     );
     if (!visualEvidence)
       throw new Error('Visual observation protocol is unavailable');

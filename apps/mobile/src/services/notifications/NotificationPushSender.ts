@@ -8,7 +8,12 @@ import { logger } from '../../utils/logger';
 import * as sentry from '../../config/sentry';
 
 import type { NotificationData } from './types';
-import { isRemotePushDisabled } from './pushConfig';
+import {
+  clearStagingPushRegistration,
+  isRemotePushDisabled,
+  isStagingPushEnabled,
+  setStagingPushRegistration,
+} from './pushConfig';
 
 export interface PushInitializationOptions {
   promptIfUndetermined?: boolean;
@@ -239,9 +244,18 @@ export function savePushToken(userId: string, token: string): Promise<void> {
       lastSave?.userId === userId &&
       lastSave.token === token &&
       Date.now() - lastSave.at < 60_000
-    )
+    ) {
+      setStagingPushRegistration(userId, true);
       return;
-    await persistPushToken(userId, token);
+    }
+    try {
+      await persistPushToken(userId, token);
+    } catch (error) {
+      setStagingPushRegistration(userId, false);
+      throw error;
+    }
+    if (signingOut || generation !== registrationGeneration) return;
+    setStagingPushRegistration(userId, true);
     lastSave = { userId, token, at: Date.now() };
   });
   // Propagate failures to the caller, while allowing the next retry to proceed.
@@ -255,10 +269,14 @@ async function persistPushToken(userId: string, token: string): Promise<void> {
     // Platform must be 'ios' or 'android' per the server-side zod schema.
     const platform: 'ios' | 'android' =
       Platform.OS === 'android' ? 'android' : 'ios';
-    await mobileApiClient.post('/api/user/push-token', {
-      pushToken: token,
-      platform,
-    });
+    const payload = { pushToken: token, platform };
+    if (isStagingPushEnabled()) {
+      await mobileApiClient.post('/api/user/push-token', payload, {
+        expectedUserId: userId,
+      });
+    } else {
+      await mobileApiClient.post('/api/user/push-token', payload);
+    }
 
     await AsyncStorage.setItem(TOKEN_KEY, token);
     logger.info('Push token saved successfully', { userId });
@@ -435,6 +453,7 @@ export async function unregisterDevicePushToken(): Promise<void> {
     }
   } finally {
     lastSave = undefined;
+    clearStagingPushRegistration();
     signingOut = false;
     await Notifications.dismissAllNotificationsAsync();
   }

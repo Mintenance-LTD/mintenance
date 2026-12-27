@@ -465,18 +465,37 @@ describe('GET /api/assessments/availability', () => {
   ] as const)(
     'exposes only the authenticated capability for %s',
     async (key, enabled) => {
+      vi.stubEnv('MINT_QA_AI_GATEWAY', 'false');
       vi.stubEnv('OPENAI_API_KEY', key);
       try {
         const response = await check();
         expect(response.status).toBe(200);
         expect(response.headers.get('Cache-Control')).toContain('no-store');
-        expect(await response.json()).toEqual({ photoChecksEnabled: enabled });
+        expect(await response.json()).toEqual({
+          photoChecksEnabled: enabled,
+          walkthroughEnabled: enabled,
+        });
         expect(mocks.supabaseFrom).not.toHaveBeenCalled();
       } finally {
         vi.unstubAllEnvs();
       }
     }
   );
+
+  it('reports the QA gateway for photos only, without contacting any provider', async () => {
+    vi.stubEnv('MINT_QA_AI_GATEWAY', 'true');
+    vi.stubEnv('MINTENANCE_QA_PREVIEW', 'true');
+    vi.stubEnv('VERCEL_ENV', 'preview');
+    vi.stubEnv('VERCEL_OIDC_TOKEN', 'synthetic-only');
+    vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', 'https://pzothyoipifjwnypzcuv.supabase.co');
+    vi.stubEnv('MINT_OBSERVATION_GATE_ENABLED', 'true');
+    vi.stubEnv('OPENAI_API_KEY', '');
+    try {
+      const response = await check();
+      expect(await response.json()).toEqual({photoChecksEnabled:true,walkthroughEnabled:false});
+      expect(mocks.supabaseFrom).not.toHaveBeenCalled();
+    } finally { vi.unstubAllEnvs(); }
+  });
 
   it('rejects an unsigned request', async () => {
     mocks.getCurrentUserFromCookies.mockResolvedValue(null);

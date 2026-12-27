@@ -296,7 +296,13 @@ export const AIAssessmentScreen: React.FC = () => {
                     job.
                   </Text>
                 ) : (
-                  <PhotoAnalysisNotice />
+                  <PhotoAnalysisNotice
+                    action={
+                      analyzeMutation.isError
+                        ? 'Retry photo check'
+                        : 'Send for analysis'
+                    }
+                  />
                 )}
                 {aiEnabled !== false && !analyzeMutation.isError && (
                   <Button

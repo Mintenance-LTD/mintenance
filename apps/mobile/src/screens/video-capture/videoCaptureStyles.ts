@@ -217,7 +217,8 @@ export const styles = StyleSheet.create({
     textAlign: 'center',
   },
   videoPreviewContainer: {
-    flex: 1,
+    flexGrow: 1,
+    gap: 16,
     justifyContent: 'center',
     alignItems: 'center',
     padding: 16,
@@ -264,6 +265,8 @@ export const styles = StyleSheet.create({
     color: me.ink2,
   },
   confirmButtonText: {
+    textAlign: 'center',
+    flexShrink: 1,
     fontSize: 16,
     fontWeight: '600',
     color: me.onBrand,

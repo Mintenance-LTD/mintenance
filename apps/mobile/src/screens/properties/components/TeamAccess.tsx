@@ -2,6 +2,7 @@
  * TeamAccess - Manage team member access to a property
  */
 import React, { useState, useRef } from 'react';
+import { mobileScheme } from '../../../config/mobileScheme';
 import {
   View,
   Text,
@@ -128,7 +129,7 @@ export const TeamAccess: React.FC<Props> = ({ propertyId }) => {
                 // Soft-fail if for any reason the route can't be
                 // resolved (older app build / web embed).
                 try {
-                  Linking.openURL('mintenance://profile/subscription');
+                  Linking.openURL(`${mobileScheme}://profile/subscription`);
                 } catch {
                   // no-op — user can navigate manually
                 }

@@ -4,7 +4,10 @@ import * as Notifications from 'expo-notifications';
 import * as Device from 'expo-device';
 import { useAuth } from '../contexts/AuthContext';
 import { NotificationService } from '../services/NotificationService';
-import { isRemotePushDisabled } from '../services/notifications/pushConfig';
+import {
+  isRemotePushDisabled,
+  setStagingPushRegistration,
+} from '../services/notifications/pushConfig';
 import { logger } from '../utils/logger';
 import { addBreadcrumb, captureException } from '../config/sentry';
 
@@ -43,6 +46,7 @@ export function useEnsurePushTokenRegistered(): void {
         const { status } = await Notifications.getPermissionsAsync();
         if (cancelled) return;
         if (status !== 'granted') {
+          setStagingPushRegistration(userId, false);
           lastSuccess = undefined;
           retryCount = 0;
           return;
@@ -70,6 +74,7 @@ export function useEnsurePushTokenRegistered(): void {
         addBreadcrumb('Push token registration confirmed', 'auth', { trigger });
       } catch (error) {
         if (cancelled) return;
+        setStagingPushRegistration(userId, false);
         lastSuccess = undefined;
         logger.warn('[push-retry] registration failed', { source, trigger });
         // Report the first failure per retry sequence, never the device token.

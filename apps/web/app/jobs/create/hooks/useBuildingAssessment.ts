@@ -172,11 +172,15 @@ export function useBuildingAssessment({
             ...(await getCsrfHeaders()),
           },
           body: JSON.stringify({
-            imageUrls,
+            analysisConsent: 'quick-photos-v1',
+            imageUrls: imageUrls.slice(0, 4),
             context: context
               ? {
-                  location: context.location,
-                  propertyType: context.propertyType || 'residential',
+                  propertyType:
+                    context.propertyType === 'industrial' ||
+                    context.propertyType === 'commercial'
+                      ? context.propertyType
+                      : 'residential',
                   ageOfProperty: context.ageOfProperty,
                 }
               : undefined,

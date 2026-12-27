@@ -12,6 +12,7 @@ import * as Sentry from '@sentry/react-native';
 import { StripeProvider } from '@stripe/stripe-react-native';
 import { logger, setSentryFunctions } from './src/utils/logger';
 import { config } from './src/config/environment';
+import { mobileScheme } from './src/config/mobileScheme';
 import { AuthProvider } from './src/contexts/AuthContext';
 import { AppNavigator } from './src/navigation/AppNavigator';
 import { ErrorBoundary } from './src/components/ErrorBoundary';
@@ -308,7 +309,7 @@ export default function App(): React.JSX.Element {
             <StripeProvider
               publishableKey={safeStripePublishableKey}
               merchantIdentifier='merchant.com.mintenance.app'
-              urlScheme='mintenance'
+              urlScheme={mobileScheme}
             >
               <ThemeProvider>
                 <QueryProvider>

@@ -21,6 +21,11 @@
 import { act, renderHook, waitFor } from '@testing-library/react-native';
 
 import { useEnsurePushTokenRegistered } from '../useEnsurePushTokenRegistered';
+import {
+  clearStagingPushRegistration,
+  needsForegroundFallback,
+  setStagingPushRegistration,
+} from '../../services/notifications/pushConfig';
 
 const mockUseAuth = jest.fn();
 jest.mock('../../contexts/AuthContext', () => ({
@@ -100,6 +105,44 @@ async function flushMount(): Promise<void> {
 }
 
 describe('useEnsurePushTokenRegistered', () => {
+  it.each(['denied', 'missing-token'])(
+    'resumes foreground fallback on staging for %s without prompting',
+    async (reason) => {
+      const original = {
+        EXPO_PUBLIC_ENVIRONMENT: process.env.EXPO_PUBLIC_ENVIRONMENT,
+        EXPO_PUBLIC_ENABLE_PUSH_NOTIFICATIONS:
+          process.env.EXPO_PUBLIC_ENABLE_PUSH_NOTIFICATIONS,
+        EXPO_PUBLIC_STAGING_PUSH_FALLBACK:
+          process.env.EXPO_PUBLIC_STAGING_PUSH_FALLBACK,
+      };
+      process.env.EXPO_PUBLIC_ENVIRONMENT = 'staging';
+      process.env.EXPO_PUBLIC_ENABLE_PUSH_NOTIFICATIONS = 'true';
+      process.env.EXPO_PUBLIC_STAGING_PUSH_FALLBACK = 'true';
+      try {
+        setStagingPushRegistration('user-1', true);
+        expect(needsForegroundFallback('user-1')).toBe(false);
+        if (reason === 'denied')
+          mockGetPermissionsAsync.mockResolvedValue({ status: 'denied' });
+        else mockInitialize.mockResolvedValue(null);
+        const { unmount } = renderHook(() => useEnsurePushTokenRegistered());
+        await flushMount();
+        expect(needsForegroundFallback('user-1')).toBe(true);
+        if (reason === 'denied') expect(mockInitialize).not.toHaveBeenCalled();
+        else
+          expect(mockInitialize).toHaveBeenCalledWith({
+            promptIfUndetermined: false,
+          });
+        expect(mockSavePushToken).not.toHaveBeenCalled();
+        unmount();
+      } finally {
+        clearStagingPushRegistration();
+        for (const [key, value] of Object.entries(original)) {
+          if (value === undefined) delete process.env[key];
+          else process.env[key] = value;
+        }
+      }
+    }
+  );
   it('does nothing for a signed-out user', async () => {
     mockUseAuth.mockReturnValue({ user: null });
     renderHook(() => useEnsurePushTokenRegistered());

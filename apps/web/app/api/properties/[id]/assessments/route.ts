@@ -159,7 +159,7 @@ export const GET = withApiHandler(
         // Required insert defaults are not findings. Keep unanalysed property
         // records visible without suggesting a diagnosis or level of urgency.
         const placeholder =
-          a.damage_type === 'general_damage' && a.confidence === 0;
+          (a.damage_type === 'general_damage' || a.damage_type === 'unknown_damage') && a.confidence === 0;
         return {
           id: a.id,
           domain: a.domain,

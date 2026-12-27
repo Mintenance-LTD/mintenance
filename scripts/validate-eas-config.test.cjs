@@ -8,6 +8,9 @@ const {
   validateExpoConfig,
 } = require('./validate-eas-config.cjs');
 const { requiresNativeBuild } = require('./mobile-build-changes.cjs');
+const {
+  stagingGoogleServicesFile,
+} = require('../apps/mobile/staging-build-env.cjs');
 
 test('EAS archive includes shared customer policies but excludes private root documents', () => {
   const ignore = require('ignore')().add(
@@ -344,10 +347,89 @@ test('isolated Android QA preflights the staged APK and fails without client con
   assert.equal(config.android.package, 'com.mintenance.app.staging');
   assert.deepEqual(config.android.intentFilters, []);
   assert.equal(config.updates.enabled, false);
+  assert.equal(config.android.googleServicesFile, undefined);
+  assert.equal(resolved.EXPO_PUBLIC_ENABLE_PUSH_NOTIFICATIONS, 'false');
   assert.throws(
     () => validateExpoConfig(profile, { ...env, MINTENANCE_STAGING_SUPABASE_URL: 'https://production.example.test' }),
     /EXPO_PUBLIC_SUPABASE_URL must match isolated Agency QA settings/
   );
   assert.throws(() => validateExpoConfig(profile, { ...env, MINTENANCE_STAGING_SUPABASE_CLIENT_KEY: '' }), /EXPO_PUBLIC_SUPABASE_ANON_KEY is required/);
   assert.throws(() => validateExpoConfig(profile, { ...env, MINTENANCE_STAGING_STRIPE_KEY: 'pk_live_synthetic' }), /sandbox/);
+});
+
+test('staging push preflight isolates the Android project and cloud-only Firebase file', () => {
+  const profile = 'agency-qa-android-push';
+  const env = {
+    ...workflowEnvironment('production'),
+    MINTENANCE_STAGING_SUPABASE_URL: 'https://pzothyoipifjwnypzcuv.supabase.co',
+    MINTENANCE_STAGING_API_URL: 'https://mintenance-native-qa-mintenance.vercel.app',
+    MINTENANCE_STAGING_SUPABASE_CLIENT_KEY: 'synthetic-staging-client-key',
+    MINTENANCE_STAGING_STRIPE_KEY: 'pk_test_synthetic',
+    GOOGLE_SERVICES_JSON: __filename,
+    GOOGLE_SERVICES_PLIST: __filename,
+  };
+  const resolved = resolveBuildEnvironment(profile, env);
+  assert.equal(resolved.EXPO_PUBLIC_ENABLE_PUSH_NOTIFICATIONS, 'true');
+  assert.equal(resolved.EXPO_PUBLIC_STAGING_PUSH_FALLBACK, 'true');
+  assert.equal(resolved.EXPO_PUBLIC_ENVIRONMENT, 'staging');
+  assert.equal(resolved.EXPO_PUBLIC_SUPABASE_ANON_KEY, env.MINTENANCE_STAGING_SUPABASE_CLIENT_KEY);
+  assert.equal(resolved.EXPO_PUBLIC_STRIPE_PUBLISHABLE_KEY, env.MINTENANCE_STAGING_STRIPE_KEY);
+  const local = validateExpoConfig(profile, env);
+  assert.equal(local.android.googleServicesFile, undefined);
+  assert.equal(local.ios.googleServicesFile, undefined);
+  assert.equal(local.android.versionCode, 61);
+  assert.equal(local.android.package, 'com.mintenance.app.staging');
+  assert.equal(local.extra.eas.projectId, '65a2e789-0cf7-4dad-b435-fc128a8e4cdc');
+  assert.equal(local.updates.enabled, false);
+  assert.deepEqual(local.android.intentFilters, []);
+  const worker = { ...resolved, EAS_BUILD: 'true', EAS_BUILD_PLATFORM: 'android' };
+  assert.throws(() => stagingGoogleServicesFile(worker), /MINTENANCE_STAGING_GOOGLE_SERVICES_JSON/);
+  assert.throws(() => resolveBuildEnvironment(profile, {...env, EAS_BUILD_PLATFORM: 'ios'}), /isolated Android/);
+  assert.throws(() => resolveBuildEnvironment(profile, {...env, MINTENANCE_STAGING_API_URL: 'https://www.mintenance.co.uk'}), /isolated Agency QA/);
+  assert.throws(() => resolveBuildEnvironment(profile, {...env, MINTENANCE_STAGING_STRIPE_KEY: 'pk_live_synthetic'}), /sandbox/);
+
+  const dir = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'qa-firebase-test-'));
+  const file = path.join(dir, 'synthetic-firebase.json');
+  const withFile = { ...worker, MINTENANCE_STAGING_GOOGLE_SERVICES_JSON: file };
+  const synthetic = {
+    project_info: { project_number: '12345', project_id: 'synthetic-project' },
+    client: [{
+      client_info: { mobilesdk_app_id: '1:12345:android:abc', android_client_info: { package_name: 'com.mintenance.app.staging' } },
+      api_key: [{ current_key: 'synthetic-client' }],
+    }],
+  };
+  try {
+    fs.writeFileSync(file, JSON.stringify(synthetic));
+    assert.equal(stagingGoogleServicesFile(withFile), file);
+    assert.equal(validateExpoConfig(profile, withFile).android.googleServicesFile, file);
+    const beta = { ...withFile, MINTENANCE_STAGING_BETA_APK: '1', EAS_BUILD: 'false' };
+    assert.throws(() => stagingGoogleServicesFile(beta), /package and sender/);
+    assert.throws(() => stagingGoogleServicesFile({ ...beta, MINTENANCE_STAGING_GOOGLE_SERVICES_JSON: '' }), /MINTENANCE_STAGING_GOOGLE_SERVICES_JSON/);
+    assert.throws(() => resolveBuildEnvironment('agency-qa-android', beta), /beta APK/);
+    synthetic.client[0].client_info.android_client_info.package_name = 'com.mintenance.app.staging.beta';
+    fs.writeFileSync(file, JSON.stringify(synthetic));
+    const apk = validateExpoConfig(profile, beta);
+    assert.equal(apk.android.package, 'com.mintenance.app.staging.beta');
+    assert.equal(apk.name, 'Mintenance Beta QA');
+    assert.equal(apk.android.versionCode, 61);
+    assert.equal(apk.scheme, 'mintenance-staging-beta');
+    assert.equal(apk.extra.eas.projectId, local.extra.eas.projectId);
+    assert.equal(apk.updates.enabled, false);
+    assert.deepEqual(apk.android.intentFilters, []);
+    assert.throws(() => stagingGoogleServicesFile(withFile), /package and sender/);
+    synthetic.client[0].client_info.android_client_info.package_name = 'com.mintenance.app.staging';
+    fs.writeFileSync(file, JSON.stringify(synthetic));
+    assert.equal(stagingGoogleServicesFile(resolveBuildEnvironment('agency-qa-android', withFile)), undefined);
+    assert.throws(() => stagingGoogleServicesFile({...withFile, MINTENANCE_STAGING_FCM_SENDER_ID: '67890'}), /package and sender/);
+    fs.writeFileSync(file, JSON.stringify({...synthetic, private_key:'synthetic-secret'}));
+    assert.throws(() => stagingGoogleServicesFile(withFile), error => !error.message.includes('synthetic-secret'));
+    synthetic.client[0].client_info.android_client_info.package_name = 'com.mintenance.app';
+    fs.writeFileSync(file, JSON.stringify(synthetic));
+    assert.throws(() => stagingGoogleServicesFile(withFile), /package and sender/);
+    fs.writeFileSync(file, 'invalid synthetic-private-content');
+    assert.throws(() => stagingGoogleServicesFile(withFile), error => !error.message.includes('synthetic-private-content'));
+  } finally {
+    if (fs.existsSync(file)) fs.unlinkSync(file);
+    fs.rmdirSync(dir);
+  }
 });

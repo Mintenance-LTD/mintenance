@@ -4,7 +4,10 @@ import { toastManager } from '../../components/ui/Toast/ToastManager';
 import { mobileApiClient } from '../../utils/mobileApiClient';
 import { safeNavigate } from '../../navigation/navigationRef';
 import { routeForNotification } from './notificationRoutingTable';
-import { isRemotePushDisabled } from './pushConfig';
+import {
+  needsForegroundFallback,
+  supportsForegroundFallback,
+} from './pushConfig';
 
 type AlertRow = {
   id: string;
@@ -35,12 +38,13 @@ function alertTitle(row: AlertRow) {
 }
 
 /**
- * Push-disabled previews don't have a native delivery channel, and staging
+ * Push-disabled previews and staging devices awaiting native token registration
+ * don't have a native delivery channel, and staging
  * doesn't publish notifications over Realtime. Poll only while active, with
  * user RLS, no older inbox backlog, and no system notification permissions.
  */
 export function watchForegroundAlerts(userId: string) {
-  if (!isRemotePushDisabled()) return () => undefined;
+  if (!supportsForegroundFallback()) return () => undefined;
   const displayed = new Set<string>();
   const seen = new Map<string, number>();
   const start = Date.now();
@@ -48,7 +52,12 @@ export function watchForegroundAlerts(userId: string) {
   let current: AbortController | undefined;
 
   const poll = async (signal: AbortSignal) => {
-    if (signal.aborted || AppState.currentState !== 'active') return;
+    if (
+      signal.aborted ||
+      AppState.currentState !== 'active' ||
+      !needsForegroundFallback(userId)
+    )
+      return;
     const since = Math.max(start, Date.now() - 60_000);
     for (const [id, timestamp] of seen) if (timestamp < since) seen.delete(id);
     const { data, error } = await supabase
@@ -90,6 +99,7 @@ export function watchForegroundAlerts(userId: string) {
     if (
       signal.aborted ||
       AppState.currentState !== 'active' ||
+      !needsForegroundFallback(userId) ||
       prefs.user_id !== userId
     )
       return;

@@ -1,3 +1,4 @@
+import { assessmentProvider } from '@/lib/services/building-surveyor/qa-photo-gateway';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { serverSupabase } from '@/lib/api/supabaseServer';
@@ -95,7 +96,7 @@ export const GET = withApiHandler(
       message: requiresRecapture
         ? getRecaptureMessage(assessment.assessment_data)
         : undefined,
-      photoChecksEnabled: Boolean(process.env.OPENAI_API_KEY?.trim()),
+      photoChecksEnabled: assessmentProvider() !== 'disabled',
       canRetry:
         !requiresRecapture &&
         !hasResult &&

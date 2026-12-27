@@ -32,7 +32,7 @@ import { PhotosGrid } from './PropertyAssessmentScreen/PhotosGrid';
 import { ReviewSummary } from './PropertyAssessmentScreen/ReviewSummary';
 import { uploadPhotosToStorage } from './PropertyAssessmentScreen/uploadPhotos';
 import { currentLease } from '../../services/offline/outboxSession';
-import { usePhotoChecksEnabled } from '../../services/assessmentPhotos';
+import { useAssessmentAvailability } from '../../services/assessmentPhotos';
 import { triggerAIAnalysis } from './PropertyAssessmentScreen/triggerAIAnalysis';
 import { useAssessmentLocation } from './PropertyAssessmentScreen/useAssessmentLocation';
 
@@ -61,7 +61,9 @@ export const PropertyAssessmentScreen: React.FC<Props> = ({
   const pendingScrollStep = useRef<string | null>(null);
   const submitting = useRef(false);
   const propertyEdited = useRef(false);
-  const aiEnabled = usePhotoChecksEnabled();
+  const availability = useAssessmentAvailability();
+  const aiEnabled = availability?.photoChecksEnabled;
+  const walkthroughEnabled = availability?.walkthroughEnabled;
   const [savedId, setSavedId] = useState<string>();
   const [attachmentUnconfirmed, setAttachmentUnconfirmed] = useState(false);
 
@@ -153,14 +155,15 @@ export const PropertyAssessmentScreen: React.FC<Props> = ({
     };
   }, [propertyId, updateStepStatus]);
 
-  const requirePhotos = !videoUri && (aiEnabled === false || photos.length > 0);
+  const requirePhotos =
+    !videoUri && (walkthroughEnabled === false || photos.length > 0);
   const steps = assessmentSteps.map((step) => {
     if (step.id === 'video_walkthrough')
       return {
         ...step,
         required: !requirePhotos,
         description:
-          aiEnabled === false
+          walkthroughEnabled === false
             ? 'AI walkthroughs are not enabled. Add property photos below.'
             : step.description,
       };
@@ -202,7 +205,7 @@ export const PropertyAssessmentScreen: React.FC<Props> = ({
   // Video step launches the VLM walkthrough: record → assess on-device keyframes
   // → show the survey immediately. Replaces the retired SAM2 upload pipeline.
   const handleStartVideoCapture = () => {
-    if (aiEnabled === false) {
+    if (walkthroughEnabled === false) {
       Alert.alert(
         'AI walkthroughs are not enabled',
         'Add photos instead. You can save the assessment without AI.'
@@ -615,7 +618,7 @@ export const PropertyAssessmentScreen: React.FC<Props> = ({
           </View>
 
           {/* Quick actions */}
-          {aiEnabled !== false && !savedId && (
+          {walkthroughEnabled !== false && !savedId && (
             <View style={styles.quickActions}>
               <TouchableOpacity
                 style={styles.primaryAction}

@@ -69,6 +69,7 @@ it('uploads each file privately before passing only returned URLs to assessment'
     '/api/building-surveyor/assess',
     {
       imageUrls: urls,
+      analysisConsent: 'quick-photos-v1',
       domain: 'building',
       context: {
         propertyDetails: 'Below the window',
@@ -250,3 +251,21 @@ it.each([
     expect(() => toMobileResult(result)).toThrow('Invalid photo evidence.');
   }
 );
+
+it('shares only four photos and 1,000 description characters with the assessment route', async () => {
+  mockPhotoSize();
+  for (let i = 0; i < 4; i++)
+    api.postFormData.mockResolvedValueOnce({
+      urls: ['https://storage.example/' + i],
+    });
+  api.post.mockResolvedValueOnce({ damageAssessment: { damageType: 'damp' } });
+  await assessJobPhotos(['1', '2', '3', '4', '5'], 'a'.repeat(1001));
+  expect(api.postFormData).toHaveBeenCalledTimes(4);
+  expect(api.post).toHaveBeenCalledWith(
+    '/api/building-surveyor/assess',
+    expect.objectContaining({
+      context: expect.objectContaining({ propertyDetails: 'a'.repeat(1000) }),
+    }),
+    expect.anything()
+  );
+});

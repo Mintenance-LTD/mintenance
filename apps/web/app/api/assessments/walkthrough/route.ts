@@ -1,3 +1,4 @@
+import { assessmentProvider } from '@/lib/services/building-surveyor/qa-photo-gateway';
 import { NextResponse } from 'next/server';
 import crypto from 'crypto';
 import { withApiHandler } from '@/lib/api/with-api-handler';
@@ -61,6 +62,12 @@ const SERVICE = 'assessment-walkthrough';
 export const POST = withApiHandler(
   { auth: true, rateLimit: { maxRequests: 3 } },
   async (request, { user }) => {
+    if (process.env.MINT_QA_AI_GATEWAY === 'true' && assessmentProvider() !== 'openai') {
+      return NextResponse.json(
+        { error: 'AI video walkthroughs are unavailable. Use a photo check instead.' },
+        { status: 503 }
+      );
+    }
     // Per-user rolling AI cost cap — a walkthrough is N vision calls.
     const budget = await checkAICostBudget(user.id);
     if (!budget.allowed) {

@@ -183,6 +183,9 @@ it('runs photo analysis only when explicitly selected and after confirming attac
   const view = screen();
   await addPhoto(view);
   expect(triggerAIAnalysis).not.toHaveBeenCalled();
+  expect(
+    view.getByText(/first four saved photos.*your notes.*property type and age/)
+  ).toBeTruthy();
   fireEvent.press(view.getByText('Send for analysis'));
   await waitFor(() =>
     expect(triggerAIAnalysis).toHaveBeenCalledWith('existing-id')
@@ -207,5 +210,19 @@ it('never runs analysis if the attachment could not be confirmed', async () => {
     )
   );
   expect(view.getByText('2 of 3 required steps')).toBeTruthy();
+  expect(triggerAIAnalysis).not.toHaveBeenCalled();
+});
+
+it('allows opt-in photo checks independently of video availability', async () => {
+  mockGet.mockImplementation(async (path: string) =>
+    path.endsWith('availability')
+      ? { photoChecksEnabled: true, walkthroughEnabled: false }
+      : { property_type: 'house' }
+  );
+  const view = screen();
+  await addPhoto(view);
+  expect(view.queryByText('AI Video Walkthrough')).toBeNull();
+  expect(view.getByText('Save without analysis')).toBeTruthy();
+  expect(view.getByText('Send for analysis')).toBeTruthy();
   expect(triggerAIAnalysis).not.toHaveBeenCalled();
 });

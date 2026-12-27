@@ -37,6 +37,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { ScreenHeader, LoadingSpinner } from '../../components/shared';
 import { Button } from '../../components/ui/Button';
 import { mobileApiClient } from '../../utils/mobileApiClient';
+import { mobileScheme } from '../../config/mobileScheme';
 import { logger } from '../../utils/logger';
 import { me } from '../../design-system/mint-editorial';
 
@@ -146,7 +147,7 @@ export const HomeHealthSubscribeScreen: React.FC = () => {
         customerEphemeralKeySecret: ephemeralKeySecret,
         paymentIntentClientSecret: clientSecret,
         allowsDelayedPaymentMethods: true,
-        returnURL: 'mintenance://subscription-return',
+        returnURL: `${mobileScheme}://subscription-return`,
       });
       if (initResult.error) {
         throw new Error(initResult.error.message);

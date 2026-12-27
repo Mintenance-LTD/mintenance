@@ -352,6 +352,7 @@ describe('POST /api/assessments/walkthrough (multipart)', () => {
   let POST: typeof import('@/app/api/assessments/walkthrough/route').POST;
 
   beforeEach(async () => {
+    vi.stubEnv('MINT_QA_AI_GATEWAY', 'false');
     roomLookupResult = null;
     propertyLookupResult = { year_built: 1990, property_type: 'residential' };
     setupDefaultMocks();
@@ -370,6 +371,26 @@ describe('POST /api/assessments/walkthrough (multipart)', () => {
     expect(res.status).toBe(401);
     expect(mocks.authorizeAssessmentAnchors).not.toHaveBeenCalled();
     expect(mocks.assessWalkthrough).not.toHaveBeenCalled();
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it('keeps video off in a QA preview with only the photo gateway', async () => {
+    vi.stubEnv('MINT_QA_AI_GATEWAY', 'true');
+    vi.stubEnv('MINTENANCE_QA_PREVIEW', 'true');
+    vi.stubEnv('VERCEL_ENV', 'preview');
+    vi.stubEnv('VERCEL_OIDC_TOKEN', 'synthetic-only');
+    vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', 'https://pzothyoipifjwnypzcuv.supabase.co');
+    vi.stubEnv('MINT_OBSERVATION_GATE_ENABLED', 'true');
+    vi.stubEnv('OPENAI_API_KEY', '');
+    const response = await POST(
+      multipartRequest([jpegFile(), jpegFile('g.jpg')], { jobId: JOB_ID })
+    );
+    expect(response.status).toBe(503);
+    expect(mocks.assessWalkthrough).not.toHaveBeenCalled();
+    expect(mocks.checkAICostBudget).not.toHaveBeenCalled();
   });
 
   // ---- AI cost budget gate ----

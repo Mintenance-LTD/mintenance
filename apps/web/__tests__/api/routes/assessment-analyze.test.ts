@@ -4,6 +4,7 @@ import { NextRequest, NextResponse } from 'next/server';
 const mocks = vi.hoisted(() => ({
   from: vi.fn(),
   runAgent: vi.fn(),
+  observe: vi.fn(),
   budget: vi.fn(),
   sign: vi.fn(),
   after: vi.fn(),
@@ -32,6 +33,9 @@ vi.mock('@/lib/api/supabaseServer', () => ({
 }));
 vi.mock('@/lib/api/assessment-storage', () => ({
   resignAssessmentUrls: mocks.sign,
+}));
+vi.mock('@/lib/services/building-surveyor/stages/observe-photos', () => ({
+  observePhotos: mocks.observe,
 }));
 vi.mock('@/lib/ai/cost-budget', () => ({ checkAICostBudget: mocks.budget }));
 vi.mock('@/app/api/building-surveyor/assess/_anchor-authorization', () => ({
@@ -79,6 +83,7 @@ afterEach(() => {
 });
 
 beforeEach(() => {
+  vi.stubEnv('MINT_QA_AI_GATEWAY', 'false');
   vi.stubEnv('OPENAI_API_KEY', 'synthetic-only');
   vi.clearAllMocks();
   row = {
@@ -148,10 +153,11 @@ beforeEach(() => {
   });
 });
 
-const request = () =>
+const request = (body?: object) =>
   (POST as any)(
     new NextRequest(`https://example.com/api/assessments/${id}/analyze`, {
       method: 'POST',
+      body: body && JSON.stringify(body),
     })
   );
 
@@ -160,7 +166,9 @@ describe('saved assessment analysis', () => {
     vi.stubEnv('OPENAI_API_KEY', '');
     const response = await request();
     expect(response.status).toBe(503);
-    expect(await response.json()).toMatchObject({ code: 'PHOTO_CHECK_DISABLED' });
+    expect(await response.json()).toMatchObject({
+      code: 'PHOTO_CHECK_DISABLED',
+    });
     expect(mocks.budget).not.toHaveBeenCalled();
     expect(mocks.runAgent).not.toHaveBeenCalled();
     expect(writes).toHaveLength(0);
@@ -291,5 +299,57 @@ describe('saved assessment analysis', () => {
     });
     expect((await request()).status).toBe(429);
     expect(writes).toHaveLength(0);
+  });
+});
+
+describe('staging gateway saved photo checks', () => {
+  beforeEach(() => {
+    vi.stubEnv('MINT_QA_AI_GATEWAY', 'true');
+    vi.stubEnv('MINTENANCE_QA_PREVIEW', 'true');
+    vi.stubEnv('VERCEL_ENV', 'preview');
+    vi.stubEnv('VERCEL_OIDC_TOKEN', 'synthetic-only');
+    vi.stubEnv(
+      'NEXT_PUBLIC_SUPABASE_URL',
+      'https://pzothyoipifjwnypzcuv.supabase.co'
+    );
+    vi.stubEnv('MINT_OBSERVATION_GATE_ENABLED', 'true');
+    vi.stubEnv('OPENAI_API_KEY', '');
+  });
+  it('does not send photos on legacy background requests', async () => {
+    const response = await request({});
+    expect(response.status).toBe(400);
+    expect(mocks.observe).not.toHaveBeenCalled();
+    expect(mocks.runAgent).not.toHaveBeenCalled();
+    expect(writes).toHaveLength(0);
+  });
+  it('checks up to four saved photos without sending the saved notes or starting training', async () => {
+    images = Array.from({ length: 6 }, (_, i) => ({
+      id: 'p' + i,
+      image_index: i,
+      image_url: 'https://example.com/' + i,
+    }));
+    mocks.observe.mockResolvedValueOnce({
+      version: 'visible-evidence-v1',
+      diagnosisStatus: 'not_established',
+      photos: [{ photoIndex: 0 }],
+    });
+    const response = await request({ analysisConsent: 'property-photos-v1' });
+    expect(response.status).toBe(200);
+    expect(mocks.observe).toHaveBeenCalledWith(
+      images.slice(0, 4).map((photo) => photo.image_url),
+      null,
+      [],
+      { userId: 'owner' }
+    );
+    expect(mocks.runAgent).not.toHaveBeenCalled();
+    expect(mocks.after).not.toHaveBeenCalled();
+    expect(row.assessment_data).toMatchObject({
+      protocol: 'observation-only-v1',
+      manual_notes: 'keep these notes',
+      analysis: { state: 'ready', imagesAssessed: 4, imagesAttached: 6 },
+    });
+    const body = await response.json();
+    expect(body.assessment).not.toHaveProperty('manual_notes');
+    expect(body.assessment).not.toHaveProperty('damageAssessment');
   });
 });

@@ -115,7 +115,9 @@ export function useImageUpload({
         const headers = await getCsrfHeaders();
 
         const prepared: File[] = [];
-        for (const { file } of imagePreviews)
+        for (const { file } of forAssessment
+          ? imagePreviews.slice(0, 4)
+          : imagePreviews)
           prepared.push(await preparePhotoUpload(file));
         const allUrls: string[] = [];
         for (const batch of photoUploadBatches(prepared)) {

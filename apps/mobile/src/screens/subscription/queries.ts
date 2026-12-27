@@ -8,6 +8,7 @@ import { Alert } from 'react-native';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useStripe } from '@stripe/stripe-react-native';
 import { mobileApiClient } from '../../utils/mobileApiClient';
+import { mobileScheme } from '../../config/mobileScheme';
 import { logger } from '../../utils/logger';
 import type { SubscriptionStatus } from './types';
 
@@ -158,7 +159,7 @@ export function useSubscribeMutation() {
         customerEphemeralKeySecret: ephemeralKeySecret,
         paymentIntentClientSecret: clientSecret,
         allowsDelayedPaymentMethods: false,
-        returnURL: 'mintenance://subscription-return',
+        returnURL: `${mobileScheme}://subscription-return`,
       });
       if (initResult.error) {
         logger.warn('Subscription initPaymentSheet failed', {

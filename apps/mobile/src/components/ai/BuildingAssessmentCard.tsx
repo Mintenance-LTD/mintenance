@@ -60,7 +60,11 @@ export function BuildingAssessmentCard({
               : 'Optional. Check what is visible before you post. You can still describe the job yourself.'}
           </Text>
           {!busy && (
-            <PhotoAnalysisNotice includeDescription={!!description.trim()} />
+            <PhotoAnalysisNotice
+              source='job'
+              includeDescription={!!description.trim()}
+              action={failed ? 'Retry photo check' : 'Send for analysis'}
+            />
           )}
           <TouchableOpacity
             accessibilityRole='button'

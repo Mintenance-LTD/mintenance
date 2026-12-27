@@ -11,6 +11,8 @@
  * No native SAM2 dependency, no service URL in the bundle.
  */
 import { logger } from '@mintenance/shared';
+import { currentLease } from '../offline/outboxSession';
+import { assessmentAvailability } from '../assessmentPhotos';
 import { mobileApiClient } from '../../utils/mobileApiClient';
 
 /** Server caps a walkthrough at 20 frames; we stay well under for cost + time. */
@@ -140,6 +142,13 @@ export async function runWalkthrough(params: {
     throw new Error('runWalkthrough requires a propertyId or jobId anchor');
   }
 
+  const lease = currentLease();
+  if (!(await assessmentAvailability()).walkthroughEnabled) {
+    throw new Error(
+      'AI walkthroughs are not enabled. Save property photos instead.'
+    );
+  }
+  if (lease !== currentLease()) throw new Error('Your sign-in changed.');
   const count = frameCountForDuration(durationMs);
   const frameUris = await extractKeyframes(videoUri, durationMs, count);
   if (frameUris.length < MIN_WALKTHROUGH_FRAMES) {
@@ -162,6 +171,7 @@ export async function runWalkthrough(params: {
   if (propertyId) form.append('propertyId', propertyId);
   if (jobId) form.append('jobId', jobId);
   form.append('domain', 'building');
+  form.append('analysisConsent', 'walkthrough-v1');
   if (context) form.append('context', JSON.stringify(context));
 
   logger.info('Posting walkthrough frames for assessment', {
@@ -171,6 +181,7 @@ export async function runWalkthrough(params: {
     jobId,
   });
 
+  if (lease !== currentLease()) throw new Error('Your sign-in changed.');
   const result = await mobileApiClient.postFormData<WalkthroughRunResult>(
     '/api/assessments/walkthrough',
     form,

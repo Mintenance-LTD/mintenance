@@ -75,7 +75,7 @@ export const ReviewSummary: React.FC<Props> = ({
     {photosCount > 0 &&
       (aiEnabled ? (
         <>
-          <PhotoAnalysisNotice multiple />
+          <PhotoAnalysisNotice source='property' />
           <TouchableOpacity
             style={styles.submitButton}
             onPress={() => onSubmit(true)}

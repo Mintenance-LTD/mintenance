@@ -111,7 +111,7 @@ export const AssessmentDetailScreen: React.FC<Props> = ({
     try {
       await mobileApiClient.post(
         `/api/assessments/${encodeURIComponent(assessmentId)}/analyze`,
-        {},
+        { analysisConsent: 'property-photos-v1' },
         { timeout: 300_000 }
       );
     } catch {
@@ -232,7 +232,7 @@ export const AssessmentDetailScreen: React.FC<Props> = ({
               !retrying && (
                 <>
                   <PhotoAnalysisNotice
-                    multiple
+                    source='property'
                     action={
                       data.isFailed ? 'Retry analysis' : 'Analyse saved photos'
                     }

@@ -12,7 +12,7 @@ const {
 const profiles = require('../apps/mobile/eas.json').build;
 
 function resolveBuildEnvironment(profile, env = process.env) {
-  const supported = ['production', 'staging', 'beta-login-test', 'internal', 'ios-simulator', 'agency-qa-android'];
+  const supported = ['production', 'staging', 'beta-login-test', 'internal', 'ios-simulator', 'agency-qa-android', 'agency-qa-android-push'];
   if (!supported.includes(profile)) {
     throw new Error('Choose a supported Expo config preflight profile: ' + supported.join(', '));
   }
@@ -23,7 +23,8 @@ function resolveBuildEnvironment(profile, env = process.env) {
     // The isolated beta profile inherits preview's public build defaults.
     ...(profile === 'beta-login-test' ? profiles.preview.env : {}),
     ...(profile === 'ios-simulator' ? profiles.internal.env : {}),
-    ...(profile === 'agency-qa-android' ? profiles.staging.env : {}),
+    ...(['agency-qa-android', 'agency-qa-android-push'].includes(profile) ? profiles.staging.env : {}),
+    ...(profile === 'agency-qa-android-push' ? profiles['agency-qa-android'].env : {}),
     ...profiles[profile].env,
     EAS_BUILD_PROFILE: profile,
     EXPO_NO_DOTENV: '1',

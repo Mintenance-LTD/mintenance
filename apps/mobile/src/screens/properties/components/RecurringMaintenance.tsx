@@ -1,4 +1,5 @@
 import { scheduleRequest } from '../../../utils/scheduleRequestKey';
+import { mobileScheme } from '../../../config/mobileScheme';
 /**
  * RecurringMaintenance - Manage recurring maintenance schedules for a property
  */
@@ -317,7 +318,7 @@ const RecurringEditor: React.FC<Props> = ({
             {
               text: 'View plans',
               onPress: () => {
-                void Linking.openURL('mintenance://profile/subscription').catch(
+                void Linking.openURL(`${mobileScheme}://profile/subscription`).catch(
                   () => {
                     Alert.alert(
                       'Could not open plans',
