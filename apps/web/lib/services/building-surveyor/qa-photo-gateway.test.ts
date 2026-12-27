@@ -45,6 +45,40 @@ it.each([
   expect(fetchMock).not.toHaveBeenCalled();
 });
 
+it('uses the current hosted request identity without requiring a build token', async () => {
+  vi.stubEnv('VERCEL_OIDC_TOKEN', undefined);
+  const symbol = Symbol.for('@vercel/request-context');
+  const previous = Object.getOwnPropertyDescriptor(globalThis, symbol);
+  let token = 'first-request';
+  Object.defineProperty(globalThis, symbol, {
+    configurable: true,
+    value: { get: () => ({ headers: { 'x-vercel-oidc-token': token } }) },
+  });
+  try {
+    const bytes = await sharp({
+      create: { width: 16, height: 16, channels: 3, background: '#eeeeee' },
+    })
+      .jpeg()
+      .toBuffer();
+    for (const value of ['first-request', 'next-request']) {
+      token = value;
+      expect(assessmentProvider()).toBe('qa-gateway');
+      fetchMock
+        .mockResolvedValueOnce(new Response(new Uint8Array(bytes)))
+        .mockResolvedValueOnce(new Response('{}'));
+      await requestQaPhotoObservation(signed, signal);
+      expect(fetchMock.mock.lastCall?.[1].headers.Authorization).toBe(
+        'Bearer ' + value
+      );
+    }
+    token = '';
+    expect(assessmentProvider()).toBe('disabled');
+  } finally {
+    if (previous) Object.defineProperty(globalThis, symbol, previous);
+    else Reflect.deleteProperty(globalThis, symbol);
+  }
+});
+
 it('does not alter direct production routing', () => {
   vi.stubEnv('VERCEL_ENV', 'production');
   vi.stubEnv('OPENAI_API_KEY', 'synthetic-direct');

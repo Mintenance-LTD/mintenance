@@ -1,3 +1,4 @@
+import { getVercelOidcTokenSync } from '@vercel/oidc';
 import { imageKindFromBytes } from '@/lib/api/image-signature';
 import { buildOpenAIAssessmentRequest } from './generator/openai-request';
 import { VISUAL_OBSERVATION_PROMPT } from './generator/visual-observation';
@@ -5,6 +6,17 @@ import { VISUAL_OBSERVATION_PROMPT } from './generator/visual-observation';
 const STAGING_STORAGE = 'https://pzothyoipifjwnypzcuv.supabase.co';
 const GATEWAY_URL = 'https://ai-gateway.vercel.sh/v1/chat/completions';
 export const QA_PHOTO_MODEL = 'openai/gpt-4o-mini';
+
+// Vercel Functions receive their short-lived identity in the request
+// context. Use the SDK inside the request, never a caller-provided header
+// or a credential cached at module scope.
+function qaIdentity() {
+  try {
+    return getVercelOidcTokenSync().trim();
+  } catch {
+    return '';
+  }
+}
 
 export function assessmentProvider(): 'qa-gateway' | 'openai' | 'disabled' {
   // A partially configured preview must not fall through to a different
@@ -17,7 +29,7 @@ export function assessmentProvider(): 'qa-gateway' | 'openai' | 'disabled' {
       process.env.MINTENANCE_QA_PREVIEW === 'true' &&
       process.env.NEXT_PUBLIC_SUPABASE_URL === STAGING_STORAGE &&
       process.env.MINT_OBSERVATION_GATE_ENABLED === 'true' &&
-      Boolean(process.env.VERCEL_OIDC_TOKEN?.trim())
+      Boolean(qaIdentity())
       ? 'qa-gateway'
       : 'disabled';
   }
@@ -86,7 +98,7 @@ export async function requestQaPhotoObservation(
   if (assessmentProvider() !== 'qa-gateway')
     throw new Error('QA photo checks are off');
   const image = await imageForObservation(signedUrl, signal);
-  const oidc = process.env.VERCEL_OIDC_TOKEN?.trim();
+  const oidc = qaIdentity();
   if (!oidc || assessmentProvider() !== 'qa-gateway')
     throw new Error('QA photo checks are off');
   const request = buildOpenAIAssessmentRequest(
