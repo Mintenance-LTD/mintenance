@@ -71,6 +71,9 @@ Notifications.setNotificationHandler({
       shouldSetBadge,
       shouldShowBanner: true,
       shouldShowList: true,
+      ...(shouldPlaySound && {
+        priority: Notifications.AndroidNotificationPriority?.HIGH,
+      }),
     };
   },
 });

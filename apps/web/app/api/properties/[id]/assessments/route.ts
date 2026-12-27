@@ -124,10 +124,16 @@ export const GET = withApiHandler(
       // is a signed URL that eventually expires. Re-sign rather than handing
       // the client a dead image; URLs from other buckets pass through.
       const keys = Object.keys(thumbnails);
-      await Promise.all(keys.map(async (key) => {
-        const [url] = await resignAssessmentUrls([thumbnails[key]], 3600, key);
-        thumbnails[key] = url ?? '';
-      }));
+      await Promise.all(
+        keys.map(async (key) => {
+          const [url] = await resignAssessmentUrls(
+            [thumbnails[key]],
+            3600,
+            key
+          );
+          thumbnails[key] = url ?? '';
+        })
+      );
     }
 
     // Room names, looked up separately rather than embedded. A many-to-one
@@ -149,30 +155,36 @@ export const GET = withApiHandler(
     }
 
     return NextResponse.json({
-      assessments: assessments.map((a) => ({
-        id: a.id,
-        domain: a.domain,
-        damageType: a.damage_type,
-        severity: a.severity,
-        confidence: a.confidence,
-        urgency: a.urgency,
-        validationStatus: a.validation_status,
-        createdAt: a.created_at,
-        updatedAt: a.updated_at,
-        thumbnailUrl: thumbnails[a.id] ?? null,
-        ricsConditionRating: a.rics ?? a.rics_ai ?? null,
-        needsOnsiteInspection: Boolean(a.onsite ?? a.onsite_ai),
-        // null for property- or job-scoped surveys, and for a survey whose
-        // room was later deleted (the FK is ON DELETE SET NULL so the history
-        // survives the room).
-        room: a.room_id
-          ? {
-              id: a.room_id,
-              name: rooms[a.room_id]?.name ?? null,
-              type: rooms[a.room_id]?.room_type ?? null,
-            }
-          : null,
-      })),
+      assessments: assessments.map((a) => {
+        // Required insert defaults are not findings. Keep unanalysed property
+        // records visible without suggesting a diagnosis or level of urgency.
+        const placeholder =
+          a.damage_type === 'general_damage' && a.confidence === 0;
+        return {
+          id: a.id,
+          domain: a.domain,
+          damageType: placeholder ? null : a.damage_type,
+          severity: placeholder ? null : a.severity,
+          confidence: placeholder ? null : a.confidence,
+          urgency: placeholder ? null : a.urgency,
+          validationStatus: a.validation_status,
+          createdAt: a.created_at,
+          updatedAt: a.updated_at,
+          thumbnailUrl: thumbnails[a.id] ?? null,
+          ricsConditionRating: a.rics ?? a.rics_ai ?? null,
+          needsOnsiteInspection: Boolean(a.onsite ?? a.onsite_ai),
+          // null for property- or job-scoped surveys, and for a survey whose
+          // room was later deleted (the FK is ON DELETE SET NULL so the history
+          // survives the room).
+          room: a.room_id
+            ? {
+                id: a.room_id,
+                name: rooms[a.room_id]?.name ?? null,
+                type: rooms[a.room_id]?.room_type ?? null,
+              }
+            : null,
+        };
+      }),
     });
   }
 );

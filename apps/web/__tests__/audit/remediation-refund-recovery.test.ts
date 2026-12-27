@@ -7,6 +7,15 @@ const mocks = vi.hoisted(() => ({
   retrieve: vi.fn(),
   create: vi.fn(),
   intent: vi.fn(),
+  after: vi.fn(),
+  drain: vi.fn(),
+}));
+vi.mock('next/server', async (original) => ({
+  ...(await original<typeof import('next/server')>()),
+  after: mocks.after,
+}));
+vi.mock('@/lib/services/notifications/NotificationProcessorService', () => ({
+  NotificationProcessorService: { processQueuedNotifications: mocks.drain },
 }));
 vi.mock('@/lib/api/supabaseServer', () => ({
   serverSupabase: { rpc: mocks.rpc, from: mocks.from },
@@ -128,6 +137,24 @@ beforeEach(() => {
 });
 
 describe('durable refund recovery', () => {
+  it('only wakes the refund queue for a confirmed admin settlement, after the response', async () => {
+    const op = { ...operation(), initiated_by: 'admin' };
+    mocks.rpc.mockResolvedValueOnce({
+      data: [{ ...op, state: 'pending' }],
+      error: null,
+    });
+    await recoverRefund(op);
+    expect(mocks.after).not.toHaveBeenCalled();
+    mocks.rpc.mockResolvedValueOnce({
+      data: [{ ...op, state: 'succeeded' }],
+      error: null,
+    });
+    await recoverRefund(op);
+    expect(mocks.after).toHaveBeenCalledTimes(1);
+    expect(mocks.drain).not.toHaveBeenCalled();
+    await mocks.after.mock.calls[0][0]();
+    expect(mocks.drain).toHaveBeenCalledWith({ refundOperationId: op.id });
+  });
   it('does not interpret a missing provider status as success', async () => {
     mocks.create.mockResolvedValue({ ...refund(), status: null });
     await expect(recoverRefund(operation())).rejects.toThrow(

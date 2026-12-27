@@ -1,10 +1,25 @@
 import { useCallback, useEffect, useRef } from 'react';
 import { NotificationService } from '../services/NotificationService';
 import { navigationRef } from './navigationRef';
+import { isRemotePushDisabled } from '../services/notifications/pushConfig';
 
 /** Register after both authentication and the navigation container are ready. */
 export function useNotificationNavigation(userId?: string, loading = false) {
   const registered = useRef<symbol | null>(null);
+  useEffect(() => {
+    if (!userId || loading || !isRemotePushDisabled()) return;
+    let active = true;
+    let stop: (() => void) | undefined;
+    void import('../services/notifications/foregroundAlerts')
+      .then(({ watchForegroundAlerts }) => {
+        if (active) stop = watchForegroundAlerts(userId);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+      stop?.();
+    };
+  }, [userId, loading]);
   const register = useCallback(() => {
     if (!userId || loading || registered.current || !navigationRef.isReady()) {
       return;

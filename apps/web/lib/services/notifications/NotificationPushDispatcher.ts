@@ -64,6 +64,37 @@ export interface PushDispatchResult {
   acceptedDeviceIds?: string[];
 }
 
+// Keep lock-screen copy independent of the sender, job, address, amount
+// and free-form message. Only bounded arrival estimates are public.
+function pushPresentation(params: PushDispatchParams) {
+  const type = params.notificationType ?? params.data?.type;
+  const channel = androidChannel(type);
+  const urgent = ['job-updates', 'payments', 'messages'].includes(channel);
+  let body = 'Open the app to see your update.';
+  let ttl: number | undefined;
+  if (type === 'contractor_eta') {
+    ttl = 60;
+    const minutes = params.data?.etaMinutes;
+    if (
+      typeof minutes === 'number' &&
+      Number.isInteger(minutes) &&
+      minutes > 0 &&
+      minutes <= 10
+    ) {
+      body = `Estimated arrival in about ${minutes} minute${minutes === 1 ? '' : 's'}.`;
+    }
+  } else if (type === 'contractor_en_route' || type === 'contractor_arrived') {
+    ttl = 180;
+    body =
+      type === 'contractor_arrived'
+        ? 'Contractor arrival confirmed.'
+        : 'Contractor on the way.';
+  } else if (type === 'payment' && params.title === 'Refund confirmed') {
+    body = 'Refund confirmed. Open the app for details.';
+  }
+  return { body, ...(urgent && { priority: 'high' }), ...(ttl && { ttl }) };
+}
+
 /**
  * Count unread notifications for a user. Used to populate the iOS/Android
  * app icon badge in the Expo push payload — without `badge`, the OS
@@ -172,7 +203,7 @@ export async function sendPushToDevice(
         // Tokens can remain valid after an offline logout. The OS renders
         // banners before the app can check the current authenticated user.
         title: 'Mintenance',
-        body: 'Open the app to see your update.',
+        ...pushPresentation(params),
         sound: 'default',
         // A queued notification may be tapped after an account switch.
         // Only the server's delivery target can identify its recipient.

@@ -85,10 +85,14 @@ export const NextUpCard: React.FC<Props> = ({ next, onOpenJob, onMessage }) => {
           destination_lat: number | null;
           destination_lng: number | null;
         };
-      }>('/api/contractor/trips', {
-        jobId,
-        tripType: 'job_visit',
-      });
+      }>(
+        '/api/contractor/trips',
+        {
+          jobId,
+          tripType: 'job_visit',
+        },
+        { expectedUserId: user?.id }
+      );
       return { jobId, trip: resp.trip };
     },
     onSuccess: async ({ jobId, trip }) => {
@@ -204,6 +208,11 @@ export const NextUpCard: React.FC<Props> = ({ next, onOpenJob, onMessage }) => {
               .join(' · ')}
           </Text>
         </TouchableOpacity>
+        <Text style={styles.subtitle}>
+          {tripStarted
+            ? 'Open the job to manage location sharing or mark your arrival.'
+            : 'Starting a trip shares your live location with the homeowner while tracking is active.'}
+        </Text>
         <View style={styles.actionRow}>
           <TouchableOpacity
             style={[
@@ -215,7 +224,9 @@ export const NextUpCard: React.FC<Props> = ({ next, onOpenJob, onMessage }) => {
               if (!tripStarted) tripMutation.mutate(next.jobId);
             }}
             accessibilityRole='button'
-            accessibilityLabel={tripStarted ? 'On the way' : 'Going to site'}
+            accessibilityLabel={
+              tripStarted ? 'On the way' : 'Start trip and share location'
+            }
             accessibilityState={{
               busy: tripMutation.isPending,
               disabled: tripStarted || tripMutation.isPending,
@@ -225,7 +236,7 @@ export const NextUpCard: React.FC<Props> = ({ next, onOpenJob, onMessage }) => {
               <ActivityIndicator color={me.onBrand} size='small' />
             ) : (
               <Text style={styles.primaryBtnText}>
-                {tripStarted ? 'On the way' : 'I’m on my way'}
+                {tripStarted ? 'On the way' : 'Start trip and share location'}
               </Text>
             )}
           </TouchableOpacity>

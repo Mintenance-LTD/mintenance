@@ -4,6 +4,7 @@ import * as Notifications from 'expo-notifications';
 import * as Device from 'expo-device';
 import { useAuth } from '../contexts/AuthContext';
 import { NotificationService } from '../services/NotificationService';
+import { isRemotePushDisabled } from '../services/notifications/pushConfig';
 import { logger } from '../utils/logger';
 import { addBreadcrumb, captureException } from '../config/sentry';
 
@@ -21,6 +22,7 @@ export function useEnsurePushTokenRegistered(): void {
   const userId = user?.id;
 
   useEffect(() => {
+    if (isRemotePushDisabled()) return;
     if (!userId || (!Device.isDevice && Platform.OS !== 'android')) return;
 
     let cancelled = false;

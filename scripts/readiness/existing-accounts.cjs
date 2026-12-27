@@ -88,7 +88,7 @@ async function verify(browser, role, headers) {
       role === 'homeowner' ? '/dashboard' : '/contractor/dashboard-enhanced';
     phase = role + ' dashboard';
     await page.waitForURL(origin + dashboard + '**', { timeout: 45000 });
-    await page.locator('h1:visible').first().waitFor();
+    await page.locator('h1:visible, h2:visible').first().waitFor();
     const session = await context.request.get(origin + '/api/auth/session', {
       headers,
       maxRedirects: 0,
@@ -104,7 +104,13 @@ async function verify(browser, role, headers) {
     console.log('Verified', role, 'sign-in and dashboard');
     const paths =
       role === 'homeowner'
-        ? ['/api/jobs', '/api/properties', '/api/safety']
+        ? [
+            '/api/jobs',
+            '/api/properties',
+            '/api/safety',
+            '/api/jobs/travel',
+            '/api/assessments/availability',
+          ]
         : ['/api/jobs', '/api/safety'];
     for (const path of paths) {
       const response = await context.request.get(origin + path, {
@@ -120,7 +126,7 @@ async function verify(browser, role, headers) {
     }
     await page.setViewportSize({ width: 390, height: 844 });
     phase = role + ' phone dashboard';
-    await page.locator('h1:visible').first().waitFor();
+    await page.locator('h1:visible, h2:visible').first().waitFor();
     check(
       await page.evaluate(
         () => document.documentElement.scrollWidth <= innerWidth + 1

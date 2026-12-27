@@ -30,6 +30,51 @@ describe('shared ApiClient request lifecycle', () => {
     jest.useRealTimers();
   });
 
+  it.each([
+    [409, 'TENANCY_PERIOD_OVERLAP', 'VALIDATION'],
+    [422, 'TENANCY_DATE_CHANGE_EXCLUDES_INSPECTIONS', 'VALIDATION'],
+    [402, 'SUBSCRIPTION_REQUIRED', 'VALIDATION'],
+    [429, 'RATE_LIMIT_EXCEEDED', 'VALIDATION'],
+    [503, 'SERVICE_UNAVAILABLE', 'SERVER'],
+  ] as const)(
+    'retains the response body and %i status for %s',
+    async (status, code, type) => {
+      const body = {
+        error: { code, message: 'Check the request', details: { count: 1 } },
+      };
+      fetchMock.mockResolvedValueOnce({
+        ...jsonResponse(body),
+        status,
+        ok: false,
+      });
+      const client = new TestApiClient({ retries: 0 });
+      await expect(client.post('/tenancies', {})).rejects.toMatchObject({
+        code,
+        type,
+        statusCode: status,
+        details: body,
+        message: 'Check the request',
+      });
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    }
+  );
+
+  it('keeps the existing authentication category and legacy JSON body', async () => {
+    const body = { message: 'Sign in again', code: 'SESSION_TIMEOUT' };
+    fetchMock.mockResolvedValueOnce({
+      ...jsonResponse(body),
+      status: 401,
+      ok: false,
+    });
+    await expect(new TestApiClient().get('/account')).rejects.toMatchObject({
+      type: 'AUTHENTICATION',
+      statusCode: 401,
+      code: 'SESSION_TIMEOUT',
+      details: body,
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
   it('clears the timeout when fetch rejects', async () => {
     const setTimeoutSpy = jest.spyOn(global, 'setTimeout');
     const clearTimeoutSpy = jest.spyOn(global, 'clearTimeout');

@@ -92,6 +92,8 @@ export const POST = withApiHandler(
     const stamp = Date.now();
     const urls: string[] = [];
     const skipped: number[] = [];
+    let tooLarge = false;
+    let validImages = 0;
 
     for (let i = 0; i < files.length; i++) {
       const file = files[i];
@@ -101,6 +103,7 @@ export const POST = withApiHandler(
       }
 
       if (file.size > MAX_PHOTO_BYTES) {
+        tooLarge = true;
         logger.warn('Assessment photo skipped — over size cap', {
           service: SERVICE,
           index: i,
@@ -124,6 +127,7 @@ export const POST = withApiHandler(
         continue;
       }
 
+      validImages++;
       const path = assessmentId
         ? `assessments/${assessmentId}/${stamp}-${i}.${kind.ext}`
         : `quick-ai/${user.id}/${stamp}-${i}.${kind.ext}`;
@@ -164,6 +168,17 @@ export const POST = withApiHandler(
 
     // Unlike the old client path, a total failure is an error the caller can
     // act on rather than a warning nobody sees.
+    if (!validImages) {
+      return NextResponse.json(
+        {
+          error: tooLarge
+            ? 'Use photos smaller than 8 MB.'
+            : 'Choose a supported photo or take a new one.',
+        },
+        { status: tooLarge ? 413 : 400 }
+      );
+    }
+
     if (urls.length === 0) {
       logger.error(
         'Assessment photo upload stored nothing',

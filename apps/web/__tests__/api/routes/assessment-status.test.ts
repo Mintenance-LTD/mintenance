@@ -448,3 +448,39 @@ describe('GET /api/assessments/:id/status', () => {
     expect(res.status).toBe(404);
   });
 });
+
+describe('GET /api/assessments/availability', () => {
+  async function check() {
+    const { GET } = await import('@/app/api/assessments/availability/route');
+    return GET(
+      new NextRequest('http://localhost:3000/api/assessments/availability'),
+      { params: Promise.resolve({}) }
+    );
+  }
+
+  it.each([
+    ['', false],
+    ['  ', false],
+    ['synthetic-only', true],
+  ] as const)(
+    'exposes only the authenticated capability for %s',
+    async (key, enabled) => {
+      vi.stubEnv('OPENAI_API_KEY', key);
+      try {
+        const response = await check();
+        expect(response.status).toBe(200);
+        expect(response.headers.get('Cache-Control')).toContain('no-store');
+        expect(await response.json()).toEqual({ photoChecksEnabled: enabled });
+        expect(mocks.supabaseFrom).not.toHaveBeenCalled();
+      } finally {
+        vi.unstubAllEnvs();
+      }
+    }
+  );
+
+  it('rejects an unsigned request', async () => {
+    mocks.getCurrentUserFromCookies.mockResolvedValue(null);
+    const response = await check();
+    expect(response.status).toBe(401);
+  });
+});

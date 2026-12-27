@@ -29,7 +29,10 @@ jest.mock('../../../utils/mobileApiClient', () => ({
   mobileApiClient: { postFormData: jest.fn(), post: jest.fn(), get: jest.fn() },
 }));
 const api = jest.mocked(mobileApiClient);
-beforeEach(() => jest.clearAllMocks());
+beforeEach(() => {
+  jest.clearAllMocks();
+  api.get.mockResolvedValue({ photoChecksEnabled: true });
+});
 function mockPhotoSize() {
   const native = jest.requireActual<typeof RN>('react-native');
   jest.replaceProperty(native, 'Image', {
@@ -40,7 +43,9 @@ afterEach(() => jest.restoreAllMocks());
 it('uploads each file privately before passing only returned URLs to assessment', async () => {
   mockPhotoSize();
   const urls = ['https://media.example/1', 'https://media.example/2'];
-  api.postFormData.mockResolvedValueOnce({ urls });
+  api.postFormData
+    .mockResolvedValueOnce({ urls: [urls[0]] })
+    .mockResolvedValueOnce({ urls: [urls[1]] });
   api.post.mockResolvedValueOnce({
     assessmentId: 'case',
     damageAssessment: { damageType: 'water_damage' },
@@ -54,6 +59,7 @@ it('uploads each file privately before passing only returned URLs to assessment'
     'content://gallery/2.png.clean.jpg'
   );
   expect(removeTemporary).not.toHaveBeenCalledWith('file:///1.jpg');
+  expect(api.postFormData).toHaveBeenCalledTimes(2);
   expect(api.postFormData).toHaveBeenCalledWith(
     '/api/assessments/photo-upload',
     expect.any(FormData),
@@ -188,3 +194,59 @@ it('retains the exact assessment reference and editable description without putt
   expect(draft?.description).toMatch(/staining/);
   forgetPhotoDraft(key);
 });
+
+it('does not send photos to an environment without AI', async () => {
+  api.get.mockResolvedValueOnce({ photoChecksEnabled: false });
+  const result = await assessJobPhotos(['file:///private.jpg']).catch(
+    photoCheckError
+  );
+  expect(result).toMatch(/not enabled/);
+  expect(api.get).toHaveBeenCalledWith(
+    '/api/assessments/availability',
+    expect.anything()
+  );
+  expect(api.postFormData).not.toHaveBeenCalled();
+  expect(api.post).not.toHaveBeenCalled();
+});
+
+it('does not forward any photos on partial failure and removes both temporary files', async () => {
+  mockPhotoSize();
+  api.postFormData
+    .mockResolvedValueOnce({ urls: ['https://storage.example/1'] })
+    .mockRejectedValueOnce({ statusCode: 502 });
+  const result = await assessJobPhotos([
+    'file:///1.jpg',
+    'file:///2.jpg',
+  ]).catch(photoCheckError);
+  expect(result).toMatch(/upload failed/i);
+  expect(removeTemporary).toHaveBeenCalledTimes(2);
+  expect(api.post).not.toHaveBeenCalled();
+});
+
+it('labels invalid image formats separately from outages', () => {
+  expect(photoCheckError({ statusCode: 400 })).toMatch(/could not be read/);
+  expect(photoCheckError({ statusCode: 413 })).toMatch(/too large/);
+  expect(
+    photoCheckError({ statusCode: 503, code: 'PHOTO_CHECK_DISABLED' })
+  ).toMatch(/not enabled/);
+});
+
+it.each([
+  {
+    damageAssessment: { damageType: 'crack' },
+    contractorAdvice: { repairNeeded: [{ text: 'fix' }] },
+  },
+  {
+    damageAssessment: { damageType: 'crack' },
+    safetyHazards: { hazards: [null] },
+  },
+  {
+    damageAssessment: { damageType: 'crack' },
+    probableCause: { value: 'uncertain' },
+  },
+])(
+  'prevents a malformed provider value reaching the native renderer',
+  (result) => {
+    expect(() => toMobileResult(result)).toThrow('Invalid photo evidence.');
+  }
+);

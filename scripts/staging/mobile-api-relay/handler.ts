@@ -127,6 +127,20 @@ const reply = (status: number, code: string, message: string) =>
     },
   });
 
+// Photo inference can outlast the normal interactive request deadline.
+export function relayTimeoutMs(method: string, path: string) {
+  const parts = path.split('/');
+  const propertyAnalysis =
+    parts.length === 5 &&
+    path.startsWith('/api/assessments/') &&
+    UUID.test(parts[3]) &&
+    parts[4] === 'analyze';
+  return method === 'POST' &&
+    (path === '/api/building-surveyor/assess' || propertyAnalysis)
+    ? 120_000
+    : 25_000;
+}
+
 /** Explicit beta membership adds a gate; upstream still enforces roles, revocation and ownership. */
 export function createMobileRelay(deps: RelayDependencies) {
   const allowed = new Set(deps.allowedUserIds.map((id) => id.toLowerCase()));
@@ -310,10 +324,13 @@ export function createMobileRelay(deps: RelayDependencies) {
     const abort = new AbortController();
     let timer: ReturnType<typeof setTimeout>;
     const deadline = new Promise<Response>((resolve) => {
-      timer = setTimeout(() => {
-        abort.abort();
-        resolve(reply(504, 'BETA_API_TIMEOUT', 'Beta API timed out'));
-      }, deps.timeoutMs ?? 25000);
+      timer = setTimeout(
+        () => {
+          abort.abort();
+          resolve(reply(504, 'BETA_API_TIMEOUT', 'Beta API timed out'));
+        },
+        deps.timeoutMs ?? relayTimeoutMs(request.method, path)
+      );
     });
     const run = async () => {
       try {

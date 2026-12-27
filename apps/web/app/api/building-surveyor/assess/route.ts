@@ -247,9 +247,18 @@ export const POST = withApiHandler(
       gps: bodyGps,
       roomMetadata: bodyRoomMetadata,
     });
+    const config = deps.getConfig();
+    const apiKey = config.openaiApiKey?.trim();
+    if (!apiKey) {
+      return NextResponse.json(
+        {
+          code: 'PHOTO_CHECK_DISABLED',
+          error: 'Photo analysis is not enabled. You can continue without it.',
+        },
+        { status: 503 }
+      );
+    }
     if (process.env.MINT_OBSERVATION_GATE_ENABLED === 'true') {
-      const apiKey = deps.getConfig().openaiApiKey;
-      if (!apiKey) throw new Error('Visual assessment service is unavailable');
       return NextResponse.json(
         await assessVisibleEvidence({
           userId: user.id,
@@ -468,7 +477,6 @@ export const POST = withApiHandler(
     }
 
     // Standard flow
-    const config = deps.getConfig();
     // The same assessment can be retried after an outage. Keep each source
     // index once so correction references survive a successful retry.
     const preservePhotos = async (assessmentId: string) => {

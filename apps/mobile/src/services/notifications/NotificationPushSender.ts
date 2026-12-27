@@ -8,6 +8,7 @@ import { logger } from '../../utils/logger';
 import * as sentry from '../../config/sentry';
 
 import type { NotificationData } from './types';
+import { isRemotePushDisabled } from './pushConfig';
 
 export interface PushInitializationOptions {
   promptIfUndetermined?: boolean;
@@ -41,6 +42,7 @@ async function setupAndroidChannels(): Promise<void> {
   await Notifications.setNotificationChannelAsync('job-updates', {
     name: 'Job Updates',
     description: 'Notifications about job status changes',
+    sound: 'default',
     importance: Notifications.AndroidImportance.HIGH,
     vibrationPattern: [0, 250, 250, 250],
     lightColor: '#0F172A',
@@ -65,6 +67,7 @@ async function setupAndroidChannels(): Promise<void> {
   await Notifications.setNotificationChannelAsync('messages', {
     name: 'Messages',
     description: 'Direct messages between homeowners and contractors',
+    sound: 'default',
     importance: Notifications.AndroidImportance.HIGH,
     vibrationPattern: [0, 250, 250, 250],
     lightColor: '#10B981',
@@ -73,6 +76,7 @@ async function setupAndroidChannels(): Promise<void> {
   await Notifications.setNotificationChannelAsync('payments', {
     name: 'Payments',
     description: 'Payment confirmations and escrow updates',
+    sound: 'default',
     importance: Notifications.AndroidImportance.HIGH,
     vibrationPattern: [0, 250, 250, 250],
     lightColor: '#10B981',
@@ -112,7 +116,7 @@ export async function initializePushNotifications(
 ): Promise<string | null> {
   const { promptIfUndetermined = false, devicePushToken } = options;
   const startedDuring = registrationGeneration;
-  if (signingOut) return null;
+  if (signingOut || isRemotePushDisabled()) return null;
   try {
     const isDevice =
       deviceOverride !== null ? deviceOverride : (Device.isDevice as boolean);
@@ -228,7 +232,7 @@ let lastSave: { userId: string; token: string; at: number } | undefined;
 // Serialize this device's writes and unregister after any in-flight POST.
 export function savePushToken(userId: string, token: string): Promise<void> {
   const generation = registrationGeneration;
-  if (signingOut) return Promise.resolve();
+  if (signingOut || isRemotePushDisabled()) return Promise.resolve();
   const write = pendingWrite.then(async () => {
     if (signingOut || generation !== registrationGeneration) return;
     if (

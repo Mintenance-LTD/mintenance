@@ -22,6 +22,11 @@ export interface NotificationData {
   data?: unknown;
   type:
     | 'job_update'
+    | 'contractor_en_route'
+    | 'contractor_eta'
+    | 'contractor_arrived'
+    | 'job_cancelled'
+    | 'job_auto_cancelled'
     | 'bid_received'
     | 'bid_rejected'
     // 2026-05-27 audit-70 P2: bid_accepted was handled by the
@@ -33,6 +38,9 @@ export interface NotificationData {
     | 'bid_accepted'
     | 'meeting_scheduled'
     | 'payment_received'
+    | 'payment_required'
+    | 'payment_failed'
+    | 'payment_secured'
     | 'payment_released'
     | 'message_received'
     // 2026-05-27 audit-70 P1: legacy bare 'message' alias still

@@ -38,6 +38,7 @@
  */
 
 import { shouldDeliverPhoneCall } from './PhoneCallService';
+import { shouldDeliverTravelAlert } from './TravelAlert';
 import { shouldDeliverEmergencyReport } from './EmergencyReportService';
 import { shouldDeliverJobInvite } from '@/lib/services/jobs/JobDispatchService';
 import { shouldDeliverQuoteAmendment } from './QuoteAmendmentNotification';
@@ -90,22 +91,31 @@ export class NotificationProcessorService {
    * Process queued notifications that are ready to send. Handles both
    * `pending` (deferred sends) and `failed_push` (push retries).
    */
-  static async processQueuedNotifications(): Promise<
-    Pick<ProcessingResults, 'queuedProcessed' | 'queuedErrors'>
-  > {
+  static async processQueuedNotifications(
+    target?: { id: string } | { refundOperationId: string }
+  ): Promise<Pick<ProcessingResults, 'queuedProcessed' | 'queuedErrors'>> {
     const counts = { queuedProcessed: 0, queuedErrors: 0 };
     const claimDeadline = Date.now() + 25_000;
 
     try {
       const now = new Date();
+      let due = serverSupabase
+        .from('notification_queue')
+        .select('*')
+        .in('status', ['pending', 'failed_push'])
+        .lte('scheduled_for', now.toISOString())
+        .lt('retry_count', MAX_RETRY_COUNT);
+      if (target && 'id' in target) {
+        due = due.eq('id', target.id);
+      } else if (target) {
+        due = due
+          .eq('status', 'failed_push')
+          .eq('notification_type', 'payment')
+          .eq('title', 'Refund confirmed')
+          .eq('metadata->>refundOperationId', target.refundOperationId);
+      }
       const { data: readyNotifications, error: queueError } =
-        await serverSupabase
-          .from('notification_queue')
-          .select('*')
-          .in('status', ['pending', 'failed_push'])
-          .lte('scheduled_for', now.toISOString())
-          .lt('retry_count', MAX_RETRY_COUNT)
-          .limit(QUEUE_BATCH_SIZE);
+        await due.limit(QUEUE_BATCH_SIZE);
 
       if (queueError) {
         logger.error('Error fetching queued notifications', {
@@ -127,6 +137,18 @@ export class NotificationProcessorService {
         const queuedNotif = raw as QueuedNotificationRow;
         try {
           if (!(await claimQueuedNotification(queuedNotif))) continue;
+          if (!(await shouldDeliverTravelAlert(queuedNotif))) {
+            const { error } = await serverSupabase
+              .from('notification_queue')
+              .update({
+                status: 'cancelled',
+                error_message: 'trip_no_longer_current',
+              })
+              .eq('id', queuedNotif.id)
+              .eq('scheduled_for', queuedNotif.scheduled_for);
+            if (error) throw error;
+            continue;
+          }
           if (
             !(await directContactAllowed(
               queuedNotif.notification_type,

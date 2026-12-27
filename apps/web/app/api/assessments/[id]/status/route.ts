@@ -95,6 +95,7 @@ export const GET = withApiHandler(
       message: requiresRecapture
         ? getRecaptureMessage(assessment.assessment_data)
         : undefined,
+      photoChecksEnabled: Boolean(process.env.OPENAI_API_KEY?.trim()),
       canRetry:
         !requiresRecapture &&
         !hasResult &&

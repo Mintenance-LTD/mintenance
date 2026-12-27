@@ -9,6 +9,7 @@ import { DashboardOnboarding } from '@/components/onboarding/OnboardingWrapper';
 import { useQuery } from '@tanstack/react-query';
 import { formatMoney } from '@/lib/utils/currency';
 import { AirbnbSearchBar } from './AirbnbSearchBar';
+import { ContractorJourneyBanner } from './ContractorJourneyBanner';
 import Link from 'next/link';
 import Image from 'next/image';
 import {
@@ -114,6 +115,10 @@ export function DashboardWithAirbnbSearch({
             <p className='text-gray-600'>What maintenance do you need today?</p>
           </div>
 
+          <ContractorJourneyBanner
+            ownerId={homeowner.id}
+            activeJobs={activeJobs}
+          />
           <DashboardOnboarding />
           {/* Airbnb Search Bar */}
           <AirbnbSearchBar properties={properties} />

@@ -134,6 +134,43 @@ beforeEach(() => {
 });
 
 describe('startJobTracking', () => {
+  it('wakes the ETA worker once per threshold and never forwards raw coordinates', async () => {
+    const svc = new JobContextLocationService();
+    await svc.startJobTracking('c-1', 'job-1', null, destination, undefined, {
+      skipShareNotify: true,
+    });
+    const update = mockWatchPosition.mock.calls[0][1];
+    const near = sampleLocation();
+    near.coords.latitude = destination.latitude + 0.003;
+    near.coords.longitude = destination.longitude;
+    await update(sampleLocation());
+    await update(near);
+    await update(near);
+    await update(sampleLocation());
+    expect(mockApiPost).toHaveBeenCalledTimes(2);
+    for (const [path, body, options] of mockApiPost.mock.calls) {
+      expect(path).toBe('/api/contractor/trips/eta');
+      expect(body).toEqual({ jobId: 'job-1' });
+      expect(options.expectedUserId).toBe('c-1');
+    }
+    await svc.stopJobTracking();
+  });
+
+  it('never promotes stale GPS into a fresh ETA or a recent map pin', async () => {
+    const svc = new JobContextLocationService();
+    const old = { ...sampleLocation(), timestamp: Date.now() - 180000 };
+    mockGetCurrentPosition.mockResolvedValueOnce(old);
+    await svc.startJobTracking('c-1', 'job-1', null, destination, undefined, {
+      skipShareNotify: true,
+    });
+    expect(mockApiPost).not.toHaveBeenCalled();
+    expect(mockInsert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        location_timestamp: new Date(old.timestamp).toISOString(),
+      })
+    );
+    await svc.stopJobTracking();
+  });
   it('throws and does not start the watcher when permission is denied', async () => {
     mockRequestForeground.mockResolvedValueOnce({ status: 'denied' });
     const svc = new JobContextLocationService();

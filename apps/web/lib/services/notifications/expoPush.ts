@@ -24,11 +24,17 @@ export function androidChannel(type: unknown): string {
   if (typeof type !== 'string') return 'default';
   if (/^(message|new_message)(_|$)/.test(type)) return 'messages';
   if (/^(bid|quote_amendment)_/.test(type)) return 'bid-notifications';
-  if (/^(payment|escrow|invoice_payment)(_|$)/.test(type)) return 'payments';
+  if (
+    /^(payment|refund|escrow|invoice_payment|job_tip_received|tip_received)(_|$)/.test(
+      type
+    )
+  )
+    return 'payments';
   if (/^(appointment|meeting)_/.test(type)) return 'meeting-reminders';
   if (
     /^(job|contract|location_sharing)_/.test(type) ||
     type === 'contractor_en_route' ||
+    type === 'contractor_eta' ||
     type === 'contractor_arrived'
   )
     return 'job-updates';

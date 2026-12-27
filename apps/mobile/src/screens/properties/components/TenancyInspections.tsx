@@ -335,6 +335,7 @@ function TenancyWorkspace({
             base + '/tenancies',
             value
           );
+          if (!saved?.id) throw new Error('The folder save was not confirmed.');
           setFolder(saved.id);
           setReport('');
         }
@@ -417,9 +418,31 @@ function TenancyWorkspace({
           return;
         }
       }
-      setError(
-        'Unable to save. Check your property access, the owner’s plan and your connection, then retry.'
-      );
+      const status =
+        e instanceof Error && 'statusCode' in e ? e.statusCode : null;
+      if (status === 400) {
+        setError(
+          mode === 'folder'
+            ? 'Check the folder name and tenancy dates, then try again.'
+            : 'Check the report details and selected photos, then try again.'
+        );
+      } else if (status === 401) {
+        setError('Sign in again before saving this record.');
+      } else if (status === 402) {
+        setError('The property owner needs a plan that includes inspections.');
+      } else if (status === 403 || status === 404) {
+        setError('Check that you still have permission to edit this property.');
+      } else if (status === 409) {
+        setError('Check the latest tenancy records before saving again.');
+      } else if (status === 429) {
+        setError('Too many requests. Wait a moment and try saving again.');
+      } else if (typeof status === 'number' && status >= 500) {
+        setError(
+          'Unable to confirm this save. Check the records before retrying.'
+        );
+      } else {
+        setError('Unable to save. Check your connection and try again.');
+      }
     } finally {
       setBusy(false);
     }

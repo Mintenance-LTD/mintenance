@@ -304,8 +304,6 @@ export const POST = withApiHandler(
         .from('contractor_locations')
         .update({
           context: 'traveling',
-          is_active: true,
-          is_sharing_location: true,
         })
         .eq('contractor_id', user.id)
         .eq('job_id', jobId)

@@ -43,7 +43,17 @@ export function notificationDatabase(state: {
           return query;
         },
         eq: (key: string, value: unknown) => {
-          filters.push((row) => row[key] === value);
+          const [field, property] = key.split('->>');
+          filters.push(
+            (row) =>
+              (property ? (row[field] as Row)?.[property] : row[field]) ===
+              value
+          );
+          return query;
+        },
+        upsert: (value: Row, options: { ignoreDuplicates: boolean }) => {
+          operation = options.ignoreDuplicates ? 'insertOrIgnore' : 'insert';
+          values = value;
           return query;
         },
         update: (value: Record<string, unknown>) => {
@@ -71,8 +81,10 @@ export function notificationDatabase(state: {
           );
           if (operation === 'update')
             matches.forEach((row) => Object.assign(row, values));
-          if (operation === 'insert') {
+          if (operation === 'insert' || operation === 'insertOrIgnore') {
             if (values.id && rows.some((row) => row.id === values.id)) {
+              if (operation === 'insertOrIgnore')
+                return Promise.resolve(resolve({ data: null, error: null }));
               return Promise.resolve(
                 resolve({ data: null, error: { code: '23505' } })
               );

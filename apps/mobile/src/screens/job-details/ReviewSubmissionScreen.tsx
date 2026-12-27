@@ -86,7 +86,10 @@ export const ReviewSubmissionScreen: React.FC<Props> = ({
     if (!isValid) return;
     setSubmitting(true);
     try {
-      await mobileApiClient.post(`/api/jobs/${jobId}/review`, {
+      const saved = await mobileApiClient.post<{
+        success: boolean;
+        reviewId: string;
+      }>(`/api/jobs/${jobId}/review`, {
         rating,
         comment: comment.trim(),
         // Omit when the user didn't tap a choice so the column stays
@@ -94,17 +97,26 @@ export const ReviewSubmissionScreen: React.FC<Props> = ({
         // optional and only persists when explicitly provided.
         ...(wouldRecommend === null ? {} : { wouldRecommend }),
       });
+      if (!saved?.success || !saved.reviewId) {
+        throw new Error('Review submission was not confirmed');
+      }
       HapticService.success();
       Alert.alert('Review submitted', 'Thank you for your feedback!', [
         { text: 'OK', onPress: () => goBackSafe(navigation, 'JobsList') },
       ]);
     } catch (err) {
       HapticService.error();
+      const requestError =
+        err instanceof Error &&
+        'statusCode' in err &&
+        typeof err.statusCode === 'number' &&
+        err.statusCode >= 400 &&
+        err.statusCode < 500;
       Alert.alert(
-        'Error',
-        err instanceof Error
+        'Review not confirmed',
+        requestError
           ? err.message
-          : 'Failed to submit review. Please try again.'
+          : 'Your rating and comment are still here. Try submitting the same review again.'
       );
     } finally {
       setSubmitting(false);

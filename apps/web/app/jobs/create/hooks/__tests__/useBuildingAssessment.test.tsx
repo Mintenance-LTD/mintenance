@@ -282,3 +282,22 @@ it('shows hazard warnings instead of speculative estimates for unspecific damage
     /inspection.*Check attachment/
   );
 });
+
+it('gives a way forward when AI is disabled and leaves photos selected', async () => {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn().mockResolvedValueOnce({
+      ok: false,
+      status: 503,
+      json: async () => ({ code: 'PHOTO_CHECK_DISABLED' }),
+    })
+  );
+  const ui = renderHook(() => useBuildingAssessment());
+  await act(async () => {
+    await ui.result.current.assessBuilding(['photo']);
+  });
+  expect(ui.result.current.assessment).toBeNull();
+  expect(ui.result.current.assessmentError).toMatch(
+    /not enabled.*written description/
+  );
+});

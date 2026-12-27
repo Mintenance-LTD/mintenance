@@ -357,7 +357,10 @@ export function routeForNotification(
     // same path so the contractor-withdraw notification deep-links
     // too.
     case 'contractor_en_route':
+    case 'contractor_eta':
     case 'contractor_arrived':
+    case 'job_cancelled':
+    case 'job_auto_cancelled':
     case 'job_terminated':
     // 2026-05-24 audit-39 P1: /api/jobs/[id]/request-location ships
     // type='location_sharing_request' so the homeowner can ask the

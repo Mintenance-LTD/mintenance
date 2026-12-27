@@ -12,6 +12,7 @@ import {
   ArrowUpRight,
 } from 'lucide-react';
 import styles from './HomeownerDashboard.module.css';
+import { ContractorJourneyBanner } from './ContractorJourneyBanner';
 import { MintEditorialShell } from './mint-editorial/MintEditorialShell';
 import { MintEditorialJobsPanel } from './mint-editorial/MintEditorialJobsPanel';
 import { MintEditorialSidePanel } from './mint-editorial/MintEditorialSidePanel';
@@ -115,6 +116,7 @@ export function MintEditorialHomeownerDashboard({
         </div>
       </div>
 
+      <ContractorJourneyBanner ownerId={homeowner.id} activeJobs={activeJobs} />
       <DashboardOnboarding />
       {/* KPI row */}
       <div className={styles.metrics}>

@@ -10,6 +10,7 @@
 export * from './common';
 export * from './auth';
 export * from './jobs';
+export * from './home-journey';
 // 2026-05-01 audit P1 close-out: shared `JobDraft` form-level model +
 // `toCreateJobRequest` adapter so all 7 job-creation entry points
 // validate identically to the server schema. See `job-draft.ts` for

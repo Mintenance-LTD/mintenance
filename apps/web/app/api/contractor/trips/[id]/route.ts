@@ -89,16 +89,21 @@ export const PATCH = withApiHandler(
       .from('contractor_locations')
       .update({
         context: contextMap[status],
-        is_active: status === 'arrived',
-        is_sharing_location: status === 'arrived',
-        location_timestamp: new Date().toISOString(),
+        // A trip transition is neither a GPS fix nor consent to share.
+        ...(status !== 'arrived' && {
+          is_active: false,
+          is_sharing_location: false,
+        }),
       })
       .eq('contractor_id', user.id)
       .eq('is_active', true);
     if (trip.job_id) {
       locUpdate = locUpdate.eq('job_id', trip.job_id);
+    } else if (trip.appointment_id) {
+      locUpdate = locUpdate.eq('meeting_id', trip.appointment_id);
     }
-    const { error: locUpdateErr } = await locUpdate;
+    const locUpdateErr =
+      trip.job_id || trip.appointment_id ? (await locUpdate).error : null;
     if (locUpdateErr) {
       logger.warn('Failed to update contractor_locations for trip status', {
         service: 'trips',

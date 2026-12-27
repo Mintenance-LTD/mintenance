@@ -103,6 +103,7 @@ const GROUPS: readonly PurposeGroup[] = [
     fg: me.warnFg,
     events: [
       { type: 'contract_signed', label: 'Contract signed' },
+      { type: 'contractor_eta', label: 'Contractor arrival estimates' },
       {
         type: 'property_followup',
         label: 'Property follow-ups assigned to you',
@@ -142,7 +143,7 @@ function groupsForRole(role?: string): readonly PurposeGroup[] {
   const contractor = role === 'contractor';
   const hidden = new Set(
     contractor
-      ? ['bid_received', 'job_completed']
+      ? ['bid_received', 'job_completed', 'contractor_eta']
       : ['bid_accepted', 'changes_requested', 'job_nearby', 'cashflow_digest']
   );
   return GROUPS.map((g) => ({

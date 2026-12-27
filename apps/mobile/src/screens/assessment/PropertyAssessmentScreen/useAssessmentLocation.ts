@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
 import { LocationService } from '../../../services/LocationService';
-import { logger } from '@mintenance/shared';
 
 export interface GpsCoordinates {
   latitude: number;
@@ -22,10 +21,6 @@ export function useAssessmentLocation(): GpsCoordinates | null {
         const result = await LocationService.getCurrentLocation();
         if (cancelled || !result) return;
         setLocation({
-          latitude: result.latitude,
-          longitude: result.longitude,
-        });
-        logger.info('Assessment GPS captured', {
           latitude: result.latitude,
           longitude: result.longitude,
         });

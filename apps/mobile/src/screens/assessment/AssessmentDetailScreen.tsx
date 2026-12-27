@@ -1,3 +1,4 @@
+import { PhotoAnalysisNotice } from '../../components/ai/PhotoAnalysisNotice';
 import { ReportObservation } from '../../components/ai/ReportObservation';
 /**
  * Re-open a saved survey.
@@ -19,6 +20,7 @@ import {
   ScrollView,
   TouchableOpacity,
   ActivityIndicator,
+  Image,
   StyleSheet,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -35,6 +37,7 @@ interface StatusResponse {
   status: string;
   isFailed?: boolean;
   canRetry?: boolean;
+  photoChecksEnabled?: boolean;
   processingStatus?:
     'pending' | 'processing' | 'ready' | 'failed' | 'insufficient_evidence';
   requiresRecapture?: boolean;
@@ -46,7 +49,7 @@ interface StatusResponse {
     urgency?: string | null;
     data?: Record<string, unknown> | null;
   } | null;
-  images?: { image_url: string; image_index: number | null }[];
+  images?: { image_url: string | null; image_index: number | null }[];
 }
 
 interface Props {
@@ -79,6 +82,11 @@ export const AssessmentDetailScreen: React.FC<Props> = ({
       const res = await mobileApiClient.get<StatusResponse>(
         `/api/assessments/${encodeURIComponent(assessmentId)}/status`
       );
+      if (
+        res?.id !== assessmentId ||
+        (res.images && !Array.isArray(res.images))
+      )
+        throw new Error('Invalid survey response');
       setData(res);
       setLoadFailed(false);
     } catch (error) {
@@ -126,7 +134,8 @@ export const AssessmentDetailScreen: React.FC<Props> = ({
     const out: string[] = [];
     for (const img of images) {
       const idx = typeof img.image_index === 'number' ? img.image_index : null;
-      if (idx === null) continue;
+      if (idx === null || !Number.isInteger(idx) || idx < 0 || !img.image_url)
+        continue;
       out[idx] = img.image_url;
     }
     return out;
@@ -204,32 +213,70 @@ export const AssessmentDetailScreen: React.FC<Props> = ({
             <Text style={styles.noticeText}>
               {data?.requiresRecapture
                 ? data.message
-                : data?.isFailed
-                  ? 'This survey did not complete, so there are no results to show.'
-                  : data?.processingStatus === 'processing' || retrying
-                    ? 'Your photos are being analysed.'
-                    : data?.images?.length
-                      ? 'Your photos are saved and ready for analysis.'
-                      : 'This survey has no photos to analyse yet.'}
+                : data?.canRetry && data.photoChecksEnabled === false
+                  ? 'Your photos are saved. AI checks are not enabled.'
+                  : data?.isFailed
+                    ? 'This survey did not complete, so there are no results to show.'
+                    : data?.processingStatus === 'processing' || retrying
+                      ? 'Your photos are being analysed.'
+                      : data?.images?.length
+                        ? 'Your photos are saved and ready for analysis.'
+                        : 'This survey has no photos to analyse yet.'}
             </Text>
             {retryError && !data?.requiresRecapture && (
               <Text style={styles.noticeText}>{retryError}</Text>
             )}
             {retrying && <ActivityIndicator color={me.brand} />}
-            {data?.canRetry && !retrying && (
-              <TouchableOpacity
-                accessibilityRole='button'
-                onPress={() => void retry()}
-              >
-                <Text style={styles.noticeAction}>
-                  {data.isFailed ? 'Retry analysis' : 'Analyse saved photos'}
-                </Text>
-              </TouchableOpacity>
-            )}
+            {data?.canRetry &&
+              data.photoChecksEnabled !== false &&
+              !retrying && (
+                <>
+                  <PhotoAnalysisNotice
+                    multiple
+                    action={
+                      data.isFailed ? 'Retry analysis' : 'Analyse saved photos'
+                    }
+                  />
+                  <TouchableOpacity
+                    accessibilityRole='button'
+                    onPress={() => void retry()}
+                  >
+                    <Text style={styles.noticeAction}>
+                      {data.isFailed
+                        ? 'Retry analysis'
+                        : 'Analyse saved photos'}
+                    </Text>
+                  </TouchableOpacity>
+                </>
+              )}
           </View>
         )}
 
-        {aiAnalysis && (
+        {loadFailed === false &&
+          data?.id === assessmentId &&
+          !aiAnalysis &&
+          !!data.images?.length && (
+            <ScrollView horizontal contentContainerStyle={styles.gallery}>
+              {data.images.map((image, index) =>
+                image.image_url ? (
+                  <Image
+                    key={index}
+                    accessible
+                    accessibilityLabel={`Saved photo ${index + 1}`}
+                    source={{ uri: image.image_url }}
+                    style={styles.photo}
+                    resizeMode='contain'
+                  />
+                ) : (
+                  <Text style={styles.meta} key={index}>
+                    Photo {index + 1} unavailable
+                  </Text>
+                )
+              )}
+            </ScrollView>
+          )}
+
+        {aiAnalysis && data?.id === assessmentId && !loadFailed && (
           <>
             {frameUrls && frameUrls.length > 0 && (
               <Text style={styles.meta}>
@@ -286,6 +333,8 @@ const styles = StyleSheet.create({
   title: { fontSize: 18, fontWeight: '600', color: me.ink },
   scroll: { padding: 16, paddingBottom: 40 },
   spinner: { marginTop: 24 },
+  gallery: { gap: 12, paddingVertical: 16 },
+  photo: { width: 260, height: 220, borderRadius: 12, backgroundColor: me.bg2 },
   meta: { fontSize: 12, color: me.ink3, marginBottom: 10 },
   notice: { backgroundColor: me.warnBg, borderRadius: 12, padding: 14, gap: 6 },
   noticeText: { fontSize: 13, color: me.warnFg },

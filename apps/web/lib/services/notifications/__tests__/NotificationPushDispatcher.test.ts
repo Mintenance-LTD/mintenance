@@ -35,6 +35,7 @@ vi.mock('@/lib/api/supabaseServer', async () => {
 
 import { sendPushToDevice } from '../NotificationPushDispatcher';
 import { NotificationProcessorService } from '../NotificationProcessorService';
+import { scheduleTravelAlert } from '../TravelAlert';
 import { processPushReceipts, pushTokenHash } from '../PushReceiptService';
 import { reconcilePushAttempts } from '../PushAttemptService';
 import { POST as requestLocation } from '@/app/api/jobs/[id]/request-location/route';
@@ -85,6 +86,157 @@ afterEach(() => {
 function response(data: unknown) {
   return { ok: true, json: async () => ({ data }) };
 }
+
+function activeJourney() {
+  state.tables.contractor_trips = [
+    {
+      id: 'trip',
+      job_id: 'job',
+      contractor_id: 'contractor',
+      status: 'en_route',
+      started_at: new Date(Date.now() - 300000).toISOString(),
+      job: {
+        homeowner_id: 'owner',
+        contractor_id: 'contractor',
+        status: 'assigned',
+      },
+    },
+  ];
+  const fix = {
+    job_id: 'job',
+    contractor_id: 'contractor',
+    is_active: true,
+    is_sharing_location: true,
+    context: 'traveling',
+    eta_minutes: 9,
+    location_timestamp: new Date().toISOString(),
+  };
+  state.tables.contractor_locations = [fix];
+  state.fetch.mockResolvedValue(
+    response([
+      { status: 'ok', id: 'a' },
+      { status: 'ok', id: 'b' },
+    ])
+  );
+  return fix;
+}
+
+it('delivers the nearest ETA once per trip across retries, speed changes and duplicate devices', async () => {
+  const fix = activeJourney();
+  for (const eta of [15, 9, 7, 3, 2, 8, 0]) {
+    fix.eta_minutes = eta;
+    await Promise.all([
+      scheduleTravelAlert('contractor', 'job'),
+      scheduleTravelAlert('contractor', 'job'),
+    ]);
+    await NotificationProcessorService.processQueuedNotifications();
+  }
+  expect(state.tables.notification_queue).toHaveLength(2);
+  expect(
+    state.tables.notifications.filter((n) => n.type === 'contractor_eta')
+  ).toHaveLength(2);
+  expect(state.fetch).toHaveBeenCalledTimes(2);
+  for (const [index, mins] of [9, 3].entries()) {
+    const [android, ios] = JSON.parse(state.fetch.mock.calls[index][1].body);
+    expect(android).toMatchObject({
+      channelId: 'job-updates',
+      ttl: 60,
+      priority: 'high',
+      body: `Estimated arrival in about ${mins} minutes.`,
+      data: { type: 'contractor_eta', recipientUserId: 'owner', jobId: 'job' },
+    });
+    expect(ios).not.toHaveProperty('channelId');
+    expect(ios.body).toBe(android.body);
+    expect(android.data).not.toHaveProperty('contractorId');
+  }
+});
+
+it('does not deliver stale ETA rows or share a reassigned or closed journey', async () => {
+  const fix = activeJourney();
+  expect(await scheduleTravelAlert('other', 'job')).toBeUndefined();
+  fix.is_sharing_location = false;
+  expect(await scheduleTravelAlert('contractor', 'job')).toBeUndefined();
+  fix.is_sharing_location = true;
+  fix.location_timestamp = new Date(Date.now() - 100000).toISOString();
+  expect(await scheduleTravelAlert('contractor', 'job')).toBeUndefined();
+  fix.location_timestamp = new Date().toISOString();
+  const id = await scheduleTravelAlert('contractor', 'job');
+  expect(id).toBeTruthy();
+  state.tables.contractor_trips[0].status = 'arrived';
+  await NotificationProcessorService.processQueuedNotifications({ id: id! });
+  expect(state.tables.notification_queue[0].status).toBe('cancelled');
+  expect(state.fetch).not.toHaveBeenCalled();
+  expect(state.tables.notifications).toHaveLength(1);
+});
+
+it('delivers the departure promptly on job updates, with no free text preview', async () => {
+  activeJourney();
+  await sendPushToDevice({
+    ...params,
+    notificationType: 'contractor_en_route',
+    body: 'Private destination',
+  });
+  const [android] = JSON.parse(state.fetch.mock.calls[0][1].body);
+  expect(android).toMatchObject({
+    channelId: 'job-updates',
+    priority: 'high',
+    ttl: 180,
+    body: 'Contractor on the way.',
+  });
+});
+
+it('drops delayed departure retries when the contractor has already arrived', async () => {
+  activeJourney();
+  state.tables.contractor_trips[0].status = 'arrived';
+  state.tables.notification_queue = [
+    {
+      id: 'old-departure',
+      user_id: 'owner',
+      notification_type: 'contractor_en_route',
+      status: 'failed_push',
+      retry_count: 0,
+      scheduled_for: new Date().toISOString(),
+      metadata: { contractorId: 'contractor', tripId: 'trip', jobId: 'job' },
+    },
+  ];
+  await NotificationProcessorService.processQueuedNotifications();
+  expect(state.tables.notification_queue[0].status).toBe('cancelled');
+  expect(state.fetch).not.toHaveBeenCalled();
+});
+
+it('claims only the settled refund push, once, without another inbox row or amount on screen', async () => {
+  activeJourney();
+  state.tables.notification_queue = ['settled', 'unrelated'].map((id) => ({
+    id,
+    user_id: 'owner',
+    status: 'failed_push',
+    title: 'Refund confirmed',
+    notification_type: 'payment',
+    message: 'Private refund amount',
+    scheduled_for: new Date().toISOString(),
+    retry_count: 0,
+    metadata: {
+      refundOperationId: id,
+      original_notification_id: 'notification',
+    },
+  }));
+  const target = { refundOperationId: 'settled' };
+  await NotificationProcessorService.processQueuedNotifications(target);
+  await NotificationProcessorService.processQueuedNotifications(target);
+  expect(state.fetch).toHaveBeenCalledTimes(1);
+  expect(state.tables.notifications).toHaveLength(1);
+  expect(state.tables.notification_queue.map((row) => row.status)).toEqual([
+    'sent',
+    'failed_push',
+  ]);
+  const [android] = JSON.parse(state.fetch.mock.calls[0][1].body);
+  expect(android).toMatchObject({
+    channelId: 'payments',
+    priority: 'high',
+    body: 'Refund confirmed. Open the app for details.',
+  });
+  expect(android.data).not.toHaveProperty('refundOperationId');
+});
 
 it('keeps previews and arbitrary metadata off shared devices', async () => {
   state.fetch.mockResolvedValue(

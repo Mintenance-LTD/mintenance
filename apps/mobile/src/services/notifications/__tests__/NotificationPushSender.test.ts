@@ -53,6 +53,24 @@ const mockRequestPermissionsAsync = jest.fn();
 const mockGetExpoPushTokenAsync = jest.fn();
 const mockGetDevicePushTokenAsync = jest.fn();
 const mockSetNotificationChannelAsync = jest.fn();
+it('does not request permission, Expo tokens or save a token with push explicitly disabled', async () => {
+  const original = process.env.EXPO_PUBLIC_ENABLE_PUSH_NOTIFICATIONS;
+  process.env.EXPO_PUBLIC_ENABLE_PUSH_NOTIFICATIONS = 'false';
+  try {
+    expect(
+      await initializePushNotifications(true, { promptIfUndetermined: true })
+    ).toBeNull();
+    await savePushToken('owner', 'token');
+    expect(mockGetPermissionsAsync).not.toHaveBeenCalled();
+    expect(mockRequestPermissionsAsync).not.toHaveBeenCalled();
+    expect(mockGetExpoPushTokenAsync).not.toHaveBeenCalled();
+    expect(mockPost).not.toHaveBeenCalled();
+  } finally {
+    if (original === undefined)
+      delete process.env.EXPO_PUBLIC_ENABLE_PUSH_NOTIFICATIONS;
+    else process.env.EXPO_PUBLIC_ENABLE_PUSH_NOTIFICATIONS = original;
+  }
+});
 jest.mock('expo-notifications', () => ({
   __esModule: true,
   dismissAllNotificationsAsync: () => mockDismiss(),

@@ -50,6 +50,7 @@ export class JobContextLocationService {
   private detach?: () => void;
   private heartbeat?: ReturnType<typeof setInterval>;
   private expires = 0;
+  private lastMilestone = Infinity;
 
   private halt() {
     this.generation++;
@@ -120,6 +121,7 @@ export class JobContextLocationService {
       this.destination = destination;
       this.currentContext = ContractorLocationContext.TRAVELING_TO_JOB;
       this.arrivalCommitted = false;
+      this.lastMilestone = Infinity;
 
       // Request location permissions
       const { status } = await Location.requestForegroundPermissionsAsync();
@@ -483,7 +485,8 @@ export class JobContextLocationService {
       eta_minutes: eta,
       context: this.currentContext,
       geohash,
-      location_timestamp: new Date().toISOString(),
+      // Reusing a prior fix (e.g. on arrival) must not make it look fresh.
+      location_timestamp: new Date(location.timestamp).toISOString(),
       is_active: true,
       is_sharing_location: true,
       updated_at: new Date().toISOString(),
@@ -522,6 +525,40 @@ export class JobContextLocationService {
       logger.error('Error updating contractor location', error);
       throw error;
     }
+    if (
+      generation !== this.generation ||
+      !this.cancel ||
+      this.arrivalCommitted ||
+      meetingId ||
+      payload.context !== ContractorLocationContext.TRAVELING_TO_JOB ||
+      eta < 1 ||
+      eta > 10 ||
+      !Number.isInteger(eta) ||
+      Date.now() - location.timestamp > 90_000 ||
+      location.timestamp > Date.now() + 5_000
+    )
+      return;
+    const milestone = eta <= 3 ? 3 : 10;
+    if (milestone >= this.lastMilestone) return;
+    const previous = this.lastMilestone;
+    this.lastMilestone = milestone;
+    // Let the server validate the saved fix and own delivery. A slow or
+    // failed push must never block the next GPS update or stop sharing.
+    void mobileApiClient
+      .post(
+        '/api/contractor/trips/eta',
+        { jobId },
+        {
+          expectedUserId: this.contractorId,
+          signal: this.cancel.signal,
+          retries: 0,
+          timeout: 8000,
+        }
+      )
+      .catch(() => {
+        if (generation === this.generation && this.lastMilestone === milestone)
+          this.lastMilestone = previous;
+      });
   }
 
   /**

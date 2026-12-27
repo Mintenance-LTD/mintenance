@@ -56,15 +56,15 @@ export const INITIAL_STEPS: AssessmentStep[] = [
   {
     id: 'video_walkthrough',
     title: 'Video Walkthrough',
-    description: 'Capture 30-60 second property video',
+    description: 'Record a video or add photos below',
     icon: 'videocam',
     status: 'pending',
     required: true,
   },
   {
     id: 'photos',
-    title: 'Additional Photos',
-    description: 'Capture specific damage areas',
+    title: 'Property Photos',
+    description: 'Add up to 10 photos instead of or alongside a video',
     icon: 'photo-camera',
     status: 'pending',
     required: false,

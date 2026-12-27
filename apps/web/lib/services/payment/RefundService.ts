@@ -1,4 +1,6 @@
 import type Stripe from 'stripe';
+import { after } from 'next/server';
+import { logger } from '@mintenance/shared';
 import { serverSupabase } from '@/lib/api/supabaseServer';
 import { stripe } from '@/lib/stripe';
 import { stripeWithTimeout } from '@/lib/utils/api-timeout';
@@ -32,8 +34,7 @@ export interface RefundOperation {
 
 export function operationFrom(data: unknown): RefundOperation {
   const row = (Array.isArray(data) ? data[0] : data) as
-    | RefundOperation
-    | undefined;
+    RefundOperation | undefined;
   if (
     !row?.id ||
     !row.escrow_id ||
@@ -217,6 +218,28 @@ async function recordOutcome(
     );
   if (result.state === 'reconciliation_required')
     throw new ConflictError('The refund needs payment reconciliation');
+  if (
+    result.state === 'succeeded' &&
+    result.initiated_by &&
+    op.state !== 'succeeded'
+  ) {
+    // The settlement trigger already committed both inbox entries and their
+    // push-only queue rows. Drain only this refund, using the cron worker's
+    // claim to avoid a second send. Notification errors never undo a refund.
+    try {
+      after(async () => {
+        const { NotificationProcessorService } =
+          await import('../notifications/NotificationProcessorService');
+        await NotificationProcessorService.processQueuedNotifications({
+          refundOperationId: result.id,
+        });
+      });
+    } catch {
+      logger.warn('Refund push left for queue worker', {
+        service: 'RefundService',
+      });
+    }
+  }
   return result;
 }
 

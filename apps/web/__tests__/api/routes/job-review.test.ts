@@ -15,6 +15,7 @@ import { NextRequest } from 'next/server';
 const mocks = vi.hoisted(() => ({
   getCurrentUserFromCookies: vi.fn(),
   getCurrentUserFromBearerToken: vi.fn(),
+  createRequestScopedClient: vi.fn(),
   supabaseFrom: vi.fn(),
   requireCSRF: vi.fn(),
   rateLimiterCheckRateLimit: vi.fn(),
@@ -34,7 +35,7 @@ vi.mock('@/lib/api/supabaseServer', () => ({
   serverSupabase: {
     from: (...args: unknown[]) => mocks.supabaseFrom(...args),
   },
-  createRequestScopedClient: () => null, // falls back to serverSupabase in route
+  createRequestScopedClient: mocks.createRequestScopedClient,
 }));
 
 vi.mock('@/lib/csrf', () => ({ requireCSRF: mocks.requireCSRF }));
@@ -153,6 +154,7 @@ function segmentData(id: string) {
 }
 
 function setupDefaultMocks() {
+  mocks.createRequestScopedClient.mockReturnValue(null);
   mocks.getCurrentUserFromCookies.mockResolvedValue({
     id: 'homeowner-1',
     email: 'homeowner@test.com',
@@ -497,7 +499,97 @@ describe('POST /api/jobs/[id]/review', () => {
     expect(body.error.message).toContain('already reviewed');
   });
 
-  // ---- Success: homeowner reviews contractor ----
+  it('uses the authenticated mobile client for reads and the checked server for writes', async () => {
+    setupReviewMocks();
+    mocks.getCurrentUserFromBearerToken.mockResolvedValue({
+      id: 'homeowner-1',
+      role: 'homeowner',
+    });
+    const from = mocks.supabaseFrom.getMockImplementation()!;
+    const insert = from('reviews').insert;
+    const readOnly = vi.fn((table: string) => ({
+      select: from(table).select,
+    }));
+    mocks.createRequestScopedClient.mockReturnValue({ from: readOnly });
+    mocks.supabaseFrom.mockImplementation((table: string) => {
+      expect(table).toBe('reviews');
+      return { insert, select: from(table).select };
+    });
+    const comment = 'Great attention to detail and helpful advice.';
+    const request = createPostRequest('/api/jobs/job-1/review', {
+      rating: 5,
+      comment: '  ' + comment + ' ',
+      wouldRecommend: false,
+    });
+    request.headers.set('Authorization', 'Bearer test-token');
+    const response = await POST(request, segmentData('job-1'));
+    expect(response.status).toBe(200);
+    expect(mocks.getCurrentUserFromBearerToken).toHaveBeenCalledWith(request);
+    expect(readOnly).toHaveBeenCalledWith('jobs');
+    expect(readOnly).toHaveBeenCalledWith('reviews');
+    expect(insert).toHaveBeenCalledWith({
+      job_id: 'job-1',
+      reviewer_id: 'homeowner-1',
+      reviewee_id: 'contractor-1',
+      comment,
+      rating: 5,
+      would_recommend: false,
+    });
+  });
+
+  it('respects the database block on replacing moderated reviews', async () => {
+    setupReviewMocks({
+      insertReturn: {
+        data: null,
+        error: {
+          code: '23514',
+          message:
+            'The original review is under moderation. Appeal through support.',
+        },
+      },
+    });
+    mocks.enqueueScheduled.mockClear();
+    const response = await POST(
+      createPostRequest('/api/jobs/job-1/review', {
+        rating: 4,
+        comment: 'This replacement is blocked by moderation.',
+      }),
+      segmentData('job-1')
+    );
+    expect(response.status).toBe(403);
+    expect((await response.json()).error.message).toContain('Contact support');
+    expect(mocks.enqueueScheduled).not.toHaveBeenCalled();
+  });
+
+  it.each([null, 'homeowner-1'])(
+    'does not insert or send a notification for an invalid review recipient %s',
+    async (contractor_id) => {
+      setupReviewMocks({ jobData: { ...completedJob, contractor_id } });
+      mocks.enqueueScheduled.mockClear();
+      const response = await POST(
+        createPostRequest('/api/jobs/job-1/review', {
+          rating: 5,
+          comment: 'A sufficiently long review for an invalid recipient.',
+        }),
+        segmentData('job-1')
+      );
+      expect(response.status).toBe(400);
+      expect(mocks.enqueueScheduled).not.toHaveBeenCalled();
+    }
+  );
+
+  it('validates the trimmed review before any database mutation', async () => {
+    setupReviewMocks();
+    const response = await POST(
+      createPostRequest('/api/jobs/job-1/review', {
+        rating: 4,
+        comment: 'Very good' + ' '.repeat(24),
+      }),
+      segmentData('job-1')
+    );
+    expect(response.status).toBe(400);
+  });
+
   it('should successfully create a review from homeowner', async () => {
     setupReviewMocks();
 
@@ -514,9 +606,13 @@ describe('POST /api/jobs/[id]/review', () => {
     const body = await res.json();
     expect(body.success).toBe(true);
     expect(body.reviewId).toBe('review-1');
-    expect(mocks.enqueueScheduled).toHaveBeenCalledWith(expect.objectContaining({
-      id: 'review-1', scheduledFor: expect.any(Date), type: 'review',
-    }));
+    expect(mocks.enqueueScheduled).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: 'review-1',
+        scheduledFor: expect.any(Date),
+        type: 'review',
+      })
+    );
     expect(body.message).toContain('submitted successfully');
   });
 

@@ -1,3 +1,7 @@
+import {
+  PhotoCheckDisabled,
+  usePhotoChecksEnabled,
+} from '../../services/assessmentPhotos';
 import { PhotoAnalysisNotice } from '../../components/ai/PhotoAnalysisNotice';
 import { type ObservationResult } from '../../components/ai/VisibleEvidenceCard';
 import React, { useEffect, useRef, useState } from 'react';
@@ -46,6 +50,7 @@ export const AIAssessmentScreen: React.FC = () => {
   >(null);
   const [analysisElapsedMs, setAnalysisElapsedMs] = useState(0);
   const focused = useIsFocused();
+  const aiEnabled = usePhotoChecksEnabled();
   const [scanMode, setScanMode] = useState<'video' | 'light' | null>(null);
   const [requestingCamera, setRequestingCamera] = useState(false);
   const cameraRequest = useRef<symbol | null>(null);
@@ -124,48 +129,47 @@ export const AIAssessmentScreen: React.FC = () => {
     return () => clearInterval(interval);
   }, [analyzeMutation.isPending]);
 
-  const pickImage = async () => {
-    const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (status !== 'granted') {
-      Alert.alert(
-        t('permissions.gallery.title'),
-        t('permissions.gallery.message')
-      );
-      return;
-    }
-
-    const pickerResult = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ['images'],
-      quality: 0.8,
-      allowsEditing: true,
-    });
-
-    if (!pickerResult.canceled && pickerResult.assets[0]) {
-      const uri = pickerResult.assets[0].uri;
+  const choosePhoto = async (source: 'camera' | 'gallery') => {
+    if (!focused || requestingCamera || cameraRequest.current) return;
+    const id = Symbol('photo picker');
+    cameraRequest.current = id;
+    setRequestingCamera(true);
+    try {
+      const camera = source === 'camera';
+      const permission = camera
+        ? await ImagePicker.requestCameraPermissionsAsync()
+        : await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (cameraRequest.current !== id) return;
+      if (permission.status !== 'granted') {
+        Alert.alert(
+          t(`permissions.${source}.title`),
+          t(`permissions.${source}.message`)
+        );
+        return;
+      }
+      const options = { quality: 0.8, allowsEditing: true };
+      const selection = camera
+        ? await ImagePicker.launchCameraAsync(options)
+        : await ImagePicker.launchImageLibraryAsync({
+            ...options,
+            mediaTypes: ['images'],
+          });
+      if (cameraRequest.current !== id || selection.canceled) return;
+      const uri = selection.assets?.[0]?.uri;
+      if (!uri) throw new Error('Empty image selection');
       setImageUri(uri);
       setResult(null);
-    }
-  };
-
-  const takePhoto = async () => {
-    const { status } = await ImagePicker.requestCameraPermissionsAsync();
-    if (status !== 'granted') {
-      Alert.alert(
-        t('permissions.camera.title'),
-        t('permissions.camera.message')
-      );
-      return;
-    }
-
-    const pickerResult = await ImagePicker.launchCameraAsync({
-      quality: 0.8,
-      allowsEditing: true,
-    });
-
-    if (!pickerResult.canceled && pickerResult.assets[0]) {
-      const uri = pickerResult.assets[0].uri;
-      setImageUri(uri);
-      setResult(null);
+    } catch {
+      if (cameraRequest.current === id)
+        Alert.alert(
+          'Photo unavailable',
+          'Try again or choose a different photo source.'
+        );
+    } finally {
+      if (cameraRequest.current === id) {
+        cameraRequest.current = null;
+        setRequestingCamera(false);
+      }
     }
   };
 
@@ -217,22 +221,27 @@ export const AIAssessmentScreen: React.FC = () => {
             <View style={styles.iconCircle}>
               <Ionicons name='camera-outline' size={48} color={me.ink2} />
             </View>
-            <Text style={styles.uploadTitle}>Analyze Property Damage</Text>
+            <Text style={styles.uploadTitle}>
+              {aiEnabled === false
+                ? 'Add a property photo'
+                : 'Analyze Property Damage'}
+            </Text>
             <Text style={styles.uploadDescription}>
-              Start with a clear, well-lit photo of the whole area. You can
-              review the findings before posting a job.
+              {aiEnabled === false
+                ? 'AI checks are not enabled. Choose a photo to start a job without analysis.'
+                : 'Start with a clear, well-lit photo of the whole area. You can review the findings before posting a job.'}
             </Text>
             <View style={styles.buttonRow}>
               <Button
                 variant='primary'
-                onPress={takePhoto}
+                onPress={() => void choosePhoto('camera')}
                 disabled={requestingCamera}
                 title='Take Photo'
                 style={styles.actionBtn as ViewStyle}
               />
               <Button
                 variant='secondary'
-                onPress={pickImage}
+                onPress={() => void choosePhoto('gallery')}
                 disabled={requestingCamera}
                 title='Gallery'
                 style={styles.actionBtn as ViewStyle}
@@ -248,8 +257,7 @@ export const AIAssessmentScreen: React.FC = () => {
               />
               <Text style={styles.scanNote}>
                 Scan slowly for up to 12 seconds. The silent video stays on this
-                phone. Review the photos and choose whether to send one to Mint
-                AI.
+                phone. Choose one photo to continue.
               </Text>
               <Button
                 variant='secondary'
@@ -282,8 +290,15 @@ export const AIAssessmentScreen: React.FC = () => {
 
             {!result && !analyzeMutation.isPending && (
               <Card variant='elevated' padding='md' style={styles.resultCard}>
-                <PhotoAnalysisNotice />
-                {!analyzeMutation.isError && (
+                {aiEnabled === false ? (
+                  <Text style={styles.actionText}>
+                    AI checks are not enabled. Your photo is ready to use in a
+                    job.
+                  </Text>
+                ) : (
+                  <PhotoAnalysisNotice />
+                )}
+                {aiEnabled !== false && !analyzeMutation.isError && (
                   <Button
                     variant='primary'
                     fullWidth
@@ -318,11 +333,14 @@ export const AIAssessmentScreen: React.FC = () => {
                   {photoCheckError(analyzeMutation.error)} Your photo is still
                   selected.
                 </Text>
-                <Button
-                  variant='secondary'
-                  title='Retry photo check'
-                  onPress={() => analyzeMutation.mutate(imageUri)}
-                />
+                {aiEnabled !== false &&
+                  !(analyzeMutation.error instanceof PhotoCheckDisabled) && (
+                    <Button
+                      variant='secondary'
+                      title='Retry photo check'
+                      onPress={() => analyzeMutation.mutate(imageUri)}
+                    />
+                  )}
               </Card>
             )}
             {!analyzeMutation.isPending && (

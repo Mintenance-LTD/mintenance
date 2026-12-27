@@ -14,8 +14,7 @@
  *   - the stored format is derived from the file's magic bytes, not the
  *     client's content-type header (the old quick-AI path labelled every
  *     non-PNG upload image/jpeg, so HEIC was stored as undecodable "JPEG")
- *   - junk and oversize files are skipped, and a total failure is a 502 the
- *     caller can act on rather than a warning nobody sees
+ *   - junk and oversize inputs are distinct from a storage outage
  *   - an assessmentId anchor is ownership-checked
  */
 import { NextRequest } from 'next/server';
@@ -245,6 +244,22 @@ describe('POST /api/assessments/photo-upload', () => {
     const res = await post(multipart([jpegFile()]));
     expect(res.status).toBe(502);
     expect(mocks.logger.error).toHaveBeenCalled();
+  });
+
+  it('distinguishes malformed files from storage failures', async () => {
+    const res = await post(multipart([junkFile()]));
+    expect(res.status).toBe(400);
+    expect(mocks.storageUpload).not.toHaveBeenCalled();
+  });
+
+  it('returns 413 for a photo larger than the per-file limit', async () => {
+    const oversized = new File(
+      [new Uint8Array(8 * 1024 * 1024 + 1)],
+      'big.jpg'
+    );
+    const res = await post(multipart([oversized]));
+    expect(res.status).toBe(413);
+    expect(mocks.storageUpload).not.toHaveBeenCalled();
   });
 
   it('rejects a request with no photos', async () => {

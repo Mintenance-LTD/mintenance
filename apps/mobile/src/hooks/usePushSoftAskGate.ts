@@ -54,6 +54,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Notifications from 'expo-notifications';
 import { useAuth } from '../contexts/AuthContext';
 import { NotificationService } from '../services/NotificationService';
+import { isRemotePushDisabled } from '../services/notifications/pushConfig';
 import { logger } from '../utils/logger';
 import { captureException } from '../config/sentry';
 
@@ -101,6 +102,7 @@ export function usePushSoftAskGate(): PushSoftAskGate {
   const [checked, setChecked] = useState(false);
 
   useEffect(() => {
+    if (isRemotePushDisabled()) return;
     let cancelled = false;
 
     const evaluate = async () => {
@@ -191,7 +193,7 @@ export function usePushSoftAskGate(): PushSoftAskGate {
 
   const allowNotifications =
     useCallback(async (): Promise<PushPermissionStatus> => {
-      if (!user?.id) return 'undetermined';
+      if (!user?.id || isRemotePushDisabled()) return 'undetermined';
 
       try {
         const token = await NotificationService.initialize({

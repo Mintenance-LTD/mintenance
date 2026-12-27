@@ -19,6 +19,10 @@ export const FILTER_TABS: { key: FilterTab; label: string }[] = [
 
 export const ICON_COLORS: Record<string, { icon: string; bg: string }> = {
   job_update: { icon: '#3B82F6', bg: '#DBEAFE' },
+  contractor_en_route: { icon: me.brand, bg: me.brandSoft },
+  contractor_eta: { icon: me.brand, bg: me.brandSoft },
+  contractor_arrived: { icon: me.brand, bg: me.brandSoft },
+  payment: { icon: me.accent, bg: me.warnBg },
   bid_received: { icon: me.brand, bg: me.brandSoft },
   quote_amendment_update: { icon: me.brand2, bg: me.brandSoft },
   bid_accepted: { icon: me.brand, bg: me.brandSoft },
@@ -46,6 +50,12 @@ export const getIconName = (
   type: NotificationData['type']
 ): keyof typeof Ionicons.glyphMap => {
   switch (type) {
+    case 'contractor_en_route':
+      return 'car-outline';
+    case 'contractor_eta':
+      return 'time-outline';
+    case 'contractor_arrived':
+      return 'location-outline';
     case 'job_update':
       return 'briefcase-outline';
     case 'bid_received':
@@ -68,8 +78,11 @@ export const getIconName = (
       return 'wallet-outline';
     case 'meeting_scheduled':
       return 'calendar-outline';
+    case 'payment':
+    case 'payment_released':
     case 'payment_received':
       return 'card-outline';
+    case 'message':
     case 'message_received':
       return 'chatbubble-outline';
     case 'quote_sent':

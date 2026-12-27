@@ -38,7 +38,22 @@ export const filterNotifications = (
       return notifications.filter((n) =>
         [
           'job_update',
+          'job_started',
+          'job_assigned',
+          'job_confirmed',
+          'job_terminated',
+          'job_nearby',
+          'job_invitation_from_repeat_client',
+          'changes_requested',
+          'completion_confirmed',
+          'location_sharing_request',
+          'contractor_en_route',
+          'contractor_eta',
+          'contractor_arrived',
+          'job_cancelled',
+          'job_auto_cancelled',
           'bid_received',
+          'bid_rejected',
           'quote_sent',
           'quote_amendment_update',
           'new_job',
@@ -47,17 +62,24 @@ export const filterNotifications = (
           'bid_accepted',
           'contract_created',
           'contract_accepted',
+          'contract_pending_signature',
+          'contract_signed',
         ].includes(n.type)
       );
     case 'payments':
       return notifications.filter((n) =>
-        ['payment_received', 'escrow_released'].includes(n.type)
+        /^(payment|refund|escrow|invoice_payment|job_tip_received|tip_received)(_|$)/.test(
+          n.type
+        )
       );
     case 'messages':
       return notifications.filter((n) =>
-        ['message_received', 'meeting_scheduled', 'new_message'].includes(
-          n.type
-        )
+        [
+          'message',
+          'message_received',
+          'meeting_scheduled',
+          'new_message',
+        ].includes(n.type)
       );
     default:
       return notifications;

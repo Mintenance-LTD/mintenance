@@ -27,6 +27,10 @@ it('only offers contact actions with a destination and keeps them separate from 
     <NextUpCard next={next} onOpenJob={open} onMessage={message} />
   );
   expect(screen.queryByLabelText('Call homeowner')).toBeNull();
+  expect(screen.getByLabelText('Start trip and share location')).toBeTruthy();
+  expect(
+    screen.getByText(/shares your live location with the homeowner/)
+  ).toBeTruthy();
   fireEvent.press(screen.getByLabelText('Message homeowner'));
   expect(message).toHaveBeenCalledWith('job');
   expect(open).not.toHaveBeenCalled();

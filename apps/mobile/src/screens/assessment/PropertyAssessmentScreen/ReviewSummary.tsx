@@ -2,6 +2,7 @@ import React from 'react';
 import { View, Text, TouchableOpacity, ActivityIndicator } from 'react-native';
 import { MaterialIcons as Icon } from '@expo/vector-icons';
 import { me } from '../../../design-system/mint-editorial';
+import { PhotoAnalysisNotice } from '../../../components/ai/PhotoAnalysisNotice';
 import { PropertyInfo } from './constants';
 import { styles } from './styles';
 
@@ -25,7 +26,9 @@ interface Props {
   manualNotes: string;
   progressPercentage: number;
   isSubmitting: boolean;
-  onSubmit: () => void;
+  aiEnabled: boolean;
+  retryUpload: boolean;
+  onSubmit: (requestAnalysis: boolean) => void;
 }
 
 export const ReviewSummary: React.FC<Props> = ({
@@ -36,6 +39,8 @@ export const ReviewSummary: React.FC<Props> = ({
   manualNotes,
   progressPercentage,
   isSubmitting,
+  aiEnabled,
+  retryUpload,
   onSubmit,
 }) => (
   <View style={styles.formSection}>
@@ -49,7 +54,7 @@ export const ReviewSummary: React.FC<Props> = ({
     <SummaryRow label='Progress' value={`${progressPercentage}%`} />
     <TouchableOpacity
       style={[styles.submitButton, isSubmitting && { opacity: 0.6 }]}
-      onPress={onSubmit}
+      onPress={() => onSubmit(false)}
       disabled={isSubmitting}
     >
       {isSubmitting ? (
@@ -57,9 +62,33 @@ export const ReviewSummary: React.FC<Props> = ({
       ) : (
         <>
           <Icon name='cloud-upload' size={20} color='#fff' />
-          <Text style={styles.submitButtonText}>Submit Assessment</Text>
+          <Text style={styles.submitButtonText}>
+            {retryUpload
+              ? 'Retry photo upload'
+              : photosCount
+                ? 'Save without analysis'
+                : 'Submit Assessment'}
+          </Text>
         </>
       )}
     </TouchableOpacity>
+    {photosCount > 0 &&
+      (aiEnabled ? (
+        <>
+          <PhotoAnalysisNotice multiple />
+          <TouchableOpacity
+            style={styles.submitButton}
+            onPress={() => onSubmit(true)}
+            disabled={isSubmitting}
+          >
+            <Text style={styles.submitButtonText}>Send for analysis</Text>
+          </TouchableOpacity>
+        </>
+      ) : (
+        <Text style={styles.reviewLabel}>
+          AI checks are unavailable. You can still save photos with the property
+          assessment.
+        </Text>
+      ))}
   </View>
 );

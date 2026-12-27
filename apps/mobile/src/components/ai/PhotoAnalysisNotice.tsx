@@ -1,20 +1,26 @@
 import React from 'react';
-import { Text, View } from 'react-native';
+import { Alert, Text, View } from 'react-native';
 import { PRIVACY_URL } from '../../config/legal';
 import { me } from '../../design-system/mint-editorial';
 
 export function PhotoAnalysisNotice({
   includeDescription = false,
+  multiple = false,
+  action = 'Send for analysis',
 }: {
   includeDescription?: boolean;
+  multiple?: boolean;
+  action?: string;
 }) {
   return (
     <View style={{ gap: 8 }}>
       <Text style={{ fontSize: 15, lineHeight: 22, color: me.ink }}>
-        By choosing Send for analysis, you allow Mintenance to share{' '}
+        By choosing {action}, you allow Mintenance to share{' '}
         {includeDescription
           ? 'your selected photos and job description'
-          : 'this photo'}{' '}
+          : multiple
+            ? 'your selected photos'
+            : 'this photo'}{' '}
         with its AI providers, including OpenAI, for a visual check. Processing
         may take place outside the UK.
       </Text>
@@ -32,8 +38,15 @@ export function PhotoAnalysisNotice({
           paddingVertical: 10,
         }}
         onPress={async () => {
-          const WebBrowser = await import('expo-web-browser');
-          await WebBrowser.openBrowserAsync(PRIVACY_URL + '#photo-analysis');
+          try {
+            const WebBrowser = await import('expo-web-browser');
+            await WebBrowser.openBrowserAsync(PRIVACY_URL + '#photo-analysis');
+          } catch {
+            Alert.alert(
+              'Privacy information',
+              'Open ' + PRIVACY_URL + '#photo-analysis in your browser.'
+            );
+          }
         }}
       >
         Privacy, retention and your rights

@@ -4,6 +4,11 @@ import { fireEvent, render, act } from '@testing-library/react-native';
 import { AIAssessmentScreen } from '../AIAssessmentScreen';
 
 jest.mock('expo-web-browser', () => ({ openBrowserAsync: jest.fn() }));
+let mockEnabled = true;
+jest.mock('../../../services/assessmentPhotos', () => ({
+  usePhotoChecksEnabled: () => mockEnabled,
+  PhotoCheckDisabled: class extends Error {},
+}));
 const mockPermission = jest.fn();
 let mockFocused = true;
 const mockCheck = jest.fn();
@@ -35,11 +40,13 @@ jest.mock('../../../components/ui/Button', () => ({
     children?: string;
     onPress: () => void;
   }) =>
-    jest.requireActual('react').createElement(
-      jest.requireActual('react-native').Text,
-      { onPress },
-      title || children
-    ),
+    jest
+      .requireActual('react')
+      .createElement(
+        jest.requireActual('react-native').Text,
+        { onPress },
+        title || children
+      ),
 }));
 jest.mock('../../../components/ui/Card', () => ({
   Card: jest.requireActual('react-native').View,
@@ -75,6 +82,7 @@ jest.mock('../../video-capture/TwoLightCheck', () => ({
 }));
 beforeEach(() => {
   jest.clearAllMocks();
+  mockEnabled = true;
   mockFocused = true;
   Object.defineProperty(AppState, 'currentState', {
     configurable: true,
@@ -161,4 +169,32 @@ it.each([
   fireEvent.press(view.getByText('Send for analysis'));
   expect(mockCheck.mock.calls).toEqual([[uri]]);
   view.unmount();
+});
+
+it('can take another photo after the native picker rejects', async () => {
+  const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+  mockPermission.mockRejectedValueOnce(new Error('Camera unavailable'));
+  const view = render(<AIAssessmentScreen />);
+  await act(async () => {
+    fireEvent.press(view.getByText('Take Photo'));
+  });
+  expect(alert).toHaveBeenCalledWith('Photo unavailable', expect.any(String));
+  await act(async () => {
+    fireEvent.press(view.getByText('Take Photo'));
+  });
+  expect(view.getByText('Send for analysis')).toBeTruthy();
+  expect(mockCheck).not.toHaveBeenCalled();
+  alert.mockRestore();
+});
+
+it('offers a job draft without an unusable send action when AI is disabled', async () => {
+  mockEnabled = false;
+  const view = render(<AIAssessmentScreen />);
+  expect(view.getByText(/AI checks are not enabled/)).toBeTruthy();
+  await act(async () => {
+    fireEvent.press(view.getByText('Gallery'));
+  });
+  expect(view.queryByText('Send for analysis')).toBeNull();
+  expect(view.getByText('Continue without analysis')).toBeTruthy();
+  expect(mockCheck).not.toHaveBeenCalled();
 });

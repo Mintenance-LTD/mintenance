@@ -89,7 +89,8 @@ export const POST = withApiHandler(
     // them. Detect that situation here and UPDATE-in-place so each
     // assessment yields exactly one row.
     let existingVideoRowId: string | null = null;
-    if (property_id) {
+    // A photo-only submission does not belong to an in-progress walkthrough.
+    if (property_id && assessment_data.has_video !== false) {
       const { data: existingVideo, error: existingVideoError } = await serverSupabase
         .from('building_assessments')
         .select('id')

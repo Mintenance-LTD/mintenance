@@ -189,6 +189,13 @@ export function useBuildingAssessment({
             throw new Error(
               'More evidence is needed. Add a clear overview and a close-up.'
             );
+          if (
+            response.status === 503 &&
+            errorData?.code === 'PHOTO_CHECK_DISABLED'
+          )
+            throw new Error(
+              'Photo analysis is not enabled. Your photos are still selected. Continue with a written description.'
+            );
           if (response.status >= 500)
             throw new Error(
               'Photo checks are temporarily unavailable. Your photos are still selected. Try again later.'

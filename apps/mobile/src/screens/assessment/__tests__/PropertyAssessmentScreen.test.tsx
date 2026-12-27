@@ -1,6 +1,8 @@
 import React from 'react';
 import { Alert } from 'react-native';
 import { render, fireEvent, waitFor, act } from '@testing-library/react-native';
+import { uploadPhotosToStorage } from '../PropertyAssessmentScreen/uploadPhotos';
+import { triggerAIAnalysis } from '../PropertyAssessmentScreen/triggerAIAnalysis';
 import { PropertyAssessmentScreen } from '../PropertyAssessmentScreen';
 const mockGet = jest.fn();
 const mockPost = jest.fn();
@@ -23,7 +25,13 @@ jest.mock('../PropertyAssessmentScreen/uploadPhotos', () => ({
 jest.mock('../PropertyAssessmentScreen/triggerAIAnalysis', () => ({
   triggerAIAnalysis: jest.fn(),
 }));
-jest.mock('expo-image-picker', () => ({}));
+jest.mock('expo-image-picker', () => ({
+  requestCameraPermissionsAsync: async () => ({ status: 'granted' }),
+  launchCameraAsync: async () => ({
+    canceled: false,
+    assets: [{ uri: 'camera.heic' }],
+  }),
+}));
 const navigation = { navigate: jest.fn(), goBack: jest.fn() };
 const screen = () =>
   render(
@@ -34,7 +42,11 @@ const screen = () =>
   );
 beforeEach(() => {
   jest.clearAllMocks();
-  mockGet.mockResolvedValue({ property_type: 'house', bedrooms: 2 });
+  mockGet.mockImplementation(async (path: string) =>
+    path.endsWith('availability')
+      ? { photoChecksEnabled: true }
+      : { property_type: 'house', bedrooms: 2 }
+  );
   jest.spyOn(Alert, 'alert').mockImplementation(() => {});
 });
 async function completeVideo(view: ReturnType<typeof screen>) {
@@ -104,4 +116,96 @@ it('does not overwrite typed property data when a late prefill resolves', async 
   await act(async () => finish({ property_type: 'house', bedrooms: 2 }));
   expect(view.getByPlaceholderText('e.g. 3').props.value).toBe('4');
   expect(view.getByLabelText('Property Information, in progress')).toBeTruthy();
+});
+
+async function addPhoto(view: ReturnType<typeof screen>) {
+  await waitFor(() =>
+    expect(view.getByText('1 of 3 required steps')).toBeTruthy()
+  );
+  fireEvent.press(view.getByLabelText('Property Photos, pending'));
+  const buttons = jest.mocked(Alert.alert).mock.calls.at(-1)?.[2];
+  await act(async () => {
+    buttons?.[0]?.onPress?.();
+  });
+  expect(view.getByText('2 of 3 required steps')).toBeTruthy();
+  fireEvent.press(view.getByLabelText('Review & Submit, pending'));
+}
+
+it('saves photos on their own when AI is disabled and retries against the same assessment', async () => {
+  mockGet.mockImplementation(async (path: string) =>
+    path.endsWith('availability')
+      ? { photoChecksEnabled: false }
+      : { property_type: 'house' }
+  );
+  mockPost
+    .mockResolvedValueOnce({ assessment: { id: 'existing-id' } })
+    .mockResolvedValueOnce({ attached: 1 });
+  jest
+    .mocked(uploadPhotosToStorage)
+    .mockRejectedValueOnce(new Error('offline'))
+    .mockResolvedValueOnce(['https://storage.example/1']);
+  const view = screen();
+  await addPhoto(view);
+  expect(view.queryByText('Send for analysis')).toBeNull();
+  expect(view.queryByText('AI Video Walkthrough')).toBeNull();
+  fireEvent.press(view.getByText('Save without analysis'));
+  await waitFor(() =>
+    expect(view.getByText('Retry photo upload')).toBeTruthy()
+  );
+  expect(mockPost).toHaveBeenCalledWith(
+    '/api/assessments',
+    expect.objectContaining({
+      assessment_data: expect.objectContaining({
+        has_video: false,
+        photo_count: 1,
+      }),
+    })
+  );
+  fireEvent.press(view.getByText('Retry photo upload'));
+  await waitFor(() =>
+    expect(view.getByText('3 of 3 required steps')).toBeTruthy()
+  );
+  expect(mockPost).toHaveBeenCalledTimes(2);
+  expect(mockPost).toHaveBeenLastCalledWith(
+    '/api/assessments/existing-id/images',
+    { urls: ['https://storage.example/1'] }
+  );
+  expect(triggerAIAnalysis).not.toHaveBeenCalled();
+});
+
+it('runs photo analysis only when explicitly selected and after confirming attachment', async () => {
+  mockPost
+    .mockResolvedValueOnce({ assessment: { id: 'existing-id' } })
+    .mockResolvedValueOnce({ attached: 1 });
+  jest
+    .mocked(uploadPhotosToStorage)
+    .mockResolvedValueOnce(['https://storage.example/1']);
+  const view = screen();
+  await addPhoto(view);
+  expect(triggerAIAnalysis).not.toHaveBeenCalled();
+  fireEvent.press(view.getByText('Send for analysis'));
+  await waitFor(() =>
+    expect(triggerAIAnalysis).toHaveBeenCalledWith('existing-id')
+  );
+});
+
+it('never runs analysis if the attachment could not be confirmed', async () => {
+  mockPost
+    .mockResolvedValueOnce({ assessment: { id: 'existing-id' } })
+    .mockResolvedValueOnce({});
+  jest
+    .mocked(uploadPhotosToStorage)
+    .mockResolvedValueOnce(['https://storage.example/1']);
+  const view = screen();
+  await addPhoto(view);
+  fireEvent.press(view.getByText('Send for analysis'));
+  await waitFor(() =>
+    expect(Alert.alert).toHaveBeenCalledWith(
+      'Check assessment history',
+      expect.any(String),
+      expect.any(Array)
+    )
+  );
+  expect(view.getByText('2 of 3 required steps')).toBeTruthy();
+  expect(triggerAIAnalysis).not.toHaveBeenCalled();
 });

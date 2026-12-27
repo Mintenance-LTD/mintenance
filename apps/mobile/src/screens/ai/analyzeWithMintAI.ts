@@ -1,4 +1,12 @@
-import { Image } from 'react-native';
+import { z } from 'zod';
+import { currentLease } from '../../services/offline/outboxSession';
+import {
+  photoChecksEnabled,
+  PhotoCheckDisabled,
+  PhotoPreparationError,
+  PhotoUploadError,
+  uploadAssessmentPhotos,
+} from '../../services/assessmentPhotos';
 import {
   isObservationResult,
   type ObservationResult,
@@ -27,41 +35,61 @@ export interface AnalysisResult {
   onsiteInspectionReason?: string;
 }
 
-/** Subset of Phase1BuildingAssessment the mobile screen actually uses. */
-interface BuildingAssessmentResponse {
-  assessmentId?: string;
-  outcome?: string;
-  decisionResult?: { decision?: string };
-  diagnosisStatus?: string;
-  urgency?: { urgency?: string };
-  captureWarnings?: { reason?: string }[];
-  evidenceSufficient?: boolean;
-  safetyHazards?: {
-    hasCriticalHazards?: boolean;
-    criticalFlags?: string[];
-    hazards?: { description: string; severity?: string; urgency?: string }[];
-  };
-  damageAssessment?: {
-    damageType?: string;
-    severity?: 'early' | 'developing' | 'significant' | 'dangerous';
-    confidence?: number;
-    description?: string;
-  };
-  contractorAdvice?: {
-    recommendedTrades?: string[];
-    repairNeeded?: string[];
-    estimatedCost?: { min?: number; max?: number; recommended?: number };
-  };
-  homeownerExplanation?: {
-    whatIsIt?: string;
-    whyItHappened?: string;
-    whatToDo?: string;
-  };
-  ricsConditionRating?: 1 | 2 | 3;
-  probableCause?: string;
-  needsOnsiteInspection?: boolean;
-  onsiteInspectionReason?: string;
-}
+// Validate the fields consumed by the native renderer. A malformed response
+// should leave the photo selected instead of rendering an object as text.
+const buildingAssessment = z
+  .object({
+    assessmentId: z.string().min(1),
+    outcome: z.string(),
+    decisionResult: z.object({ decision: z.string().optional() }),
+    diagnosisStatus: z.string(),
+    urgency: z.object({ urgency: z.string().optional() }),
+    captureWarnings: z.array(z.unknown()),
+    evidenceSufficient: z.boolean(),
+    safetyHazards: z
+      .object({
+        hasCriticalHazards: z.boolean(),
+        criticalFlags: z.array(z.string()),
+        hazards: z.array(
+          z.object({
+            description: z.string(),
+            severity: z.string().optional(),
+            urgency: z.string().optional(),
+          })
+        ),
+      })
+      .partial(),
+    damageAssessment: z
+      .object({
+        damageType: z.string(),
+        severity: z.enum(['early', 'developing', 'significant', 'dangerous']),
+        confidence: z.number(),
+        description: z.string(),
+      })
+      .partial(),
+    contractorAdvice: z
+      .object({
+        recommendedTrades: z.array(z.string()),
+        repairNeeded: z.array(z.string()),
+        estimatedCost: z
+          .object({ min: z.number(), max: z.number(), recommended: z.number() })
+          .partial(),
+      })
+      .partial(),
+    homeownerExplanation: z
+      .object({
+        whatIsIt: z.string(),
+        whyItHappened: z.string(),
+        whatToDo: z.string(),
+      })
+      .partial(),
+    ricsConditionRating: z.union([z.literal(1), z.literal(2), z.literal(3)]),
+    probableCause: z.string(),
+    needsOnsiteInspection: z.boolean(),
+    onsiteInspectionReason: z.string(),
+  })
+  .partial();
+type BuildingAssessmentResponse = z.infer<typeof buildingAssessment>;
 
 export function toAnalysisResult(
   mintResp: BuildingAssessmentResponse
@@ -158,11 +186,32 @@ export function toAnalysisResult(
 }
 
 class RecaptureRequired extends Error {}
+class InvalidAssessment extends Error {}
 export function photoCheckError(error: unknown) {
   const status =
     typeof error === 'object' && error && 'statusCode' in error
       ? error.statusCode
       : null;
+  if (error instanceof InvalidAssessment)
+    return 'The photo check returned an incomplete result. Try again later.';
+  if (
+    error instanceof PhotoCheckDisabled ||
+    (error &&
+      typeof error === 'object' &&
+      'code' in error &&
+      error.code === 'PHOTO_CHECK_DISABLED')
+  )
+    return 'Photo analysis is not enabled. You can continue without it.';
+  if (
+    error instanceof PhotoPreparationError ||
+    status === 400 ||
+    status === 415
+  )
+    return 'This photo could not be read. Take a new photo or choose another one.';
+  if (error instanceof PhotoUploadError)
+    return 'The upload failed. Check your connection and try again.';
+  if (status === 403)
+    return 'This account does not have access to this photo check.';
   if (error instanceof RecaptureRequired || status === 422)
     return 'More evidence is needed. Take a well-lit overview and a close-up.';
   if (status === 401) return 'Sign in again to check your photos.';
@@ -181,27 +230,6 @@ export function photoCheckError(error: unknown) {
   if (status === 413) return 'This upload is too large. Try a smaller photo.';
   return 'Photo check unavailable. Check your connection and retry.';
 }
-const UPLOAD_TIMEOUT_MS = 60_000;
-
-// Re-encode locally instead of forwarding the original with camera metadata.
-// Keep aspect ratio, avoid upscaling and remove only the new cache files.
-async function preparePhoto(uri: string) {
-  const { manipulateAsync, SaveFormat } =
-    await import('expo-image-manipulator');
-  const { width, height } = await Image.getSize(uri);
-  if (!width || !height) throw new Error('Unreadable photo');
-  const resize =
-    width > height
-      ? { width: Math.min(width, 1600) }
-      : { height: Math.min(height, 1600) };
-  const output = await manipulateAsync(uri, [{ resize }], {
-    format: SaveFormat.JPEG,
-    compress: 0.8,
-  });
-  if (!output?.uri || output.uri === uri)
-    throw new Error('Photo could not be prepared');
-  return output.uri;
-}
 
 export async function analyzeWithMintAI(uri: string) {
   return assessJobPhotos([uri]);
@@ -212,43 +240,16 @@ export async function assessJobPhotos(
   description?: string
 ): Promise<AnalysisResult | ObservationResult> {
   if (!uris.length) throw new Error('Choose a photo first.');
-  const { removeTemporary } =
-    await import('../../services/walkthrough/sampleSurface');
-  const form = new FormData();
-  const prepared: string[] = [];
-  let uploaded: { urls: string[]; skipped?: number[] } | null | undefined;
-  try {
-    for (const [index, uri] of uris.entries()) {
-      const cleaned = await preparePhoto(uri);
-      prepared.push(cleaned);
-      form.append('photos', {
-        uri: cleaned,
-        name: `repair-${index}.jpg`,
-        type: 'image/jpeg',
-      } as unknown as Blob);
-    }
-    uploaded = await mobileApiClient.postFormData<{
-      urls: string[];
-      skipped?: number[];
-    }>('/api/assessments/photo-upload', form, UPLOAD_TIMEOUT_MS);
-  } finally {
-    for (const uri of prepared) removeTemporary(uri);
-  }
-  if (
-    uploaded?.urls?.length !== uris.length ||
-    uploaded.skipped?.length ||
-    uploaded.urls.some((url) => !url.startsWith('https://'))
-  ) {
-    throw new Error(
-      'Some photos could not be uploaded. Choose clear photos and try again.'
-    );
-  }
+  const lease = currentLease();
+  if (!(await photoChecksEnabled())) throw new PhotoCheckDisabled();
+  if (currentLease() !== lease) throw new Error('Your sign-in changed.');
+  const imageUrls = await uploadAssessmentPhotos(uris);
   const result = await mobileApiClient.post<
     BuildingAssessmentResponse | ObservationResult
   >(
     '/api/building-surveyor/assess',
     {
-      imageUrls: uploaded.urls,
+      imageUrls,
       domain: 'building',
       context: {
         propertyType: 'residential',
@@ -257,17 +258,31 @@ export async function assessJobPhotos(
     },
     { timeout: 300_000 }
   );
-  if (!result) throw new Error('No photo check was returned.');
-  return toMobileResult(result);
+  if (currentLease() !== lease) throw new Error('Your sign-in changed.');
+  const checked = toMobileResult(result);
+  if (
+    isObservationResult(checked) &&
+    checked.visualEvidence.photos.some((p) => p.photoIndex >= imageUrls.length)
+  )
+    throw new InvalidAssessment('Unmatched photo evidence.');
+  return checked;
 }
 
 /** Preserve observation-only results without inventing legacy diagnosis fields. */
 export function toMobileResult(
-  response: BuildingAssessmentResponse | ObservationResult
+  input: unknown
 ): AnalysisResult | ObservationResult {
-  if (isObservationResult(response)) return response;
-  if ('protocol' in response && response.protocol === 'observation-only-v1')
-    throw new Error('Invalid photo evidence.');
+  if (isObservationResult(input)) return input;
+  if (
+    input &&
+    typeof input === 'object' &&
+    'protocol' in input &&
+    input.protocol === 'observation-only-v1'
+  )
+    throw new InvalidAssessment('Invalid photo evidence.');
+  const parsed = buildingAssessment.safeParse(input);
+  if (!parsed.success) throw new InvalidAssessment('Invalid photo evidence.');
+  const response = parsed.data;
   if (
     response.evidenceSufficient === false ||
     response.outcome === 'insufficient_evidence' ||

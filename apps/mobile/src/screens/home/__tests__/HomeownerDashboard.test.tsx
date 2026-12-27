@@ -23,6 +23,9 @@ import { render, fireEvent } from '@testing-library/react-native';
 // import after mocks
 // ============================================================================
 import { HomeownerDashboard } from '../HomeownerDashboard';
+jest.mock('../components/HomeJourneyCard', () => ({
+  HomeJourneyCard: ({ children }: React.PropsWithChildren) => children,
+}));
 const mockPropertyView = { view: 'home', ready: true, enabled: true };
 jest.mock('../../../hooks/usePropertyView', () => ({
   usePropertyView: () => mockPropertyView,

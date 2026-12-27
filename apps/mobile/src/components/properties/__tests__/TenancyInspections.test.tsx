@@ -1,4 +1,5 @@
 import { inspectionParity } from '../../../../../../packages/shared/test-fixtures/inspectionParity';
+import { ApiClient } from '../../../../../../packages/api-client/src/ApiClient';
 import React from 'react';
 import { Share } from 'react-native';
 import { render, fireEvent, waitFor } from '@testing-library/react-native';
@@ -94,6 +95,63 @@ it('creates folders through the authenticated API', async () => {
     )
   );
 });
+it('asks before saving an open-ended folder that overlaps another tenancy', async () => {
+  const token = 'a'.repeat(32);
+  const originalFetch = global.fetch;
+  const request = jest
+    .fn()
+    .mockResolvedValueOnce({
+      ok: false,
+      status: 409,
+      headers: { get: () => 'application/json' },
+      json: async () => ({
+        error: {
+          code: 'TENANCY_PERIOD_OVERLAP',
+          message: 'These dates overlap another tenancy.',
+          details: { token, count: 1, folders: [folder] },
+        },
+      }),
+    })
+    .mockResolvedValueOnce({
+      ok: true,
+      status: 201,
+      headers: { get: () => 'application/json' },
+      json: async () => ({ id: 'new' }),
+    });
+  const client = new ApiClient({ baseURL: 'https://example.test', retries: 0 });
+  global.fetch = request;
+  try {
+    jest
+      .mocked(mobileApiClient.post)
+      .mockImplementation((path, data) => client.post(path, data));
+    const ui = show();
+    fireEvent.press(await ui.findByText('New tenancy folder'));
+    fireEvent.changeText(ui.getByLabelText('Folder name'), 'Inspection');
+    fireEvent.changeText(
+      ui.getByLabelText('Tenancy starts (YYYY-MM-DD)'),
+      '2026-07-12'
+    );
+    fireEvent.press(ui.getByText('Create folder'));
+    const confirm = await ui.findByText('Confirm overlap and save');
+    expect(ui.getByText(/These dates overlap/)).toBeTruthy();
+    expect(request).toHaveBeenCalledTimes(1);
+    fireEvent.press(confirm);
+    await waitFor(() =>
+      expect(ui.queryByText('Confirm overlap and save')).toBeNull()
+    );
+    expect(mobileApiClient.post).toHaveBeenLastCalledWith(
+      '/api/properties/property/tenancies',
+      {
+        label: 'Inspection',
+        starts_on: '2026-07-12',
+        ends_on: null,
+        overlap_token: token,
+      }
+    );
+  } finally {
+    global.fetch = originalFetch;
+  }
+});
 it('creates a written report inside the chosen folder', async () => {
   const ui = show();
   await ui.findByText('New tenancy folder');
@@ -129,6 +187,33 @@ it('creates a written report inside the chosen folder', async () => {
     )
   );
 });
+it.each([
+  [400, /Check the folder name/],
+  [401, /Sign in again/],
+  [402, /owner needs a plan/],
+  [404, /permission to edit/],
+  [409, /latest tenancy records/],
+  [429, /Wait a moment/],
+  [503, /Unable to confirm/],
+] as const)(
+  'explains a %i save failure without losing input',
+  async (statusCode, copy) => {
+    jest
+      .mocked(mobileApiClient.post)
+      .mockRejectedValueOnce(Object.assign(new Error(), { statusCode }));
+    const ui = show();
+    fireEvent.press(await ui.findByText('New tenancy folder'));
+    fireEvent.changeText(ui.getByLabelText('Folder name'), 'Inspection');
+    fireEvent.changeText(
+      ui.getByLabelText('Tenancy starts (YYYY-MM-DD)'),
+      '2026-07-12'
+    );
+    fireEvent.press(ui.getByText('Create folder'));
+    await ui.findByText(copy);
+    expect(ui.getByLabelText('Folder name').props.value).toBe('Inspection');
+    expect(mobileApiClient.post).toHaveBeenCalledTimes(1);
+  }
+);
 it('retains failed form input for retry', async () => {
   jest.mocked(mobileApiClient.post).mockRejectedValue(new Error('offline'));
   const ui = show();

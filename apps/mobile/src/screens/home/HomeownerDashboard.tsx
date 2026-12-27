@@ -1,4 +1,5 @@
 import { StreetScene } from '../../components/shared/StreetScene';
+import { HomeJourneyCard } from './components/HomeJourneyCard';
 import { PropertyViewSwitcher } from '../../components/properties/PropertyViewSwitcher';
 import { isActiveJob } from '../../utils/jobActivity';
 import React, { useState } from 'react';
@@ -197,6 +198,38 @@ export const HomeownerDashboard: React.FC = () => {
     hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
 
   const activeJobsCount = homeownerJobs.filter(isActiveJob).length;
+  const normalGreeting = (
+    <>
+      <View
+        style={[styles.street, compact && styles.streetSmall]}
+        pointerEvents='none'
+      >
+        <StreetScene />
+      </View>
+      <View style={{ width: compact ? '70%' : '60%' }}>
+        <Text style={styles.greetingCaption}>
+          {greeting}, {userName}
+        </Text>
+        <Text
+          testID='dashboard-heading'
+          style={[
+            styles.greetingTitle,
+            width < 370 && { fontSize: 25, lineHeight: 30 },
+          ]}
+          accessibilityRole='header'
+        >
+          Home, taken care of.
+        </Text>
+        <Text style={styles.greetingSubtitle}>
+          {jobsLoading
+            ? 'Loading your projects…'
+            : activeJobsCount > 0
+              ? `You have ${activeJobsCount} active project${activeJobsCount !== 1 ? 's' : ''}.`
+              : 'Ready to get something fixed?'}
+        </Text>
+      </View>
+    </>
+  );
 
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
@@ -286,36 +319,23 @@ export const HomeownerDashboard: React.FC = () => {
         {jobsError && <DashboardRetry section='jobs' onRetry={refetchJobs} />}
         <FadeIn duration={280}>
           <View style={styles.greetingBlock}>
-            <View
-              style={[styles.street, compact && styles.streetSmall]}
-              pointerEvents='none'
-            >
-              <StreetScene />
-            </View>
-            <View style={{ width: compact ? '70%' : '60%' }}>
-              <Text style={styles.greetingCaption}>
-                {greeting}, {userName}
-              </Text>
-              <Text
-                testID='dashboard-heading'
-                style={[
-                  styles.greetingTitle,
-                  width < 370 && { fontSize: 25, lineHeight: 30 },
-                ]}
-                accessibilityRole='header'
+            {user?.id && activeJobsCount > 0 ? (
+              <HomeJourneyCard
+                key={user.id}
+                greeting={`${greeting}, ${userName}`}
+                compact={compact}
+                onOpen={(jobId) =>
+                  navigation.navigate('JobsTab', {
+                    screen: 'JobDetails',
+                    params: { jobId, returnToTab: 'HomeTab' },
+                  })
+                }
               >
-                Home, taken care of.
-              </Text>
-              <Text style={styles.greetingSubtitle}>
-                {jobsLoading
-                  ? 'Loading your projects…'
-                  : activeJobsCount > 0
-                    ? `You have ${activeJobsCount} active project${
-                        activeJobsCount !== 1 ? 's' : ''
-                      }.`
-                    : 'Ready to get something fixed?'}
-              </Text>
-            </View>
+                {normalGreeting}
+              </HomeJourneyCard>
+            ) : (
+              normalGreeting
+            )}
           </View>
           <View style={[styles.fastRow, stackTiles && styles.stacked]}>
             <TouchableOpacity

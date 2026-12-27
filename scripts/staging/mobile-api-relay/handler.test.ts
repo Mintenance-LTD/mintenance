@@ -1,6 +1,23 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createMobileRelay, type RelayDependencies } from './handler.ts';
+import {
+  createMobileRelay,
+  relayTimeoutMs,
+  type RelayDependencies,
+} from './handler.ts';
+
+test('only the two inference POST routes receive a longer deadline', () => {
+  const photo = '/api/building-surveyor/assess';
+  const analysis =
+    '/api/assessments/11111111-2222-4333-8444-555555555555/analyze';
+  for (const route of [photo, analysis]) {
+    assert.equal(relayTimeoutMs('POST', route), 120_000);
+    assert.equal(relayTimeoutMs('GET', route), 25_000);
+    assert.equal(relayTimeoutMs('POST', route + '/extra'), 25_000);
+  }
+  assert.equal(relayTimeoutMs('POST', '/api/assessments/abc/analyze'), 25_000);
+  assert.equal(relayTimeoutMs('POST', '/api/jobs'), 25_000);
+});
 
 const id = '11111111-1111-4111-8111-111111111111';
 // Model the URL actually received after the hosted gateway strips /functions/v1.

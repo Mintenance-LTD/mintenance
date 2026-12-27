@@ -177,6 +177,10 @@ for (const scenario of [
       expect(update).toHaveBeenCalledWith(
         expect.objectContaining({ status: 'cancelled' })
       );
+      expect(update).toHaveBeenCalledWith({ context: 'traveling' });
+      expect(update).not.toHaveBeenCalledWith(
+        expect.objectContaining({ is_sharing_location: true })
+      );
     } else {
       await expect(POST(request(), {} as never)).rejects.toThrow(
         'already have an active trip'

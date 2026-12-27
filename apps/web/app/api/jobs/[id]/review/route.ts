@@ -34,6 +34,7 @@ const jobReviewSchema = z
     rating: z.coerce.number().int().min(1).max(5),
     comment: z
       .string()
+      .trim()
       .min(20, 'Review comment must be at least 20 characters')
       .max(1000, 'Review comment must be at most 1000 characters'),
     wouldRecommend: z.boolean().optional(),
@@ -93,8 +94,7 @@ export const POST = withApiHandler(
         parsed.error.issues[0]?.message ?? 'Invalid review payload'
       );
     }
-    const { rating, comment: rawComment, wouldRecommend } = parsed.data;
-    const comment = rawComment.trim();
+    const { rating, comment, wouldRecommend } = parsed.data;
 
     // Fetch job and verify user is a party to it
     const { data: job, error } = await userDb
@@ -121,6 +121,9 @@ export const POST = withApiHandler(
 
     // Determine who is being reviewed
     const revieweeId = isHomeowner ? job.contractor_id : job.homeowner_id;
+    if (!revieweeId || revieweeId === user.id) {
+      throw new BadRequestError('This job has no other participant to review');
+    }
 
     const readExisting = async () => {
       const result = await userDb
@@ -161,11 +164,9 @@ export const POST = withApiHandler(
     const existingReview = await readExisting();
     if (existingReview) return recoverExisting(existingReview);
 
-    // Insert review.
-    // 2026-05-09: persist `would_recommend` (column added by
-    // 20260509155315_reviews_would_recommend_column). Prior version
-    // accepted the field and silently dropped it.
-    const { data: review, error: insertError } = await userDb
+    // Direct review inserts are revoked for authenticated clients. Only the
+    // checked server write may persist this participant's completed-job review.
+    const { data: review, error: insertError } = await serverSupabase
       .from('reviews')
       .insert({
         job_id: jobId,
@@ -183,6 +184,15 @@ export const POST = withApiHandler(
     if (insertError?.code === '23505') {
       const stored = await readExisting();
       if (stored) return recoverExisting(stored);
+    }
+
+    if (
+      insertError?.code === '23514' &&
+      insertError.message.startsWith('The original review is under moderation.')
+    ) {
+      throw new ForbiddenError(
+        'The original review is under moderation. Contact support to appeal.'
+      );
     }
 
     if (insertError) {

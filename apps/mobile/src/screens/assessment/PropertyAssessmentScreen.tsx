@@ -31,6 +31,8 @@ import { PropertyInfoForm } from './PropertyAssessmentScreen/PropertyInfoForm';
 import { PhotosGrid } from './PropertyAssessmentScreen/PhotosGrid';
 import { ReviewSummary } from './PropertyAssessmentScreen/ReviewSummary';
 import { uploadPhotosToStorage } from './PropertyAssessmentScreen/uploadPhotos';
+import { currentLease } from '../../services/offline/outboxSession';
+import { usePhotoChecksEnabled } from '../../services/assessmentPhotos';
 import { triggerAIAnalysis } from './PropertyAssessmentScreen/triggerAIAnalysis';
 import { useAssessmentLocation } from './PropertyAssessmentScreen/useAssessmentLocation';
 
@@ -59,6 +61,10 @@ export const PropertyAssessmentScreen: React.FC<Props> = ({
   const pendingScrollStep = useRef<string | null>(null);
   const submitting = useRef(false);
   const propertyEdited = useRef(false);
+  const aiEnabled = usePhotoChecksEnabled();
+  const [savedId, setSavedId] = useState<string>();
+  const [attachmentUnconfirmed, setAttachmentUnconfirmed] = useState(false);
+
   const [submitted, setSubmitted] = useState(false);
   const [activeStep, setActiveStep] = useState<string | null>(null);
 
@@ -147,7 +153,21 @@ export const PropertyAssessmentScreen: React.FC<Props> = ({
     };
   }, [propertyId, updateStepStatus]);
 
-  const requiredSteps = assessmentSteps.filter((step) => step.required);
+  const requirePhotos = !videoUri && (aiEnabled === false || photos.length > 0);
+  const steps = assessmentSteps.map((step) => {
+    if (step.id === 'video_walkthrough')
+      return {
+        ...step,
+        required: !requirePhotos,
+        description:
+          aiEnabled === false
+            ? 'AI walkthroughs are not enabled. Add property photos below.'
+            : step.description,
+      };
+    if (step.id === 'photos') return { ...step, required: requirePhotos };
+    return step;
+  });
+  const requiredSteps = steps.filter((step) => step.required);
   const completedRequired = requiredSteps.filter(
     (step) => step.status === 'completed'
   ).length;
@@ -182,6 +202,13 @@ export const PropertyAssessmentScreen: React.FC<Props> = ({
   // Video step launches the VLM walkthrough: record → assess on-device keyframes
   // → show the survey immediately. Replaces the retired SAM2 upload pipeline.
   const handleStartVideoCapture = () => {
+    if (aiEnabled === false) {
+      Alert.alert(
+        'AI walkthroughs are not enabled',
+        'Add photos instead. You can save the assessment without AI.'
+      );
+      return;
+    }
     if (!propertyId) {
       Alert.alert(
         'Add property first',
@@ -205,58 +232,64 @@ export const PropertyAssessmentScreen: React.FC<Props> = ({
   // ---------------------------------------------------------------------------
   // Step 3 — Photos (pick from camera or gallery directly)
   // ---------------------------------------------------------------------------
-  const handleTakePhoto = async () => {
-    const { status } = await ImagePicker.requestCameraPermissionsAsync();
-    if (status !== 'granted') {
+  const choosePhoto = async (source: 'camera' | 'gallery') => {
+    if (photos.length >= 10) {
       Alert.alert(
-        'Permission required',
-        'Camera access is needed to take photos.'
+        'Photo limit reached',
+        'Remove a photo before adding another.'
       );
       return;
     }
-    const result = await ImagePicker.launchCameraAsync({
-      quality: 0.8,
-      allowsEditing: false,
-    });
-    if (!result.canceled && result.assets?.[0]) {
-      setPhotos((prev) => [...prev, result.assets[0]!.uri]);
+    try {
+      const camera = source === 'camera';
+      const permission = camera
+        ? await ImagePicker.requestCameraPermissionsAsync()
+        : await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (permission.status !== 'granted') {
+        Alert.alert(
+          'Permission required',
+          camera
+            ? 'Camera access is needed to take photos.'
+            : 'Gallery access is needed to pick photos.'
+        );
+        return;
+      }
+      const result = camera
+        ? await ImagePicker.launchCameraAsync({
+            quality: 0.8,
+            allowsEditing: false,
+          })
+        : await ImagePicker.launchImageLibraryAsync({
+            quality: 0.8,
+            allowsMultipleSelection: true,
+            selectionLimit: 10 - photos.length,
+          });
+      if (result.canceled) return;
+      const selected = result.assets?.map((asset) => asset.uri).filter(Boolean);
+      if (!selected?.length) throw new Error('Empty selection');
+      setPhotos((prev) => [...prev, ...selected].slice(0, 10));
       updateStepStatus('photos', 'completed');
-    }
-  };
-
-  const handlePickFromGallery = async () => {
-    const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (status !== 'granted') {
+    } catch {
       Alert.alert(
-        'Permission required',
-        'Gallery access is needed to pick photos.'
+        'Photo unavailable',
+        'Try again or choose a different photo source.'
       );
-      return;
-    }
-    const result = await ImagePicker.launchImageLibraryAsync({
-      quality: 0.8,
-      allowsMultipleSelection: true,
-      selectionLimit: 10,
-    });
-    if (!result.canceled && result.assets?.length) {
-      setPhotos((prev) => [...prev, ...result.assets.map((a) => a.uri)]);
-      updateStepStatus('photos', 'completed');
     }
   };
 
+  const handleTakePhoto = () => void choosePhoto('camera');
+  const handlePickFromGallery = () => void choosePhoto('gallery');
   const handleRemovePhoto = (index: number) => {
-    setPhotos((prev) => {
-      const next = prev.filter((_, i) => i !== index);
-      if (next.length === 0) updateStepStatus('photos', 'pending');
-      return next;
-    });
+    const next = photos.filter((_, i) => i !== index);
+    setPhotos(next);
+    if (!next.length) updateStepStatus('photos', 'pending');
   };
 
   // ---------------------------------------------------------------------------
   // Step press router
   // ---------------------------------------------------------------------------
   const handleStepPress = (step: AssessmentStep) => {
-    if (isSubmitting || submitted) return;
+    if (isSubmitting || submitted || savedId) return;
     Keyboard.dismiss();
     setActiveStep(step.id);
     pendingScrollStep.current = step.id;
@@ -298,14 +331,14 @@ export const PropertyAssessmentScreen: React.FC<Props> = ({
   // Step 5 — Review & Submit
   // ---------------------------------------------------------------------------
   const handleReviewAssessment = () => {
-    const incompleteRequired = assessmentSteps.filter(
+    const incompleteRequired = steps.filter(
       (step) =>
         step.required && step.id !== 'review' && step.status !== 'completed'
     );
     if (incompleteRequired.length > 0) {
       Alert.alert(
         'Incomplete Assessment',
-        `Please complete: ${incompleteRequired.map((s) => s.title).join(', ')}`
+        `Please complete: ${incompleteRequired.map((s) => (s.id === 'video_walkthrough' ? 'video walkthrough or property photos' : s.title)).join(', ')}`
       );
       return;
     }
@@ -313,15 +346,16 @@ export const PropertyAssessmentScreen: React.FC<Props> = ({
     setShowReview(true);
   };
 
-  const handleSubmitAssessment = async () => {
-    if (submitting.current || submitted) return;
-    if (!propertyInfo.propertyType || !videoUri) {
+  const handleSubmitAssessment = async (requestAnalysis: boolean) => {
+    if (submitting.current || submitted || attachmentUnconfirmed) return;
+    if (!propertyInfo.propertyType || (!videoUri && !photos.length)) {
       Alert.alert(
         'Incomplete Assessment',
-        'Complete property information and a video walkthrough before submitting.'
+        'Complete property information and add photos or a walkthrough before submitting.'
       );
       return;
     }
+    const lease = currentLease();
     submitting.current = true;
     setIsSubmitting(true);
 
@@ -352,99 +386,87 @@ export const PropertyAssessmentScreen: React.FC<Props> = ({
       // photos to storage using the new id, 3) POST .../images to
       // attach them. Direct DB inserts moved off the client so RLS /
       // ownership lives in one place.
-      let assessment: { id: string } | null = null;
-      try {
-        const createResp = await mobileApiClient.post<{
-          assessment: { id: string; image_count: number };
-        }>('/api/assessments', {
-          property_id: propertyId || undefined,
-          assessment_data: assessmentData,
-          gps: gpsLocation || undefined,
-          room_metadata:
-            roomMetadata && (roomMetadata.room || roomMetadata.floor != null)
-              ? roomMetadata
-              : undefined,
-        });
-        if (!createResp?.assessment?.id)
-          throw new Error(
-            'Assessment save could not be confirmed. Check assessment history before retrying.'
-          );
-        assessment = createResp.assessment
-          ? { id: createResp.assessment.id }
-          : null;
-      } catch (err) {
-        logger.error('Failed to save assessment', { error: err });
-        Alert.alert(
-          'Error',
-          err instanceof Error
-            ? err.message
-            : 'Failed to save assessment. Please try again.'
-        );
-        return;
-      }
-
-      // Upload photos and save references via the dedicated images endpoint.
-      //
-      // 2026-07-26: this whole block used to fail silently — the upload
-      // swallowed errors into a warn and the attach was explicitly "non-fatal"
-      // — so a photo-less assessment reported success. That is what let a
-      // completely broken upload path survive unnoticed. The submit still does
-      // not throw (the assessment row exists; throwing would invite a
-      // duplicate on retry) but the outcome is now reported honestly.
-      let uploadedUrls: string[] = [];
-      let photoFailed = false;
-      if (photos.length > 0 && assessment?.id) {
+      let assessmentId = savedId;
+      if (!assessmentId) {
         try {
-          uploadedUrls = await uploadPhotosToStorage(photos, assessment.id);
-          await mobileApiClient.post(
-            `/api/assessments/${assessment.id}/images`,
+          const createResp = await mobileApiClient.post<{
+            assessment: { id: string; image_count: number };
+          }>('/api/assessments', {
+            property_id: propertyId || undefined,
+            assessment_data: assessmentData,
+            gps: gpsLocation || undefined,
+            room_metadata:
+              roomMetadata && (roomMetadata.room || roomMetadata.floor != null)
+                ? roomMetadata
+                : undefined,
+          });
+          if (!createResp?.assessment?.id)
+            throw new Error(
+              'Assessment save could not be confirmed. Check assessment history before retrying.'
+            );
+          assessmentId = createResp.assessment.id;
+          if (lease !== currentLease()) return;
+          setSavedId(assessmentId);
+        } catch (err) {
+          logger.error('Failed to save assessment', { error: err });
+          Alert.alert(
+            'Error',
+            err instanceof Error
+              ? err.message
+              : 'Failed to save assessment. Please try again.'
+          );
+          return;
+        }
+      }
+      if (photos.length) {
+        let uploadedUrls: string[];
+        try {
+          uploadedUrls = await uploadPhotosToStorage(photos, assessmentId);
+          if (uploadedUrls.length !== photos.length)
+            throw new Error('Incomplete upload');
+        } catch {
+          Alert.alert(
+            'Assessment saved without photos',
+            'Check your connection and retry the upload here. Your photos are still selected and no analysis has run.'
+          );
+          return;
+        }
+
+        // If a server reply is lost after insert, blindly retrying would
+        // append duplicates. Check the existing assessment before proceeding.
+        try {
+          const attachment = await mobileApiClient.post<{ attached: number }>(
+            `/api/assessments/${assessmentId}/images`,
             { urls: uploadedUrls }
           );
-        } catch (err) {
-          photoFailed = true;
-          uploadedUrls = [];
-          logger.error('Assessment photo upload failed', {
-            assessmentId: assessment.id,
-            photoCount: photos.length,
-            error: err,
-          });
+          if (attachment?.attached !== photos.length)
+            throw new Error('Unconfirmed attachment');
+        } catch {
+          setAttachmentUnconfirmed(true);
+          Alert.alert(
+            'Check assessment history',
+            'Your assessment was saved but the photo attachment could not be confirmed. No analysis has been requested.',
+            [{ text: 'OK', onPress: () => navigation.goBack() }]
+          );
+          return;
         }
       }
 
-      logger.info('Assessment submitted', {
-        assessmentId: assessment?.id,
-        propertyId,
-        userId: user.id,
-        photosAttached: uploadedUrls.length,
-        photoFailed,
-      });
-
-      // Kick off Mint AI analysis in the background. Fire-and-forget — the
-      // user doesn't wait. Analysis takes ~10-60s; when it completes, the
-      // assessment row gets enriched with real damage_type, severity,
-      // confidence, and a full AI breakdown stored in assessment_data.
-      // See triggerAIAnalysis.ts for the contract and failure handling.
-      if (assessment?.id && uploadedUrls.length > 0) {
-        void triggerAIAnalysis(assessment.id);
-      }
-
+      if (lease !== currentLease()) return;
+      const analyse =
+        aiEnabled === true && requestAnalysis && photos.length > 0;
+      if (analyse) void triggerAIAnalysis(assessmentId);
       setSubmitted(true);
       updateStepStatus('review', 'completed');
-      if (photoFailed) {
-        Alert.alert(
-          'Saved, but the photos did not upload',
-          'Your assessment was saved without its photos, so AI analysis has not run. Check your connection and add the photos again from the assessment.',
-          [{ text: 'OK', onPress: () => navigation.goBack() }]
-        );
-      } else {
-        Alert.alert(
-          'Assessment Submitted',
-          uploadedUrls.length > 0
-            ? 'Your assessment is saved. AI analysis runs in the background — results will appear on this assessment shortly.'
-            : 'Your property assessment has been saved and will be reviewed.',
-          [{ text: 'OK', onPress: () => navigation.goBack() }]
-        );
-      }
+      Alert.alert(
+        'Assessment Submitted',
+        analyse
+          ? 'Assessment saved. Check assessment history for analysis progress or to retry.'
+          : photos.length
+            ? 'Your assessment and photos are saved. No photo analysis was requested.'
+            : 'Your property assessment has been saved.',
+        [{ text: 'OK', onPress: () => navigation.goBack() }]
+      );
     } catch (error) {
       logger.error('Assessment submission failed', { error });
       Alert.alert('Error', 'Something went wrong. Please try again.');
@@ -497,7 +519,7 @@ export const PropertyAssessmentScreen: React.FC<Props> = ({
             pointerEvents={isSubmitting || submitted ? 'none' : 'auto'}
           >
             <Text style={styles.sectionTitle}>Assessment Steps</Text>
-            {assessmentSteps.map((step, index) => (
+            {steps.map((step, index) => (
               <View
                 key={step.id}
                 onLayout={(event) => {
@@ -580,7 +602,11 @@ export const PropertyAssessmentScreen: React.FC<Props> = ({
                     photosCount={photos.length}
                     manualNotes={manualNotes}
                     progressPercentage={progressPercentage}
-                    isSubmitting={isSubmitting || submitted}
+                    isSubmitting={
+                      isSubmitting || submitted || attachmentUnconfirmed
+                    }
+                    aiEnabled={aiEnabled === true}
+                    retryUpload={!!savedId && !submitted}
                     onSubmit={handleSubmitAssessment}
                   />
                 )}
@@ -589,17 +615,21 @@ export const PropertyAssessmentScreen: React.FC<Props> = ({
           </View>
 
           {/* Quick actions */}
-          <View style={styles.quickActions}>
-            <TouchableOpacity
-              style={styles.primaryAction}
-              onPress={handleStartVideoCapture}
-              disabled={isSubmitting || submitted}
-              activeOpacity={0.8}
-            >
-              <Icon name='auto-awesome' size={22} color={me.onBrand} />
-              <Text style={styles.primaryActionText}>AI Video Walkthrough</Text>
-            </TouchableOpacity>
-          </View>
+          {aiEnabled !== false && !savedId && (
+            <View style={styles.quickActions}>
+              <TouchableOpacity
+                style={styles.primaryAction}
+                onPress={handleStartVideoCapture}
+                disabled={isSubmitting || submitted}
+                activeOpacity={0.8}
+              >
+                <Icon name='auto-awesome' size={22} color={me.onBrand} />
+                <Text style={styles.primaryActionText}>
+                  AI Video Walkthrough
+                </Text>
+              </TouchableOpacity>
+            </View>
+          )}
 
           <TipsCard />
         </ScrollView>
