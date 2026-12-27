@@ -5,7 +5,9 @@ import { mobileApiClient } from '../../utils/mobileApiClient';
 import { safeNavigate } from '../../navigation/navigationRef';
 import { routeForNotification } from './notificationRoutingTable';
 import {
-  needsForegroundFallback,
+  alreadyPresented,
+  clearPresentations,
+  recordPresentation,
   supportsForegroundFallback,
 } from './pushConfig';
 
@@ -38,28 +40,23 @@ function alertTitle(row: AlertRow) {
 }
 
 /**
- * Push-disabled previews and staging devices awaiting native token registration
- * don't have a native delivery channel, and staging
- * doesn't publish notifications over Realtime. Poll only while active, with
- * user RLS, no older inbox backlog, and no system notification permissions.
+ * The staging inbox is not published over Realtime. Check it while active
+ * even after token registration, since the provider may not deliver.
  */
 export function watchForegroundAlerts(userId: string) {
   if (!supportsForegroundFallback()) return () => undefined;
   const displayed = new Set<string>();
-  const seen = new Map<string, number>();
+  const superseded = new Map<string, number>();
   const start = Date.now();
   let interval: ReturnType<typeof setInterval> | undefined;
   let current: AbortController | undefined;
 
   const poll = async (signal: AbortSignal) => {
-    if (
-      signal.aborted ||
-      AppState.currentState !== 'active' ||
-      !needsForegroundFallback(userId)
-    )
-      return;
+    if (signal.aborted || AppState.currentState !== 'active') return;
     const since = Math.max(start, Date.now() - 60_000);
-    for (const [id, timestamp] of seen) if (timestamp < since) seen.delete(id);
+    for (const [id, created] of superseded) {
+      if (created < since) superseded.delete(id);
+    }
     const { data, error } = await supabase
       .from('notifications')
       .select('id,user_id,title,type,created_at,metadata')
@@ -80,7 +77,9 @@ export function watchForegroundAlerts(userId: string) {
       const timestamp = Date.parse(row.created_at);
       return (
         row.user_id === userId &&
-        !seen.has(row.id) &&
+        !!row.id &&
+        !superseded.has(row.id) &&
+        !alreadyPresented(userId, row.id) &&
         timestamp >= since &&
         timestamp <= Date.now() + 5000 &&
         !!alertTitle(row)
@@ -99,19 +98,28 @@ export function watchForegroundAlerts(userId: string) {
     if (
       signal.aborted ||
       AppState.currentState !== 'active' ||
-      !needsForegroundFallback(userId) ||
       prefs.user_id !== userId
     )
       return;
-    for (const row of rows) seen.set(row.id, Date.parse(row.created_at));
     if (!prefs.in_app_enabled) return;
-    const trips = new Set<unknown>();
+    // Rows are newest first. An older milestone should not surface on the
+    // next poll, even if the latest was read. This is local to the inbox,
+    // independent of native delivery deduplication by exact notification ID.
+    const trips = new Set<string>();
     for (const row of rows) {
       const title = alertTitle(row);
       if (!title || prefs.disabled_types.includes(row.type)) continue;
       const trip = row.metadata?.tripId;
-      if (trip && trips.has(trip)) continue;
-      if (trip) trips.add(trip);
+      if (row.type !== 'payment' && typeof trip === 'string' && trip) {
+        if (trips.has(trip)) {
+          if (superseded.size < 128)
+            superseded.set(row.id, Date.parse(row.created_at));
+          continue;
+        }
+        trips.add(trip);
+      }
+      // The native handler may have run while preferences were loading.
+      if (alreadyPresented(userId, row.id)) continue;
       const id = 'inbox-' + row.id;
       displayed.add(id);
       toastManager.info(title, 'Tap for details', {
@@ -127,6 +135,7 @@ export function watchForegroundAlerts(userId: string) {
           safeNavigate(route.screen, route.params);
         },
       });
+      recordPresentation(userId, row.id);
     }
   };
 
@@ -160,5 +169,6 @@ export function watchForegroundAlerts(userId: string) {
   return () => {
     subscription.remove();
     stop();
+    clearPresentations();
   };
 }

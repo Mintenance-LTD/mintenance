@@ -26,12 +26,7 @@ import {
 } from '../NotificationPushSender';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Platform } from 'react-native';
-import {
-  clearStagingPushRegistration,
-  needsForegroundFallback,
-  setStagingPushRegistration,
-  supportsForegroundFallback,
-} from '../pushConfig';
+import { supportsForegroundFallback } from '../pushConfig';
 
 const mockDelete = jest.fn();
 const mockDismiss = jest.fn();
@@ -112,7 +107,7 @@ beforeEach(() => {
 });
 
 describe('savePushToken', () => {
-  it('only suspends staging foreground banners for the owner of a successfully registered token', async () => {
+  it('keeps staging fallback available even after successful token registration', async () => {
     const original = {
       EXPO_PUBLIC_ENVIRONMENT: process.env.EXPO_PUBLIC_ENVIRONMENT,
       EXPO_PUBLIC_ENABLE_PUSH_NOTIFICATIONS:
@@ -125,27 +120,21 @@ describe('savePushToken', () => {
     process.env.EXPO_PUBLIC_STAGING_PUSH_FALLBACK = 'true';
     try {
       expect(supportsForegroundFallback()).toBe(true);
-      expect(needsForegroundFallback('owner')).toBe(true);
       mockPost.mockRejectedValueOnce(new Error('unavailable'));
       await expect(savePushToken('owner', 'staging-token')).rejects.toThrow(
         'unavailable'
       );
-      expect(needsForegroundFallback('owner')).toBe(true);
+      expect(supportsForegroundFallback()).toBe(true);
       await savePushToken('owner', 'staging-token');
       expect(mockPost).toHaveBeenLastCalledWith(
         '/api/user/push-token',
         expect.any(Object),
         { expectedUserId: 'owner' }
       );
-      expect(needsForegroundFallback('owner')).toBe(false);
-      expect(needsForegroundFallback('second')).toBe(true);
-      setStagingPushRegistration('owner', false);
-      expect(needsForegroundFallback('owner')).toBe(true);
+      expect(supportsForegroundFallback()).toBe(true);
       process.env.EXPO_PUBLIC_ENVIRONMENT = 'production';
       expect(supportsForegroundFallback()).toBe(false);
-      expect(needsForegroundFallback('owner')).toBe(false);
     } finally {
-      clearStagingPushRegistration();
       for (const [key, value] of Object.entries(original)) {
         if (value === undefined) delete process.env[key];
         else process.env[key] = value;

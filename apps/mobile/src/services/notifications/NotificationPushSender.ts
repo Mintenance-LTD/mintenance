@@ -8,12 +8,7 @@ import { logger } from '../../utils/logger';
 import * as sentry from '../../config/sentry';
 
 import type { NotificationData } from './types';
-import {
-  clearStagingPushRegistration,
-  isRemotePushDisabled,
-  isStagingPushEnabled,
-  setStagingPushRegistration,
-} from './pushConfig';
+import { isRemotePushDisabled, isStagingPushEnabled } from './pushConfig';
 
 export interface PushInitializationOptions {
   promptIfUndetermined?: boolean;
@@ -244,18 +239,10 @@ export function savePushToken(userId: string, token: string): Promise<void> {
       lastSave?.userId === userId &&
       lastSave.token === token &&
       Date.now() - lastSave.at < 60_000
-    ) {
-      setStagingPushRegistration(userId, true);
+    )
       return;
-    }
-    try {
-      await persistPushToken(userId, token);
-    } catch (error) {
-      setStagingPushRegistration(userId, false);
-      throw error;
-    }
+    await persistPushToken(userId, token);
     if (signingOut || generation !== registrationGeneration) return;
-    setStagingPushRegistration(userId, true);
     lastSave = { userId, token, at: Date.now() };
   });
   // Propagate failures to the caller, while allowing the next retry to proceed.
@@ -453,7 +440,6 @@ export async function unregisterDevicePushToken(): Promise<void> {
     }
   } finally {
     lastSave = undefined;
-    clearStagingPushRegistration();
     signingOut = false;
     await Notifications.dismissAllNotificationsAsync();
   }

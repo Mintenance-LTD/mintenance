@@ -1,4 +1,11 @@
 import * as Notifications from 'expo-notifications';
+import { AppState } from 'react-native';
+import {
+  alreadyPresented,
+  clearPresentations,
+  recordPresentation,
+  supportsForegroundFallback,
+} from './notifications/pushConfig';
 import { supabase } from '../config/supabase';
 import { logger } from '../utils/logger';
 import * as sentry from '../config/sentry';
@@ -39,9 +46,13 @@ Notifications.setNotificationHandler({
     notification
   ): Promise<Notifications.NotificationBehavior> => {
     const data = notification.request.content.data;
+    const activeFallback =
+      supportsForegroundFallback() && AppState.currentState === 'active';
     if (
-      data?.recipientUserId &&
-      !NotificationService.isCurrentRecipient(data.recipientUserId)
+      (data?.recipientUserId &&
+        !NotificationService.isCurrentRecipient(data.recipientUserId)) ||
+      (activeFallback &&
+        alreadyPresented(data?.recipientUserId, data?.notificationId))
     ) {
       return {
         shouldShowAlert: false,
@@ -51,6 +62,8 @@ Notifications.setNotificationHandler({
         shouldSetBadge: false,
       };
     }
+    if (activeFallback)
+      recordPresentation(data?.recipientUserId, data?.notificationId);
     const type = data?.type as NotificationData['type'] | undefined;
     const priority = data?.priority || 'normal';
 
@@ -161,6 +174,8 @@ export class NotificationService {
   static getUnreadCount = notificationCrud.getUnreadCount;
 
   static setNavigationRef(navRef: NavigationRef): void {
+    if (this.navigationRef && navRef?.userId !== this.navigationRef.userId)
+      clearPresentations();
     this.navigationRef = navRef;
     void this.processNotificationQueue();
   }
@@ -228,6 +243,7 @@ export class NotificationService {
   }
 
   static cleanup(): void {
+    clearPresentations();
     if (this.receivedListener) {
       this.receivedListener.remove();
       this.receivedListener = null;
