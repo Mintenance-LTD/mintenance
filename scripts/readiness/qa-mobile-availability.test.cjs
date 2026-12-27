@@ -34,6 +34,7 @@ const session = {
   access_token: 'synthetic-bearer',
   refresh_token: 'not-used',
 };
+const profile = { profile: { id: user.id, role: 'homeowner' } };
 const features = { photoChecksEnabled: true, walkthroughEnabled: false };
 const prefs = { user_id: user.id, push_enabled: false };
 const legacyKey = (role, ref) =>
@@ -41,7 +42,7 @@ const legacyKey = (role, ref) =>
   Buffer.from(JSON.stringify({ role, ref })).toString('base64url') +
   '.signature';
 
-function run(data = {}, responses = [session, features, prefs]) {
+function run(data = {}, responses = [session, profile, features, prefs]) {
   const calls = [];
   const result = verifyMobileAvailability(
     { ...env, ...data },
@@ -56,13 +57,14 @@ function run(data = {}, responses = [session, features, prefs]) {
   return { calls, result };
 }
 
-test('one password sign-in and only the two approved mobile GETs', async () => {
+test('one password sign-in and only the three approved mobile GETs', async () => {
   const { calls, result } = run();
   assert.equal(await result, undefined);
   assert.deepEqual(
     calls.map((c) => [c.method, c.url]),
     [
       ['POST', origin + '/auth/v1/token?grant_type=password'],
+      ['GET', relay + 'users/profile'],
       ['GET', relay + 'assessments/availability'],
       ['GET', relay + 'user/notification-preferences'],
     ]
@@ -121,7 +123,6 @@ test('never forwards an unconfirmed, wrong-role or different-account session', a
     { role: 'service_role' },
     { email: 'someone@example.test' },
     { email_confirmed_at: null },
-    { user_metadata: {} },
     { user_metadata: { role: 'contractor' } },
     { app_metadata: { role: 'admin' } },
   ]) {
@@ -130,6 +131,19 @@ test('never forwards an unconfirmed, wrong-role or different-account session', a
     ]);
     await assert.rejects(result, /homeowner session/);
     assert.equal(calls.length, 1);
+  }
+});
+
+test('older accounts require a matching authoritative profile even without role metadata', async () => {
+  const older = { ...session, user: { ...user, user_metadata: {} } };
+  await run({}, [older, profile, features, prefs]).result;
+  for (const bad of [
+    { id: 'foreign', role: 'homeowner' },
+    { id: user.id, role: 'contractor' },
+  ]) {
+    const { calls, result } = run({}, [older, { profile: bad }]);
+    await assert.rejects(result, /homeowner profile/);
+    assert.equal(calls.length, 2);
   }
 });
 
@@ -144,12 +158,26 @@ test('does not follow redirects, disclose a response, retry failed requests or a
         headers: { Location: 'https://example.test' },
       }),
     ],
-    [session, { photoChecksEnabled: false, walkthroughEnabled: false }],
-    [session, { photoChecksEnabled: true, walkthroughEnabled: true }],
-    [session, { photoChecksEnabled: true }],
-    [session, features, new Response('synthetic-bearer', { status: 500 })],
-    [session, features, new Response('synthetic-bearer', { status: 200 })],
-    [session, features, { user_id: 'other' }],
+    [
+      session,
+      profile,
+      { photoChecksEnabled: false, walkthroughEnabled: false },
+    ],
+    [session, profile, { photoChecksEnabled: true, walkthroughEnabled: true }],
+    [session, profile, { photoChecksEnabled: true }],
+    [
+      session,
+      profile,
+      features,
+      new Response('synthetic-bearer', { status: 500 }),
+    ],
+    [
+      session,
+      profile,
+      features,
+      new Response('synthetic-bearer', { status: 200 }),
+    ],
+    [session, profile, features, { user_id: 'other' }],
   ]) {
     const { calls, result } = run({}, replies);
     await assert.rejects(result, (error) => {
@@ -173,7 +201,10 @@ test('independent mobile job uses the protected dispatch gate and only four exis
   const browserGate = workflow
     .split('  existing-accounts:\n')[1]
     .split('\n')[0];
-  assert.equal(job.split('\n')[0], browserGate);
+  assert.equal(
+    job.split('\n')[0] + ' && !inputs.mobile_availability_only',
+    browserGate
+  );
   assert.match(job, /permissions:\n      contents: read/);
   assert.deepEqual(
     [...job.matchAll(/secrets\.([A-Z_0-9]+)/g)].map((m) => m[1]).sort(),

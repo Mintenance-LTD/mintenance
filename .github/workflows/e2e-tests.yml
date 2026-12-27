@@ -11,10 +11,14 @@ on:
         description: Existing-account QA only, full SHA of the protected preview
         type: string
         required: false
+      mobile_availability_only:
+        description: Check only the existing mobile account, without hosting credentials
+        type: boolean
+        default: false
 
 jobs:
   existing-accounts:
-    if: github.event_name == 'workflow_dispatch' && inputs.protected_revision != '' && github.repository == 'Mintenance-LTD/mintenance' && github.ref == 'refs/heads/qa/readiness-20261224'
+    if: github.event_name == 'workflow_dispatch' && inputs.protected_revision != '' && github.repository == 'Mintenance-LTD/mintenance' && github.ref == 'refs/heads/qa/readiness-20261224' && !inputs.mobile_availability_only
     name: Existing accounts on protected QA
     runs-on: ubuntu-24.04
     timeout-minutes: 12
@@ -76,7 +80,7 @@ jobs:
         run: node scripts/readiness/qa-mobile-availability.cjs
 
   e2e-tests:
-    if: github.event_name != 'workflow_dispatch' || inputs.protected_revision == ''
+    if: github.event_name != 'workflow_dispatch' || (inputs.protected_revision == '' && !inputs.mobile_availability_only)
     name: E2E Tests (shard ${{ matrix.shard }}/2)
     # Playwright 1.60 does not support the Ubuntu 26.04 latest runner yet.
     runs-on: ubuntu-24.04

@@ -80,7 +80,6 @@ async function verifyMobileAvailability(env, request) {
     !user.email_confirmed_at ||
     typeof user.email !== 'string' ||
     user.email.toLowerCase() !== email.toLowerCase() ||
-    !roles.length ||
     !roles.every((role) => role === 'homeowner') ||
     typeof session.access_token !== 'string' ||
     !/^[\w.-]{1,8192}$/.test(session.access_token)
@@ -91,6 +90,11 @@ async function verifyMobileAvailability(env, request) {
     method: 'GET',
     headers: { Authorization: 'Bearer ' + session.access_token },
   };
+  // Older accounts may have no app role in Auth metadata. Check the
+  // canonical server-owned profile for every session, including new ones.
+  const { profile } = await read('profile', relay + '/api/users/profile', get);
+  if (profile?.id !== user.id || profile.role !== 'homeowner')
+    throw new QaError('Unexpected staging homeowner profile.');
   const features = await read(
     'photo availability',
     relay + '/api/assessments/availability',
