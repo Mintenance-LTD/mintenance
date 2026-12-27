@@ -83,6 +83,18 @@ export const POST = withApiHandler(
     if (!images?.length)
       throw new BadRequestError('Attach photos before starting the assessment');
 
+    // Older clients may start analysis automatically. Leave the saved
+    // assessment untouched when this deployment cannot process photos.
+    if (!process.env.OPENAI_API_KEY?.trim()) {
+      return NextResponse.json(
+        {
+          code: 'PHOTO_CHECK_DISABLED',
+          error: 'Photo analysis is not enabled. Your assessment is saved.',
+        },
+        { status: 503 }
+      );
+    }
+
     const budget = await checkAICostBudget(user.id);
     if (!budget.allowed) {
       return NextResponse.json(

@@ -74,7 +74,12 @@ let writes: Record<string, any>[];
 let failSave: boolean;
 let loseClaim: boolean;
 
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
+
 beforeEach(() => {
+  vi.stubEnv('OPENAI_API_KEY', 'synthetic-only');
   vi.clearAllMocks();
   row = {
     id,
@@ -151,6 +156,15 @@ const request = () =>
   );
 
 describe('saved assessment analysis', () => {
+  it('leaves the record untouched when analysis is not enabled', async () => {
+    vi.stubEnv('OPENAI_API_KEY', '');
+    const response = await request();
+    expect(response.status).toBe(503);
+    expect(await response.json()).toMatchObject({ code: 'PHOTO_CHECK_DISABLED' });
+    expect(mocks.budget).not.toHaveBeenCalled();
+    expect(mocks.runAgent).not.toHaveBeenCalled();
+    expect(writes).toHaveLength(0);
+  });
   it('persists insufficient evidence without scores or training capture', async () => {
     const { InsufficientEvidenceError } = await import('@mintenance/shared');
     mocks.runAgent.mockRejectedValue(new InsufficientEvidenceError());

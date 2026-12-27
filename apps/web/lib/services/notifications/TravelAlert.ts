@@ -19,24 +19,35 @@ async function currentEstimate(contractorId: string, jobId: string) {
   const { data: trip, error } = await serverSupabase
     .from('contractor_trips')
     .select(
-      'id, started_at, job:jobs!job_id(homeowner_id, contractor_id, status)'
+      'id, started_at, job:jobs!job_id(homeowner_id, contractor_id, status, archived_at, deleted_at)'
     )
     .eq('contractor_id', contractorId)
     .eq('job_id', jobId)
     .eq('status', 'en_route')
     .maybeSingle();
   if (error) throw error;
-  const job = trip?.job;
+  const relation = trip?.job;
+  const job = Array.isArray(relation)
+    ? relation.length === 1
+      ? relation[0]
+      : null
+    : relation;
   if (
     !trip ||
     !job?.homeowner_id ||
+    job.archived_at ||
+    job.deleted_at ||
     job.contractor_id !== contractorId ||
     !['assigned', 'in_progress'].includes(job.status)
   )
     return null;
   const started = Date.parse(trip.started_at);
   const now = Date.now();
-  if (!Number.isFinite(started) || started > now || now - started >= 86_400_000)
+  if (
+    !Number.isFinite(started) ||
+    started > now ||
+    now - started >= 4 * 60 * 60_000
+  )
     return null;
   const { data: fix, error: fixError } = await serverSupabase
     .from('contractor_locations')
@@ -55,7 +66,7 @@ async function currentEstimate(contractorId: string, jobId: string) {
     !Number.isFinite(timestamp) ||
     timestamp < started ||
     timestamp > now + 5_000 ||
-    now - timestamp > MAX_FIX_AGE ||
+    now - timestamp >= MAX_FIX_AGE ||
     !Number.isInteger(minutes) ||
     minutes < 1 ||
     minutes > 10

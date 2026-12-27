@@ -154,6 +154,12 @@ it('delivers the nearest ETA once per trip across retries, speed changes and dup
 it('does not deliver stale ETA rows or share a reassigned or closed journey', async () => {
   const fix = activeJourney();
   expect(await scheduleTravelAlert('other', 'job')).toBeUndefined();
+  const active = state.tables.contractor_trips[0].job;
+  state.tables.contractor_trips[0].job = [
+    { ...active, archived_at: new Date().toISOString() },
+  ];
+  expect(await scheduleTravelAlert('contractor', 'job')).toBeUndefined();
+  state.tables.contractor_trips[0].job = [active];
   fix.is_sharing_location = false;
   expect(await scheduleTravelAlert('contractor', 'job')).toBeUndefined();
   fix.is_sharing_location = true;

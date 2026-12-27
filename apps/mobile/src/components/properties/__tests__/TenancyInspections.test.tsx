@@ -121,6 +121,21 @@ it('asks before saving an open-ended folder that overlaps another tenancy', asyn
   const client = new ApiClient({ baseURL: 'https://example.test', retries: 0 });
   global.fetch = request;
   try {
+    const savedFolder = {
+      ...folder,
+      id: 'new',
+      label: 'Inspection',
+      starts_on: '2026-07-12',
+    };
+    jest.mocked(mobileApiClient.get).mockImplementation(async (path) => ({
+      items: path.includes('/inspections?')
+        ? []
+        : request.mock.calls.length < 2
+          ? [folder]
+          : [savedFolder, folder],
+      canCreate: true,
+      hasMore: false,
+    }));
     jest
       .mocked(mobileApiClient.post)
       .mockImplementation((path, data) => client.post(path, data));
@@ -139,6 +154,9 @@ it('asks before saving an open-ended folder that overlaps another tenancy', asyn
     await waitFor(() =>
       expect(ui.queryByText('Confirm overlap and save')).toBeNull()
     );
+    await ui.findByLabelText(/Tenancy folder: Inspection · 12 Jul 2026/);
+    await ui.findByText('Create an inspection for this tenancy');
+    expect(request).toHaveBeenCalledTimes(2);
     expect(mobileApiClient.post).toHaveBeenLastCalledWith(
       '/api/properties/property/tenancies',
       {
