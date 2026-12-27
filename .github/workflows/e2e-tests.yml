@@ -6,9 +6,52 @@ on:
   pull_request:
     branches: [main, develop]
   workflow_dispatch:
+    inputs:
+      protected_revision:
+        description: Existing-account QA only, full SHA of the protected preview
+        type: string
+        required: false
 
 jobs:
+  existing-accounts:
+    if: github.event_name == 'workflow_dispatch' && inputs.protected_revision != '' && github.repository == 'Mintenance-LTD/mintenance' && github.ref == 'refs/heads/qa/readiness-20261224'
+    name: Existing accounts on protected QA
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@53b83947a5a98c8d113130e565377fae1a50d02f
+        with:
+          node-version: '22.23.5'
+      - name: Prepare isolated browser tools
+        run: |
+          mkdir -p "$RUNNER_TEMP/beta"
+          cp scripts/readiness/existing-accounts.cjs "$RUNNER_TEMP/beta/"
+          cd "$RUNNER_TEMP/beta"
+          npm install --ignore-scripts --no-audit --no-fund --save-exact playwright@1.60.0 vercel@63.1.2
+          node_modules/.bin/playwright install chromium
+      - name: Test existing homeowner and contractor sessions
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_PROJECT_ID: prj_JrLMyCBJ0FAy56JFGbIrV0FSVK3G
+          VERCEL_ORG_ID: team_NqsZeD12p5a5YlE9BJcqrVA9
+          QA_EXPECTED_BUILD: ${{ inputs.protected_revision }}
+          QA_HOMEOWNER_EMAIL: ${{ secrets.MOBILE_E2E_HOMEOWNER_EMAIL }}
+          QA_HOMEOWNER_PASSWORD: ${{ secrets.MOBILE_E2E_HOMEOWNER_PASSWORD }}
+          QA_CONTRACTOR_EMAIL: ${{ secrets.MOBILE_E2E_CONTRACTOR_EMAIL }}
+          QA_CONTRACTOR_PASSWORD: ${{ secrets.MOBILE_E2E_CONTRACTOR_PASSWORD }}
+        run: |
+          set +x
+          cd "$RUNNER_TEMP/beta"
+          test -n "$VERCEL_TOKEN"
+          node_modules/.bin/vercel env run -e preview --scope mintenance -- node existing-accounts.cjs
+
   e2e-tests:
+    if: github.event_name != 'workflow_dispatch' || inputs.protected_revision == ''
     name: E2E Tests (shard ${{ matrix.shard }}/2)
     # Playwright 1.60 does not support the Ubuntu 26.04 latest runner yet.
     runs-on: ubuntu-24.04
