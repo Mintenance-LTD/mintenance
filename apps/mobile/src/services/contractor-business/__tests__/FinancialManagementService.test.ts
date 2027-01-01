@@ -356,19 +356,22 @@ describe('FinancialManagementService', () => {
       });
 
       it('should calculate outstanding and overdue amounts', async () => {
-        const today = new Date().toISOString();
-        const yesterday = new Date(Date.now() - 86400000).toISOString(); // 1 day ago
+        // Outstanding invoices are compared with the current time, independent
+        // of the reporting period used for revenue and expenses.
+        const now = Date.now();
+        const yesterday = new Date(now - 86_400_000).toISOString();
+        const tomorrow = new Date(now + 86_400_000).toISOString();
 
         __queueMockData([
           // Query 1: Paid invoices (empty for this test)
           [],
           // Query 2: Expenses (empty for this test)
           [],
-          // Query 3: Outstanding invoices (2 outstanding, 1 overdue)
+          // Query 3: Three outstanding invoices, one overdue.
           [
-            { total_amount: 1000, due_date: '2026-12-31', status: 'sent' }, // Future - not overdue
-            { total_amount: 1500, due_date: '2026-12-31', status: 'sent' }, // Future - not overdue
-            { total_amount: 500, due_date: yesterday, status: 'overdue' }, // Overdue
+            { total_amount: 1000, due_date: tomorrow, status: 'sent' },
+            { total_amount: 1500, due_date: tomorrow, status: 'sent' },
+            { total_amount: 500, due_date: yesterday, status: 'overdue' },
           ],
         ]);
 
