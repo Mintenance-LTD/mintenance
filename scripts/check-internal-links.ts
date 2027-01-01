@@ -67,7 +67,7 @@ async function* walk(dir: string): AsyncGenerator<string> {
   }
 }
 
-async function collectRoutes(): Promise<string[]> {
+export async function collectRoutes(root = APP_ROOT): Promise<string[]> {
   const routes: string[] = [];
 
   async function recurse(dir: string, segs: string[]): Promise<void> {
@@ -81,6 +81,18 @@ async function collectRoutes(): Promise<string[]> {
         entry.name === 'page.js'
       ) {
         hasPage = true;
+      }
+      // Public downloads may be served by a GET handler without a page.
+      // A mutation-only route is still a broken navigation target.
+      if (
+        segs[0] !== 'api' &&
+        entry.isFile() &&
+        /^route\.(ts|js)$/.test(entry.name)
+      ) {
+        const source = await fs.readFile(path.join(dir, entry.name), 'utf8');
+        if (/^export\s+(?:(?:async\s+)?function\s+GET\s*\(|const\s+GET\b)/m.test(source)) {
+          hasPage = true;
+        }
       }
     }
     if (hasPage) {
@@ -98,7 +110,7 @@ async function collectRoutes(): Promise<string[]> {
     }
   }
 
-  await recurse(APP_ROOT, []);
+  await recurse(root, []);
   return routes;
 }
 
