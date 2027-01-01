@@ -79,12 +79,10 @@ function visibleField(frame: CheckoutFrame, key: CheckoutField) {
     const name =
       /^(?:(?:start|begin|try|activate|claim)(?: your| my| a)?(?: 30[- ]day)?(?: free)? trial|try (?:for )?free|subscribe|confirm (?:subscription|setup|payment)|set up(?: payment method)?|pay(?: £0(?:\.00)?)?)(?: now| today| for free)?(?:[.\s]|$)/i;
     const primary = frame.getByRole('button', { name });
-    matches = primary
-      .or(matches)
-      .filter({
-        hasNotText:
-          /link|apple pay|google pay|klarna|paypal|sign in|continue with|pay with|verify|log in/i,
-      });
+    matches = primary.or(matches).filter({
+      hasNotText:
+        /link|apple pay|google pay|klarna|paypal|sign in|continue with|pay with|verify|log in/i,
+    });
   }
   if (key === 'cardChoice' || key === 'moreMethods') {
     const name =
@@ -573,6 +571,17 @@ async function clockCustomer(user: TestUser, clock: string) {
     .select('id')
     .single();
   assert.ifError(updated.error);
+  const mapped = await db
+    .from('profiles')
+    .select('id, role')
+    .eq('stripe_customer_id', customer.id)
+    .single();
+  assert.ifError(mapped.error);
+  assert.equal(mapped.data?.id, user.id);
+  assert.equal(mapped.data?.role, user.role);
+  assert.equal(customer.metadata.userId, user.id);
+  assert.equal(customer.metadata.mintenance_target, marker);
+  assert.equal(customer.email, user.email);
   return customer.id;
 }
 
@@ -608,9 +617,17 @@ async function subscriptionFixture(
   );
   assert.equal(method.livemode, false);
   const localId = randomUUID();
+  // Model an inherited card for the failed subscription. Only hosted
+  // trials have a Checkout ledger row for an explicit subscription override.
+  if (decline) {
+    const updated = await stripe.customers.update(customer, {
+      invoice_settings: { default_payment_method: method.id },
+    });
+    assert.equal(updated.invoice_settings.default_payment_method, method.id);
+  }
   const sub = await stripe.subscriptions.create({
     customer,
-    default_payment_method: method.id,
+    ...(!decline && { default_payment_method: method.id }),
     items: [{ price }],
     trial_period_days: 30,
     trial_settings: { end_behavior: { missing_payment_method: 'cancel' } },
@@ -655,28 +672,66 @@ async function verifyBilling(
   control: TestUser,
   failed: TestUser,
   page: Page,
-  trial: Stripe.Subscription
+  trial: Stripe.Subscription,
+  hosted = false
 ) {
   assert.equal(trial.test_clock, clock);
   const end = trial.trial_end;
   assert.ok(end);
   step('create a separate cancellation control on the test clock');
-  const second = await subscriptionFixture(
-    control,
-    clock,
-    trial.items.data[0].price.id,
-    page
-  );
+  async function linkedControl(user: TestUser, decline: boolean) {
+    if (!hosted)
+      return subscriptionFixture(
+        user,
+        clock,
+        trial.items.data[0].price.id,
+        page,
+        decline
+      );
+    await clockCustomer(user, clock);
+    const checkout = await exerciseCheckout(browser, user);
+    if (decline) {
+      step(
+        'select a card that declines at renewal for the third linked Checkout'
+      );
+      await replaceCard(
+        checkout.page,
+        user,
+        checkout.subscription,
+        clock,
+        'pm_card_chargeCustomerFail'
+      );
+    }
+    return checkout.subscription;
+  }
+  const second = await linkedControl(control, false);
   assert.equal(second.trial_end, end);
   step('create a separate decline control on the test clock');
-  const third = await subscriptionFixture(
-    failed,
-    clock,
-    trial.items.data[0].price.id,
-    page,
-    true
-  );
+  const third = await linkedControl(failed, true);
   assert.equal(third.trial_end, end);
+  for (const [user, sub] of [
+    [buyer, trial],
+    [control, second],
+    [failed, third],
+  ] as const) {
+    assert.equal(sub.livemode, false);
+    assert.equal(sub.test_clock, clock);
+    assert.equal(sub.metadata.userId, user.id);
+    assert.equal(sub.metadata.mintenance_target, marker);
+    assert.ok(typeof sub.customer === 'string');
+    const local = await db
+      .from('homeowner_subscriptions')
+      .select('homeowner_id,stripe_customer_id,status')
+      .eq('stripe_subscription_id', sub.id)
+      .single();
+    assert.ifError(local.error);
+    assert.equal(local.data?.homeowner_id, user.id);
+    assert.equal(local.data?.stripe_customer_id, sub.customer);
+    assert.equal(local.data?.status, 'trial');
+  }
+  step(
+    'PASS · all three customer, profile and subscription links match before billing'
+  );
 
   step(
     'day 29 · confirm no early charge and cancel the control through the app'
@@ -704,7 +759,12 @@ async function verifyBilling(
   });
   assert.equal(ended.status, 'canceled');
   assert.ok(ended.latest_invoice && typeof ended.latest_invoice !== 'string');
-  assert.equal(ended.latest_invoice.id, second.latest_invoice);
+  assert.equal(
+    ended.latest_invoice.id,
+    typeof second.latest_invoice === 'string'
+      ? second.latest_invoice
+      : second.latest_invoice?.id
+  );
   assert.equal(ended.latest_invoice.amount_paid, 0);
   await deliver(cancellationPage, 'customer.subscription.deleted', ended);
   const cancelled = await db
@@ -786,7 +846,12 @@ async function verifyBilling(
   assert.equal(overdue.status, 'past_due');
   const unpaid = overdue.latest_invoice;
   assert.ok(unpaid && typeof unpaid !== 'string');
-  assert.notEqual(unpaid.id, third.latest_invoice);
+  assert.notEqual(
+    unpaid.id,
+    typeof third.latest_invoice === 'string'
+      ? third.latest_invoice
+      : third.latest_invoice?.id
+  );
   assert.ok(unpaid.attempt_count > 0);
   assert.equal(unpaid.amount_due, 2499);
   assert.equal(unpaid.amount_paid, 0);
@@ -811,6 +876,136 @@ async function verifyBilling(
   assert.equal(failedRecord.data?.status, 'failed');
   assert.equal(Number(failedRecord.data?.amount_paid), 0);
   step('PASS · GBP 0 collected on the decline and the app requires payment');
+  await recoverPayment(failedPage, failed, overdue, unpaid, clock);
+}
+
+async function replaceCard(
+  page: Page,
+  user: TestUser,
+  sub: Stripe.Subscription,
+  clock: string,
+  fixture: 'pm_card_visa' | 'pm_card_chargeCustomerFail'
+) {
+  assert.equal(sub.livemode, false);
+  assert.equal(sub.test_clock, clock);
+  assert.equal(sub.metadata.userId, user.id);
+  assert.equal(sub.metadata.mintenance_target, marker);
+  assert.ok(typeof sub.customer === 'string');
+  const card = await stripe.paymentMethods.attach(fixture, {
+    customer: sub.customer,
+  });
+  assert.equal(card.livemode, false);
+  assert.equal(card.customer, sub.customer);
+  const token = await page.request.get(origin + '/api/csrf', {
+    maxRedirects: 0,
+  });
+  assert.equal(token.status(), 200);
+  const csrf = (await token.json()).token;
+  assert.ok(typeof csrf === 'string' && csrf.length > 0);
+  const result = await page.request.post(origin + '/api/payments/set-default', {
+    headers: { origin, 'x-csrf-token': csrf },
+    data: { paymentMethodId: card.id },
+    maxRedirects: 0,
+  });
+  assert.equal(result.status(), 200);
+  assert.equal((await result.json()).success, true);
+  const customer = await stripe.customers.retrieve(sub.customer);
+  assert.ok(!customer.deleted && !customer.livemode);
+  assert.equal(customer.metadata.userId, user.id);
+  assert.equal(customer.invoice_settings.default_payment_method, card.id);
+  const latest = await stripe.subscriptions.retrieve(sub.id);
+  if (sub.default_payment_method || sub.default_source) {
+    assert.equal(latest.default_payment_method, card.id);
+  } else {
+    assert.equal(latest.default_payment_method, null);
+  }
+}
+
+async function recoverPayment(
+  page: Page,
+  user: TestUser,
+  sub: Stripe.Subscription,
+  invoice: Stripe.Invoice,
+  clock: string
+) {
+  step('recover the linked past-due invoice using the app default-card route');
+  assert.equal(invoice.customer, sub.customer);
+  assert.equal(invoice.livemode, false);
+  assert.equal(invoice.status, 'open');
+  assert.equal(invoice.amount_remaining, 2499);
+  assert.equal(invoice.currency, 'gbp');
+  assert.equal(invoice.test_clock, clock);
+  await replaceCard(page, user, sub, clock, 'pm_card_visa');
+  step('PASS · Stripe confirmed the replacement card selected in Mintenance');
+  const clocks = stripe.testHelpers.testClocks;
+  const state = await clocks.retrieve(clock);
+  assert.equal(state.livemode, false);
+  const next = invoice.next_payment_attempt;
+  if (
+    next &&
+    next > state.frozen_time &&
+    next < state.frozen_time + 14 * 86400
+  ) {
+    step('advance to the next Stripe automatic retry');
+    await advance(clock, next + 3600);
+  }
+  let payment = await stripe.invoices.retrieve(invoice.id);
+  if (payment.status !== 'paid') {
+    // This is a separate recovery experiment after automatic renewal failed.
+    // Never force an initial charge or pay a different invoice.
+    assert.equal(payment.livemode, false);
+    assert.equal(payment.test_clock, clock);
+    assert.equal(payment.id, invoice.id);
+    assert.equal(payment.customer, sub.customer);
+    assert.equal(payment.status, 'open');
+    assert.equal(payment.amount_remaining, 2499);
+    assert.equal(payment.currency, 'gbp');
+    step(
+      'explicit test retry of the same unpaid invoice after the card change'
+    );
+    payment = await stripe.invoices.pay(
+      invoice.id,
+      {},
+      {
+        idempotencyKey: 'qa-recover-' + invoice.id,
+      }
+    );
+  } else {
+    step('Stripe automatically recovered the invoice after the card change');
+  }
+  assert.equal(payment.status, 'paid');
+  assert.equal(payment.amount_paid, 2499);
+  assert.equal(payment.amount_remaining, 0);
+  const current = await stripe.subscriptions.retrieve(sub.id);
+  assert.equal(current.latest_invoice, invoice.id);
+  assert.equal(current.status, 'active');
+  step('apply two paid deliveries and a stale decline to verify recovery');
+  await deliver(page, 'invoice.payment_succeeded', payment);
+  await deliver(page, 'invoice.payment_failed', invoice);
+  const receipt = await db
+    .from('invoice_payments')
+    .select('status,user_id,subscription_id,amount_paid')
+    .eq('invoice_id', invoice.id)
+    .single();
+  assert.ifError(receipt.error);
+  assert.equal(receipt.data?.status, 'paid');
+  assert.equal(receipt.data?.user_id, user.id);
+  assert.equal(receipt.data?.subscription_id, sub.id);
+  assert.equal(Number(receipt.data?.amount_paid), 2499);
+  const status = await page.request.get(origin + '/api/subscriptions/status', {
+    maxRedirects: 0,
+  });
+  assert.equal(status.status(), 200);
+  const restored = await status.json();
+  assert.equal(restored.subscription?.status, 'active');
+  assert.equal(restored.subscription?.planType, 'landlord');
+  assert.equal(restored.requiresSubscription, false);
+  assert.equal(restored.trial, null);
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await page.getByText('Next billing date', { exact: false }).first().waitFor();
+  step(
+    'PASS · same GBP 24.99 invoice paid once and access restored despite stale decline'
+  );
 }
 
 async function runClock(browser: Browser, hosted: boolean) {
@@ -837,7 +1032,8 @@ async function runClock(browser: Browser, hosted: boolean) {
           control,
           failed,
           page,
-          subscription
+          subscription,
+          true
         );
       } else {
         step(
@@ -904,10 +1100,20 @@ async function runHostedTrial() {
     try {
       await runClock(browser, true);
     } catch (error) {
+      const line =
+        error instanceof Error
+          ? error.stack?.match(/trial-checkout-browser\.ts:(\d+)/)?.[1]
+          : '';
       const failure =
         error instanceof SafeFailure
           ? error
-          : new SafeFailure('Hosted trial failed during ' + checkpoint);
+          : new SafeFailure(
+              'Hosted trial failed during ' +
+                checkpoint +
+                ' (line ' +
+                (line || 'unknown') +
+                ').'
+            );
       process.stderr.write(failure.message + '\n');
       step('independent API controls · the hosted test still failed');
       try {
