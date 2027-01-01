@@ -27,6 +27,7 @@ async function run() {
     'scripts/ci/checkout-buyer-chrome.yaml',
   ]);
   console.log('emulator-chrome-setup', warm.status === 0);
+  let localPageLoaded = false;
   const server = createServer((req, res) => {
     if (
       req.method !== 'GET' ||
@@ -37,6 +38,7 @@ async function run() {
       res.end();
       return;
     }
+    localPageLoaded = true;
     res.writeHead(200, {
       'content-type': 'text/html',
       'cache-control': 'no-store',
@@ -100,6 +102,20 @@ async function run() {
       if (await preflightAndroidTab().catch(() => false)) {
         console.log('emulator-text-control-verified');
         return;
+      }
+      if (
+        localPageLoaded &&
+        screen.includes('Test browser') &&
+        screen.includes('Test field')
+      ) {
+        const test = invoke('maestro', [
+          'test',
+          'scripts/ci/checkout-buyer-field.yaml',
+        ]);
+        if (test.status === 0) {
+          console.log('emulator-typed-test-control-verified');
+          return;
+        }
       }
     }
     throw Error('cannot-drive-browser');

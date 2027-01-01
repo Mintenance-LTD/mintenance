@@ -402,12 +402,17 @@ async function verifyProbe(page, flags) {
   flags.heading = await title.isVisible();
   flags.editable =
     (await input.count()) === 1 && (await input.isEditable({ timeout: 1500 }));
-  if (!flags.heading || !flags.editable || page.url() !== probe) return false;
+  if (
+    !flags.heading ||
+    !flags.editable ||
+    !(await page.evaluate((u) => location.href === u, probe))
+  )
+    return false;
   await input.focus({ timeout: 3000 });
   flags.inputFocus = await input.evaluate((el) => el.matches(':focus'));
   flags.focused = await active(page);
   return (
-    page.url() === probe &&
+    (await page.evaluate((u) => location.href === u, probe)) &&
     flags.inputFocus &&
     flags.focused &&
     (await title.isVisible()) &&
@@ -473,16 +478,26 @@ async function withAndroidTab(preflight) {
       }
       const pages = browser.contexts().flatMap((c) => c.pages());
       flags.pages ||= !!pages.length;
-      const candidates = pages.filter((page) =>
-        preflight ? page.url() === probe : !!target(page)
-      );
+      const candidates = [];
+      for (const candidate of pages) {
+        if (preflight) {
+          const local = await candidate
+            .evaluate(
+              (u) =>
+                location.href === u && document.visibilityState === 'visible',
+              probe
+            )
+            .catch(() => false);
+          if (local) candidates.push(candidate);
+        } else if (target(candidate)) candidates.push(candidate);
+      }
       if (candidates.length > 1) stop('android-tabs-ambiguous');
       const page = candidates[0];
       if (page) {
         flags.target = true;
         try {
           const id = preflight ? null : target(page);
-          if (preflight ? page.url() !== probe : !id) continue;
+          if (!preflight && !id) continue;
           flags.visible = await page.evaluate(
             () => document.visibilityState === 'visible'
           );
