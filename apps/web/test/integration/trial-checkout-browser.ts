@@ -323,13 +323,13 @@ async function reviewLandlord(page: Page) {
 
 // Use the visible controls on the hosted test Checkout and its Stripe frames.
 // Never submit or retry around a validation or interactive verification prompt.
-async function fillTestCheckout(page: Page, plan: HomeownerTrial) {
+async function fillTestCheckout(page: Page, authenticate: boolean) {
   try {
     await checkChallenge(page);
     // Stripe's "Authenticate unless set up" card exercises off-session setup.
     // https://docs.stripe.com/testing#regulatory-cards
     for (const [key, value] of [
-      ['number', plan === 'agency' ? '4000002500003155' : '4242424242424242'],
+      ['number', authenticate ? '4000002500003155' : '4242424242424242'],
       ['expiry', '1234'],
       ['cvc', '123'],
     ] as const) {
@@ -567,7 +567,8 @@ async function completeHostedTrial(
 async function submitHostedTrial(
   page: Page,
   sessionId: string,
-  plan: HomeownerTrial
+  plan: HomeownerTrial,
+  authenticate = false
 ) {
   await page.waitForURL(
     (url) =>
@@ -576,7 +577,7 @@ async function submitHostedTrial(
     { waitUntil: 'domcontentloaded' }
   );
   step('enter the Stripe test payment method');
-  await fillTestCheckout(page, plan);
+  await fillTestCheckout(page, authenticate);
   assert.equal(new URL(page.url()).origin, checkoutOrigin);
   await checkChallenge(page);
   step('locate the visible Stripe test subscription confirmation');
@@ -989,7 +990,18 @@ async function simulated3DS(
   // Never log a provider URL, iframe contents or form values.
   const flags = {
     hooks: false,
+    otherStripe: false,
+    otherPaymentHost: false,
+    other3DSHost: false,
+    otherStripePair: false,
+    pair: false,
     passiveFrame: false,
+    nestedFrame: false,
+    hiddenAncestor: false,
+    offscreenAncestor: false,
+    offscreenFrame: false,
+    inViewFrame: false,
+    unstableFrame: false,
     captcha: false,
     waitedForFrame: false,
     otp: false,
@@ -1001,6 +1013,84 @@ async function simulated3DS(
     process.stdout.write(
       'Trial QA · 3DS flags ' + JSON.stringify(flags) + '\n'
     );
+  const simulatorControls = (frame: CheckoutFrame) => ({
+    complete: frame
+      .getByRole('button', { name: /^Complete authentication$/i })
+      .or(frame.getByRole('link', { name: /^Complete authentication$/i }))
+      .or(frame.locator('#test-source-authorize-3ds'))
+      .filter({ visible: true }),
+    fail: frame
+      .getByRole('button', { name: /^Fail authentication$/i })
+      .or(frame.getByRole('link', { name: /^Fail authentication$/i }))
+      .or(frame.locator('#test-source-fail-3ds'))
+      .filter({ visible: true }),
+  });
+  // An iframe may render a full-size child inside a non-rendered outer
+  // document. Inspect only the embedding elements, never challenge content.
+  const geometry = (element: Element) => {
+    const box = element.getBoundingClientRect();
+    const offscreen =
+      box.bottom <= 0 ||
+      box.right <= 0 ||
+      box.top >= window.innerHeight ||
+      box.left >= window.innerWidth;
+    let hidden =
+      element.clientWidth <= 1 ||
+      element.clientHeight <= 1 ||
+      box.width <= 1 ||
+      box.height <= 1;
+    for (let node: Element | null = element; node; node = node.parentElement) {
+      const style = getComputedStyle(node);
+      if (
+        style.opacity === '0' ||
+        style.display === 'none' ||
+        style.visibility === 'hidden' ||
+        style.visibility === 'collapse'
+      )
+        hidden = true;
+    }
+    return { hidden, offscreen };
+  };
+  const inspectEmbeddings = async (frame: CheckoutFrame) => {
+    const candidates = await frame
+      .locator('iframe[title*="captcha" i], iframe[src*="captcha" i]')
+      .elementHandles();
+    if (!candidates.length) return;
+    try {
+      let hiddenParent = false;
+      let outsideParent = false;
+      for (
+        let owner: CheckoutFrame | null = frame;
+        owner && owner !== page.mainFrame();
+        owner = owner.parentFrame()
+      ) {
+        flags.nestedFrame = true;
+        const embedding = await owner.frameElement();
+        try {
+          const box = await embedding.evaluate(geometry);
+          hiddenParent ||= box.hidden;
+          outsideParent ||= box.offscreen;
+        } finally {
+          await embedding.dispose();
+        }
+      }
+      flags.hiddenAncestor ||= hiddenParent;
+      flags.offscreenAncestor ||= outsideParent;
+      for (const candidate of candidates) {
+        const box = await candidate.evaluate(geometry);
+        flags.offscreenFrame ||= box.offscreen;
+        if (hiddenParent || box.hidden) {
+          flags.passiveFrame = true;
+          continue;
+        }
+        // Off-screen alone doesn't exclude a real prompt in a scrollable UI.
+        flags.inViewFrame ||= !box.offscreen && !outsideParent;
+        flags.captcha = true;
+      }
+    } finally {
+      await Promise.all(candidates.map((candidate) => candidate.dispose()));
+    }
+  };
   const inspectCheckout = async () => {
     if (
       !checkoutPage(page) ||
@@ -1010,43 +1100,43 @@ async function simulated3DS(
         'The test checkout changed before card authentication.'
       );
     flags.captcha = false;
-    const frames = page
-      .frames()
-      .filter(
-        (frame) =>
-          URL.canParse(frame.url()) &&
-          simulatorOrigins.has(new URL(frame.url()).origin)
-      );
-    for (const frame of frames) {
-      flags.hooks ||=
-        new URL(frame.url()).origin === 'https://hooks.stripe.com';
-      // Playwright counts even transparent and one-pixel frames as visible.
-      // Check only the embedding element, never the challenge contents.
-      const captcha = await frame
-        .locator('iframe[title*="captcha" i], iframe[src*="captcha" i]')
-        .filter({ visible: true })
-        .evaluateAll((frames) =>
-          frames.map((element) => {
-            if (element.clientWidth <= 1 || element.clientHeight <= 1)
-              return false;
-            for (
-              let node: Element | null = element;
-              node;
-              node = node.parentElement
-            ) {
-              if (getComputedStyle(node).opacity === '0') return false;
-            }
-            return true;
-          })
-        )
-        .catch((error: unknown) => {
-          // Elements can remove a payment frame while opening the simulator.
-          if (frame.isDetached()) return null;
-          throw error;
-        });
-      if (!captcha) continue;
-      flags.passiveFrame ||= captcha.includes(false);
-      flags.captcha ||= captcha.includes(true);
+    const frames: CheckoutFrame[] = [];
+    for (const frame of page.frames()) {
+      if (!URL.canParse(frame.url())) continue;
+      const url = new URL(frame.url());
+      const trusted = simulatorOrigins.has(url.origin);
+      // Other Stripe hosts are diagnostic only. Never expand the click allowlist.
+      if (
+        !trusted &&
+        (url.protocol !== 'https:' ||
+          !/\.stripe\.(?:com|network)$/.test(url.hostname))
+      )
+        continue;
+      flags.hooks ||= url.origin === 'https://hooks.stripe.com';
+      flags.otherStripe ||= !trusted;
+      flags.otherPaymentHost ||=
+        !trusted && /pay|checkout|elements/.test(url.hostname);
+      flags.other3DSHost ||=
+        !trusted && /3ds|3d[-_]?secure|acs|auth/.test(url.hostname);
+      const captchaHost = /captcha/i.test(url.hostname + url.pathname);
+      if (frame !== page.mainFrame() && !captchaHost) {
+        const controls = simulatorControls(frame);
+        const complete = await controls.complete.isVisible().catch(() => false);
+        const fail = await controls.fail.isVisible().catch(() => false);
+        flags.complete ||= complete;
+        flags.fail ||= fail;
+        flags.pair ||= trusted && complete && fail;
+        flags.otherStripePair ||= !trusted && complete && fail;
+      }
+      if (trusted && !captchaHost) frames.push(frame);
+      try {
+        await inspectEmbeddings(frame);
+      } catch {
+        // A replaced outer document invalidates this entire inspection.
+        flags.unstableFrame = true;
+        return null;
+      }
+      if (captchaHost) continue;
       flags.otp ||= await frame
         .locator('input[autocomplete~="one-time-code"]')
         .filter({ visible: true })
@@ -1089,20 +1179,7 @@ async function simulated3DS(
         !simulatorOrigins.has(new URL(frame.url()).origin)
       )
         continue;
-      const complete = frame
-        .getByRole('button', {
-          name: /^Complete authentication$/i,
-        })
-        .or(frame.getByRole('link', { name: /^Complete authentication$/i }))
-        .or(frame.locator('#test-source-authorize-3ds'))
-        .filter({ visible: true });
-      const fail = frame
-        .getByRole('button', {
-          name: /^Fail authentication$/i,
-        })
-        .or(frame.getByRole('link', { name: /^Fail authentication$/i }))
-        .or(frame.locator('#test-source-fail-3ds'))
-        .filter({ visible: true });
+      const { complete, fail } = simulatorControls(frame);
       const hasComplete = await complete.isVisible().catch(() => false);
       const hasFail = await fail.isVisible().catch(() => false);
       flags.complete ||= hasComplete;
@@ -1227,9 +1304,11 @@ async function agencyCheckout(
   buyer: TrialBuyer,
   customer: string,
   sessionId: string,
-  checkout: URL
+  checkout: URL,
+  authenticate: boolean
 ) {
   for (const outcome of ['fail', 'complete'] as const) {
+    if (!authenticate && outcome === 'fail') continue;
     // Like a native external browser, this context has no app cookies.
     // Reopen the same session only after a confirmed test authentication failure.
     const external = await browser.newContext(mobileOptions);
@@ -1237,8 +1316,8 @@ async function agencyCheckout(
       const page = await external.newPage();
       assert.equal((await external.cookies(origin)).length, 0);
       await page.goto(checkout.href, { waitUntil: 'domcontentloaded' });
-      await submitHostedTrial(page, sessionId, 'agency');
       if (outcome === 'fail') {
+        await submitHostedTrial(page, sessionId, 'agency', true);
         await simulated3DS(page, sessionId, outcome);
         step(
           'verify failed authentication leaves checkout open and access inactive'
@@ -1273,7 +1352,10 @@ async function agencyCheckout(
           },
           { timeout: 90_000 }
         ),
-        simulated3DS(page, sessionId, outcome),
+        (async () => {
+          await submitHostedTrial(page, sessionId, 'agency', authenticate);
+          if (authenticate) await simulated3DS(page, sessionId, outcome);
+        })(),
       ]);
       assert.equal(
         new URL(navigation.url()).searchParams.get('session_id'),
@@ -1300,9 +1382,7 @@ async function agencyCheckout(
       await page
         .getByRole('link', { name: 'Sign in on the website' })
         .waitFor({ timeout: 5000 });
-      step(
-        'verify signed completion and the authenticated Agency renewal card'
-      );
+      step('verify signed completion and the saved Agency renewal card');
       const sub = await signedCompletion(app, buyer, sessionId, 'agency');
       assert.equal(sub.customer, customer);
       const method =
@@ -1310,10 +1390,16 @@ async function agencyCheckout(
         (await agencyCustomer(buyer, customer)).invoice_settings
           .default_payment_method;
       assert.ok(typeof method === 'string');
-      await verifyAgencyAuthentication(customer, 'authenticated', method);
-      step(
-        'PASS · Stripe confirmed a successful 3D Secure challenge for the saved card'
-      );
+      if (authenticate) {
+        await verifyAgencyAuthentication(customer, 'authenticated', method);
+        step(
+          'PASS · Stripe confirmed a successful 3D Secure challenge for the saved card'
+        );
+      } else {
+        step(
+          'PASS · standard card returned to the signed-out browser with one saved renewal method'
+        );
+      }
       return sub;
     } finally {
       await external.close();
@@ -1322,7 +1408,7 @@ async function agencyCheckout(
   throw new SafeFailure('Agency card authentication did not complete.');
 }
 
-async function mobileAgencyTrial(browser: Browser) {
+async function mobileAgencyTrial(browser: Browser, authenticate: boolean) {
   const context = await browser.newContext({
     ...mobileOptions,
     storageState: trialBrowserState(),
@@ -1443,7 +1529,8 @@ async function mobileAgencyTrial(browser: Browser) {
       buyer,
       customer.id,
       session.id,
-      target
+      target,
+      authenticate
     );
     step(
       'verify exactly one Agency subscription, premium access and cancellation'
@@ -2105,7 +2192,12 @@ async function runHostedTrial() {
     for (let i = 0; i < 6; i++)
       pending.push(await createTestUser({ role: 'homeowner' }));
     await requireStrictSignup();
-    await mobileAgencyTrial(browser);
+    // Keep an uninterrupted hosted return independent of issuer simulation.
+    // Each signup uses a fresh customer. Both paths are required to pass.
+    step('standard card · signed-out Agency browser');
+    await mobileAgencyTrial(browser, false);
+    step('3D Secure · decline then approve on a separate new Agency buyer');
+    await mobileAgencyTrial(browser, true);
     step('create a new test clock');
     // Keep an incomplete hosted form a hard failure. Run separate API
     // fixtures to diagnose renewal, cancellation and decline independently.
