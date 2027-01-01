@@ -1,8 +1,6 @@
 name: Installed iPhone authentication checks
 on:
-  push:
-    branches: [qa/trial-20270101]
-    paths: [.github/workflows/checkout-iphone-auth-qa.yml]
+  workflow_dispatch:
 
 permissions:
   contents: read

@@ -19,8 +19,10 @@ test('keyboard diagnostics report progress without printing input or view trees'
   assert.equal(classify('/private/RegistrationKeyboard.swift:33: error: private-data'), 'Keyboard probe failed at Swift line 33');
   assert.equal(classify('Failed to launch /private/path'), 'Keyboard probe runner startup failed');
   assert.equal(classify('Test runner timed out with private-data'), 'Keyboard probe timeout');
+  assert.equal(classify('Simulator unavailable during setup'), 'Keyboard probe simulator warning');
   const workflow = fs.readFileSync(path.resolve(__dirname, '../../.github/workflows/mobile-tests.yml'), 'utf8');
   assert.match(workflow, /set -eo pipefail[^]*xcodebuild test[^]*\| node "\$GITHUB_WORKSPACE\/scripts\/ci\/keyboard-log.cjs"/);
+  assert.match(workflow, /simctl bootstatus[^]*simctl install[^]*simctl launch[^]*simctl terminate[^]*simctl uninstall[^]*simctl install[^]*xcodebuild test/);
 });
 
 test('the standalone photo UI is injected only for hosted Detox and restored even on build failure', (t) => {

@@ -549,7 +549,17 @@ jobs:
         timeout-minutes: 16
         run: |
           set -eo pipefail
-          xcrun simctl install "$DETOX_IOS_UDID" apps/mobile/ios/build/Build/Products/Release-iphonesimulator/Mintenance.app
+          # A booted simulator can still be unable to launch apps. Exercise
+          # first launch before XCTest starts, then test a clean installation.
+          app=apps/mobile/ios/build/Build/Products/Release-iphonesimulator/Mintenance.app
+          bundle_id=$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$app/Info.plist")
+          test "$bundle_id" = com.mintenance.app
+          xcrun simctl install "$DETOX_IOS_UDID" "$app"
+          xcrun simctl launch "$DETOX_IOS_UDID" "$bundle_id"
+          sleep 20
+          xcrun simctl terminate "$DETOX_IOS_UDID" "$bundle_id"
+          xcrun simctl uninstall "$DETOX_IOS_UDID" "$bundle_id"
+          xcrun simctl install "$DETOX_IOS_UDID" "$app"
           if ! ruby -rxcodeproj -e 'exit' 2>/dev/null; then
             gem install --user-install --no-document xcodeproj -v 1.27.0
           fi

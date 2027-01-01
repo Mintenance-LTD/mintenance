@@ -16,7 +16,7 @@ function classify(line) {
   if (/failed to launch|failed to bootstrap|failed to start|test runner exited/i.test(line))
     return 'Keyboard probe runner startup failed';
   if (/simulator.*(?:failed|unavailable)|unable to find a destination/i.test(line))
-    return 'Keyboard probe simulator unavailable';
+    return 'Keyboard probe simulator warning';
   if (/failed to get matching snapshot|failed to get matching element/i.test(line))
     return 'Keyboard probe UI element changed';
   if (/\*\* TEST FAILED \*\*|testing failed:|xcodebuild: error:/i.test(line))
