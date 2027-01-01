@@ -192,6 +192,34 @@ async function pickTestField(page: Page, key: CheckoutField, required = false) {
   );
 }
 
+// The timed banner can appear behind an already-open review dialog.
+// Start with an essential-only preference on the test app origin.
+function trialBrowserState() {
+  return {
+    cookies: [],
+    origins: [
+      {
+        origin,
+        localStorage: [
+          {
+            name: 'mintenance_cookie_consent',
+            value: JSON.stringify({
+              version: '2.0',
+              timestamp: new Date().toISOString(),
+              preferences: {
+                essential: true,
+                functional: false,
+                marketing: false,
+                analytics: false,
+              },
+            }),
+          },
+        ],
+      },
+    ],
+  };
+}
+
 async function openSettings(browser: Browser, user: TestUser) {
   const updated = await db
     .from('profiles')
@@ -202,7 +230,11 @@ async function openSettings(browser: Browser, user: TestUser) {
     })
     .eq('id', user.id);
   assert.ifError(updated.error);
-  const page = await browser.newPage({ baseURL: origin, locale: 'en-GB' });
+  const page = await browser.newPage({
+    baseURL: origin,
+    locale: 'en-GB',
+    storageState: trialBrowserState(),
+  });
   page.setDefaultTimeout(60_000);
   page.setDefaultNavigationTimeout(120_000);
   const login = await page.request.post(origin + '/api/test-auth/login', {
@@ -219,10 +251,8 @@ async function openSettings(browser: Browser, user: TestUser) {
     200,
     'Unable to establish the local test session'
   );
-  for (const name of ['Reject Non-Essential', 'Skip tour']) {
-    const button = page.getByRole('button', { name, exact: true });
-    await page.addLocatorHandler(button, () => button.click());
-  }
+  const skip = page.getByRole('button', { name: 'Skip tour', exact: true });
+  await page.addLocatorHandler(skip, () => skip.click());
   await page.goto('/homeowner/subscription', { waitUntil: 'domcontentloaded' });
   return page;
 }
@@ -758,7 +788,7 @@ async function confirmLocalSignup(page: Page, user: TrialBuyer) {
   }
   const href = html.match(/href=["']([^"']+)["']/i)?.[1];
   assert.ok(href, 'No local signup email with a verification URL');
-  const action = new URL(href.replaceAll('&amp;', '&'));
+  const action = new URL(href.replace(/&amp;/g, '&'));
   assert.ok([localDb, 'http://localhost:57321'].includes(action.origin));
   assert.equal(action.pathname, '/auth/v1/verify');
   assert.equal(action.searchParams.get('type'), 'signup');
@@ -863,6 +893,7 @@ async function removeAgencyFixture(user: TrialBuyer) {
 
 async function mobileAgencyTrial(browser: Browser) {
   const context = await browser.newContext({
+    storageState: trialBrowserState(),
     baseURL: origin,
     locale: 'en-GB',
     timezoneId: 'Europe/London',
@@ -875,10 +906,8 @@ async function mobileAgencyTrial(browser: Browser) {
     const page = await context.newPage();
     page.setDefaultTimeout(60_000);
     page.setDefaultNavigationTimeout(120_000);
-    for (const name of ['Reject Non-Essential', 'Skip tour']) {
-      const button = page.getByRole('button', { name, exact: true });
-      await page.addLocatorHandler(button, () => button.click());
-    }
+    const skip = page.getByRole('button', { name: 'Skip tour', exact: true });
+    await page.addLocatorHandler(skip, () => skip.click());
     const email = 'test' + Date.now() + randomInt(1000, 10000) + '@example.com';
     const password =
       'Uk7!' + randomBytes(22).toString('hex').match(/../g)!.join('-');
@@ -1589,6 +1618,8 @@ async function runHostedTrial() {
   try {
     step('check founding access without checkout');
     await checkFounder(browser);
+    // Test a fresh buyer independently, before the pre-linked clock cases.
+    await mobileAgencyTrial(browser);
     step('create disposable test users and a new test clock');
     // Keep an incomplete hosted form a hard failure. Run separate API
     // fixtures to diagnose renewal, cancellation and decline independently.
@@ -1628,8 +1659,6 @@ async function runHostedTrial() {
       }
       throw failure;
     }
-    // Keep signup and mobile-payload coverage separate from the clock controls.
-    await mobileAgencyTrial(browser);
   } finally {
     await browser.close();
   }
