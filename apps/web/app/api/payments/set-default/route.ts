@@ -5,6 +5,7 @@ import { serverSupabase } from '@/lib/api/supabaseServer';
 import { logger } from '@mintenance/shared';
 import { validateRequest } from '@/lib/validation/validator';
 import { stripe } from '@/lib/stripe';
+import { updateDefault } from '@/lib/services/subscription/update-default';
 import { withApiHandler } from '@/lib/api/with-api-handler';
 import { createPaymentErrorResponse } from '@/lib/errors/payment-errors';
 
@@ -70,11 +71,7 @@ export const POST = withApiHandler(
 
     // Set as default payment method
     try {
-      await stripe.customers.update(stripeCustomerId, {
-        invoice_settings: {
-          default_payment_method: paymentMethodId,
-        },
-      });
+      await updateDefault(user, stripeCustomerId, paymentMethodId);
     } catch (error) {
       if (error instanceof Stripe.errors.StripeError) {
         const response = createPaymentErrorResponse(error, {

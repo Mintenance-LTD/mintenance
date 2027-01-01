@@ -1,13 +1,38 @@
 // globals: true in vitest.config — do not import from 'vitest' directly (breaks in v4)
 import type Stripe from 'stripe';
 
-const { mockFrom, mockLoggerInfo, mockLoggerWarn, mockLoggerError } =
-  vi.hoisted(() => ({
-    mockFrom: vi.fn(),
-    mockLoggerInfo: vi.fn(),
-    mockLoggerWarn: vi.fn(),
-    mockLoggerError: vi.fn(),
-  }));
+const {
+  retrieve,
+  syncHomeowner,
+  syncContractor,
+  mockFrom,
+  mockLoggerInfo,
+  mockLoggerWarn,
+  mockLoggerError,
+} = vi.hoisted(() => ({
+  retrieve: vi.fn(),
+  syncHomeowner: vi.fn(),
+  syncContractor: vi.fn(),
+  mockFrom: vi.fn(),
+  mockLoggerInfo: vi.fn(),
+  mockLoggerWarn: vi.fn(),
+  mockLoggerError: vi.fn(),
+}));
+
+vi.mock('@/lib/stripe', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/stripe')>()),
+  stripe: { subscriptions: { retrieve } },
+}));
+vi.mock('../../subscription/homeowner-provider-state', () => ({
+  syncHomeownerProviderState: syncHomeowner,
+}));
+vi.mock('../../subscription/contractor-provider-state', () => ({
+  syncContractorProviderState: syncContractor,
+}));
+beforeEach(() => {
+  vi.clearAllMocks();
+  retrieve.mockResolvedValue({ metadata: {} });
+});
 
 function buildChain(overrides?: {
   singleData?: unknown;
@@ -354,4 +379,82 @@ describe('handleInvoicePaymentFailed', () => {
       expect.any(Object)
     );
   });
+});
+
+describe('Stripe subscription trial renewals', () => {
+  const linked = {
+    metadata: { dbSubscriptionId: 'ref' },
+    customer: 'cus_test_123',
+    latest_invoice: 'in_test_123',
+  };
+  it('records an initial zero receipt without starting or reactivating a trial', async () => {
+    const chain = buildChain({
+      singleData: {
+        id: USER_ID,
+        role: 'contractor',
+        subscription_status: 'past_due',
+      },
+    });
+    mockFrom.mockReturnValue(chain);
+    await handleInvoicePaymentSucceeded(
+      makeInvoice({ amount_paid: 0, amount_due: 0 }),
+      vi.fn()
+    );
+    expect(chain.upsert).toHaveBeenCalled();
+    expect(retrieve).not.toHaveBeenCalled();
+    expect(chain.update).not.toHaveBeenCalled();
+  });
+  it.each(['homeowner', 'contractor'])(
+    'reconciles failed and recovered renewals for %s',
+    async (role) => {
+      const sync = role === 'homeowner' ? syncHomeowner : syncContractor;
+      const chain = buildChain({
+        singleData: {
+          id: USER_ID,
+          role,
+          email: 'holder@example.test',
+          subscription_status: 'past_due',
+        },
+      });
+      mockFrom.mockReturnValue(chain);
+      retrieve.mockResolvedValue(linked);
+      sync
+        .mockResolvedValueOnce({ isCurrent: true, status: 'past_due' })
+        .mockResolvedValueOnce({ isCurrent: true, status: 'active' });
+      const notify = vi.fn();
+      await handleInvoicePaymentFailed(makeInvoice(), notify);
+      expect(sync).toHaveBeenCalledWith(linked, USER_ID);
+      expect(notify).toHaveBeenCalledWith(
+        USER_ID,
+        'Payment Failed',
+        expect.any(String),
+        'invoice_payment_failed'
+      );
+      await handleInvoicePaymentSucceeded(makeInvoice(), notify);
+      expect(sync).toHaveBeenCalledTimes(2);
+      expect(notify).toHaveBeenCalledWith(
+        USER_ID,
+        'Subscription Reactivated',
+        expect.any(String),
+        'subscription_reactivated'
+      );
+      expect(chain.update).not.toHaveBeenCalled();
+    }
+  );
+  it.each(['active', 'canceled', 'trial'])(
+    'ignores a late failure after the subscription became %s',
+    async (status) => {
+      const chain = buildChain({
+        singleData: { id: USER_ID, role: 'homeowner' },
+      });
+      mockFrom.mockReturnValue(chain);
+      retrieve.mockResolvedValue(linked);
+      syncHomeowner.mockResolvedValue({ isCurrent: true, status });
+      const notify = vi.fn();
+      await handleInvoicePaymentFailed(makeInvoice(), notify);
+      expect(chain.update).not.toHaveBeenCalled();
+      expect(chain.upsert).not.toHaveBeenCalled();
+      expect(notify).not.toHaveBeenCalled();
+    }
+  );
 });

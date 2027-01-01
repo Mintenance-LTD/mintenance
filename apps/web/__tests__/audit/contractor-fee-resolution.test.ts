@@ -60,18 +60,37 @@ describe('contractor fee lookup failure boundary', () => {
   });
   it('rejects an unrecognized paid plan rather than guessing its fee', async () => {
     mocks.subscription.mockResolvedValue({
-      data: { plan_type: 'invalid' },
+      data: { plan_type: 'invalid', status: 'active' },
       error: null,
     });
     await expect(
       FeeCalculationService.resolveContractorTier('contractor')
     ).rejects.toMatchObject({ statusCode: 503 });
   });
+  it.each([
+    [86400000, 'professional'],
+    [-1000, 'basic'],
+  ] as const)(
+    'uses the trial end when resolving fees (%s)',
+    async (offset, expected) => {
+      mocks.subscription.mockResolvedValue({
+        data: {
+          plan_type: 'professional',
+          status: 'trial',
+          current_period_end: new Date(Date.now() + offset).toISOString(),
+        },
+        error: null,
+      });
+      await expect(
+        FeeCalculationService.resolveContractorTier('contractor')
+      ).resolves.toBe(expected);
+    }
+  );
   it.each(['free', 'basic', 'professional', 'enterprise'])(
     'preserves the recorded %s tier',
     async (plan_type) => {
       mocks.subscription.mockResolvedValue({
-        data: { plan_type },
+        data: { plan_type, status: 'active' },
         error: null,
       });
       await expect(

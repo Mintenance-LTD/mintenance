@@ -83,6 +83,57 @@ export class HomeownerSubscriptionService {
     return customer.id;
   }
 
+  static async recurringPrice(
+    planType: HomeownerPlanType,
+    billingCycle: 'monthly' | 'yearly'
+  ) {
+    const stripe = getStripe();
+    const pricing = this.PLAN_PRICING[planType];
+    const amount = pricing[billingCycle];
+    const planKey = 'homeowner_' + planType;
+    const products = await stripe.products.list({ limit: 100 });
+    let product = products.data.find(
+      (p) => p.metadata?.mintenance_plan === planKey
+    );
+    if (!product)
+      product = await stripe.products.create(
+        {
+          name: 'Mintenance Homeowner ' + pricing.name,
+          metadata: { mintenance_plan: planKey },
+        },
+        { idempotencyKey: planKey }
+      );
+    const prices = await stripe.prices.list({
+      product: product.id,
+      active: true,
+      limit: 100,
+    });
+    let price = prices.data.find(
+      (p) =>
+        p.currency === 'gbp' &&
+        p.unit_amount === Math.round(amount * 100) &&
+        p.recurring?.interval ===
+          (billingCycle === 'yearly' ? 'year' : 'month') &&
+        p.recurring.interval_count === 1
+    );
+    if (!price)
+      price = await stripe.prices.create(
+        {
+          product: product.id,
+          currency: 'gbp',
+          unit_amount: Math.round(amount * 100),
+          recurring: { interval: billingCycle === 'yearly' ? 'year' : 'month' },
+          metadata: { tier: planType, userRole: 'homeowner', billingCycle },
+        },
+        {
+          idempotencyKey:
+            planKey + '_' + billingCycle + '_' + Math.round(amount * 100),
+        }
+      );
+
+    return price;
+  }
+
   static async createSubscription(
     homeownerId: string,
     customerId: string,
@@ -198,46 +249,7 @@ export class HomeownerSubscriptionService {
       }
     }
 
-    const planKey = 'homeowner_' + planType;
-    const products = await stripe.products.list({ limit: 100 });
-    let product = products.data.find(
-      (p) => p.metadata?.mintenance_plan === planKey
-    );
-    if (!product)
-      product = await stripe.products.create(
-        {
-          name: 'Mintenance Homeowner ' + pricing.name,
-          metadata: { mintenance_plan: planKey },
-        },
-        { idempotencyKey: planKey }
-      );
-    const prices = await stripe.prices.list({
-      product: product.id,
-      active: true,
-      limit: 100,
-    });
-    let price = prices.data.find(
-      (p) =>
-        p.currency === 'gbp' &&
-        p.unit_amount === Math.round(amount * 100) &&
-        p.recurring?.interval ===
-          (billingCycle === 'yearly' ? 'year' : 'month') &&
-        p.recurring.interval_count === 1
-    );
-    if (!price)
-      price = await stripe.prices.create(
-        {
-          product: product.id,
-          currency: 'gbp',
-          unit_amount: Math.round(amount * 100),
-          recurring: { interval: billingCycle === 'yearly' ? 'year' : 'month' },
-          metadata: { tier: planType, userRole: 'homeowner', billingCycle },
-        },
-        {
-          idempotencyKey:
-            planKey + '_' + billingCycle + '_' + Math.round(amount * 100),
-        }
-      );
+    const price = await this.recurringPrice(planType, billingCycle);
 
     if (subscription) {
       const item = subscription.items.data[0];

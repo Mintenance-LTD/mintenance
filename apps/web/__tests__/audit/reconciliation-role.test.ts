@@ -35,13 +35,21 @@ it('rejects a stale role without creating a trial', async () => {
 
 it('keeps homeowner reconciliation free of trial side effects', async () => {
   const response = await reconcile('homeowner');
-  expect(await response.json()).toMatchObject({ role: 'homeowner', actions: [] });
+  expect(await response.json()).toMatchObject({
+    role: 'homeowner',
+    actions: [],
+  });
   expect(initializeTrial).not.toHaveBeenCalled();
 });
 
-it.each(['contractor', undefined])('uses the authenticated contractor with hint %s', async hint => {
-  initializeTrial.mockResolvedValueOnce(true);
-  const response = await reconcile('contractor', hint);
-  expect(initializeTrial).toHaveBeenCalledExactlyOnceWith('authenticated-user');
-  expect(await response.json()).toMatchObject({ actions: ['trial_initialized'] });
-});
+it.each(['contractor', undefined])(
+  'uses the authenticated contractor with hint %s',
+  async (hint) => {
+    const response = await reconcile('contractor', hint);
+    expect(initializeTrial).not.toHaveBeenCalled();
+    expect(await response.json()).toMatchObject({
+      actions: [],
+      trialInitialized: false,
+    });
+  }
+);

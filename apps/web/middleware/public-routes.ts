@@ -132,6 +132,9 @@ export function isPublicRoute(pathname: string): boolean {
   )
     return true;
   if (pathname === '/maintenance/report-access') return true;
+  // Stripe returns from a different site. Only the empty landing page is
+  // public. The session and checkout status are read from the same origin.
+  if (pathname === '/subscription/trial-return') return true;
   // The shell exposes no report data; the API requires a private receipt.
   if (/^\/maintenance\/reports\/[0-9a-f-]{36}$/i.test(pathname)) return true;
   // Exact matches for the accessibility statement and captioned public demos.

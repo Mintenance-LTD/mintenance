@@ -157,6 +157,34 @@ describe('Middleware Security', () => {
   });
 
   describe('Authentication', () => {
+    it('serves the cross-site Stripe return without clearing Strict cookies', async () => {
+      const response = await proxy(
+        new NextRequest(
+          'https://localhost/subscription/trial-return?session_id=cs_test_example',
+          { headers: { 'sec-fetch-site': 'cross-site' } }
+        )
+      );
+      expect(response.status).toBe(200);
+      expect(response.headers.get('x-middleware-next')).toBe('1');
+      expect(response.headers.has('location')).toBe(false);
+      expect(response.headers.get('cache-control')).toBe('private, no-store');
+      expect(response.headers.get('referrer-policy')).toBe('no-referrer');
+      expect(response.headers.get('set-cookie') || '').not.toMatch(
+        /mintenance-auth|mintenance-refresh|csrf-token/
+      );
+    });
+
+    it('keeps the billing status API private even after a public return', async () => {
+      const response = await proxy(
+        new NextRequest('https://localhost/api/subscriptions/trial/status', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ sessionId: 'cs_test_example' }),
+        })
+      );
+      expect(response.status).toBe(401);
+    });
+
     it.each(['/properties/work-queue', '/api/jobs'])(
       'blocks %s without clearing credentials during an outage',
       async (path) => {

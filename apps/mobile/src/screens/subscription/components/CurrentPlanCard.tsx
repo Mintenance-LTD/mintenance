@@ -53,11 +53,15 @@ export function CurrentPlanCard({
         <Text style={styles.periodText}>
           {currentPlan.cancelAtPeriodEnd
             ? 'Ends'
-            : currentPlan.status === 'active'
-              ? 'Renews'
-              : 'Period ends'}{' '}
+            : ['trial', 'trialing'].includes(currentPlan.status)
+              ? 'First charge'
+              : currentPlan.status === 'active'
+                ? 'Renews'
+                : 'Period ends'}{' '}
           on{' '}
-          {new Date(currentPlan.currentPeriodEnd).toLocaleDateString('en-GB')}
+          {new Date(currentPlan.currentPeriodEnd).toLocaleDateString('en-GB', {
+            timeZone: 'Europe/London',
+          })}
         </Text>
       )}
       {currentPlan &&

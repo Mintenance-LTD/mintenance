@@ -1,6 +1,7 @@
 {
   "git": {
     "deploymentEnabled": {
+      "qa/trial-20270101": false,
       "feat/launch-terms-support-nov2": false
     }
   },

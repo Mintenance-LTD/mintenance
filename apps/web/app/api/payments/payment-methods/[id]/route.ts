@@ -3,6 +3,7 @@ import Stripe from 'stripe';
 import { z } from 'zod';
 import { withApiHandler } from '@/lib/api/with-api-handler';
 import { stripe } from '@/lib/stripe';
+import { updateDefault } from '@/lib/services/subscription/update-default';
 import { serverSupabase } from '@/lib/api/supabaseServer';
 import {
   NotFoundError,
@@ -89,9 +90,7 @@ export const PATCH = withApiHandler(
         throw new ForbiddenError('Payment method does not belong to this user');
       }
 
-      await stripe.customers.update(profile.stripe_customer_id, {
-        invoice_settings: { default_payment_method: paymentMethodId },
-      });
+      await updateDefault(user, profile.stripe_customer_id, paymentMethodId);
     } catch (error) {
       if (error instanceof ForbiddenError) throw error;
       if (error instanceof Stripe.errors.StripeError) {

@@ -4,12 +4,16 @@ const m = vi.hoisted(() => ({
   create: vi.fn(),
   current: vi.fn(),
   change: vi.fn(),
+  rpc: vi.fn(),
   from: vi.fn(),
   retrieve: vi.fn(),
   ephemeral: vi.fn(),
 }));
 vi.mock('@/lib/api/supabaseServer', () => ({
-  serverSupabase: { from: m.from },
+  serverSupabase: {
+    from: m.from,
+    rpc: m.rpc,
+  },
 }));
 vi.mock('@/lib/services/subscription/SubscriptionService', () => ({
   SubscriptionService: {
@@ -43,6 +47,7 @@ vi.mock('@/lib/validation/validator', () => ({
 import { POST } from '@/app/api/subscriptions/create/route';
 beforeEach(() => {
   vi.clearAllMocks();
+  m.rpc.mockResolvedValue({ data: { kind: 'standard' }, error: null });
   m.current.mockResolvedValue(null);
   m.create.mockResolvedValue({
     subscriptionId: 'sub_new',
@@ -85,6 +90,53 @@ it.each(['monthly', 'yearly'])(
       requiresPayment: true,
       paymentSheet: { customerId: 'cus_owner' },
     });
+  }
+);
+it('keeps Basic free without creating a checkout or consuming a trial', async () => {
+  const response = await POST(
+    new NextRequest('http://localhost/api/subscriptions/create', {
+      method: 'POST',
+      body: JSON.stringify({ planType: 'basic', trialCheckout: true }),
+    }),
+    {} as never
+  );
+  expect(await response.json()).toMatchObject({
+    success: true,
+    subscriptionId: null,
+    requiresPayment: false,
+  });
+  expect(m.rpc).not.toHaveBeenCalled();
+  expect(m.from).not.toHaveBeenCalled();
+  expect(m.create).not.toHaveBeenCalled();
+  expect(m.ephemeral).not.toHaveBeenCalled();
+});
+it.each([
+  ['founder', true, /founding membership/],
+  ['trial', false, /update the app/],
+  ['incomplete', true, /contact support/],
+] as const)(
+  'protects a %s account from immediate billing',
+  async (kind, supported, message) => {
+    m.rpc.mockResolvedValue({
+      data: { kind, reservation: { id: 'hold' } },
+      error: null,
+    });
+    await expect(
+      POST(
+        new NextRequest('http://localhost/api/subscriptions/create', {
+          method: 'POST',
+          body: JSON.stringify({
+            planType: 'professional',
+            trialCheckout: supported,
+          }),
+        }),
+        {} as never
+      )
+    ).rejects.toThrow(message);
+    expect(m.from).not.toHaveBeenCalled();
+    expect(m.create).not.toHaveBeenCalled();
+    expect(m.change).not.toHaveBeenCalled();
+    expect(m.ephemeral).not.toHaveBeenCalled();
   }
 );
 it('cannot cancel a paid subscription by subscribing to Basic', async () => {

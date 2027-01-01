@@ -5,6 +5,7 @@ import { Button } from '../../../components/ui/Button';
 import { me } from '../../../design-system/mint-editorial';
 import { styles } from '../theme/styles';
 import { getFeatureStrings, type SubscriptionPlan } from '../types';
+import { trialOfferText } from '../handleSubscribe';
 
 /**
  * One subscription plan card. Shows price, recommendation/current
@@ -24,7 +25,7 @@ export function PlanCard({
   isSelected: boolean;
   hasExistingSubscription: boolean;
   subscribing: boolean;
-  onSubscribe: (planId: string) => void;
+  onSubscribe: () => void;
 }) {
   return (
     <View
@@ -68,16 +69,19 @@ export function PlanCard({
         </View>
       ))}
 
+      {!hasExistingSubscription && plan.price > 0 && (
+        <Text style={styles.periodText}>{trialOfferText(plan)}</Text>
+      )}
       {!isCurrent && plan.price > 0 && (
         <Button
           variant='primary'
           fullWidth
           size='sm'
-          onPress={() => onSubscribe(plan.id)}
+          onPress={onSubscribe}
           loading={subscribing}
           style={styles.subscribeBtn}
         >
-          {hasExistingSubscription ? 'Switch Plan' : 'Subscribe'}
+          {hasExistingSubscription ? 'Switch Plan' : 'Review offer'}
         </Button>
       )}
     </View>

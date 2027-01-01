@@ -1,11 +1,17 @@
-import { Alert } from 'react-native';
+import { Alert, AppState } from 'react-native';
 import { renderHook } from '@testing-library/react-native';
 import { useSubscribeMutation } from '../queries';
 import { CONTRACTOR_PLANS, HOMEOWNER_PLANS } from '../plans';
+import { handleSubscribePress } from '../handleSubscribe';
 const mockPost = jest.fn(),
   mockGet = jest.fn(),
   mockInit = jest.fn(),
+  mockBrowser = jest.fn(),
+  mockInvalidate = jest.fn(),
   mockPresent = jest.fn();
+jest.mock('expo-web-browser', () => ({
+  openBrowserAsync: (...args: unknown[]) => mockBrowser(...args),
+}));
 jest.mock('../../../utils/mobileApiClient', () => ({
   mobileApiClient: {
     post: (...args: unknown[]) => mockPost(...args),
@@ -14,7 +20,7 @@ jest.mock('../../../utils/mobileApiClient', () => ({
 }));
 jest.mock('@tanstack/react-query', () => ({
   useMutation: (config: unknown) => config,
-  useQueryClient: () => ({ invalidateQueries: jest.fn() }),
+  useQueryClient: () => ({ invalidateQueries: mockInvalidate }),
 }));
 jest.mock('@stripe/stripe-react-native', () => ({
   useStripe: () => ({
@@ -43,13 +49,14 @@ const invoice = {
   recurringPence: 2900,
   adjustment: true,
 };
-const exercise = async () => {
+const exercise = async (plan = 'professional') => {
   const { result } = renderHook(() => useSubscribeMutation());
+  type Outcome = string | { trialEnd: number | null };
   const mutation = result.current as unknown as {
-    mutationFn: (plan: string) => Promise<string>;
-    onSuccess: (outcome: string) => void;
+    mutationFn: (plan: string) => Promise<Outcome>;
+    onSuccess: (outcome: Outcome) => void;
   };
-  const outcome = await mutation.mutationFn('professional');
+  const outcome = await mutation.mutationFn(plan);
   mutation.onSuccess(outcome);
   return outcome;
 };
@@ -62,6 +69,7 @@ beforeEach(() => {
   mockGet.mockResolvedValue(invoice);
   mockInit.mockResolvedValue({});
   mockPresent.mockResolvedValue({});
+  mockBrowser.mockResolvedValue({ type: 'cancel' });
 });
 afterEach(() => jest.restoreAllMocks());
 it('uses the same paid product ids as the API', () => {
@@ -102,4 +110,145 @@ it('rejects changed invoices and never caches a secret in mutation results', asy
   await expect(exercise()).rejects.toThrow('invoice has changed');
   expect(mockInit).not.toHaveBeenCalled();
   expect(await exercise()).toBe('submitted');
+});
+
+const checkout = {
+  trialCheckoutUrl: 'https://checkout.stripe.com/c/pay/cs_test_example',
+  trialSessionId: 'cs_test_example',
+  requiresPayment: false,
+};
+const complete = { active: true, status: 'complete', trialEnd: 2051222400 };
+
+it('explains the selected first paid plan and continues without a saved card', () => {
+  const onSubscribe = jest.fn();
+  handleSubscribePress({
+    plan: HOMEOWNER_PLANS[1]!,
+    showTrialOffer: true,
+    onSubscribe,
+  });
+  expect(Alert.alert).toHaveBeenCalledWith(
+    'Review Landlord',
+    expect.stringMatching(
+      /first paid plan and you qualify.*£0 for 30 days.*payment method.*£24.99 per month automatically.*Cancel/
+    ),
+    expect.anything()
+  );
+  expect(onSubscribe).toHaveBeenCalledWith('landlord');
+});
+
+it('does not request a card or a trial on a free plan', async () => {
+  mockPost.mockResolvedValueOnce({
+    success: true,
+    subscriptionId: null,
+    requiresPayment: false,
+  });
+  expect(await exercise('free')).toBe('active');
+  expect(mockPost.mock.calls[0][1]).not.toHaveProperty('trialCheckout');
+  expect(mockBrowser).not.toHaveBeenCalled();
+});
+
+it('verifies a hosted trial after closing the browser, without using PaymentSheet', async () => {
+  mockPost.mockResolvedValueOnce(checkout).mockResolvedValueOnce(complete);
+  expect(await exercise()).toEqual({ trialEnd: complete.trialEnd });
+  expect(mockPost).toHaveBeenNthCalledWith(
+    1,
+    '/api/subscriptions/create',
+    expect.objectContaining({
+      planType: 'professional',
+      trialCheckout: true,
+      billingCycle: 'monthly',
+    })
+  );
+  expect(mockBrowser).toHaveBeenCalledWith(checkout.trialCheckoutUrl);
+  expect(mockPost).toHaveBeenNthCalledWith(
+    2,
+    '/api/subscriptions/trial/status',
+    {
+      sessionId: checkout.trialSessionId,
+    }
+  );
+  expect(mockInit).not.toHaveBeenCalled();
+  expect(mockInvalidate).toHaveBeenCalledWith({
+    queryKey: ['subscription-status'],
+  });
+  expect(Alert.alert).toHaveBeenCalledWith(
+    'Trial confirmed',
+    expect.stringContaining('cancel before')
+  );
+});
+
+it.each(['open', 'expired'])(
+  'never grants a trial when the server reports an %s checkout',
+  async (status) => {
+    mockPost
+      .mockResolvedValueOnce(checkout)
+      .mockResolvedValueOnce({ ...complete, status });
+    expect(await exercise()).toBe('cancelled');
+    expect(Alert.alert).not.toHaveBeenCalled();
+    expect(mockInvalidate).toHaveBeenCalled();
+  }
+);
+
+it('checks Android checkout after returning to the app and releases the listener', async () => {
+  const remove = jest.fn();
+  let onState: (state: 'active') => void;
+  jest
+    .spyOn(AppState, 'addEventListener')
+    .mockImplementationOnce((_, handler) => {
+      onState = handler as typeof onState;
+      return { remove };
+    });
+  mockPost.mockResolvedValueOnce(checkout).mockResolvedValueOnce(complete);
+  mockBrowser.mockImplementationOnce(async () => {
+    setTimeout(() => {
+      expect(mockPost).toHaveBeenCalledTimes(1);
+      onState('active');
+    }, 0);
+    return { type: 'opened' };
+  });
+  expect(await exercise()).toEqual({ trialEnd: complete.trialEnd });
+  expect(remove).toHaveBeenCalledTimes(1);
+});
+
+it('only retries verification while confirmation is outstanding', async () => {
+  mockPost
+    .mockResolvedValueOnce(checkout)
+    .mockResolvedValueOnce({ ...complete, active: false })
+    .mockResolvedValueOnce(complete);
+  expect(await exercise()).toEqual({ trialEnd: complete.trialEnd });
+  expect(mockPost.mock.calls.slice(1)).toEqual([
+    ['/api/subscriptions/trial/status', { sessionId: checkout.trialSessionId }],
+    ['/api/subscriptions/trial/status', { sessionId: checkout.trialSessionId }],
+  ]);
+});
+
+it('refreshes without claiming activation if the status service remains unavailable', async () => {
+  mockPost
+    .mockResolvedValueOnce(checkout)
+    .mockRejectedValue(new Error('Offline'));
+  expect(await exercise()).toBe('trial-pending');
+  expect(mockPost).toHaveBeenCalledTimes(4);
+  expect(mockBrowser).toHaveBeenCalledTimes(1);
+  expect(mockInvalidate).toHaveBeenCalled();
+  expect(Alert.alert).toHaveBeenCalledTimes(1);
+  expect(Alert.alert).toHaveBeenCalledWith(
+    'Checking trial status',
+    expect.stringContaining('Pull down to refresh')
+  );
+});
+
+it.each([
+  { trialCheckoutUrl: 'http://checkout.stripe.com/pay' },
+  { trialCheckoutUrl: 'https://checkout.stripe.com.invalid/pay' },
+  { trialCheckoutUrl: 'https://checkout.stripe.com@invalid.com/pay' },
+  { trialCheckoutUrl: undefined },
+  { trialSessionId: 'not_a_session' },
+  { trialSessionId: 'cs_test_' },
+  { trialSessionId: undefined },
+])('rejects untrusted or partial trial checkout details', async (invalid) => {
+  mockPost.mockResolvedValueOnce({ ...checkout, ...invalid });
+  await expect(exercise()).rejects.toThrow('could not be verified');
+  expect(mockBrowser).not.toHaveBeenCalled();
+  expect(mockPost).toHaveBeenCalledTimes(1);
+  expect(Alert.alert).not.toHaveBeenCalled();
 });

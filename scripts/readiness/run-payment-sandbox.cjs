@@ -1,4 +1,6 @@
 // Explicit opt-in: real Stripe test objects, isolated local database only.
+// In the approved QA Stripe test account, set PAYMENT_BROWSER_TESTS=1 and
+// TRIAL_CHECKOUT_BROWSER_TESTS=1 to run only the hosted trial UI journey.
 const fs = require('node:fs');
 const path = require('node:path');
 const { spawnSync, spawn } = require('node:child_process');
@@ -7,6 +9,11 @@ const dotenv = require('dotenv');
 const { paymentBrowserSource } = require('./payment-browser-source.cjs');
 const root = path.resolve(__dirname, '../..');
 const [envFile, statusFile] = process.argv.slice(2);
+const trialCheckout = process.env.TRIAL_CHECKOUT_BROWSER_TESTS === '1';
+if (trialCheckout && process.env.PAYMENT_BROWSER_TESTS !== '1')
+  throw new Error(
+    'Stripe Checkout requires the isolated payment browser harness.'
+  );
 if (!envFile || !statusFile)
   throw new Error(
     'Provide sandbox env file and local Supabase status file paths.'
@@ -56,6 +63,32 @@ Object.assign(env, {
   SUPABASE_TEST_SERVICE_KEY: status.SERVICE_ROLE_KEY,
 });
 async function run() {
+  let providerFailed = false;
+  if (trialCheckout) {
+    const { verifyQaStripe } = require('./verify-qa-stripe.cjs');
+    await verifyQaStripe(keys);
+    // Keep an independent provider control if the hosted form is unavailable.
+    // Only the following browser journey can certify the application.
+    const Stripe = require('node:module').createRequire(
+      path.join(root, 'apps/web/package.json')
+    )('stripe');
+    const { simulate } = await import('../db-tests/trial-renewal-sandbox.mjs');
+    try {
+      await simulate(
+        new Stripe(keys.STRIPE_SECRET_KEY, {
+          maxNetworkRetries: 1,
+          timeout: 20000,
+        })
+      );
+    } catch (error) {
+      const code = String(error.code || error.type || 'check_failed');
+      console.error(
+        'Provider-only trial control failed',
+        /^[a-z_]{1,48}$/i.test(code) ? code : 'check_failed'
+      );
+      providerFailed = true;
+    }
+  }
   let server;
   let log;
   let browserSource;
@@ -78,6 +111,7 @@ async function run() {
     }
     Object.assign(env, {
       PAYMENT_BROWSER_TESTS: '1',
+      ...(trialCheckout && { TRIAL_CHECKOUT_BROWSER_TESTS: '1' }),
       E2E_TESTING: 'true',
       E2E_AUTH_SECRET: randomBytes(32).toString('hex'),
       CSRF_SECRET: randomBytes(32).toString('hex'),
@@ -139,14 +173,16 @@ async function run() {
       process.execPath,
       [
         path.join(root, 'apps/web/scripts/run-integration-tests.js'),
-        '__tests__/integration-real/payment-sandbox.integration.test.ts',
+        trialCheckout
+          ? '__tests__/integration-real/trial-checkout.integration.test.ts'
+          : '__tests__/integration-real/payment-sandbox.integration.test.ts',
         ...(env.PAYMENT_BROWSER_TESTS === '1' ? ['--bail', '1'] : []),
         ...process.argv.slice(4),
       ],
       { cwd: root, env, stdio: 'inherit' }
     );
     if (result.error) throw result.error;
-    process.exitCode = result.status ?? 1;
+    process.exitCode = providerFailed ? 1 : (result.status ?? 1);
   } finally {
     if (server?.pid) {
       try {

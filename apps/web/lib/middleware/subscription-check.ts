@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getCurrentUserFromCookies } from '@/lib/auth';
-import { TrialService } from '@/lib/services/subscription/TrialService';
+import { hasCurrentPlan } from '@/lib/subscription/entitlement';
 import { SubscriptionService } from '@/lib/services/subscription/SubscriptionService';
 import { getFeatureLimit } from '@/lib/feature-access-config';
 import { serverSupabase } from '@/lib/api/supabaseServer';
@@ -11,10 +11,6 @@ import { logger } from '@mintenance/shared';
 interface SubscriptionCheckResult {
   allowed: boolean;
   requiresSubscription: boolean;
-  trialStatus?: {
-    daysRemaining: number;
-    isTrialActive: boolean;
-  };
   subscription?: {
     status: string;
     planType: string;
@@ -35,7 +31,7 @@ interface PortfolioModeCheckResult {
  * Check if contractor has active subscription or valid trial
  */
 async function checkSubscriptionAccess(
-  request: NextRequest,
+  action: string,
   contractorId: string
 ): Promise<SubscriptionCheckResult> {
   try {
@@ -53,59 +49,23 @@ async function checkSubscriptionAccess(
       };
     }
 
-    // Check if subscription is required
-    const requiresSubscription =
-      await TrialService.requiresSubscription(contractorId);
-
-    if (!requiresSubscription) {
-      // Contractor has active trial or subscription
-      const trialStatus = await TrialService.getTrialStatus(contractorId);
-      const subscription =
-        await SubscriptionService.getContractorSubscription(contractorId);
-
-      return {
-        allowed: true,
-        requiresSubscription: false,
-        trialStatus: trialStatus
-          ? {
-              daysRemaining: trialStatus.daysRemaining,
-              isTrialActive: trialStatus.isTrialActive,
-            }
-          : undefined,
-        subscription: subscription
-          ? {
-              status: subscription.status,
-              planType: subscription.planType,
-            }
-          : undefined,
-      };
-    }
-
-    // Subscription required - check if they have one
     const subscription =
       await SubscriptionService.getContractorSubscription(contractorId);
-
-    // Free tier is always allowed
-    if (
+    const entitled =
       subscription &&
-      (subscription.status === 'free' || subscription.status === 'active')
-    ) {
-      return {
-        allowed: true,
-        requiresSubscription: subscription.status !== 'free',
-        subscription: {
-          status: subscription.status,
-          planType: subscription.planType,
-        },
-      };
-    }
+      hasCurrentPlan(subscription.status, subscription.currentPeriodEnd);
 
-    // No active subscription
+    // Saved jobs, swiping, and bidding are available on Basic too. A
+    // cancelled or unsuccessful premium checkout cannot disable Basic.
+    const basicAction = ['save_job', 'swipe_job', 'submit_bid'].includes(
+      action
+    );
     return {
-      allowed: false,
-      requiresSubscription: true,
-      message:
-        'Your trial has expired. Please subscribe to continue using the platform.',
+      allowed: Boolean(entitled || basicAction),
+      requiresSubscription: !entitled && !basicAction,
+      subscription: entitled
+        ? { status: subscription.status, planType: subscription.planType }
+        : { status: 'free', planType: 'basic' },
     };
   } catch (err) {
     logger.error('Error checking subscription access', {
@@ -114,10 +74,9 @@ async function checkSubscriptionAccess(
       error: err instanceof Error ? err.message : String(err),
     });
 
-    // On error, allow access but log it
     return {
-      allowed: true,
-      requiresSubscription: false,
+      allowed: false,
+      requiresSubscription: true,
       message:
         'Unable to verify subscription status. Please contact support if issues persist.',
     };
@@ -128,7 +87,7 @@ async function checkSubscriptionAccess(
  * Middleware helper to block contractor actions if subscription required
  */
 export async function requireSubscriptionForAction(
-  request: NextRequest,
+  _request: NextRequest,
   action: string
 ): Promise<NextResponse | null> {
   const user = await getCurrentUserFromCookies();
@@ -137,7 +96,7 @@ export async function requireSubscriptionForAction(
     return null; // Not a contractor, let other middleware handle it
   }
 
-  const checkResult = await checkSubscriptionAccess(request, user.id);
+  const checkResult = await checkSubscriptionAccess(action, user.id);
 
   if (!checkResult.allowed) {
     logger.warn('Contractor action blocked due to subscription requirement', {
@@ -166,8 +125,7 @@ export async function requireSubscriptionForAction(
  *
  * Rules:
  * - Admins are always allowed.
- * - If PORTFOLIO_MODE_OPEN_BETA=true, all authenticated users are allowed.
- * - Otherwise requires profiles.subscription_status to be "active" or "trial".
+ * - Otherwise requires a current homeowner subscription.
  */
 export async function checkPortfolioModeAccess(
   userId: string
@@ -215,7 +173,11 @@ export async function checkPortfolioModeAccess(
     }
 
     const earlyAccess = await getEarlyAccessEntitlement(userId);
-    if (earlyAccess.eligible) {
+    if (
+      earlyAccess.eligible &&
+      earlyAccess.role === profile.role &&
+      profile.role === 'homeowner'
+    ) {
       return {
         allowed: true,
         requiresSubscription: false,
@@ -225,25 +187,24 @@ export async function checkPortfolioModeAccess(
       };
     }
 
-    if (process.env.PORTFOLIO_MODE_OPEN_BETA === 'true') {
+    // The profile also carries legacy signup flags and cannot prove access.
+    const { data: subscription, error: billingError } = await serverSupabase
+      .from('homeowner_subscriptions')
+      .select('status,current_period_end')
+      .eq('homeowner_id', userId)
+      .order('created_at', { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    if (billingError) throw billingError;
+    const subscriptionStatus = String(subscription?.status || 'none');
+
+    if (
+      profile.role === 'homeowner' &&
+      hasCurrentPlan(subscriptionStatus, subscription?.current_period_end)
+    ) {
       return {
         allowed: true,
         requiresSubscription: false,
-        subscriptionStatus: String(profile.subscription_status || 'beta'),
-        earlyAccessEligible: false,
-      };
-    }
-
-    const subscriptionStatus = String(
-      profile.subscription_status || 'none'
-    ).toLowerCase();
-    const hasPortfolioEntitlement =
-      subscriptionStatus === 'active' || subscriptionStatus === 'trial';
-
-    if (hasPortfolioEntitlement) {
-      return {
-        allowed: true,
-        requiresSubscription: subscriptionStatus !== 'active',
         subscriptionStatus,
         earlyAccessEligible: false,
       };
@@ -328,12 +289,15 @@ export async function checkSubscriptionLimits(
       return { allowed: true };
     }
 
-    const features =
-      await SubscriptionService.getSubscriptionFeatures(contractorId);
     const subscription =
       await SubscriptionService.getContractorSubscription(contractorId);
-
-    const planType: SubscriptionPlan = subscription?.planType ?? 'free';
+    const current =
+      subscription &&
+      hasCurrentPlan(subscription.status, subscription.currentPeriodEnd);
+    const features = current ? subscription.features : null;
+    const planType: SubscriptionPlan = current
+      ? subscription.planType
+      : 'basic';
 
     switch (action) {
       case 'post_job':

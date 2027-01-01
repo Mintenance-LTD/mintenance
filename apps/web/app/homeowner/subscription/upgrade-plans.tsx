@@ -2,6 +2,7 @@
 
 import { Check, Crown, Loader2 } from 'lucide-react';
 import { HOMEOWNER_TIER_PRICING } from '@/lib/feature-access-config';
+import { TrialOffer } from '@/components/checkout/TrialTerms';
 
 export type TierKey = 'free' | 'landlord' | 'agency';
 
@@ -43,7 +44,7 @@ export function UpgradePlans({
 
   return (
     <section className='rounded-xl border border-gray-200 bg-white p-6'>
-      <div className='flex items-center justify-between mb-6'>
+      <div className='flex flex-wrap gap-3 items-center justify-between mb-6'>
         <div>
           <h2 className='text-sm font-semibold uppercase tracking-wider text-gray-600'>
             Upgrade Your Plan
@@ -81,6 +82,7 @@ export function UpgradePlans({
         </div>
       </div>
 
+      {upgradePlans.includes('landlord') && <TrialOffer />}
       <div
         className={`grid gap-6 ${upgradePlans.length === 1 ? 'grid-cols-1 max-w-md' : 'grid-cols-1 md:grid-cols-2'}`}
       >

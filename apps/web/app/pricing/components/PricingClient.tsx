@@ -1,5 +1,6 @@
 'use client';
-import { startSubscription } from '@/components/checkout/start-subscription';
+import { useTrialCheckout } from '@/components/checkout/useTrialCheckout';
+import { TrialOffer } from '@/components/checkout/TrialTerms';
 
 import styles from './plans.module.css';
 import { PageHead } from '@/components/marketing/Sections';
@@ -48,6 +49,7 @@ export function PricingClient({
   const [loadingPlan, setLoadingPlan] = useState<string | null>(null);
 
   const router = useRouter();
+  const { startSubscription, trialDialog } = useTrialCheckout();
   const { user } = useCurrentUser();
   const { csrfToken } = useCSRF();
 
@@ -218,6 +220,7 @@ export function PricingClient({
         color: 'var(--me-ink)',
       }}
     >
+      {trialDialog}
       <PageHead
         eyebrow='Plans and pricing'
         title={
@@ -263,8 +266,11 @@ export function PricingClient({
             Annual
           </label>
         </div>
-        {userType === 'homeowner' && user?.role === 'homeowner' && (
-          <Link className={styles.manage} href='/homeowner/subscription'>
+        {user?.role === userType && (
+          <Link
+            className={styles.manage}
+            href={'/' + userType + '/subscription'}
+          >
             Manage current subscription
           </Link>
         )}
@@ -371,6 +377,7 @@ export function PricingClient({
                   </div>
                 </div>
 
+                {plan.price > 0 && <TrialOffer />}
                 <MotionButton
                   whileHover={loadingPlan !== plan.id ? { scale: 1.05 } : {}}
                   whileTap={loadingPlan !== plan.id ? { scale: 0.95 } : {}}

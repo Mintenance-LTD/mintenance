@@ -2,6 +2,7 @@
 // Keep the real SDK, auth, idempotency options and responses. Mark resources at
 // creation so hosted test webhooks can identify the separate loopback ledger.
 import { stripe as client } from '../../lib/stripe';
+import type Stripe from 'stripe';
 export * from '../../lib/stripe';
 
 if (
@@ -25,8 +26,42 @@ const resources = new Set([
   'transfers',
 ]);
 
+// Checkout metadata is not copied onto the subscription by Stripe. Label both
+// for the isolated runner, leaving all pricing and trial settings untouched.
+function markTrialCheckout(checkout: Stripe['checkout']) {
+  return new Proxy(checkout, {
+    get(target, property) {
+      if (property !== 'sessions') return Reflect.get(target, property);
+      return new Proxy(target.sessions, {
+        get(sessions, action) {
+          if (action !== 'create') return Reflect.get(sessions, action);
+          return (
+            params: Stripe.Checkout.SessionCreateParams,
+            options?: Stripe.RequestOptions
+          ) => {
+            const marker = { mintenance_target: 'isolated_ci_v1' };
+            const subscription = params.subscription_data;
+            return sessions.create({
+              ...params,
+              metadata: { ...params.metadata, ...marker },
+              ...(subscription && {
+                subscription_data: {
+                  ...subscription,
+                  metadata: { ...subscription.metadata, ...marker },
+                },
+              }),
+            }, options);
+          };
+        },
+      });
+    },
+  });
+}
+
 export const stripe = new Proxy(client, {
   get(target, key) {
+    if (key === 'checkout' && process.env.TRIAL_CHECKOUT_BROWSER_TESTS === '1')
+      return markTrialCheckout(target.checkout);
     const resource = Reflect.get(target, key);
     if (typeof key !== 'string' || !resources.has(key)) return resource;
     return new Proxy(resource, {

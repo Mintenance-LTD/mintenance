@@ -1,21 +1,5 @@
-/**
- * POST /api/auth/post-signup-reconciliation
- *
- * 2026-04-30 audit P1 (Authentication And Signup Side Effects Differ):
- * mobile clients call `supabase.auth.signUp(...)` directly, which
- * creates the auth.users row + (via the `handle_new_user` trigger) a
- * profile row. But the web `/api/auth/register` flow ALSO does:
- *   - HIBP password breach check (already mirrored on mobile via
- *     /api/auth/check-password-breach before signUp)
- *   - Contractor trial initialization (TrialService.initializeTrial)
- * The first is mirrored client-side already. The second was missing
- * for mobile signups — contractors who registered on mobile never
- * got a trial, breaking subscription gating.
- *
- * This endpoint is idempotent (the underlying
- * `initialize_trial_period` SQL function checks for an existing
- * trial). Mobile calls it after sign-in with the user's bearer token.
- */
+/** Older mobile clients still call this endpoint to check the signed-in role.
+ * Subscriptions start separately through Stripe Checkout. */
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { withApiHandler } from '@/lib/api/with-api-handler';
@@ -54,35 +38,6 @@ export const POST = withApiHandler(
     }
 
     const actions: string[] = [];
-    let trialInitialized: boolean | null = null;
-
-    // Trial init is the one side-effect web does that mobile didn't.
-    if (role === 'contractor') {
-      try {
-        const { TrialService } =
-          await import('@/lib/services/subscription/TrialService');
-        trialInitialized = await TrialService.initializeTrial(user.id);
-        if (trialInitialized) {
-          actions.push('trial_initialized');
-        } else {
-          // The DB function returns false when a trial already exists,
-          // which is the expected idempotent path on a re-call.
-          actions.push('trial_already_exists');
-        }
-      } catch (trialError) {
-        logger.error('Mobile post-signup trial init failed', {
-          service: 'auth/post-signup-reconciliation',
-          userId: user.id,
-          error:
-            trialError instanceof Error
-              ? trialError.message
-              : String(trialError),
-        });
-        // Never throw — this endpoint is best-effort. Mobile can retry.
-        actions.push('trial_init_failed');
-      }
-    }
-
     logger.info('Post-signup reconciliation complete', {
       service: 'auth/post-signup-reconciliation',
       userId: user.id,
@@ -93,7 +48,7 @@ export const POST = withApiHandler(
     return NextResponse.json({
       success: true,
       role,
-      trialInitialized,
+      trialInitialized: false,
       actions,
     });
   }

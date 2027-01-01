@@ -58,6 +58,8 @@ export const SubscriptionScreen: React.FC = () => {
   // top-tier feature set + 5% fee with no subscription, so suppress the
   // trial countdown and plan picker (mirrors web audit-89).
   const earlyAccess = !!status?.earlyAccess?.eligible;
+  const freeAccount =
+    !currentPlan || ['basic', 'free'].includes(currentPlan.planType);
   const rawTrial = status?.trial;
   const trial =
     rawTrial && !earlyAccess
@@ -128,24 +130,20 @@ export const SubscriptionScreen: React.FC = () => {
                     plan={plan}
                     isCurrent={
                       plan.id === 'free'
-                        ? !currentPlan ||
-                          ['basic', 'free'].includes(currentPlan.planType)
+                        ? freeAccount
                         : currentPlan?.planType === plan.id &&
-                          currentPlan.status === 'active'
+                          ['active', 'trial', 'trialing'].includes(
+                            currentPlan.status
+                          )
                     }
                     isSelected={selectedPlan === plan.id}
-                    hasExistingSubscription={!!currentPlan}
+                    hasExistingSubscription={!freeAccount}
                     subscribing={subscribeMutation.isPending}
-                    onSubscribe={(planId) =>
+                    onSubscribe={() =>
                       handleSubscribePress({
-                        planType: planId,
+                        plan,
+                        showTrialOffer: freeAccount,
                         onSubscribe: (id) => subscribeMutation.mutate(id),
-                        onAddCard: () =>
-                          (
-                            navigation as unknown as {
-                              navigate: (screen: string) => void;
-                            }
-                          ).navigate('PaymentMethods'),
                       })
                     }
                   />

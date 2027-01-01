@@ -1,3 +1,4 @@
+import { hasCurrentPlan } from '@/lib/subscription/entitlement';
 import type { FeeCalculation } from '@mintenance/types';
 import { logger } from '@/lib/logger';
 import { APIError } from '@/lib/errors/api-error';
@@ -338,7 +339,7 @@ export class FeeCalculationService {
       const { data: subscription, error: subscriptionError } =
         await serverSupabase
           .from('contractor_subscriptions')
-          .select('plan_type, status')
+          .select('plan_type, status, current_period_end')
           .eq('contractor_id', contractorId)
           .in('status', ['active', 'trial'])
           .order('created_at', { ascending: false })
@@ -346,6 +347,11 @@ export class FeeCalculationService {
           .maybeSingle();
       if (subscriptionError) throw new Error('Subscription lookup unavailable');
 
+      if (
+        subscription &&
+        !hasCurrentPlan(subscription.status, subscription.current_period_end)
+      )
+        return 'basic';
       const planType = subscription?.plan_type;
       if (
         planType === 'free' ||

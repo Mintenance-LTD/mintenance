@@ -1,5 +1,6 @@
 import { serverSupabase } from '@/lib/api/supabaseServer';
 import { logger } from '@mintenance/shared';
+import { subscriptionTrial } from '@/lib/subscription/entitlement';
 
 export interface TrialStatus {
   daysRemaining: number;
@@ -19,117 +20,33 @@ interface TrialWarning {
  * Service for managing contractor trial periods
  */
 export class TrialService {
-  /**
-   * Initialize trial period for a new contractor
-   */
-  static async initializeTrial(contractorId: string): Promise<boolean> {
-    try {
-      // Call database function to initialize trial
-      const { data, error } = await serverSupabase.rpc(
-        'initialize_trial_period',
-        {
-          p_contractor_id: contractorId,
-        }
-      );
-
-      if (error) {
-        logger.error('Failed to initialize trial period', {
-          service: 'TrialService',
-          contractorId,
-          error: error.message,
-        });
-        return false;
-      }
-
-      logger.info('Trial period initialized', {
-        service: 'TrialService',
-        contractorId,
-      });
-
-      return data === true;
-    } catch (err) {
-      logger.error('Error initializing trial period', {
-        service: 'TrialService',
-        contractorId,
-        error: err instanceof Error ? err.message : String(err),
-      });
-      return false;
-    }
-  }
-
-  /**
-   * Get trial status for a contractor
-   */
+  /** Read the same subscription period as access and billing. */
   static async getTrialStatus(
     contractorId: string
   ): Promise<TrialStatus | null> {
     try {
-      const { data, error } = await serverSupabase.rpc('check_trial_status', {
-        p_contractor_id: contractorId,
-      });
-
-      if (error) {
-        logger.error('Failed to get trial status', {
-          service: 'TrialService',
-          contractorId,
-          error: error.message,
-        });
-        return null;
-      }
-
-      if (!data || data.length === 0) {
-        return null;
-      }
-
-      const result = data[0];
-      return {
-        daysRemaining: result.days_remaining ?? 0,
-        isTrialActive: result.is_trial_active ?? false,
-        trialStartedAt: result.trial_started_at
-          ? new Date(result.trial_started_at)
-          : null,
-        trialEndsAt: result.trial_ends_at
-          ? new Date(result.trial_ends_at)
-          : null,
-        requiresSubscription: result.requires_subscription ?? true,
-      };
-    } catch (err) {
-      logger.error('Error getting trial status', {
+      const { data, error } = await serverSupabase
+        .from('contractor_subscriptions')
+        .select('status,current_period_start,current_period_end')
+        .eq('contractor_id', contractorId)
+        .order('created_at', { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      if (error) throw error;
+      return data
+        ? subscriptionTrial(
+            data.status,
+            data.current_period_start,
+            data.current_period_end
+          )
+        : null;
+    } catch (error) {
+      logger.error('Failed to read subscription trial', {
         service: 'TrialService',
         contractorId,
-        error: err instanceof Error ? err.message : String(err),
+        error,
       });
       return null;
-    }
-  }
-
-  /**
-   * Check if contractor requires subscription
-   */
-  static async requiresSubscription(contractorId: string): Promise<boolean> {
-    try {
-      const { data, error } = await serverSupabase.rpc('require_subscription', {
-        p_contractor_id: contractorId,
-      });
-
-      if (error) {
-        logger.error('Failed to check subscription requirement', {
-          service: 'TrialService',
-          contractorId,
-          error: error.message,
-        });
-        // Default to requiring subscription if check fails
-        return true;
-      }
-
-      return data === true;
-    } catch (err) {
-      logger.error('Error checking subscription requirement', {
-        service: 'TrialService',
-        contractorId,
-        error: err instanceof Error ? err.message : String(err),
-      });
-      return true;
     }
   }
 
@@ -142,7 +59,7 @@ export class TrialService {
         daysRemaining: 0,
         level: 'urgent',
         message:
-          'Your trial has expired. Please subscribe to continue using the platform.',
+          'Your trial has ended. Check your subscription settings for the current plan.',
       };
     }
 
@@ -150,7 +67,7 @@ export class TrialService {
       return {
         daysRemaining,
         level: 'urgent',
-        message: `Your trial expires in ${daysRemaining} day. Please subscribe to avoid service interruption.`,
+        message: `Your trial expires in ${daysRemaining} day. Check your renewal in subscription settings.`,
       };
     }
 
@@ -158,7 +75,7 @@ export class TrialService {
       return {
         daysRemaining,
         level: 'warning',
-        message: `Your trial expires in ${daysRemaining} days. Subscribe now to continue.`,
+        message: `Your trial expires in ${daysRemaining} days. Check your renewal in subscription settings.`,
       };
     }
 
@@ -166,7 +83,7 @@ export class TrialService {
       return {
         daysRemaining,
         level: 'info',
-        message: `Your trial expires in ${daysRemaining} days. Consider subscribing to continue.`,
+        message: `Your trial expires in ${daysRemaining} days. Check your renewal in subscription settings.`,
       };
     }
 

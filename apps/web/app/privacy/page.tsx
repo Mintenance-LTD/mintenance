@@ -8,7 +8,7 @@ export const metadata = {
 };
 
 // Date of the last committed document revision, not the build date.
-const POLICY_REVISION_DATE = '23 December 2026';
+const POLICY_REVISION_DATE = '1 January 2027';
 
 const h2Style: React.CSSProperties = {
   fontFamily: 'var(--me-font-display)',
@@ -89,6 +89,13 @@ export default function PrivacyPolicyPage() {
             Company Number: 16542104
             <br />
             Registered in England and Wales
+            <br />
+            <a
+              href='https://ico.org.uk/ESDWebPages/Entry/ZC115779'
+              className='underline'
+            >
+              Mintenance Ltd · ICO registration ZC115779
+            </a>
           </p>
         </section>
 
@@ -103,7 +110,12 @@ export default function PrivacyPolicyPage() {
             <li>Account credentials (username, password)</li>
             <li>Profile information (photo, bio, skills, experience)</li>
             <li>Location data (postcode, address)</li>
-            <li>Payment information (processed securely through Stripe)</li>
+            <li>
+              Payment information processed by Stripe. If you choose a
+              subscription trial, Stripe collects your payment method for
+              automatic renewal. We use the checkout reference, plan, billing
+              dates and payment status to manage your subscription.
+            </li>
             <li>Identity verification documents (for contractors)</li>
             <li>Job details and project information</li>
             <li>Messages and communications</li>

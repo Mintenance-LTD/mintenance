@@ -1,4 +1,9 @@
 import Stripe from 'stripe';
+import {
+  ensureTrialLinked,
+  verifyTrialSession,
+} from '../subscription/trial-fulfillment';
+import { TRIAL_FLOW } from '../subscription/trial-checkout';
 import { handleRefundChanged } from '@/lib/services/payment/RefundWebhookService';
 import { logger } from '@mintenance/shared';
 import { sendNotification } from './webhook-helpers';
@@ -102,12 +107,14 @@ export class StripeWebhookEventHandler {
       // Subscription events
       case 'customer.subscription.created':
       case 'customer.subscription.updated':
+        await ensureTrialLinked(event.data.object as Stripe.Subscription);
         await handleSubscriptionUpdated(
           event.data.object as Stripe.Subscription,
           notify
         );
         return;
       case 'customer.subscription.deleted':
+        await ensureTrialLinked(event.data.object as Stripe.Subscription);
         await handleSubscriptionDeleted(
           event.data.object as Stripe.Subscription,
           notify
@@ -135,6 +142,12 @@ export class StripeWebhookEventHandler {
 
       // Checkout events
       case 'checkout.session.completed':
+      case 'checkout.session.async_payment_succeeded':
+        if (event.data.object.metadata?.flow === TRIAL_FLOW) {
+          await verifyTrialSession(event.data.object.id);
+          return;
+        }
+        if (event.type === 'checkout.session.async_payment_succeeded') return;
         await handleCheckoutSessionCompleted(
           event.data.object as Stripe.Checkout.Session,
           this.stripe,

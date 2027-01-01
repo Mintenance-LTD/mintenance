@@ -15,22 +15,13 @@ import { NextResponse } from 'next/server';
 import { withApiHandler } from '@/lib/api/with-api-handler';
 import { serverSupabase } from '@/lib/api/supabaseServer';
 import { getEarlyAccessEntitlement } from '@/lib/subscription/early-access';
+import { hasCurrentPlan } from '@/lib/subscription/entitlement';
 import { logger } from '@mintenance/shared';
 
 type SubscriptionTier =
-  | 'free'
-  | 'pro'
-  | 'business'
-  | 'enterprise'
-  | 'landlord'
-  | 'agency';
+  'free' | 'basic' | 'professional' | 'enterprise' | 'landlord' | 'agency';
 type SubscriptionStatus =
-  | 'free'
-  | 'active'
-  | 'trial'
-  | 'past_due'
-  | 'canceled'
-  | 'expired';
+  'free' | 'active' | 'trial' | 'past_due' | 'canceled' | 'expired';
 
 interface FeatureUsageRow {
   feature_id: string;
@@ -44,7 +35,7 @@ export const GET = withApiHandler(
   async (_request, { user }) => {
     // Early access bypass — highest tier for either role.
     const earlyAccess = await getEarlyAccessEntitlement(user.id);
-    if (earlyAccess.eligible) {
+    if (earlyAccess.eligible && earlyAccess.role === user.role) {
       const maxTier: SubscriptionTier =
         earlyAccess.role === 'homeowner' ? 'agency' : 'enterprise';
       return NextResponse.json({
@@ -91,7 +82,7 @@ export const GET = withApiHandler(
         .from('contractor_subscriptions')
         .select('plan_type, status, current_period_end')
         .eq('contractor_id', user.id)
-        .in('status', ['free', 'active', 'past_due'])
+        .in('status', ['free', 'active', 'trial', 'past_due'])
         .order('created_at', { ascending: false })
         .limit(1)
         .maybeSingle();
@@ -120,6 +111,11 @@ export const GET = withApiHandler(
         earlyAccess: false,
         usage: [],
       });
+    }
+
+    if (!hasCurrentPlan(status, currentPeriodEnd)) {
+      if (status === 'trial' || status === 'active') status = 'expired';
+      tier = user.role === 'contractor' ? 'basic' : 'free';
     }
 
     // Usage counters — always filter by current user id.

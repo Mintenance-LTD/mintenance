@@ -1,5 +1,5 @@
 'use client';
-import { startSubscription } from '@/components/checkout/start-subscription';
+import { useTrialCheckout } from '@/components/checkout/useTrialCheckout';
 
 import { useRouter } from 'next/navigation';
 
@@ -8,7 +8,6 @@ import {
   SubscriptionPlanDetails,
   Subscription,
 } from '@/lib/services/subscription/SubscriptionService';
-import { TrialStatus } from '@/lib/services/subscription/TrialService';
 import { SubscriptionPlans } from './SubscriptionPlans';
 import { TrialStatusBanner } from './TrialStatusBanner';
 import { theme } from '@/lib/theme';
@@ -32,28 +31,19 @@ import { FoundingMemberCard } from './FoundingMemberCard';
 
 interface SubscriptionClientProps {
   subscription: Subscription | null;
-  trialStatus: TrialStatus | null;
   plans: SubscriptionPlanDetails[];
   contractorId: string;
-  /**
-   * 2026-05-28 audit-89 P1: true iff this contractor holds an
-   * early_access_grants row of grant_type='max_subscription_features'.
-   * Flips the page from generic trial+upsell into a founding-member
-   * card. Backend fee logic (FeeCalculationService.resolveContractorTier)
-   * already treats these contractors as 'enterprise' (5% per-job
-   * platform fee) regardless of UI — this prop just makes the page
-   * tell the truth instead of asking them to subscribe.
-   */
+  // Founding members already have Business features without subscribing.
   earlyAccess?: boolean;
 }
 
 export function SubscriptionClient({
   subscription,
-  trialStatus,
   plans,
   earlyAccess = false,
 }: SubscriptionClientProps) {
   const router = useRouter();
+  const { startSubscription, trialDialog } = useTrialCheckout();
   const [currentSubscription, setCurrentSubscription] = useState(subscription);
   const [isLoading, setIsLoading] = useState(false);
   const { csrfToken, loading: csrfLoading } = useCSRF();
@@ -83,7 +73,7 @@ export function SubscriptionClient({
     if (
       ['free', 'basic'].includes(planType) &&
       currentSubscription &&
-      currentSubscription.amount > 0
+      (currentSubscription.amount > 0 || currentSubscription.status === 'trial')
     ) {
       setCancelDialog(true);
       return;
@@ -107,7 +97,7 @@ export function SubscriptionClient({
           'x-csrf-token': csrfToken,
         },
         credentials: 'same-origin',
-        body: JSON.stringify({ planType }),
+        body: JSON.stringify({ planType, billingCycle: 'monthly' }),
       });
       if (!response) return;
 
@@ -197,10 +187,11 @@ export function SubscriptionClient({
         throw new Error(data.error || 'Failed to cancel subscription');
       }
 
-      // Refresh subscription status
-      const statusResponse = await fetch('/api/subscriptions/status');
-      const statusData = await statusResponse.json();
-      setCurrentSubscription(statusData.subscription);
+      setCurrentSubscription({
+        ...currentSubscription,
+        cancelAtPeriodEnd: true,
+      });
+      router.refresh();
       setCancelDialog(false);
       setSuccessAlert({
         show: true,
@@ -228,6 +219,7 @@ export function SubscriptionClient({
         margin: '0 auto',
       }}
     >
+      {trialDialog}
       {isMintEditorial ? (
         <div className='col' style={{ gap: 4, marginBottom: 24 }}>
           <h1 className='t-h1'>Subscription & billing</h1>
@@ -259,26 +251,11 @@ export function SubscriptionClient({
         </div>
       )}
 
-      {/* 2026-05-28 audit-89 P1: founding-member card replaces the
-          trial countdown + plan picker for early-access contractors.
-          They have a permanent grant (no monthly subscription, 5%
-          per-job platform fee) so the generic "Your trial expires
-          in N days / Subscribe Now" UX was just wrong. */}
       {earlyAccess && <FoundingMemberCard />}
       <p className='text-sm text-gray-600 mt-4'>
         Platform fees have a £0.50 minimum per payment, capped at the payment
-        amount. Mintenance pays Stripe processing fees; these are not an
-        additional deduction from your entitlement.
+        amount. Mintenance covers Stripe processing fees.
       </p>
-
-      {/* Trial Status Banner — suppressed for early-access contractors
-          who have a permanent grant rather than a time-limited trial. */}
-      {!earlyAccess && trialStatus && trialStatus.isTrialActive && (
-        <TrialStatusBanner
-          daysRemaining={trialStatus.daysRemaining}
-          trialEndsAt={trialStatus.trialEndsAt}
-        />
-      )}
 
       {/* Success Alert */}
       {successAlert.show && (
@@ -307,8 +284,9 @@ export function SubscriptionClient({
         )}
       {currentSubscription &&
         !['incomplete', 'unpaid'].includes(currentSubscription.status) &&
-        currentSubscription.planType !== 'basic' &&
-        currentSubscription.amount > 0 && (
+        !['basic', 'free'].includes(currentSubscription.planType) &&
+        (currentSubscription.amount > 0 ||
+          currentSubscription.status === 'trial') && (
           <div
             style={{
               backgroundColor: theme.colors.surface,
@@ -343,12 +321,14 @@ export function SubscriptionClient({
                     color: theme.colors.textSecondary,
                   }}
                 >
-                  {formatCurrency(currentSubscription.amount)}
-                  {currentSubscription.billingCycle === 'yearly'
-                    ? '/year'
-                    : currentSubscription.billingCycle === 'monthly'
-                      ? '/month'
-                      : ''}
+                  {currentSubscription.amount > 0 &&
+                    formatCurrency(currentSubscription.amount)}
+                  {currentSubscription.amount > 0 &&
+                    (currentSubscription.billingCycle === 'yearly'
+                      ? '/year'
+                      : currentSubscription.billingCycle === 'monthly'
+                        ? '/month'
+                        : '')}
                 </p>
               </div>
               <div
@@ -372,45 +352,50 @@ export function SubscriptionClient({
               </div>
             </div>
 
-            {currentSubscription.currentPeriodEnd && (
-              <p
-                style={{
-                  fontSize: theme.typography.fontSize.sm,
-                  color: theme.colors.textSecondary,
-                  marginBottom: theme.spacing[4],
-                }}
-              >
-                {currentSubscription.cancelAtPeriodEnd
-                  ? 'Access ends'
-                  : currentSubscription.status === 'active'
-                    ? 'Next billing date'
-                    : 'Period ends'}{' '}
-                {new Date(
-                  currentSubscription.currentPeriodEnd
-                ).toLocaleDateString('en-GB')}
-              </p>
-            )}
-
-            {currentSubscription.cancelAtPeriodEnd && (
-              <div
-                style={{
-                  padding: theme.spacing[3],
-                  backgroundColor: theme.colors.warning + '20',
-                  borderRadius: theme.borderRadius.md,
-                  marginBottom: theme.spacing[4],
-                }}
-              >
+            {currentSubscription.status === 'trial' ? (
+              <TrialStatusBanner subscription={currentSubscription} />
+            ) : (
+              currentSubscription.currentPeriodEnd && (
                 <p
                   style={{
                     fontSize: theme.typography.fontSize.sm,
-                    color: theme.colors.warning,
+                    color: theme.colors.textSecondary,
+                    marginBottom: theme.spacing[4],
                   }}
                 >
-                  Your subscription will be cancelled at the end of the current
-                  billing period.
+                  {currentSubscription.cancelAtPeriodEnd
+                    ? 'Access ends'
+                    : currentSubscription.status === 'active'
+                      ? 'Next billing date'
+                      : 'Period ends'}{' '}
+                  {new Date(
+                    currentSubscription.currentPeriodEnd
+                  ).toLocaleDateString('en-GB')}
                 </p>
-              </div>
+              )
             )}
+
+            {currentSubscription.cancelAtPeriodEnd &&
+              currentSubscription.status !== 'trial' && (
+                <div
+                  style={{
+                    padding: theme.spacing[3],
+                    backgroundColor: theme.colors.warning + '20',
+                    borderRadius: theme.borderRadius.md,
+                    marginBottom: theme.spacing[4],
+                  }}
+                >
+                  <p
+                    style={{
+                      fontSize: theme.typography.fontSize.sm,
+                      color: theme.colors.warning,
+                    }}
+                  >
+                    Your subscription will be cancelled at the end of the
+                    current billing period.
+                  </p>
+                </div>
+              )}
 
             <Button
               variant='destructive'
@@ -419,17 +404,13 @@ export function SubscriptionClient({
             >
               {currentSubscription.cancelAtPeriodEnd
                 ? 'Cancellation Scheduled'
-                : 'Cancel Subscription'}
+                : currentSubscription.status === 'trial'
+                  ? 'Cancel trial renewal'
+                  : 'Cancel Subscription'}
             </Button>
           </div>
         )}
 
-      {/* Subscription Plans — hidden for early-access contractors.
-          They already have the top-tier feature set via grant and
-          don't need to subscribe; showing them the Basic / Business /
-          Professional cards (with "Subscribe Now" CTAs that would
-          create a Stripe row they don't owe) is misleading and would
-          accept money the platform shouldn't collect from them. */}
       {!earlyAccess && (
         <SubscriptionPlans
           plans={plans}
@@ -474,8 +455,9 @@ export function SubscriptionClient({
           <AlertDialogHeader>
             <AlertDialogTitle>Cancel Subscription</AlertDialogTitle>
             <AlertDialogDescription>
-              Are you sure you want to cancel your subscription? You will lose
-              access when the current period ends.
+              {currentSubscription?.status === 'trial'
+                ? 'Cancel automatic renewal? You can keep using your trial until it ends without a subscription charge.'
+                : 'Are you sure you want to cancel your subscription? You will lose access when the current period ends.'}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

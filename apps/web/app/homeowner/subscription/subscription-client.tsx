@@ -1,5 +1,5 @@
 'use client';
-import { startSubscription } from '@/components/checkout/start-subscription';
+import { useTrialCheckout } from '@/components/checkout/useTrialCheckout';
 
 import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
@@ -123,6 +123,7 @@ export function HomeownerSubscriptionClient({
 }: HomeownerSubscriptionClientProps) {
   const searchParams = useSearchParams();
   const router = useRouter();
+  const { startSubscription, trialDialog } = useTrialCheckout();
   const { csrfToken } = useCSRF();
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -312,6 +313,7 @@ export function HomeownerSubscriptionClient({
   // remains harmless inside the shell content area.
   return (
     <HomeownerPageWrapper>
+      {trialDialog}
       <main className='mx-auto w-full max-w-4xl px-4 py-8 sm:px-6 lg:px-8 space-y-6 me-legacy-fit'>
         {/* Header — canonical .card with brand-soft tier tile when
             editorial; legacy rounded-xl border header otherwise. */}
@@ -409,8 +411,8 @@ export function HomeownerSubscriptionClient({
               <div className='flex items-center gap-3 rounded-xl border border-teal-200 bg-teal-50 p-4 text-sm text-teal-700'>
                 <Shield className='h-4 w-4 flex-shrink-0' />
                 <span>
-                  Early-access entitlement is active on your account — enjoy
-                  premium features free during the beta.
+                  Your founding membership includes Agency features at no
+                  subscription cost. You do not need to start a trial.
                 </span>
               </div>
             )}

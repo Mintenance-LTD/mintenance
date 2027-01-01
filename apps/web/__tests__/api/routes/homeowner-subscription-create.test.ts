@@ -2,11 +2,15 @@ import { NextRequest } from 'next/server';
 const mocks = vi.hoisted(() => ({
   create: vi.fn(),
   customer: vi.fn(),
+  rpc: vi.fn(),
   ephemeral: vi.fn(),
   from: vi.fn(),
 }));
 vi.mock('@/lib/api/supabaseServer', () => ({
-  serverSupabase: { from: mocks.from },
+  serverSupabase: {
+    from: mocks.from,
+    rpc: mocks.rpc,
+  },
 }));
 vi.mock('@/lib/services/subscription/HomeownerSubscriptionService', () => ({
   HomeownerSubscriptionService: {
@@ -37,6 +41,7 @@ import { POST } from '@/app/api/subscriptions/create/route';
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mocks.rpc.mockResolvedValue({ data: { kind: 'standard' }, error: null });
   mocks.customer.mockResolvedValue('cus_owner');
   mocks.create.mockResolvedValue({
     dbSubscriptionId: 'row',
@@ -72,6 +77,24 @@ it.each(['monthly', 'yearly'])(
       },
     });
     expect(mocks.from).not.toHaveBeenCalled(); // Do not guess profile activation from a client secret.
+  }
+);
+it.each(['landlord', 'agency'])(
+  'keeps founders out of %s billing before creating a Stripe customer',
+  async (planType) => {
+    mocks.rpc.mockResolvedValue({ data: { kind: 'founder' }, error: null });
+    await expect(
+      POST(
+        new NextRequest('http://localhost/api/subscriptions/create', {
+          method: 'POST',
+          body: JSON.stringify({ planType, trialCheckout: true }),
+        }),
+        {} as never
+      )
+    ).rejects.toThrow(/founding membership/);
+    expect(mocks.customer).not.toHaveBeenCalled();
+    expect(mocks.create).not.toHaveBeenCalled();
+    expect(mocks.ephemeral).not.toHaveBeenCalled();
   }
 );
 it('returns no payment requirement when the provider transition is already paid', async () => {

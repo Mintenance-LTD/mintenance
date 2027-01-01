@@ -77,6 +77,18 @@ export function redirectToLogin(request: NextRequest): NextResponse {
     return response;
   }
 
+  // Native Stripe Checkout runs in a separate browser without the app's
+  // session. Never carry the Checkout reference through a login redirect.
+  if (pathname === '/subscription/trial-return') {
+    const response = NextResponse.redirect(
+      new URL('/pricing/return-to-app', request.url),
+      303
+    );
+    response.headers.set('Referrer-Policy', 'no-referrer');
+    response.headers.set('Cache-Control', 'private, no-store');
+    return response;
+  }
+
   // Browser navigation: redirect to login page with return URL.
   const isAdminRoute = pathname.startsWith('/admin');
   const loginPath = isAdminRoute ? '/admin/login' : '/login';

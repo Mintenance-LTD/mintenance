@@ -11,6 +11,7 @@ import { mobileApiClient } from '../../utils/mobileApiClient';
 import { mobileScheme } from '../../config/mobileScheme';
 import { logger } from '../../utils/logger';
 import type { SubscriptionStatus } from './types';
+import { runHostedTrial } from './hostedTrial';
 
 /**
  * React Query hooks for the Subscription screen.
@@ -50,12 +51,15 @@ function ask(message: string, action: string): Promise<boolean> {
 }
 
 interface SubscribeResponse {
+  success?: boolean;
   requiresReview?: boolean;
   review?: unknown;
-  subscriptionId: string;
+  trialCheckoutUrl?: string;
+  trialSessionId?: string;
+  subscriptionId?: string | null;
   stripeSubscriptionId?: string | null;
   clientSecret?: string | null;
-  requiresPayment: boolean;
+  requiresPayment?: boolean;
   paymentSheet?: PaymentSheetBundle | null;
   isUpgrade?: boolean;
 }
@@ -81,13 +85,17 @@ export function useSubscribeMutation() {
   const { initPaymentSheet, presentPaymentSheet } = useStripe();
 
   return useMutation({
+    retry: false,
     mutationFn: async (
       planType: string
-    ): Promise<'cancelled' | 'submitted' | 'active'> => {
+    ): Promise<
+      'submitted' | 'active' | Awaited<ReturnType<typeof runHostedTrial>>
+    > => {
       const send = (confirmedChange?: PlanChange) =>
         mobileApiClient.post<SubscribeResponse>('/api/subscriptions/create', {
           planType,
           billingCycle: 'monthly',
+          ...(planType !== 'free' && { trialCheckout: true }),
           reviewChanges: true,
           confirmedChange,
         });
@@ -98,6 +106,20 @@ export function useSubscribeMutation() {
           return 'cancelled';
         res = await send(quote);
       }
+      if (
+        !res.requiresReview &&
+        (res.trialCheckoutUrl != null || res.trialSessionId != null)
+      ) {
+        return runHostedTrial(res.trialCheckoutUrl, res.trialSessionId);
+      }
+      // Basic is the default. It need not create a billing record.
+      if (
+        planType === 'free' &&
+        res.success === true &&
+        res.requiresPayment === false &&
+        !res.requiresReview
+      )
+        return 'active';
       if (
         res.requiresReview ||
         !res.subscriptionId ||
@@ -184,7 +206,23 @@ export function useSubscribeMutation() {
     onSuccess: (outcome) => {
       queryClient.invalidateQueries({ queryKey: ['subscription-status'] });
       if (outcome === 'cancelled') return;
-      if (outcome === 'submitted') {
+      if (outcome === 'trial-pending') {
+        Alert.alert(
+          'Checking trial status',
+          'We could not confirm your trial yet. Pull down to refresh your subscription before trying again.'
+        );
+      } else if (typeof outcome === 'object') {
+        Alert.alert(
+          'Trial confirmed',
+          outcome.trialEnd
+            ? 'To avoid the first charge, cancel before ' +
+                new Date(outcome.trialEnd * 1000).toLocaleDateString('en-GB', {
+                  timeZone: 'Europe/London',
+                }) +
+                ' in Subscription settings.'
+            : 'Check your first charge date in Subscription settings.'
+        );
+      } else if (outcome === 'submitted') {
         Alert.alert(
           'Payment submitted',
           'Check your subscription status for confirmation.'

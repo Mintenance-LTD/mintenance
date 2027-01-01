@@ -7,6 +7,7 @@
  */
 
 import { AlertCircle } from 'lucide-react';
+import { TrialRenewal } from '@/components/checkout/TrialTerms';
 
 interface SubscriptionShape {
   id: string;
@@ -44,7 +45,7 @@ export function CurrentPlanCard({
       {earlyAccessEligible && (
         <p className='mb-4 text-sm text-teal-800'>
           Agency features are included through early access. Any paid
-          subscription below is shown separately for billing management; no
+          subscription below is shown separately for billing management and no
           upgrade is needed for Agency features.
         </p>
       )}
@@ -66,7 +67,7 @@ export function CurrentPlanCard({
             </h3>
             <p className='text-sm text-gray-500 mt-1'>
               {earlyAccessEligible
-                ? 'Agency features included during early access'
+                ? 'Agency features included with your founding membership'
                 : 'Core features for managing your home'}
             </p>
           </div>
@@ -110,12 +111,12 @@ function CurrentPlanBody({
         <div>
           <h3 className='text-xl font-bold text-gray-900'>Early Access</h3>
           <p className='text-sm text-gray-500 mt-1'>
-            Premium features are unlocked free during the beta — no paid
-            subscription required.
+            Your founding membership includes Agency features without a paid
+            subscription.
           </p>
         </div>
         <span className='rounded-full bg-teal-100 px-3 py-1 text-xs font-semibold text-teal-700'>
-          Free during beta
+          Included
         </span>
       </div>
     );
@@ -157,23 +158,37 @@ function CurrentPlanBody({
           Review invoice and resume checkout
         </a>
       )}
-      {!isIncomplete && subscription.currentPeriodEnd && (
-        <p className='text-sm text-gray-500'>
-          {subscription.cancelAtPeriodEnd
-            ? 'Access ends'
-            : subscription.status === 'active'
-              ? 'Next billing date'
-              : 'Period ends'}{' '}
-          <span className='font-medium text-gray-700'>
-            {new Date(subscription.currentPeriodEnd).toLocaleDateString(
-              'en-GB',
-              { day: 'numeric', month: 'long', year: 'numeric' }
-            )}
-          </span>
-        </p>
+      {subscription.status === 'trial' ? (
+        <TrialRenewal
+          end={subscription.currentPeriodEnd}
+          cancelled={subscription.cancelAtPeriodEnd}
+          price={
+            subscription.amount > 0
+              ? formatAmount(subscription.amount, subscription.currency)
+              : null
+          }
+          interval={billingCycle === 'year' ? 'year' : 'month'}
+        />
+      ) : (
+        !isIncomplete &&
+        subscription.currentPeriodEnd && (
+          <p className='text-sm text-gray-500'>
+            {subscription.cancelAtPeriodEnd
+              ? 'Access ends'
+              : subscription.status === 'active'
+                ? 'Next billing date'
+                : 'Period ends'}{' '}
+            <span className='font-medium text-gray-700'>
+              {new Date(subscription.currentPeriodEnd).toLocaleDateString(
+                'en-GB',
+                { day: 'numeric', month: 'long', year: 'numeric' }
+              )}
+            </span>
+          </p>
+        )
       )}
 
-      {subscription.cancelAtPeriodEnd && (
+      {subscription.cancelAtPeriodEnd && subscription.status !== 'trial' && (
         <div className='flex items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-700'>
           <AlertCircle className='h-4 w-4 flex-shrink-0' />
           Cancellation scheduled for end of current billing period.
@@ -188,16 +203,22 @@ function CurrentPlanBody({
             disabled={saving || subscription.cancelAtPeriodEnd}
             className='inline-flex items-center rounded-lg border border-amber-300 bg-amber-50 px-4 py-2 text-sm font-medium text-amber-800 hover:bg-amber-100 disabled:cursor-not-allowed disabled:opacity-60'
           >
-            {saving ? 'Saving...' : 'Cancel At Period End'}
+            {saving
+              ? 'Saving...'
+              : subscription.status === 'trial'
+                ? 'Cancel trial renewal'
+                : 'Cancel At Period End'}
           </button>
-          <button
-            type='button'
-            onClick={() => onCancel(false)}
-            disabled={saving}
-            className='inline-flex items-center rounded-lg border border-red-300 bg-red-50 px-4 py-2 text-sm font-medium text-red-700 hover:bg-red-100 disabled:cursor-not-allowed disabled:opacity-60'
-          >
-            {saving ? 'Saving...' : 'Cancel Immediately'}
-          </button>
+          {subscription.status !== 'trial' && (
+            <button
+              type='button'
+              onClick={() => onCancel(false)}
+              disabled={saving}
+              className='inline-flex items-center rounded-lg border border-red-300 bg-red-50 px-4 py-2 text-sm font-medium text-red-700 hover:bg-red-100 disabled:cursor-not-allowed disabled:opacity-60'
+            >
+              {saving ? 'Saving...' : 'Cancel Immediately'}
+            </button>
+          )}
         </div>
       )}
     </div>

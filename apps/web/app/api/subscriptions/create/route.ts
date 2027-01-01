@@ -13,6 +13,10 @@ import { validateRequest } from '@/lib/validation/validator';
 import { createSubscriptionSchema } from '@/lib/validation/schemas';
 import { withApiHandler } from '@/lib/api/with-api-handler';
 import { stripe } from '@/lib/stripe';
+import {
+  reserveTrial,
+  startTrialCheckout,
+} from '@/lib/services/subscription/trial-checkout';
 
 // Only the native PaymentSheet needs the ephemeral key. Web clients receive
 // a local reference and request verified invoice data on the payment screen.
@@ -90,12 +94,24 @@ export const POST = withApiHandler(
           );
         }
 
+        const cycle = billingCycle || 'monthly';
+        const trial = await reserveTrial(
+          user.id,
+          user.role,
+          planType,
+          cycle,
+          validatedData.trialCheckout === true
+        );
         const customerId =
           await HomeownerSubscriptionService.getOrCreateStripeCustomer(
             user.id,
             user.email
           );
 
+        if (trial)
+          return respond(
+            await startTrialCheckout(trial, customerId, planType, cycle)
+          );
         const created = await HomeownerSubscriptionService.createSubscription(
           user.id,
           customerId,
@@ -146,10 +162,9 @@ export const POST = withApiHandler(
             'Manage cancellation from your current subscription.'
           );
         }
-        const id =
-          existing?.planType === 'free' && existing.status === 'free'
-            ? existing.id
-            : await SubscriptionService.createFreeTierSubscription(user.id);
+        // Basic is the default when no paid row exists. A write here could
+        // cancel a just-linked trial while Stripe continues to bill it.
+        const id = existing?.id ?? null;
         return respond({
           success: true,
           subscriptionId: id,
@@ -159,6 +174,13 @@ export const POST = withApiHandler(
         });
       }
 
+      const trial = await reserveTrial(
+        user.id,
+        user.role,
+        contractorPlan,
+        cycle,
+        validatedData.trialCheckout === true
+      );
       const { data: profile, error: profileError } = await serverSupabase
         .from('profiles')
         .select('stripe_customer_id')
@@ -184,6 +206,10 @@ export const POST = withApiHandler(
           throw new InternalServerError('Could not save billing customer');
       }
 
+      if (trial)
+        return respond(
+          await startTrialCheckout(trial, customerId, contractorPlan, cycle)
+        );
       if (existing?.stripeSubscriptionId) {
         // Provider lookup failures must stop checkout rather than permit another charge.
         const current = await stripe.subscriptions.retrieve(

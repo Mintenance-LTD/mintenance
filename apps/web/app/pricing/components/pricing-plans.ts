@@ -1,5 +1,6 @@
 import { Star, Building2, Users, Zap, Crown } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
+import { TRIAL_OFFER } from '@/components/checkout/TrialTerms';
 import {
   CONTRACTOR_FEE_LABELS,
   CONTRACTOR_PLAN_FEES,
@@ -68,7 +69,7 @@ export function getHomeownerPlans(isAnnual: boolean): PricingPlan[] {
         'Priority contractor matching',
       ],
       popular: true,
-      cta: 'Start Landlord Plan',
+      cta: 'Choose Landlord',
       color: 'teal',
     },
     {
@@ -89,7 +90,7 @@ export function getHomeownerPlans(isAnnual: boolean): PricingPlan[] {
         'Year-over-year comparison',
         'Dedicated support',
       ],
-      cta: 'Start Agency Plan',
+      cta: 'Choose Agency',
       color: 'purple',
     },
   ];
@@ -156,7 +157,7 @@ export function getContractorPlans(isAnnual: boolean): PricingPlan[] {
         'Lead recommendations (daily digest)',
       ],
       popular: true,
-      cta: 'Go Professional',
+      cta: 'Choose Professional',
       color: 'teal',
     },
     {
@@ -175,13 +176,19 @@ export function getContractorPlans(isAnnual: boolean): PricingPlan[] {
         'Phone support',
         'Custom reports & data exports',
       ],
-      cta: 'Go Business',
+      cta: 'Choose Business',
       color: 'purple',
     },
   ];
 }
 
 export const PRICING_FAQS = [
+  {
+    question: 'How does the free trial work?',
+    answer:
+      TRIAL_OFFER +
+      ' Cancel in subscription settings. Switching plans does not start another trial. Existing founding members keep their included features without a subscription.',
+  },
   {
     question: 'Can I switch plans at any time?',
     answer:
@@ -190,7 +197,7 @@ export const PRICING_FAQS = [
   {
     question: 'Can I start without a paid subscription?',
     answer:
-      'Yes. Homeowners can use the Free plan and contractors can use Basic without a paid subscription. Paid plans are billed through Stripe when you subscribe.',
+      'Yes. Homeowners can use Free and contractors can use Basic without a paid subscription or trial. Contractor platform fees still apply to jobs.',
   },
   {
     question: 'What payment methods do you accept?',
@@ -198,8 +205,7 @@ export const PRICING_FAQS = [
   },
   {
     question: 'Are there any hidden fees?',
-    answer:
-      `There are no per-lead fees. Paid subscriptions are optional. ${CONTRACTOR_PLAN_FEES}`,
+    answer: `There are no per-lead fees. Paid subscriptions are optional. ${CONTRACTOR_PLAN_FEES}`,
   },
   {
     question: "What if I need more than what's included?",

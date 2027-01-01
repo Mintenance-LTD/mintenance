@@ -98,6 +98,7 @@ export const refundRequestSchema = z
 // Subscription Schemas
 export const createSubscriptionSchema = z
   .object({
+    trialCheckout: z.boolean().optional(),
     reviewChanges: z.boolean().optional(),
     confirmedChange: planChangeSchema.optional(),
     planType: z.enum([

@@ -139,6 +139,24 @@ export async function proxy(request: NextRequest) {
 
     if (!themeCookiePresent) persistDefaultThemeCookie(response);
 
+    if (!isDevelopment) {
+      // Nonce consumed only when ENABLE_CSP_NONCE=true (see middleware/csp.ts).
+      // Default behavior preserves 'unsafe-inline' without a nonce so
+      // framework-injected hydration scripts keep working.
+      response.headers.set(
+        'Content-Security-Policy',
+        buildPublicCSP(publicNonce, pathname)
+      );
+    }
+
+    if (pathname === '/subscription/trial-return') {
+      // The first cross-site GET omits Strict cookies. Do not clear the
+      // session or rotate CSRF here. The page fetches CSRF after sign-in.
+      response.headers.set('Referrer-Policy', 'no-referrer');
+      response.headers.set('Cache-Control', 'private, no-store');
+      return response;
+    }
+
     // Generate or refresh CSRF token
     const csrfCookieName = isDevelopment ? 'csrf-token' : '__Host-csrf-token';
     const existingCsrf = request.cookies.get(csrfCookieName)?.value;
@@ -150,16 +168,6 @@ export async function proxy(request: NextRequest) {
       path: '/',
       maxAge: 24 * 60 * 60,
     });
-
-    if (!isDevelopment) {
-      // Nonce consumed only when ENABLE_CSP_NONCE=true (see middleware/csp.ts).
-      // Default behavior preserves 'unsafe-inline' without a nonce so
-      // framework-injected hydration scripts keep working.
-      response.headers.set(
-        'Content-Security-Policy',
-        buildPublicCSP(publicNonce, pathname)
-      );
-    }
 
     return response;
   }

@@ -130,6 +130,20 @@ export function getSubscriptionPeriodBounds(
     }
   }
 
+  // During a trial the first automatic charge is tied to trial_end. Some
+  // Stripe versions expose the billing interval only on subscription items.
+  if (subscription.status === 'trialing') {
+    if (typeof subscription.trial_start === 'number')
+      start = subscription.trial_start;
+    if (typeof subscription.trial_end === 'number')
+      end = subscription.trial_end;
+    if (typeof subscription.cancel_at === 'number')
+      end =
+        end === null
+          ? subscription.cancel_at
+          : Math.min(end, subscription.cancel_at);
+  }
+
   return {
     currentPeriodStart:
       start !== null ? new Date(start * 1000).toISOString() : null,

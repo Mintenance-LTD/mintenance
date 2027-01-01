@@ -9,7 +9,11 @@
  */
 
 import { Check, X } from 'lucide-react';
-import { CONTRACTOR_PLAN_FEES, PAYMENT_RELEASE_TIMING } from '@/lib/marketing/public-journey';
+import { TrialOffer } from '@/components/checkout/TrialTerms';
+import {
+  CONTRACTOR_PLAN_FEES,
+  PAYMENT_RELEASE_TIMING,
+} from '@/lib/marketing/public-journey';
 
 export function NoLeadFeesSection() {
   return (
@@ -26,6 +30,9 @@ export function NoLeadFeesSection() {
           Paid plans are optional. A platform fee applies to completed work.
         </p>
 
+        <div className='max-w-2xl text-gray-700'>
+          <TrialOffer />
+        </div>
         <div className='grid sm:grid-cols-3 gap-5'>
           <div className='rounded-2xl border border-emerald-200 bg-emerald-50 p-6'>
             <div className='flex items-center gap-2 mb-2'>
@@ -56,9 +63,7 @@ export function NoLeadFeesSection() {
                 When payment lands
               </span>
             </div>
-            <p className='text-sm text-gray-600'>
-              {PAYMENT_RELEASE_TIMING}
-            </p>
+            <p className='text-sm text-gray-600'>{PAYMENT_RELEASE_TIMING}</p>
           </div>
         </div>
       </div>

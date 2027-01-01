@@ -5,6 +5,7 @@ import { SubscriptionPlanDetails } from '@/lib/services/subscription/Subscriptio
 import { theme } from '@/lib/theme';
 import { Button } from '@/components/ui/Button';
 import { Check } from 'lucide-react';
+import { TrialOffer } from '@/components/checkout/TrialTerms';
 
 interface SubscriptionPlansProps {
   plans: SubscriptionPlanDetails[];
@@ -31,6 +32,9 @@ export function SubscriptionPlans({
       >
         Choose Your Plan
       </h2>
+      {(!currentPlan || currentPlan === 'free' || currentPlan === 'basic') && (
+        <TrialOffer />
+      )}
 
       <div
         style={{
@@ -226,7 +230,9 @@ export function SubscriptionPlans({
                   ? 'Current Plan'
                   : isLoading
                     ? 'Processing...'
-                    : 'Subscribe'}
+                    : plan.price === 0
+                      ? 'Choose Basic'
+                      : 'Choose ' + plan.name}
               </Button>
             </div>
           );

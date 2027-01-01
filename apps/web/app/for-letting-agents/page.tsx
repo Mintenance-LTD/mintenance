@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { TRIAL_OFFER } from '@/components/checkout/TrialTerms';
 import { PropertyHero } from '@/components/marketing/PropertyHero';
 import {
   Closing,
@@ -60,6 +61,7 @@ export default function LettingAgentsPage() {
         />
         <Questions
           items={[
+            { q: 'Can I try the Agency plan?', a: TRIAL_OFFER },
             {
               q: 'How does a tenant report an issue?',
               a: 'Share the reporting link for their property. They can describe the repair and include photos without needing access to the agency workspace.',

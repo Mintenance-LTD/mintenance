@@ -312,11 +312,18 @@ export async function cancelSubscription(
       .single();
     if (error || !owner)
       throw new ConflictError('Subscription customer mismatch');
-    const updated = cancelAtPeriodEnd
-      ? await stripe.subscriptions.update(subscriptionId, {
-          cancel_at_period_end: true,
-        })
-      : await stripe.subscriptions.cancel(subscriptionId);
+    // A previous cancellation may have succeeded at Stripe before local sync failed.
+    const terminal = ['canceled', 'incomplete_expired'].includes(
+      current.status
+    );
+    const updated =
+      terminal || (cancelAtPeriodEnd && current.cancel_at_period_end)
+        ? current
+        : cancelAtPeriodEnd
+          ? await stripe.subscriptions.update(subscriptionId, {
+              cancel_at_period_end: true,
+            })
+          : await stripe.subscriptions.cancel(subscriptionId);
     await syncContractorProviderState(updated, contractorId);
 
     return true;

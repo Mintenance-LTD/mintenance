@@ -1,8 +1,38 @@
 import Stripe from 'stripe';
 import { logger } from '@mintenance/shared';
 import { serverSupabase } from '@/lib/api/supabaseServer';
-import { getInvoiceSubscriptionId } from '@/lib/stripe';
+import { getInvoiceSubscriptionId, stripe } from '@/lib/stripe';
+import { syncHomeownerProviderState } from '../subscription/homeowner-provider-state';
+import { syncContractorProviderState } from '../subscription/contractor-provider-state';
 import type { SendNotificationFn } from './webhook-helpers';
+
+/**
+ * Invoice events can arrive after a retry, plan replacement or cancellation.
+ * Use Stripe's latest state and the same atomic role-specific sync as subscription
+ * events. Older subscriptions without a local reference still use legacy handling.
+ */
+async function syncInvoiceSubscription(
+  subscriptionId: string,
+  customer: string,
+  user: { id: string; role: string }
+) {
+  const sub = await stripe.subscriptions.retrieve(subscriptionId);
+  if (!sub.metadata?.dbSubscriptionId) return null;
+  const owner =
+    typeof sub.customer === 'string' ? sub.customer : sub.customer.id;
+  if (owner !== customer || !['contractor', 'homeowner'].includes(user.role)) {
+    throw new Error('Invoice subscription customer mismatch');
+  }
+  const state =
+    user.role === 'contractor'
+      ? await syncContractorProviderState(sub, user.id)
+      : await syncHomeownerProviderState(sub, user.id);
+  const latest =
+    typeof sub.latest_invoice === 'string'
+      ? sub.latest_invoice
+      : sub.latest_invoice?.id;
+  return { ...state, latest };
+}
 
 /**
  * Invoice payment succeeded — record payment, reactivate past_due subscriptions.
@@ -32,7 +62,7 @@ export async function handleInvoicePaymentSucceeded(
 
     const { data: user, error: userError } = await serverSupabase
       .from('profiles')
-      .select('id, subscription_status')
+      .select('id, role, subscription_status')
       .eq('stripe_customer_id', customerId)
       .single();
 
@@ -85,25 +115,44 @@ export async function handleInvoicePaymentSucceeded(
       throw new Error('Failed to persist invoice payment');
     }
 
-    // Reactivate subscription if it was past_due
+    // A trial's initial £0 receipt may precede the verified checkout.
+    // It is never proof of a paid renewal or of a card on file.
+    if (!subscriptionId || invoice.amount_paid <= 0) return;
+    const state = await syncInvoiceSubscription(
+      subscriptionId,
+      customerId,
+      user
+    );
+    if (
+      state &&
+      (!state.isCurrent ||
+        state.status !== 'active' ||
+        state.latest !== invoice.id)
+    )
+      return;
     if (user.subscription_status === 'past_due') {
-      const { error: profileUpdateError } = await serverSupabase
-        .from('profiles')
-        .update({
-          subscription_status: 'active',
-          updated_at: new Date().toISOString(),
-        })
-        .eq('id', user.id);
+      if (!state) {
+        const { error: profileUpdateError } = await serverSupabase
+          .from('profiles')
+          .update({
+            subscription_status: 'active',
+            updated_at: new Date().toISOString(),
+          })
+          .eq('id', user.id);
 
-      if (profileUpdateError) {
-        logger.error('Failed to reactivate profile subscription', profileUpdateError, {
-          service: 'stripe-webhook',
-          userId: user.id,
-          invoiceId: invoice.id,
-        });
-        throw new Error('Failed to persist subscription reactivation');
+        if (profileUpdateError) {
+          logger.error(
+            'Failed to reactivate profile subscription',
+            profileUpdateError,
+            {
+              service: 'stripe-webhook',
+              userId: user.id,
+              invoiceId: invoice.id,
+            }
+          );
+          throw new Error('Failed to persist subscription reactivation');
+        }
       }
-
       await sendNotification(
         user.id,
         'Subscription Reactivated',
@@ -159,11 +208,15 @@ export async function handleInvoicePaymentFailed(
       .single();
 
     if (userError) {
-      logger.error('Failed to load failed-invoice customer profile', userError, {
-        service: 'stripe-webhook',
-        invoiceId: invoice.id,
-        customerId,
-      });
+      logger.error(
+        'Failed to load failed-invoice customer profile',
+        userError,
+        {
+          service: 'stripe-webhook',
+          invoiceId: invoice.id,
+          customerId,
+        }
+      );
       throw new Error('Failed to load failed-invoice customer profile');
     }
 
@@ -180,6 +233,18 @@ export async function handleInvoicePaymentFailed(
     // returns null on a subscription invoice the past_due demotion below is
     // skipped, so it must handle every payload shape the endpoint can send.
     const subscriptionId = getInvoiceSubscriptionId(invoice);
+
+    const state = subscriptionId
+      ? await syncInvoiceSubscription(subscriptionId, customerId, user)
+      : null;
+    // Do not overwrite a recovered invoice, or tell a former subscriber to pay.
+    if (
+      state &&
+      (!state.isCurrent ||
+        state.latest !== invoice.id ||
+        !['past_due', 'unpaid', 'incomplete'].includes(state.status))
+    )
+      return;
 
     // Record failed payment in invoice_payments
     const { error: failedInvoiceRecordError } = await serverSupabase
@@ -199,15 +264,19 @@ export async function handleInvoicePaymentFailed(
       );
 
     if (failedInvoiceRecordError) {
-      logger.error('Failed to record invoice payment failure', failedInvoiceRecordError, {
-        service: 'stripe-webhook',
-        invoiceId: invoice.id,
-      });
+      logger.error(
+        'Failed to record invoice payment failure',
+        failedInvoiceRecordError,
+        {
+          service: 'stripe-webhook',
+          invoiceId: invoice.id,
+        }
+      );
       throw new Error('Failed to persist failed invoice payment');
     }
 
     // Update subscription status to past_due
-    if (subscriptionId) {
+    if (subscriptionId && !state) {
       const { error: profileUpdateError } = await serverSupabase
         .from('profiles')
         .update({
@@ -217,12 +286,16 @@ export async function handleInvoicePaymentFailed(
         .eq('id', user.id);
 
       if (profileUpdateError) {
-        logger.error('Failed to mark profile subscription past_due', profileUpdateError, {
-          service: 'stripe-webhook',
-          userId: user.id,
-          invoiceId: invoice.id,
-          subscriptionId,
-        });
+        logger.error(
+          'Failed to mark profile subscription past_due',
+          profileUpdateError,
+          {
+            service: 'stripe-webhook',
+            userId: user.id,
+            invoiceId: invoice.id,
+            subscriptionId,
+          }
+        );
         throw new Error('Failed to persist past_due subscription status');
       }
 

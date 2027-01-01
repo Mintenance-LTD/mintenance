@@ -2,6 +2,8 @@ import { serverSupabase } from '@/lib/api/supabaseServer';
 import { logger } from '@mintenance/shared';
 import type { HomeownerSubscriptionTier } from '@/lib/feature-access-config';
 
+import { hasCurrentPlan } from './entitlement';
+
 type EligibleRole = 'homeowner' | 'contractor';
 
 interface EarlyAccessResult {
@@ -17,29 +19,10 @@ interface EarlyAccessResult {
     | 'error';
 }
 
-function isEarlyAccessEnabled(): boolean {
-  return process.env.EARLY_ACCESS_ENABLED !== 'false';
-}
-
-/**
- * Early-access cohort:
- * - First 100 contractors
- * - First 100 homeowners
- *
- * "First" is determined by profiles.created_at ascending.
- */
+/** Enrollment can close without revoking previously awarded benefits. */
 export async function getEarlyAccessEntitlement(
   userId: string
 ): Promise<EarlyAccessResult> {
-  if (!isEarlyAccessEnabled()) {
-    return {
-      eligible: false,
-      role: null,
-      cohortLimit: null,
-      reason: 'disabled',
-    };
-  }
-
   try {
     const { data: grant, error: grantError } = await serverSupabase
       .from('early_access_grants')
@@ -80,14 +63,30 @@ export async function getEarlyAccessEntitlement(
       };
     }
 
-    const eligible = true;
-    const role = grant.role as EligibleRole;
+    // Founding membership belongs to the account. Preserve the original
+    // award record when a homeowner becomes a contractor or vice versa.
+    const { data: profile, error: profileError } = await serverSupabase
+      .from('profiles')
+      .select('role')
+      .eq('id', userId)
+      .single();
+    if (profileError || !profile)
+      throw new Error('Could not verify the founding member role');
+    const role = profile.role;
+    if (role !== 'homeowner' && role !== 'contractor') {
+      return {
+        eligible: false,
+        role: null,
+        cohortLimit: null,
+        reason: 'role_not_supported',
+      };
+    }
 
     return {
-      eligible,
+      eligible: true,
       role,
       cohortLimit: null,
-      reason: eligible ? 'eligible' : 'not_in_cohort',
+      reason: 'eligible',
     };
   } catch (err) {
     logger.error('Unexpected early access check error', {
@@ -114,12 +113,14 @@ export async function getEffectiveHomeownerTier(
 
   const { data: sub } = await serverSupabase
     .from('homeowner_subscriptions')
-    .select('plan_type')
+    .select('plan_type,status,current_period_end')
     .eq('homeowner_id', userId)
     .in('status', ['active', 'trial'])
     .order('created_at', { ascending: false })
     .limit(1)
     .maybeSingle();
 
-  return (sub?.plan_type as HomeownerSubscriptionTier) || 'free';
+  return sub && hasCurrentPlan(sub.status, sub.current_period_end)
+    ? (sub.plan_type as HomeownerSubscriptionTier)
+    : 'free';
 }

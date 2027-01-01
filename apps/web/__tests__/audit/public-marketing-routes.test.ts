@@ -1,6 +1,23 @@
 import { expect, it } from 'vitest';
 import { isPublicRoute } from '@/middleware/public-routes';
+import { redirectToLogin } from '@/middleware/helpers';
+import { NextRequest } from 'next/server';
 import { PRODUCT_DEMOS } from '@/components/marketing/demo-catalog';
+
+it('returns mobile customers to the app without exposing their Checkout reference', () => {
+  const response = redirectToLogin(
+    new NextRequest(
+      'https://www.mintenance.co.uk/subscription/trial-return?session_id=cs_test_example'
+    )
+  );
+  expect(response.headers.get('location')).toBe(
+    'https://www.mintenance.co.uk/pricing/return-to-app'
+  );
+  expect(response.headers.get('referrer-policy')).toBe('no-referrer');
+  expect(response.headers.has('set-cookie')).toBe(false);
+  expect(isPublicRoute('/pricing/return-to-app')).toBe(true);
+  expect(isPublicRoute('/subscription/trial-return')).toBe(true);
+});
 
 it.each(PRODUCT_DEMOS)(
   'serves the reviewed $id demo without sign-in',
@@ -34,6 +51,9 @@ it.each([
   '/contractor/dashboard-enhanced',
   '/admin/disputes',
   '/api/contractor/appointments',
+  '/subscription/trial-return/details',
+  '/subscription',
+  '/api/subscriptions/trial/status',
 ])('keeps private route %s protected', (path) => {
   expect(isPublicRoute(path)).toBe(false);
 });

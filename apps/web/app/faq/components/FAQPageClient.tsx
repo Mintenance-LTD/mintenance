@@ -3,6 +3,7 @@
 import { useState, useEffect } from 'react';
 
 import { PageHead } from '@/components/marketing/Sections';
+import { TRIAL_OFFER } from '@/components/checkout/TrialTerms';
 import Link from 'next/link';
 import {
   CONTRACTOR_PLAN_FEES,
@@ -122,6 +123,14 @@ export default function FAQPageClient({
     },
 
     // Payments
+    {
+      id: 'subscription-trial',
+      question: 'When will I pay for my first subscription?',
+      answer:
+        TRIAL_OFFER +
+        ' Cancel in subscription settings before the first payment. Changing plans does not restart the trial.',
+      category: 'payments',
+    },
     {
       id: '4',
       question: 'How does payment protection work?',

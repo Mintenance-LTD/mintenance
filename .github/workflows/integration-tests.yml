@@ -99,9 +99,10 @@ jobs:
         run: node scripts/readiness/prepare-local.cjs --payment
       - name: Start isolated payment database
         run: supabase start --workdir output/readiness-stack
-      - name: Exercise authenticated payment, refunds and settlement
+      - name: Exercise isolated Stripe payments or the trial checkout on the trial QA branch
         env:
           PAYMENT_BROWSER_TESTS: '1'
+          TRIAL_CHECKOUT_BROWSER_TESTS: ${{ github.ref == 'refs/heads/qa/trial-20270101' && '1' || '0' }}
         run: |
           supabase status --workdir output/readiness-stack --output json > "$RUNNER_TEMP/payment-db-status.json"
           node scripts/readiness/run-payment-sandbox.cjs "$RUNNER_TEMP/payment-sandbox.env" "$RUNNER_TEMP/payment-db-status.json"

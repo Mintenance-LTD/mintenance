@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { trialTerms } from './subscription-terms';
 import { LegalPageLayout } from '@/components/legal/LegalPageLayout';
 import {
   CUSTOMER_TERMS_VERSION,
@@ -22,11 +23,30 @@ export default function TermsPage() {
       </p>
       <p>
         <a href='/legal/customer-terms-2026-11-03.txt' download>
-          Download and keep these terms
+          Download the general customer terms
         </a>{' '}
         · <Link href='/privacy'>Privacy notice</Link> ·{' '}
         <Link href='/support'>Get help</Link>
       </p>
+      <section id='subscription-trials' className='mb-8 scroll-mt-24'>
+        <h2>Subscription trials and automatic renewal</h2>
+        {trialTerms.map((text) => (
+          <p key={text}>{text}</p>
+        ))}
+        <p>
+          <a href='/terms/download-trial' download>
+            Download the subscription trial terms
+          </a>
+        </p>
+        <p>
+          <Link href='/pricing'>Compare plans</Link> ·{' '}
+          <Link href='/homeowner/subscription'>
+            Manage a homeowner or agency plan
+          </Link>{' '}
+          ·{' '}
+          <Link href='/contractor/subscription'>Manage a contractor plan</Link>
+        </p>
+      </section>
       {CUSTOMER_TERMS_SECTIONS.map((section) => (
         <section key={section.title} className='mb-8'>
           <h2>{section.title}</h2>

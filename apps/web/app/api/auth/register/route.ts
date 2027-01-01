@@ -78,28 +78,7 @@ export const POST = withApiHandler(
       role: result.user.role,
     });
 
-    // Initialize trial for contractors (non-blocking)
-    if (role === 'contractor') {
-      try {
-        const { TrialService } =
-          await import('@/lib/services/subscription/TrialService');
-        await TrialService.initializeTrial(result.user.id);
-        logger.info('Trial initialized for new contractor', {
-          service: 'auth',
-          userId: result.user.id,
-        });
-      } catch (trialError) {
-        logger.error('Failed to initialize trial for new contractor', {
-          service: 'auth',
-          userId: result.user.id,
-          error:
-            trialError instanceof Error
-              ? trialError.message
-              : String(trialError),
-        });
-      }
-    }
-
+    // Only confirmed Stripe checkout starts a subscription trial.
     // Create response
     const response = NextResponse.json(
       {

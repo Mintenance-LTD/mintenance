@@ -5,7 +5,7 @@
  * functions in this module:
  *   - take a contractor id (or no args)
  *   - perform a SELECT against contractor_subscriptions /
- *     subscription_features / a Postgres function
+ *     subscription_features
  *   - return a structured object or null on failure
  *
  * No Stripe calls, no DB writes — pure reads. Keeping them in their
@@ -14,6 +14,7 @@
  */
 import { serverSupabase } from '@/lib/api/supabaseServer';
 import { logger } from '@mintenance/shared';
+import { hasCurrentPlan } from '@/lib/subscription/entitlement';
 import { PLAN_PRICING } from './plan-pricing';
 import type {
   Subscription,
@@ -83,30 +84,42 @@ export async function getAvailablePlans(): Promise<SubscriptionPlanDetails[]> {
   }
 }
 
-/**
- * Get subscription features for a contractor via the
- * `get_subscription_features` Postgres function.
- *
- * Returns null when the contractor has no subscription, when the RPC
- * fails, or when the function returns an empty result. Callers should
- * substitute a sane default (typically the free-tier feature set).
- */
+/** Resolve features from the current billing row. Legacy profile trial flags
+ * do not track Stripe renewals and use a different status vocabulary. */
 export async function getSubscriptionFeatures(
-  contractorId: string
+  contractorId: string,
+  current?: {
+    status: string;
+    current_period_end: string | null;
+    plan_type: string;
+  }
 ): Promise<SubscriptionFeatures | null> {
   try {
-    const { data, error } = await serverSupabase.rpc(
-      'get_subscription_features',
-      {
-        p_contractor_id: contractorId,
-      }
-    );
-
-    if (error || !data || data.length === 0) {
-      return null;
+    if (!current) {
+      const { data: row, error } = await serverSupabase
+        .from('contractor_subscriptions')
+        .select('status,current_period_end,plan_type')
+        .eq('contractor_id', contractorId)
+        .order('created_at', { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      if (error) throw error;
+      current = row ?? undefined;
     }
-
-    const result = data[0];
+    const plan =
+      current &&
+      hasCurrentPlan(current.status, current.current_period_end) &&
+      ['professional', 'enterprise'].includes(current.plan_type)
+        ? current.plan_type
+        : 'basic';
+    const { data: result, error } = await serverSupabase
+      .from('subscription_features')
+      .select(
+        'max_jobs,max_active_jobs,priority_support,advanced_analytics,custom_branding,api_access,additional_features'
+      )
+      .eq('plan_type', plan)
+      .maybeSingle();
+    if (error || !result) return null;
     return {
       maxJobs: result.max_jobs,
       maxActiveJobs: result.max_active_jobs ?? null,
@@ -171,14 +184,18 @@ export async function getContractorSubscription(
     }
 
     // Get features separately if relation didn't work
-    const features = await getSubscriptionFeatures(contractorId);
+    const features = await getSubscriptionFeatures(contractorId, subscription);
 
     return {
       id: subscription.id,
       contractorId: subscription.contractor_id,
       planType: subscription.plan_type as SubscriptionPlan,
       planName: subscription.plan_name,
-      status: subscription.status as Subscription['status'],
+      status:
+        subscription.status === 'trial' &&
+        !hasCurrentPlan(subscription.status, subscription.current_period_end)
+          ? 'expired'
+          : (subscription.status as Subscription['status']),
       amount: parseFloat(subscription.amount.toString()),
       billingCycle:
         subscription.billing_cycle === 'yearly'
@@ -187,12 +204,14 @@ export async function getContractorSubscription(
             ? 'monthly'
             : undefined,
       currency: subscription.currency,
-      trialStart: subscription.trial_start
-        ? new Date(subscription.trial_start)
-        : null,
-      trialEnd: subscription.trial_end
-        ? new Date(subscription.trial_end)
-        : null,
+      trialStart:
+        subscription.status === 'trial' && subscription.current_period_start
+          ? new Date(subscription.current_period_start)
+          : null,
+      trialEnd:
+        subscription.status === 'trial' && subscription.current_period_end
+          ? new Date(subscription.current_period_end)
+          : null,
       currentPeriodStart: subscription.current_period_start
         ? new Date(subscription.current_period_start)
         : null,

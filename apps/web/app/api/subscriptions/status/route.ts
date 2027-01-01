@@ -2,7 +2,10 @@ import { NextResponse } from 'next/server';
 import { withApiHandler } from '@/lib/api/with-api-handler';
 import { SubscriptionService } from '@/lib/services/subscription/SubscriptionService';
 import { HomeownerSubscriptionService } from '@/lib/services/subscription/HomeownerSubscriptionService';
-import { TrialService } from '@/lib/services/subscription/TrialService';
+import {
+  hasCurrentPlan,
+  subscriptionTrial,
+} from '@/lib/subscription/entitlement';
 import { getEarlyAccessEntitlement } from '@/lib/subscription/early-access';
 import { FeeCalculationService } from '@/lib/services/payment/FeeCalculationService';
 import {
@@ -26,7 +29,7 @@ export const GET = withApiHandler(
         earlyAccess.eligible && earlyAccess.role === 'homeowner';
       const hasActivePremium = Boolean(
         subscription &&
-        ['active', 'trial'].includes(String(subscription.status))
+        hasCurrentPlan(subscription.status, subscription.current_period_end)
       );
 
       return NextResponse.json({
@@ -36,7 +39,10 @@ export const GET = withApiHandler(
               id: subscription.id,
               planType: subscription.plan_type,
               planName: subscription.plan_name,
-              status: subscription.status,
+              status:
+                subscription.status === 'trial' && !hasActivePremium
+                  ? 'expired'
+                  : subscription.status,
               amount: subscription.amount,
               billingCycle: subscription.metadata?.billingCycle,
               currency: subscription.currency,
@@ -45,7 +51,14 @@ export const GET = withApiHandler(
               metadata: subscription.metadata,
             }
           : null,
-        trial: null,
+        trial:
+          subscription && !earlyAccessEligible
+            ? subscriptionTrial(
+                subscription.status,
+                subscription.current_period_start,
+                subscription.current_period_end
+              )
+            : null,
         requiresSubscription: !(hasActivePremium || earlyAccessEligible),
         earlyAccess: {
           eligible: earlyAccessEligible,
@@ -57,12 +70,23 @@ export const GET = withApiHandler(
     const subscription = await SubscriptionService.getContractorSubscription(
       user.id
     );
-    const trialStatus = await TrialService.getTrialStatus(user.id);
-    const requiresSubscription = await TrialService.requiresSubscription(
-      user.id
-    );
     const earlyAccessEligible =
       earlyAccess.eligible && earlyAccess.role === 'contractor';
+
+    const trialStatus =
+      subscription && !earlyAccessEligible
+        ? subscriptionTrial(
+            subscription.status,
+            subscription.currentPeriodStart,
+            subscription.currentPeriodEnd
+          )
+        : null;
+    const requiresSubscription = !(
+      earlyAccessEligible ||
+      (subscription &&
+        (subscription.status === 'free' ||
+          hasCurrentPlan(subscription.status, subscription.currentPeriodEnd)))
+    );
 
     // Effective platform fee for THIS contractor, resolved with the exact
     // same logic the escrow release uses to charge them — so every "You'll
@@ -83,7 +107,14 @@ export const GET = withApiHandler(
             id: subscription.id,
             planType: subscription.planType,
             planName: subscription.planName,
-            status: subscription.status,
+            status:
+              subscription.status === 'trial' &&
+              !hasCurrentPlan(
+                subscription.status,
+                subscription.currentPeriodEnd
+              )
+                ? 'expired'
+                : subscription.status,
             amount: subscription.amount,
             billingCycle: subscription.billingCycle,
             currency: subscription.currency,
