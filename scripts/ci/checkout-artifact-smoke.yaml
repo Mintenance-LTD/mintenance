@@ -18,6 +18,7 @@ name: Read-only homeowner subscription
     id: 'email-input'
 - waitForAnimationToEnd
 - inputText: ${MAESTRO_FIXTURE_EMAIL}
+- waitForAnimationToEnd
 - tapOn:
     id: 'password-input'
 - waitForAnimationToEnd

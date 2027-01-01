@@ -14,7 +14,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - runner: macos-15-intel
+          - runner: macos-15
             platform: IOS
             build: 57a83d82-9a90-418f-9d0e-a716217fddd4
             profile: agency-qa-ios-simulator
@@ -89,6 +89,7 @@ jobs:
       - name: Install the pinned iOS simulator app
         if: matrix.platform == 'IOS'
         run: |
+          defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool NO
           device=$(xcrun simctl list devices available -j | jq -er '[.devices[] | .[] | select(.name | startswith("iPhone"))][0].udid')
           xcrun simctl boot "$device"
           xcrun simctl bootstatus "$device" -b
