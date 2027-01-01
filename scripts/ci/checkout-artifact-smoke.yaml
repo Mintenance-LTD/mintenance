@@ -1,0 +1,88 @@
+appId: ${APP_ID}
+name: Read-only homeowner subscription
+---
+- launchApp:
+    clearState: true
+    clearKeychain: true
+    permissions:
+      all: deny
+- extendedWaitUntil:
+    visible: 'Sign in to an existing account'
+    timeout: 90000
+- tapOn: 'Sign in to an existing account'
+- extendedWaitUntil:
+    visible:
+      id: 'email-input'
+    timeout: 20000
+- tapOn:
+    id: 'email-input'
+- waitForAnimationToEnd
+- inputText: ${MAESTRO_FIXTURE_EMAIL}
+- tapOn:
+    id: 'password-input'
+- waitForAnimationToEnd
+- inputText: ${MAESTRO_FIXTURE_PASSWORD}
+- waitForAnimationToEnd
+# Go on a secure iOS input submits the form. Do not tap submit a second time.
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - pressKey: Enter
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - hideKeyboard
+      - scrollUntilVisible:
+          element:
+            id: 'login-submit'
+          direction: DOWN
+      - tapOn:
+          id: 'login-submit'
+- extendedWaitUntil:
+    visible: 'Skip onboarding|Skip for now|Skip setup for now|Not now|Not Now|Remind me later|Explore the app first|Post a job'
+    timeout: 60000
+- repeat:
+    times: 10
+    while:
+      visible: 'Skip onboarding|Skip for now|Skip setup for now|Not now|Not Now|Remind me later|Explore the app first'
+    commands:
+      - tapOn: 'Skip onboarding|Skip for now|Skip setup for now|Not now|Not Now|Remind me later|Explore the app first'
+      - waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: 'Post a job'
+    timeout: 20000
+- assertVisible:
+    id: 'home-screen'
+- assertNotVisible:
+    id: 'login-error-banner'
+- waitForAnimationToEnd
+- tapOn: 'Profile tab(, [0-9]+ unread)?'
+- extendedWaitUntil:
+    visible:
+      id: 'profile-scroll'
+    timeout: 20000
+- scrollUntilVisible:
+    element:
+      text: 'Subscription'
+    direction: DOWN
+    timeout: 20000
+- tapOn: 'Subscription'
+- extendedWaitUntil:
+    visible: 'Available Plans|Your early-user benefits are active'
+    timeout: 40000
+- assertNotVisible: 'Failed to load subscription'
+# Neither the header nor an empty catalogue can satisfy this assertion.
+- scrollUntilVisible:
+    element:
+      text: 'Your early-access grant includes Agency features without a monthly subscription charge\.|If this is your first paid plan and you qualify, pay £0 for 30 days\. Add a payment method at checkout\. Then we charge £49\.99 per month automatically\. Cancel in Subscription settings before the trial ends to avoid a charge\.'
+    direction: DOWN
+    timeout: 25000
+- runFlow:
+    when:
+      visible: 'Your early-user benefits are active'
+    commands:
+      - assertNotVisible: 'Available Plans'
+      - assertNotVisible: 'Review offer'
+- stopApp
