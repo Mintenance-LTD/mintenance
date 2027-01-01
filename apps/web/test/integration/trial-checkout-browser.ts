@@ -1274,7 +1274,36 @@ async function simulated3DS(
         throw new SafeFailure(
           'The Stripe sandbox authentication controls changed.'
         );
-      await button.click({ timeout: 10_000 });
+      // On a touch viewport an embedded challenge can resize between the
+      // provider's layout pass and a coordinate click. Use the actual focused
+      // simulator control and require the challenge to leave the screen.
+      await button.focus({ timeout: 5000 });
+      if (
+        !(await button.evaluate((node) =>
+          node.matches(
+            'button:focus,a:focus,input[type="submit"]:focus,input[type="button"]:focus'
+          )
+        )) ||
+        !simulatorOrigin(new URL(frame.url())) ||
+        !checkoutPage(page) ||
+        !new URL(page.url()).pathname.split('/').includes(sessionId)
+      )
+        throw new SafeFailure(
+          'The Stripe sandbox choice did not receive focus.'
+        );
+      await button.press('Enter', { timeout: 10000, noWaitAfter: true });
+      const completedBy = Date.now() + 25000;
+      while (
+        !frame.isDetached() &&
+        (await button.isVisible().catch(() => false))
+      ) {
+        if (Date.now() > completedBy)
+          throw new SafeFailure(
+            'The Stripe simulator did not dismiss the chosen test challenge.'
+          );
+        await sleep(350);
+      }
+      step('Stripe sandbox challenge dismissed · ' + outcome);
       return;
     }
     await sleep(350);
@@ -1443,7 +1472,10 @@ async function agencyCheckout(
   authenticate: boolean
 ) {
   for (const outcome of ['fail', 'complete'] as const) {
-    if (!authenticate && outcome === 'fail') continue;
+    // The first buyer must complete a challenge without a prior decline.
+    // A second buyer rejects a challenge, then uses a standard card in the
+    // same Checkout once both Stripe and Mintenance confirm no activation.
+    if (authenticate && outcome === 'fail') continue;
     // Like a native external browser, this context has no app cookies.
     // Reopen the same session only after a confirmed test authentication failure.
     const external = await browser.newContext(mobileOptions);
@@ -2339,9 +2371,11 @@ async function runHostedTrial() {
     await requireStrictSignup();
     // Keep an uninterrupted hosted return independent of issuer simulation.
     // Each signup uses a fresh customer. Both paths are required to pass.
-    step('3D Secure · decline then approve on a separate new Agency buyer');
+    step('3D Secure · approve on a fresh Agency buyer');
     await mobileAgencyTrial(browser, true);
-    step('standard card · signed-out Agency browser');
+    step(
+      '3D Secure · reject, then recover with a standard card in the signed-out browser'
+    );
     await mobileAgencyTrial(browser, false);
     step('create a new test clock');
     // Keep an incomplete hosted form a hard failure. Run separate API
