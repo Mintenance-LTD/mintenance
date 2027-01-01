@@ -985,11 +985,21 @@ async function simulated3DS(
   const simulatorOrigins = new Set([
     'https://hooks.stripe.com',
     'https://js.stripe.com',
-    'https://3ds2-sandbox.stripe.com',
-    'https://3ds2-sandbox.stripe.network',
-    'https://3ds2-test.stripe.com',
     checkoutOrigin,
   ]);
+  // The issuer simulator may be in a separate Stripe test frame. Only
+  // accept HTTPS on a Stripe-owned authentication sandbox, never an issuer
+  // domain. The test Checkout session and both simulator controls must
+  // still be present immediately before any interaction.
+  const simulatorOrigin = (url: URL) =>
+    simulatorOrigins.has(url.origin) ||
+    (url.protocol === 'https:' &&
+      !url.port &&
+      !url.username &&
+      !url.password &&
+      /^(?:[a-z0-9-]+\.)+stripe\.(?:com|network)$/.test(url.hostname) &&
+      /sandbox|test|simulator/.test(url.hostname) &&
+      /3ds|3d[-_]?secure|acs|auth/.test(url.hostname));
   // Never log a provider URL, iframe contents or form values.
   const flags = {
     hooks: false,
@@ -1110,7 +1120,7 @@ async function simulated3DS(
     for (const frame of page.frames()) {
       if (!URL.canParse(frame.url())) continue;
       const url = new URL(frame.url());
-      const trusted = simulatorOrigins.has(url.origin);
+      const trusted = simulatorOrigin(url);
       // Other Stripe hosts are diagnostic only. Never expand the click allowlist.
       if (
         !trusted &&
@@ -1134,7 +1144,7 @@ async function simulated3DS(
         flags.pair ||= trusted && complete && fail;
         flags.otherStripePair ||= !trusted && complete && fail;
         if (complete && fail) {
-          flags.sandboxPair ||= trusted && url.hostname.startsWith('3ds2-');
+          flags.sandboxPair ||= trusted && !simulatorOrigins.has(url.origin);
           flags.sandboxLabel ||= /sandbox|test|simulator/.test(url.hostname);
           flags.threeDsLabel ||= /^3ds2?[.-]/.test(url.hostname);
         }
@@ -1187,7 +1197,7 @@ async function simulated3DS(
       if (
         frame === page.mainFrame() ||
         !URL.canParse(frame.url()) ||
-        !simulatorOrigins.has(new URL(frame.url()).origin)
+        !simulatorOrigin(new URL(frame.url()))
       )
         continue;
       const { complete, fail } = simulatorControls(frame);
@@ -1207,7 +1217,7 @@ async function simulated3DS(
         !(await complete.isVisible()) ||
         !(await fail.isVisible()) ||
         !(await button.isEnabled({ timeout: 2000 })) ||
-        !simulatorOrigins.has(new URL(frame.url()).origin) ||
+        !simulatorOrigin(new URL(frame.url())) ||
         !checkoutPage(page) ||
         !new URL(page.url()).pathname.split('/').includes(sessionId)
       )
