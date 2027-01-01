@@ -1,4 +1,5 @@
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -7,10 +8,13 @@ import {
 } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { redirect } from 'next/navigation';
+import { renderToStaticMarkup } from 'react-dom/server';
 import TrialReturnPage from '@/app/subscription/trial-return/page';
 
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
+  window.history.replaceState(null, '', '/');
   vi.unstubAllGlobals();
 });
 
@@ -63,18 +67,84 @@ it.each(['homeowner', 'contractor'])(
   }
 );
 
-it('sends an anonymous native browser to the app without the Checkout reference', async () => {
+it('renders a safe native return before hydration without claiming a subscription', async () => {
+  const markup = renderToStaticMarkup(
+    await TrialReturnPage({
+      searchParams: Promise.resolve({ session_id: 'cs_test_fromStripe' }),
+    })
+  );
+  expect(markup).toContain('Return to Mintenance');
+  expect(markup).toContain('close this window');
+  expect(markup).not.toContain('cs_test_fromStripe');
+  expect(markup).not.toContain('trial is active');
+});
+
+it('keeps the anonymous handoff visible and removes the reference without another navigation', async () => {
+  window.history.replaceState(
+    null,
+    '',
+    '/subscription/trial-return?session_id=cs_test_fromStripe'
+  );
   const calls = vi
     .fn()
     .mockResolvedValueOnce(new Response(null, { status: 401 }));
   vi.stubGlobal('fetch', calls);
   await land();
   await waitFor(() =>
-    expect(redirect).toHaveBeenCalledWith('/pricing/return-to-app')
+    expect(window.location.pathname).toBe('/pricing/return-to-app')
   );
+  expect(window.location.search).toBe('');
+  expect(
+    screen.getByRole('heading', { name: 'Return to Mintenance' })
+  ).toBeInTheDocument();
+  expect(redirect).not.toHaveBeenCalled();
   expect(calls).toHaveBeenCalledTimes(1);
   expect(document.body).not.toHaveTextContent('cs_test_fromStripe');
 });
+
+it.each(['account', 'csrf', 'status'])(
+  'bounds a stalled %s request and ignores late responses',
+  async (stage) => {
+    vi.useFakeTimers();
+    let resolve!: (result: Response) => void;
+    const pending = new Promise<Response>((done) => {
+      resolve = done;
+    });
+    const calls = vi.fn();
+    if (stage !== 'account')
+      calls.mockResolvedValueOnce(
+        Response.json({ user: { role: 'homeowner' } })
+      );
+    if (stage === 'status')
+      calls.mockResolvedValueOnce(Response.json({ token: 'csrf-token' }));
+    calls.mockReturnValueOnce(pending);
+    vi.stubGlobal('fetch', calls);
+    await act(async () => {
+      await land();
+    });
+    const signal = calls.mock.calls.at(-1)?.[1]?.signal;
+    expect(signal.aborted).toBe(false);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(12_001);
+    });
+    expect(signal.aborted).toBe(true);
+    expect(
+      screen.getByRole('button', { name: 'Check again' })
+    ).toBeInTheDocument();
+    await act(async () => {
+      resolve(
+        Response.json({ active: true, status: 'complete', trialEnd: null })
+      );
+    });
+    expect(
+      screen.getByRole('button', { name: 'Check again' })
+    ).toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent('is active');
+    expect(
+      calls.mock.calls.some(([url]) => url === '/api/subscriptions/create')
+    ).toBe(false);
+  }
+);
 
 it('allows a retry after a transient session failure without trusting duplicate references', async () => {
   const calls = vi

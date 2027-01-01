@@ -94,6 +94,7 @@ export async function fetchWithCSRF(
   const tokenResponse = await fetch('/api/csrf', {
     method: 'GET',
     credentials: 'same-origin',
+    ...(options.signal && { signal: options.signal }),
   });
 
   if (!tokenResponse.ok) {

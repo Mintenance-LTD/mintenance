@@ -4,7 +4,8 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { z } from 'zod';
-import { useCurrentUser } from '@/hooks/useCurrentUser';
+import { fetchCurrentUser } from '@/lib/auth-client';
+import { ReturnToApp } from '@/components/checkout/ReturnToApp';
 import { fetchWithCSRF } from '@/lib/hooks/useCSRF';
 import { formatTrialDate } from '@/components/checkout/TrialTerms';
 
@@ -14,35 +15,80 @@ const checkoutStatus = z.object({
   trialEnd: z.number().int().positive().max(253402300799).nullable(),
 });
 
-// Stripe's cross-site navigation omits SameSite=Strict login cookies. Wait
-// for a same-origin session read before mounting the protected status check.
+// The native app checks the session it saved before opening Stripe. A separate
+// browser may never have a web login. Render instructions even before hydration.
+// Signed-in browsers must first recover their Strict cookies on the same origin.
+const CHECK_TIMEOUT_MS = 12_000;
 export function TrialReturnGate({ sessionId }: { sessionId: string | null }) {
-  const { user, loading, error, refresh } = useCurrentUser();
-  if (loading || error)
+  const [state, setState] = useState<
+    | 'checking'
+    | 'anonymous'
+    | 'error'
+    | 'homeowner'
+    | 'contractor'
+    | 'unsupported'
+  >('checking');
+  const [retry, setRetry] = useState(0);
+  useEffect(() => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => {
+      controller.abort();
+      setState('error');
+    }, CHECK_TIMEOUT_MS);
+    void fetchCurrentUser(controller.signal)
+      .then((user) => {
+        if (controller.signal.aborted) return;
+        if (!user) {
+          setState('anonymous');
+          return;
+        }
+        setState(
+          user.role === 'homeowner' || user.role === 'contractor'
+            ? user.role
+            : 'unsupported'
+        );
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setState('error');
+      })
+      .finally(() => clearTimeout(timer));
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [retry]);
+  // Drop the reference without a second page load, even if a request stalls.
+  // Retain it only in the component for a signed-in retry.
+  useEffect(() => {
+    if (state === 'anonymous' || state === 'error') {
+      window.history.replaceState(null, '', '/pricing/return-to-app');
+    }
+  }, [state]);
+  if (state === 'anonymous') return <ReturnToApp />;
+  if (state === 'checking' || state === 'error')
     return (
-      <main className='mx-auto max-w-xl px-6 py-20 text-slate-900'>
-        <h1 role='status' className='mb-4 text-2xl font-semibold'>
-          {loading
-            ? 'Checking your account…'
-            : 'We couldn’t check your account'}
-        </h1>
-        {!loading && (
+      <ReturnToApp>
+        <p role='status' className='mb-4'>
+          {state === 'checking'
+            ? 'Using the website? We’re checking your account…'
+            : 'We couldn’t check your account. Check again before starting another checkout.'}
+        </p>
+        {state === 'error' && (
           <button
             type='button'
             className='rounded-lg bg-teal-800 px-5 py-3 font-semibold text-white'
-            onClick={refresh}
+            onClick={() => {
+              setState('checking');
+              setRetry((n) => n + 1);
+            }}
           >
             Check again
           </button>
         )}
-      </main>
+      </ReturnToApp>
     );
-  // Native Checkout can open in a separate browser with no web session.
-  // Never send the Checkout reference through a login or app redirect.
-  if (!user) return redirect('/pricing/return-to-app');
-  if (user.role !== 'homeowner' && user.role !== 'contractor')
-    return redirect('/pricing');
-  return <TrialReturn role={user.role} sessionId={sessionId} />;
+  if (state === 'unsupported') return redirect('/pricing');
+  return <TrialReturn role={state} sessionId={sessionId} />;
 }
 
 export function TrialReturn({
@@ -60,6 +106,10 @@ export function TrialReturn({
     if (!sessionId) return;
     const controller = new AbortController();
     const { signal } = controller;
+    const timer = setTimeout(() => {
+      controller.abort();
+      setResult('error');
+    }, CHECK_TIMEOUT_MS);
     async function check() {
       try {
         const response = await fetchWithCSRF(
@@ -80,10 +130,15 @@ export function TrialReturn({
         if (!signal.aborted) setResult(status);
       } catch {
         if (!signal.aborted) setResult('error');
+      } finally {
+        clearTimeout(timer);
       }
     }
     void check();
-    return () => controller.abort();
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
   }, [sessionId, attempt]);
 
   const contractor = role === 'contractor';
