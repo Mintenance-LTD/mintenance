@@ -324,6 +324,24 @@ async function reviewLandlord(page: Page) {
 // Use the visible controls on the hosted test Checkout and its Stripe frames.
 // Never submit or retry around a validation or interactive verification prompt.
 async function fillTestCheckout(page: Page, authenticate: boolean) {
+  let current: CheckoutField = 'number';
+  const fill = async (key: CheckoutField, value: string, required = false) => {
+    current = key;
+    const field = await pickTestField(page, key, required);
+    if (!field) return;
+    await checkChallenge(page);
+    if (!checkoutPage(page)) throw new SafeFailure('The test form changed.');
+    if (key === 'country') {
+      if ((await field.inputValue({ timeout: 8000 })) !== value) {
+        await field.selectOption(value, { timeout: 10000 });
+      }
+      return;
+    }
+    // The country selection can replace or hide the postcode field. Resolve
+    // optional billing controls after Stripe finishes updating the form.
+    if (!required && !(await field.isVisible())) return;
+    await field.fill(value, { timeout: 10000 });
+  };
   try {
     await checkChallenge(page);
     // Stripe's "Authenticate unless set up" card exercises off-session setup.
@@ -333,28 +351,27 @@ async function fillTestCheckout(page: Page, authenticate: boolean) {
       ['expiry', '1234'],
       ['cvc', '123'],
     ] as const) {
-      const field = await pickTestField(page, key, true);
-      assert.ok(field);
-      await checkChallenge(page);
-      await field.fill(value, { timeout: 5000 });
+      await fill(key, value, true);
     }
-    const country = await pickTestField(page, 'country');
-    if (country) await country.selectOption('GB', { timeout: 5000 });
+    await fill('country', 'GB');
     for (const [key, value] of [
       ['name', 'Mintenance Test'],
       ['address', '1 Test Street'],
       ['city', 'Manchester'],
       ['postal', 'M1 1AE'],
     ] as const) {
-      const field = await pickTestField(page, key);
-      if (field) await field.fill(value, { timeout: 5000 });
+      await fill(key, value);
     }
     await checkChallenge(page);
   } catch (error) {
     await formDiagnostics(page);
     if (error instanceof SafeFailure) throw error;
     throw new SafeFailure(
-      'Unable to complete the visible Stripe test form. Check the form flags.'
+      'Stripe test field unavailable: ' +
+        current +
+        (error instanceof Error && error.name === 'TimeoutError'
+          ? ' (timeout).'
+          : ' (input).')
     );
   }
 }
@@ -2215,10 +2232,10 @@ async function runHostedTrial() {
     await requireStrictSignup();
     // Keep an uninterrupted hosted return independent of issuer simulation.
     // Each signup uses a fresh customer. Both paths are required to pass.
-    step('standard card · signed-out Agency browser');
-    await mobileAgencyTrial(browser, false);
     step('3D Secure · decline then approve on a separate new Agency buyer');
     await mobileAgencyTrial(browser, true);
+    step('standard card · signed-out Agency browser');
+    await mobileAgencyTrial(browser, false);
     step('create a new test clock');
     // Keep an incomplete hosted form a hard failure. Run separate API
     // fixtures to diagnose renewal, cancellation and decline independently.
