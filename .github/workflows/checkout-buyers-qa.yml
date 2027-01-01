@@ -119,7 +119,7 @@ jobs:
             adb -e shell pm path com.android.chrome | grep -q '^package:'
             adb -e shell cmd package resolve-activity --components -a android.intent.action.VIEW -c android.intent.category.BROWSABLE -d https://checkout.stripe.com/ -p com.android.chrome | grep -q 'com\.android\.chrome/'
             adb -e shell cmd package query-services --components -a android.support.customtabs.action.CustomTabsService -p com.android.chrome | grep -q 'com\.android\.chrome/'
+            env -u STAGING_CLIENT_KEY NODE_PATH="$RUNNER_TEMP/node_modules" node scripts/ci/checkout-emulator-preflight.cjs
             adb -e install "$RUNNER_TEMP/qa.apk"
             adb -e shell pm path "$APP_ID" | grep -q '^package:'
-            env -u STAGING_CLIENT_KEY NODE_PATH="$RUNNER_TEMP/node_modules" node scripts/ci/checkout-emulator-preflight.cjs
             NODE_PATH="$RUNNER_TEMP/node_modules" node scripts/ci/checkout-buyer-run.cjs

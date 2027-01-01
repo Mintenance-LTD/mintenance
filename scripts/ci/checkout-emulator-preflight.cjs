@@ -54,38 +54,55 @@ async function run() {
     if (adb('reverse', 'tcp:8940', 'tcp:8940').status !== 0)
       throw Error('loopback-unavailable');
     mapped = true;
-    if (
-      adb(
-        'shell',
-        'am',
-        'start',
-        '-W',
-        '-a',
-        'android.intent.action.VIEW',
-        '-d',
-        'http://127.0.0.1:8940/buyer-test',
-        '-p',
-        'com.android.chrome'
-      ).status !== 0
-    )
-      throw Error('test-tab-open-failed');
-    await sleep(3500);
-    const screen = invoke('maestro', ['hierarchy']).stdout || '';
-    console.log(
-      'Visible test controls',
-      [
-        'Test browser',
-        'Test field',
-        '127.0.0.1',
-        'Welcome to Chrome',
-        'Sign in to Chrome',
-        'No thanks',
-        'Skip',
-        'Not now',
-      ].filter((x) => screen.includes(x))
-    );
-    if (!(await preflightAndroidTab())) throw Error('cannot-drive-browser');
-    console.log('emulator-text-control-verified');
+    for (let n = 0; n < 3; n++) {
+      if (n) {
+        // Only restart the disposable browser before signup. No Stripe session exists.
+        adb('shell', 'am', 'force-stop', 'com.android.chrome');
+        await sleep(3500);
+        invoke('maestro', ['test', 'scripts/ci/checkout-buyer-chrome.yaml']);
+      }
+      if (
+        adb(
+          'shell',
+          'am',
+          'start',
+          '-W',
+          '-a',
+          'android.intent.action.VIEW',
+          '-d',
+          'http://127.0.0.1:8940/buyer-test',
+          '-p',
+          'com.android.chrome'
+        ).status !== 0
+      )
+        throw Error('test-tab-open-failed');
+      await sleep(7500);
+      const screen = invoke('maestro', ['hierarchy']).stdout || '';
+      console.log(
+        'Visible test controls',
+        [
+          'Test browser',
+          'Test field',
+          '127.0.0.1',
+          'Welcome to Chrome',
+          'Sign in to Chrome',
+          'No thanks',
+          'Skip',
+          'Not now',
+          'Use without an account',
+          'Use Chrome without an account',
+          'Chrome isn’t responding',
+          'Wait',
+          'Search engine',
+          'Verify',
+        ].filter((x) => screen.includes(x))
+      );
+      if (await preflightAndroidTab().catch(() => false)) {
+        console.log('emulator-text-control-verified');
+        return;
+      }
+    }
+    throw Error('cannot-drive-browser');
   } finally {
     if (mapped) adb('reverse', '--remove', 'tcp:8940');
     server.closeAllConnections();

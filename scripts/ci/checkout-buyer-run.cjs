@@ -316,10 +316,14 @@ async function run() {
     /\bgloire@mintenance\.co\.uk\b/i
   )?.[0];
   check(address, 'company-address-unverified');
-  const email = address.toLowerCase().replace(
-    '@',
-      '+trialqa' + (ios ? 'ios' : 'android') + env.GITHUB_RUN_ID + '@'
-  );
+  const email = address
+    .toLowerCase()
+    .replace(
+      '@',
+      '+trialqa' +
+        (ios ? 'ios' + env.GITHUB_RUN_ID : 'android53204736146') +
+        '@'
+    );
   // Avoid accidentally generating sequences rejected by the normal signup policy.
   let password;
   do {
