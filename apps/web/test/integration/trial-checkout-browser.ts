@@ -41,7 +41,8 @@ const cardFields = {
   moreMethods: '[data-testid="show-more-payment-methods"]',
   form: 'form, input:not([type="hidden"])',
   email: 'input[type="email"]',
-  submit: 'button[type="submit"], [data-testid="hosted-payment-submit-button"]',
+  submit:
+    'button.SubmitButton, button[data-testid="hosted-payment-submit-button"], button[data-testid="submit-button"], button[type="submit"]',
   validation:
     '[aria-invalid="true"], [data-testid="payment-error"]:not(:empty)',
   alert: '[role="alert"]:not(:empty)',
@@ -72,6 +73,19 @@ function checkoutFrames(page: Page) {
 
 function visibleField(frame: CheckoutFrame, key: CheckoutField) {
   let matches = frame.locator(cardFields[key]);
+  if (key === 'submit') {
+    // Both Checkout's desktop and compact layouts have an accessible
+    // primary action. Never select express payment or alternate wallets.
+    const name =
+      /^(?:(?:start|begin|try|activate|claim)(?: your| my| a)?(?: 30[- ]day)?(?: free)? trial|try (?:for )?free|subscribe|confirm (?:subscription|setup|payment)|set up(?: payment method)?|pay(?: £0(?:\.00)?)?)(?: now| today| for free)?(?:[.\s]|$)/i;
+    const primary = frame.getByRole('button', { name });
+    matches = primary
+      .or(matches)
+      .filter({
+        hasNotText:
+          /link|apple pay|google pay|klarna|paypal|sign in|continue with|pay with|verify|log in/i,
+      });
+  }
   if (key === 'cardChoice' || key === 'moreMethods') {
     const name =
       key === 'cardChoice'
@@ -173,7 +187,11 @@ async function pickTestField(page: Page, key: CheckoutField, required = false) {
     }
     await sleep(350);
   } while (Date.now() < deadline);
-  throw new SafeFailure('Stripe Checkout did not show a required card field.');
+  throw new SafeFailure(
+    key === 'submit'
+      ? 'Stripe did not show the subscription confirmation button.'
+      : 'Stripe Checkout did not show a required card field.'
+  );
 }
 
 async function openSettings(browser: Browser, user: TestUser) {
@@ -456,22 +474,57 @@ async function exerciseCheckout(browser: Browser, user: TestUser) {
   );
   assert.equal(new URL(page.url()).origin, checkoutOrigin);
   await checkChallenge(page);
-  step('submit the hosted test checkout and wait for return');
-  await page
-    .locator(
-      'button[data-testid="hosted-payment-submit-button"], button.SubmitButton, button[type="submit"]'
-    )
-    .filter({ visible: true })
-    .last()
-    .click({ noWaitAfter: true });
+  step('locate the visible Stripe test subscription confirmation');
+  if (!checkoutPage(page))
+    throw new SafeFailure('The test page changed before confirmation');
+  const submit = await pickTestField(page, 'submit', true).catch(
+    async (err) => {
+      await formDiagnostics(page);
+      throw err;
+    }
+  );
+  if (!submit)
+    throw new SafeFailure('No subscription confirmation button was visible.');
+  await checkChallenge(page);
+  step('submit the hosted test checkout');
+  try {
+    await submit.click({ noWaitAfter: true, timeout: 15000 });
+  } catch {
+    await checkChallenge(page);
+    await formDiagnostics(page);
+    const disabled = await submit
+      .isDisabled({ timeout: 2000 })
+      .catch(() => false);
+    throw new SafeFailure(
+      disabled
+        ? 'Stripe test confirmation remains disabled.'
+        : 'The test confirmation was not clickable.'
+    );
+  }
+  step('wait for the authenticated return from Stripe');
   await page
     .waitForURL(
       (url) =>
         url.origin === origin && url.pathname === '/subscription/trial-return',
-      { timeout: 180_000, waitUntil: 'domcontentloaded' }
+      { timeout: 90_000, waitUntil: 'domcontentloaded' }
     )
     .catch(async () => {
       await checkChallenge(page);
+      await formDiagnostics(page);
+      const state = await stripe.checkout.sessions.retrieve(sessionId);
+      if (
+        state.livemode === false &&
+        state.status === 'complete' &&
+        !subscription
+      ) {
+        step(
+          'Stripe completed without a return · verify the signed event independently'
+        );
+        await signedCompletion(page, user, sessionId);
+        throw new SafeFailure(
+          'Checkout completed and the local webhook passed, but the browser return did not load.'
+        );
+      }
       throw new SafeFailure(
         'Checkout did not return to the isolated app. Check the hosted form, any verification prompt and the sandbox return URL.'
       );
@@ -855,7 +908,7 @@ async function runHostedTrial() {
         error instanceof SafeFailure
           ? error
           : new SafeFailure('Hosted trial failed during ' + checkpoint);
-      console.error(failure.message);
+      process.stderr.write(failure.message + '\n');
       step('independent API controls · the hosted test still failed');
       try {
         await runClock(browser, false);
