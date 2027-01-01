@@ -61,6 +61,31 @@ describe('Stripe sandbox relay', () => {
     expect(await response.json()).toEqual({ received: true });
     expect(fetch).not.toHaveBeenCalled();
   });
+  const invoiceBody = (fields: object, live = false) => JSON.stringify({
+    id: 'evt_ci_invoice', type: 'invoice.payment_succeeded', livemode: live,
+    data: { object: { object: 'invoice', metadata: {}, ...fields } },
+  });
+  const details = { metadata: { mintenance_target: 'isolated_ci_v1' } };
+  const snapshot = { type: 'subscription_details', subscription_details: details };
+  it('isolates signed recurring invoices from both supported Stripe API shapes', async () => {
+    const { handler, fetch } = staging();
+    for (const fields of [{ parent: snapshot }, { subscription_details: details }]) {
+      const payload = invoiceBody(fields);
+      expect((await handler(request(payload))).status).toBe(200);
+      expect((await handler(request(payload, sign(body)))).status).toBe(400);
+    }
+    expect(fetch).not.toHaveBeenCalled();
+  });
+  it('keeps ordinary QA and all live invoices on their correct route', async () => {
+    const qa = staging();
+    for (const fields of [{}, { parent: { ...snapshot, type: 'quote_details' } }]) {
+      expect((await qa.handler(request(invoiceBody(fields)))).status).toBe(200);
+    }
+    expect(qa.fetch).toHaveBeenCalledTimes(2);
+    const live = setup();
+    expect((await live.handler(request(invoiceBody({ parent: snapshot }, true)))).status).toBe(200);
+    expect(live.fetch).toHaveBeenCalledTimes(1);
+  });
   it('validates the signature and mode before applying the test marker', async () => {
     const { handler, fetch } = staging();
     const marked = isolated('charge.succeeded');

@@ -12,10 +12,21 @@ type VerifiedEvent = {
 // its disposable database. Only that runner tags its test-mode Stripe objects.
 function belongsToIsolatedRunner(event: VerifiedEvent) {
   const item = event.data?.object;
-  if (!item || typeof item !== 'object' || !('metadata' in item)) return false;
-  const metadata = item.metadata;
-  return !!metadata && typeof metadata === 'object' &&
-    'mintenance_target' in metadata && metadata.mintenance_target === 'isolated_ci_v1';
+  if (!item || typeof item !== 'object') return false;
+  const tagged = (value: unknown) =>
+    !!value && typeof value === 'object' && 'metadata' in value &&
+    !!value.metadata && typeof value.metadata === 'object' &&
+    'mintenance_target' in value.metadata &&
+    value.metadata.mintenance_target === 'isolated_ci_v1';
+  if (tagged(item)) return true;
+  // Recurring invoices copy the subscription's metadata to a snapshot,
+  // not the invoice's own metadata. Only trust Stripe's two invoice shapes.
+  if (!event.type.startsWith('invoice.') || !('object' in item) || item.object !== 'invoice') return false;
+  if ('subscription_details' in item && tagged(item.subscription_details)) return true;
+  const parent = 'parent' in item && item.parent;
+  return !!parent && typeof parent === 'object' && 'type' in parent &&
+    parent.type === 'subscription_details' && 'subscription_details' in parent &&
+    tagged(parent.subscription_details);
 }
 type Dependencies = {
   signingSecret: string;

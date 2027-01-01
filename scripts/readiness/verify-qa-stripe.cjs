@@ -40,13 +40,19 @@ async function verifyQaStripe(keys, request = fetch) {
   const account = await get('account');
   if (
     typeof account.id !== 'string' ||
-    createHash('sha256').update(account.id).digest('hex') !== expectedAccount ||
-    !publishable.startsWith('pk_test_' + account.id.slice(5)) ||
-    (await get('balance')).livemode !== false
+    createHash('sha256').update(account.id).digest('hex') !== expectedAccount
   ) {
     throw new Error(
       'Refusing to test outside the approved QA Stripe test account'
     );
+  }
+  // The current QA project's public key has a version character before the
+  // account marker. The authoritative account check above uses Stripe's API.
+  if (!publishable.startsWith('pk_test_5' + account.id.slice(5))) {
+    throw new Error('Stripe QA publishable key does not match the QA project');
+  }
+  if ((await get('balance')).livemode !== false) {
+    throw new Error('Stripe did not confirm QA test mode');
   }
   console.log('QA preflight passed for the approved account in test mode');
   const endpoints = await get('webhook_endpoints?limit=100');
