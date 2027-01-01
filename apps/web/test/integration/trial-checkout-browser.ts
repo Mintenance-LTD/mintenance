@@ -910,6 +910,7 @@ async function mobileAgencyTrial(browser: Browser) {
     await page.addLocatorHandler(skip, () => skip.click());
     const email = 'test' + Date.now() + randomInt(1000, 10000) + '@example.com';
     const password =
+      process.env.TRIAL_SIGNUP_PASSWORD ??
       'Uk7!' + randomBytes(22).toString('hex').match(/../g)!.join('-');
     buyer = await registerAgencyBuyer(page, email, password);
     await confirmLocalSignup(page, buyer);

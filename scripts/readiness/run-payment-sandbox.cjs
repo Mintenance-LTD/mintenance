@@ -4,12 +4,18 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { spawnSync, spawn } = require('node:child_process');
-const { randomBytes } = require('node:crypto');
+const { createHash, randomBytes } = require('node:crypto');
 const dotenv = require('dotenv');
 const { paymentBrowserSource } = require('./payment-browser-source.cjs');
 const root = path.resolve(__dirname, '../..');
 const [envFile, statusFile] = process.argv.slice(2);
 const trialCheckout = process.env.TRIAL_CHECKOUT_BROWSER_TESTS === '1';
+const offlineTrial =
+  trialCheckout &&
+  process.env.GITHUB_ACTIONS === 'true' &&
+  process.env.GITHUB_EVENT_NAME === 'workflow_dispatch' &&
+  process.env.GITHUB_REF === 'refs/heads/qa/trial-20270101' &&
+  !process.env.VERCEL_ENV;
 if (trialCheckout && process.env.PAYMENT_BROWSER_TESTS !== '1')
   throw new Error(
     'Stripe Checkout requires the isolated payment browser harness.'
@@ -93,6 +99,7 @@ async function run() {
   let server;
   let log;
   let browserSource;
+  let signupPassword;
   if (process.env.PAYMENT_BROWSER_TESTS === '1') {
     if (process.platform !== 'linux')
       throw new Error(
@@ -121,7 +128,11 @@ async function run() {
       NEXT_TELEMETRY_DISABLED: '1',
     });
     fs.mkdirSync(path.join(root, 'output'), { recursive: true });
-    browserSource = paymentBrowserSource(root);
+    if (offlineTrial) {
+      signupPassword = 'Uk7!' + randomBytes(22).toString('hex').match(/../g).join('-');
+      console.log('Isolated CI signup uses a single synthetic offline breach fixture.');
+    }
+    browserSource = paymentBrowserSource(root, { offlineTrial });
     process.once('exit', browserSource.cleanup);
     log = fs.openSync(
       path.join(root, 'output/payment-browser-server.log'),
@@ -140,7 +151,13 @@ async function run() {
       ],
       {
         cwd: browserSource.directory,
-        env: { ...env, NODE_ENV: 'development' },
+        env: {
+          ...env,
+          NODE_ENV: 'development',
+          ...(signupPassword && {
+            TRIAL_SIGNUP_PASSWORD_DIGEST: createHash('sha256').update(signupPassword).digest('hex'),
+          }),
+        },
         detached: true,
         stdio: ['ignore', log, log],
       }
@@ -180,7 +197,11 @@ async function run() {
         ...(env.PAYMENT_BROWSER_TESTS === '1' ? ['--bail', '1'] : []),
         ...process.argv.slice(4),
       ],
-      { cwd: root, env, stdio: 'inherit' }
+      {
+        cwd: root,
+        env: signupPassword ? { ...env, TRIAL_SIGNUP_PASSWORD: signupPassword } : env,
+        stdio: 'inherit',
+      }
     );
     if (result.error) throw result.error;
     if (trialCheckout && result.status !== 0 && log !== undefined) {
