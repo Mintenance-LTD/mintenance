@@ -65,7 +65,7 @@ Object.assign(env, {
 async function run() {
   let providerFailed = false;
   if (trialCheckout) {
-    const { verifyQaStripe } = require('./verify-qa-stripe.cjs');
+    const { verifyQaStripe, auditRenewals } = require('./verify-qa-stripe.cjs');
     await verifyQaStripe(keys);
     // Keep an independent provider control if the hosted form is unavailable.
     // Only the following browser journey can certify the application.
@@ -78,7 +78,8 @@ async function run() {
         new Stripe(keys.STRIPE_SECRET_KEY, {
           maxNetworkRetries: 1,
           timeout: 20000,
-        })
+        }),
+        auditRenewals
       );
     } catch (error) {
       const code = String(error.code || error.type || 'check_failed');

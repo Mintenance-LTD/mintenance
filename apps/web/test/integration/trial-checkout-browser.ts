@@ -20,22 +20,160 @@ function step(name: string) {
 
 class SafeFailure extends Error {}
 
-async function checkChallenge(page: Page) {
-  const challenge = page
-    .getByText(
-      /verify (that )?you (are|'re) human|security check|complete the captcha|checking your browser|confirm you are human/i
-    )
-    .or(
-      page.locator(
-        'iframe[title*="challenge" i], iframe[title*="verification" i]'
-      )
-    )
-    .filter({ visible: true })
-    .first();
-  if (await challenge.isVisible())
-    throw new SafeFailure(
-      'Hosted Checkout requested interactive verification. Stopped before automated completion.'
+type CheckoutFrame = ReturnType<Page['mainFrame']>;
+
+const loggedChallenges = new WeakSet<Page>();
+const cardFields = {
+  number:
+    'input[autocomplete~="cc-number"], input[name="cardnumber" i], #Field-numberInput, input[name="number"], input[aria-label*="card number" i], input[placeholder="1234 1234 1234 1234"], #cardNumber',
+  expiry:
+    'input[autocomplete~="cc-exp"], input[name="cardExpiry" i], #Field-expiryInput, input[name="exp-date"], input[name="expiry"], input[placeholder*="MM" i][placeholder*="YY" i], #cardExpiry',
+  cvc: 'input[autocomplete~="cc-csc"], input[name="cardCvc" i], #Field-cvcInput, input[name="cvc"], input[name="cvv"], input[placeholder="CVC" i], #cardCvc',
+  name: '#billingName, input[autocomplete~="cc-name"], input[name="billingName"], input[name="cardholderName"], #Field-nameInput, input[placeholder*="name on card" i]',
+  country:
+    'select#billingCountry, select[autocomplete~="country"], select[name="country"], select#Field-countryInput',
+  postal:
+    '#billingPostalCode, input[autocomplete~="postal-code"], input[name="postalCode"], #Field-postalCodeInput',
+  address: 'input#billingAddressLine1, input[autocomplete~="address-line1"]',
+  city: 'input#billingLocality, input[autocomplete~="address-level2"]',
+  cardChoice:
+    '#card-accordion-item-button, [data-testid="payment-method-card"], [data-testid="card-accordion-item-button"], button[value="card"], input[type="radio"][value="card"], label:has(input[value="card"]), [data-testid="payment-method-accordion-item-card"], label[for="payment-method-card"], [role="radio"][data-value="card"]',
+  moreMethods: '[data-testid="show-more-payment-methods"]',
+  form: 'form, input:not([type="hidden"])',
+  email: 'input[type="email"]',
+  submit: 'button[type="submit"], [data-testid="hosted-payment-submit-button"]',
+  validation:
+    '[aria-invalid="true"], [data-testid="payment-error"]:not(:empty)',
+  alert: '[role="alert"]:not(:empty)',
+  loading: '[aria-busy="true"], [role="progressbar"]',
+};
+type CheckoutField = keyof typeof cardFields;
+
+function checkoutPage(page: Page) {
+  const url = new URL(page.url());
+  return (
+    url.origin === checkoutOrigin &&
+    /\/cs_test_[a-z0-9_]+(?:\/|$)/i.test(url.pathname)
+  );
+}
+
+// Stripe Checkout can use a hosted form, a Payment Element, or separate
+// Stripe Elements iframes. Never target a wallet, identity check or CAPTCHA.
+function checkoutFrames(page: Page) {
+  return page.frames().filter((frame) => {
+    try {
+      const { origin } = new URL(frame.url());
+      return origin === checkoutOrigin || origin === 'https://js.stripe.com';
+    } catch {
+      return false;
+    }
+  });
+}
+
+function visibleField(frame: CheckoutFrame, key: CheckoutField) {
+  let matches = frame.locator(cardFields[key]);
+  if (key === 'cardChoice' || key === 'moreMethods') {
+    const name =
+      key === 'cardChoice'
+        ? /^(?:(?:pay (?:with|by)|use|add) (?:a )?)?(?:credit (?:or|\/) debit |credit |debit )?card(?: payment)?$/i
+        : /^(?:show (?:all |more )?|more |other |additional )payment (?:methods|options)$|^pay another way$/i;
+    for (const role of ['button', 'tab', 'radio', 'option'] as const) {
+      matches = matches.or(frame.getByRole(role, { name }));
+    }
+    matches = matches.or(
+      frame.locator('label, summary').filter({ hasText: name })
     );
+  }
+  return matches.filter({ visible: true }).first();
+}
+
+async function findField(page: Page, key: CheckoutField) {
+  for (const frame of checkoutFrames(page)) {
+    const field = visibleField(frame, key);
+    if (await field.isVisible().catch(() => false)) return field;
+  }
+  return null;
+}
+
+async function formDiagnostics(page: Page, challenge = false) {
+  if (loggedChallenges.has(page)) return;
+  if (challenge) loggedChallenges.add(page);
+  const flags: Record<string, boolean> = {
+    hostedTestPage: checkoutPage(page),
+    stripeFrame: checkoutFrames(page).some(
+      (frame) => frame !== page.mainFrame()
+    ),
+    challenge,
+  };
+  // No page text, field content, URLs, IDs or provider errors in output.
+  await Promise.all(
+    (Object.keys(cardFields) as CheckoutField[]).map(async (key) => {
+      flags[key] = !!(await findField(page, key));
+    })
+  );
+  process.stdout.write('Trial QA · form flags ' + JSON.stringify(flags) + '\n');
+}
+
+async function checkChallenge(page: Page) {
+  const frames = new Set([page.mainFrame(), ...checkoutFrames(page)]);
+  for (const frame of frames) {
+    const challenge = frame
+      .getByText(
+        /verify (?:that )?you(?: are|'re|’re) (?:a )?human|security check|complete the captcha|checking your browser|confirm you are human|verify (?:your identity|it.s you)|enter (?:the )?verification code/i
+      )
+      .or(
+        frame.locator(
+          'iframe[title*="challenge" i], iframe[title*="verification" i], iframe[title="reCAPTCHA" i]'
+        )
+      )
+      .filter({ visible: true })
+      .first();
+    if (await challenge.isVisible().catch(() => false)) {
+      await formDiagnostics(page, true);
+      throw new SafeFailure(
+        'Hosted Checkout requested interactive verification. Stopped before automated completion.'
+      );
+    }
+  }
+  if (await findField(page, 'validation')) {
+    await formDiagnostics(page);
+    throw new SafeFailure(
+      'Stripe Checkout displayed a validation message. No submission retried.'
+    );
+  }
+}
+
+async function pickTestField(page: Page, key: CheckoutField, required = false) {
+  const deadline = Date.now() + (key === 'number' ? 45_000 : 12_000);
+  let pickedCard = false,
+    expanded = false;
+  do {
+    if (!checkoutPage(page))
+      throw new SafeFailure('Checkout left the approved test page.');
+    const match = await findField(page, key);
+    if (match) return match;
+    if (!required) return null;
+    await checkChallenge(page);
+    if (key === 'number' && !pickedCard) {
+      const card = await findField(page, 'cardChoice');
+      const more =
+        !card && !expanded ? await findField(page, 'moreMethods') : null;
+      if (card) {
+        pickedCard = true;
+        const selected =
+          (await card.getAttribute('aria-checked', { timeout: 3000 })) ===
+            'true' ||
+          (await card.getAttribute('aria-expanded', { timeout: 3000 })) ===
+            'true';
+        if (!selected) await card.click({ timeout: 5000 });
+      } else if (more) {
+        expanded = true;
+        await more.click({ timeout: 5000 });
+      }
+    }
+    await sleep(350);
+  } while (Date.now() < deadline);
+  throw new SafeFailure('Stripe Checkout did not show a required card field.');
 }
 
 async function openSettings(browser: Browser, user: TestUser) {
@@ -133,61 +271,40 @@ async function reviewLandlord(page: Page) {
   return result.trialSessionId as string;
 }
 
-// Use only the hosted Checkout test form. Never fill a card on the app,
-// another origin, a live session, or a redirect to a third-party wallet.
+// Use the visible controls on the hosted test Checkout and its Stripe frames.
+// Never submit or retry around a validation or interactive verification prompt.
 async function fillTestCheckout(page: Page) {
-  assert.equal(new URL(page.url()).origin, checkoutOrigin);
-  await checkChallenge(page);
-  const number = page
-    .locator('#cardNumber, input[autocomplete="cc-number"]')
-    .first();
-  const chooseCard = page
-    .getByRole('button', { name: /^Card$/i })
-    .or(
-      page.locator(
-        '#card-accordion-item-button, [data-testid="payment-method-card"]'
-      )
-    )
-    .filter({ visible: true })
-    .first();
-  await number
-    .filter({ visible: true })
-    .or(chooseCard)
-    .first()
-    .waitFor({ timeout: 30_000 })
-    .catch(async () => {
-      await checkChallenge(page);
-      throw new SafeFailure(
-        'Stripe Checkout did not offer card payment in this sandbox.'
-      );
-    });
-  if (!(await number.isVisible())) await chooseCard.click();
-  await number.waitFor({ timeout: 30_000 }).catch(async () => {
+  try {
     await checkChallenge(page);
+    for (const [key, value] of [
+      ['number', '4242424242424242'],
+      ['expiry', '1234'],
+      ['cvc', '123'],
+    ] as const) {
+      const field = await pickTestField(page, key, true);
+      assert.ok(field);
+      await checkChallenge(page);
+      await field.fill(value, { timeout: 5000 });
+    }
+    const country = await pickTestField(page, 'country');
+    if (country) await country.selectOption('GB', { timeout: 5000 });
+    for (const [key, value] of [
+      ['name', 'Mintenance Test'],
+      ['address', '1 Test Street'],
+      ['city', 'Manchester'],
+      ['postal', 'M1 1AE'],
+    ] as const) {
+      const field = await pickTestField(page, key);
+      if (field) await field.fill(value, { timeout: 5000 });
+    }
+    await checkChallenge(page);
+  } catch (error) {
+    await formDiagnostics(page);
+    if (error instanceof SafeFailure) throw error;
     throw new SafeFailure(
-      'Stripe did not show a card form. Check the sandbox payment methods and hosted checkout UI.'
+      'Unable to complete the visible Stripe test form. Check the form flags.'
     );
-  });
-  assert.equal(new URL(page.url()).origin, checkoutOrigin);
-  await number.fill('4242424242424242');
-  await page
-    .locator('#cardExpiry, input[autocomplete="cc-exp"]')
-    .first()
-    .fill('1234');
-  await page
-    .locator('#cardCvc, input[autocomplete="cc-csc"]')
-    .first()
-    .fill('123');
-  const name = page
-    .locator('#billingName, input[autocomplete="cc-name"]')
-    .first();
-  if (await name.isVisible()) await name.fill('Mintenance Test');
-  const country = page.locator('select#billingCountry');
-  if (await country.isVisible()) await country.selectOption('GB');
-  const postcode = page
-    .locator('#billingPostalCode, input[autocomplete="postal-code"]')
-    .first();
-  if (await postcode.isVisible()) await postcode.fill('SW1A 1AA');
+  }
 }
 
 async function signedCompletion(page: Page, user: TestUser, sessionId: string) {
@@ -420,18 +537,22 @@ async function advance(clock: string, time: number) {
   throw new SafeFailure('The test clock did not become ready in 90 seconds.');
 }
 
-// Only the first buyer goes through hosted Checkout. The cancellation
-// control uses a second test customer with the identical price and trial.
-async function cancellationFixture(
+// These controls start at Stripe's subscription API, independently of
+// Checkout. Do not tag them as completed Checkout sessions in the trial ledger.
+async function subscriptionFixture(
   user: TestUser,
   clock: string,
   price: string,
-  page: Page
+  page: Page,
+  decline = false
 ) {
   const customer = await clockCustomer(user, clock);
-  const method = await stripe.paymentMethods.attach('pm_card_visa', {
-    customer,
-  });
+  const method = await stripe.paymentMethods.attach(
+    decline ? 'pm_card_chargeCustomerFail' : 'pm_card_visa',
+    {
+      customer,
+    }
+  );
   assert.equal(method.livemode, false);
   const localId = randomUUID();
   const sub = await stripe.subscriptions.create({
@@ -453,6 +574,13 @@ async function cancellationFixture(
   assert.equal(sub.livemode, false);
   assert.equal(sub.test_clock, clock);
   assert.equal(sub.status, 'trialing');
+  assert.ok(sub.trial_end && sub.trial_start);
+  assert.equal(sub.trial_end - sub.trial_start, 30 * 86400);
+  assert.equal(sub.collection_method, 'charge_automatically');
+  assert.ok(typeof sub.latest_invoice === 'string');
+  const initial = await stripe.invoices.retrieve(sub.latest_invoice);
+  assert.equal(initial.amount_due, 0);
+  assert.equal(initial.amount_paid, 0);
   // Give the normal provider sync a local link, without granting access.
   const link = await db.from('homeowner_subscriptions').insert({
     id: localId,
@@ -467,25 +595,35 @@ async function cancellationFixture(
   return sub;
 }
 
-async function verifyConversion(
+async function verifyBilling(
   browser: Browser,
   clock: string,
   buyer: TestUser,
-  control: TestUser
+  control: TestUser,
+  failed: TestUser,
+  page: Page,
+  trial: Stripe.Subscription
 ) {
-  await clockCustomer(buyer, clock);
-  const { page, subscription: trial } = await exerciseCheckout(browser, buyer);
   assert.equal(trial.test_clock, clock);
   const end = trial.trial_end;
   assert.ok(end);
   step('create a separate cancellation control on the test clock');
-  const second = await cancellationFixture(
+  const second = await subscriptionFixture(
     control,
     clock,
     trial.items.data[0].price.id,
     page
   );
   assert.equal(second.trial_end, end);
+  step('create a separate decline control on the test clock');
+  const third = await subscriptionFixture(
+    failed,
+    clock,
+    trial.items.data[0].price.id,
+    page,
+    true
+  );
+  assert.equal(third.trial_end, end);
 
   step(
     'day 29 · confirm no early charge and cancel the control through the app'
@@ -500,7 +638,9 @@ async function verifyConversion(
       : trial.latest_invoice?.id
   );
   const cancellationPage = await openSettings(browser, control);
+  await cancellationPage.getByText(/Your free trial ends/).waitFor();
   await cancelTrial(cancellationPage, second.id);
+  step('PASS · scheduled cancellation in the app on day 29');
 
   step(
     'day 30 · verify a new GBP 24.99 invoice and no invoice for the cancelled trial'
@@ -521,6 +661,7 @@ async function verifyConversion(
     .single();
   assert.ifError(cancelled.error);
   assert.equal(cancelled.data?.status, 'canceled');
+  step('PASS · cancellation synced with no new charge');
 
   const due = await stripe.subscriptions.retrieve(trial.id, {
     expand: ['latest_invoice'],
@@ -584,6 +725,105 @@ async function verifyConversion(
   step(
     'PASS · Landlord trial renewed for GBP 24.99 and the cancelled control stayed at GBP 0.'
   );
+  step('verify a declined renewal in Stripe and the app');
+  const overdue = await stripe.subscriptions.retrieve(third.id, {
+    expand: ['latest_invoice'],
+  });
+  assert.equal(overdue.livemode, false);
+  assert.equal(overdue.status, 'past_due');
+  const unpaid = overdue.latest_invoice;
+  assert.ok(unpaid && typeof unpaid !== 'string');
+  assert.notEqual(unpaid.id, third.latest_invoice);
+  assert.ok(unpaid.attempt_count > 0);
+  assert.equal(unpaid.amount_due, 2499);
+  assert.equal(unpaid.amount_paid, 0);
+  await deliver(page, 'invoice.payment_failed', unpaid);
+  const failedPage = await openSettings(browser, failed);
+  const plan = await failedPage.request.get(
+    origin + '/api/subscriptions/status',
+    { maxRedirects: 0 }
+  );
+  assert.equal(plan.status(), 200);
+  const inactive = await plan.json();
+  assert.equal(inactive.subscription?.status, 'past_due');
+  assert.equal(inactive.requiresSubscription, true);
+  assert.equal(inactive.trial, null);
+  const failedRecord = await db
+    .from('invoice_payments')
+    .select('status,amount_paid')
+    .eq('invoice_id', unpaid.id)
+    .eq('user_id', failed.id)
+    .single();
+  assert.ifError(failedRecord.error);
+  assert.equal(failedRecord.data?.status, 'failed');
+  assert.equal(Number(failedRecord.data?.amount_paid), 0);
+  step('PASS · GBP 0 collected on the decline and the app requires payment');
+}
+
+async function runClock(browser: Browser, hosted: boolean) {
+  const users: TestUser[] = [];
+  try {
+    for (let i = 0; i < 3; i++)
+      users.push(await createTestUser({ role: 'homeowner' }));
+    const [buyer, control, failed] = users;
+    const clock = await stripe.testHelpers.testClocks.create({
+      name: hosted
+        ? 'Mintenance hosted Checkout QA'
+        : 'Mintenance app subscription controls',
+      frozen_time: Math.floor(Date.now() / 1000),
+    });
+    assert.equal(clock.livemode, false);
+    try {
+      if (hosted) {
+        await clockCustomer(buyer, clock.id);
+        const { page, subscription } = await exerciseCheckout(browser, buyer);
+        await verifyBilling(
+          browser,
+          clock.id,
+          buyer,
+          control,
+          failed,
+          page,
+          subscription
+        );
+      } else {
+        step(
+          'API control only · create a real 30-day Landlord subscription and sync the signed event'
+        );
+        const { HomeownerSubscriptionService } =
+          await import('@/lib/services/subscription/HomeownerSubscriptionService');
+        const price = await HomeownerSubscriptionService.recurringPrice(
+          'landlord',
+          'monthly'
+        );
+        assert.equal(price.livemode, false);
+        assert.equal(price.unit_amount, 2499);
+        const page = await openSettings(browser, buyer);
+        const trial = await subscriptionFixture(
+          buyer,
+          clock.id,
+          price.id,
+          page
+        );
+        step('API control only · verify the trial in Mintenance settings');
+        await page.reload({ waitUntil: 'domcontentloaded' });
+        await page.getByText(/Your free trial ends/).waitFor();
+        await verifyBilling(
+          browser,
+          clock.id,
+          buyer,
+          control,
+          failed,
+          page,
+          trial
+        );
+      }
+    } finally {
+      await stripe.testHelpers.testClocks.del(clock.id);
+    }
+  } finally {
+    for (const user of users) await user.cleanup();
+  }
 }
 
 async function runHostedTrial() {
@@ -606,26 +846,33 @@ async function runHostedTrial() {
     step('check founding access without checkout');
     await checkFounder(browser);
     step('create disposable test users and a new test clock');
-    const buyer = await createTestUser({ role: 'homeowner' });
+    // Keep an incomplete hosted form a hard failure. Run separate API
+    // fixtures to diagnose renewal, cancellation and decline independently.
     try {
-      const control = await createTestUser({ role: 'homeowner' });
+      await runClock(browser, true);
+    } catch (error) {
+      const failure =
+        error instanceof SafeFailure
+          ? error
+          : new SafeFailure('Hosted trial failed during ' + checkpoint);
+      console.error(failure.message);
+      step('independent API controls · the hosted test still failed');
       try {
-        const clock = await stripe.testHelpers.testClocks.create({
-          name: 'Mintenance isolated trial browser QA',
-          frozen_time: Math.floor(Date.now() / 1000),
-        });
-        assert.equal(clock.livemode, false);
-        try {
-          await verifyConversion(browser, clock.id, buyer, control);
-        } finally {
-          // Removing this new test clock also removes its two test customers.
-          await stripe.testHelpers.testClocks.del(clock.id);
-        }
-      } finally {
-        await control.cleanup();
+        await runClock(browser, false);
+      } catch (controlError) {
+        const line =
+          controlError instanceof Error
+            ? controlError.stack?.match(/trial-checkout-browser\.ts:(\d+)/)?.[1]
+            : '';
+        throw new SafeFailure(
+          'Independent control also stopped at ' +
+            checkpoint +
+            ' (line ' +
+            (line || 'unknown') +
+            ').'
+        );
       }
-    } finally {
-      await buyer.cleanup();
+      throw failure;
     }
   } finally {
     await browser.close();

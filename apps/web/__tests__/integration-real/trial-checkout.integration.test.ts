@@ -11,5 +11,5 @@ it.skipIf(process.env.TRIAL_CHECKOUT_BROWSER_TESTS !== '1')(
       await import('../../test/integration/trial-checkout-browser');
     await verifyHostedTrial();
   },
-  600_000
+  900_000
 );

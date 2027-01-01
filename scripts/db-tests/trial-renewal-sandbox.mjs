@@ -193,7 +193,7 @@ export async function checkRenewals({
   assert.equal(failures.length, 0, failures.join('. '));
 }
 
-export async function simulate(stripe) {
+export async function simulate(stripe, auditRenewals) {
   const clocks = stripe.testHelpers.testClocks;
   // First request is a test-only API. No other objects until it confirms test mode.
   const clock = await clocks.create({ name: run, frozen_time: start });
@@ -233,6 +233,7 @@ export async function simulate(stripe) {
       read: (id) =>
         stripe.subscriptions.retrieve(id, { expand: ['latest_invoice'] }),
     });
+    if (auditRenewals) await auditRenewals(stripe, trials);
   } finally {
     try {
       await clocks.del(clock.id);

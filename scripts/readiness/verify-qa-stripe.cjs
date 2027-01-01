@@ -90,4 +90,48 @@ async function verifyQaStripe(keys, request = fetch) {
     throw new Error('A Stripe test destination points at production');
 }
 
-module.exports = { verifyQaStripe };
+// Verify the real Stripe event, independently of any locally signed callbacks.
+// Only inspect the two newly generated renewal invoice IDs; log counts only.
+async function auditRenewals(stripe, trials) {
+  const expected = new Map();
+  for (const { scenario, subscription } of trials) {
+    if (scenario === 'cancelled') continue;
+    const sub = await stripe.subscriptions.retrieve(subscription);
+    if (sub.livemode !== false || typeof sub.latest_invoice !== 'string')
+      throw new Error('Test renewal invoice missing');
+    expected.set(
+      sub.latest_invoice,
+      scenario === 'paid'
+        ? 'invoice.payment_succeeded'
+        : 'invoice.payment_failed'
+    );
+  }
+  const deadline = Date.now() + 45000;
+  const observed = new Set();
+  while (expected.size && Date.now() < deadline) {
+    const events = await stripe.events.list({
+      types: ['invoice.payment_succeeded', 'invoice.payment_failed'],
+      limit: 30,
+    });
+    for (const event of events.data) {
+      const invoiceId = event.data.object.id;
+      if (event.livemode !== false || expected.get(invoiceId) !== event.type)
+        continue;
+      observed.add(invoiceId);
+      if (event.pending_webhooks === 0) expected.delete(invoiceId);
+    }
+    if (expected.size)
+      await new Promise((resolve) => setTimeout(resolve, 3000));
+  }
+  console.log(
+    'QA renewal event delivery',
+    JSON.stringify({
+      observed: observed.size,
+      confirmed: 2 - expected.size,
+      unconfirmed: expected.size,
+    })
+  );
+  if (expected.size) throw new Error('Unconfirmed test invoice deliveries');
+}
+
+module.exports = { verifyQaStripe, auditRenewals };
