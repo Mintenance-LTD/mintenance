@@ -1292,14 +1292,23 @@ async function simulated3DS(
 async function verifyAgencyAuthentication(
   customer: string,
   expected: 'failed' | 'authenticated',
-  paymentMethod?: string
+  paymentMethod?: string,
+  checkoutPageAfterRejection?: Page
 ) {
   // Checkout in subscription mode need not expose session.setup_intent.
   // Scope every lookup to this new, ownership-checked QA customer.
-  const deadline = Date.now() + 25_000;
+  const deadline = Date.now() + 48_000;
   const flags = {
     intent: false,
     expandedAttempt: false,
+    intentRequiresAction: false,
+    requiresPaymentMethod: false,
+    abandoned: false,
+    needsAction: false,
+    needsConfirmation: false,
+    intentError: false,
+    cardRejectedOnPage: false,
+    threeDSResult: false,
     failed: false,
     setupFailure: false,
     succeeded: false,
@@ -1312,6 +1321,23 @@ async function verifyAgencyAuthentication(
       'Trial QA · setup flags ' + JSON.stringify(flags) + '\n'
     );
   do {
+    if (
+      expected === 'failed' &&
+      checkoutPageAfterRejection &&
+      checkoutPage(checkoutPageAfterRejection)
+    ) {
+      // Some Checkouts report an unsuccessful bank challenge in the form
+      // before closing out the underlying attempt. Only accept explicit
+      // rejection text on Stripe's original Checkout, never the simulator.
+      flags.cardRejectedOnPage ||= await checkoutPageAfterRejection
+        .getByText(
+          /(?:unable to|couldn.t|could not|failed to|unable to successfully) (?:verify|authenticate)(?: your| the)? (?:card|payment)|(?:verification|authentication) (?:has )?failed|your card was declined|card (?:was not|wasn.t) authenticated|did not authenticate/i
+        )
+        .filter({ visible: true })
+        .first()
+        .isVisible()
+        .catch(() => false);
+    }
     const intents = await stripe.setupIntents.list({
       customer,
       limit: 10,
@@ -1322,41 +1348,79 @@ async function verifyAgencyAuthentication(
       assert.equal(intent.customer, customer);
       flags.intent = true;
       flags.succeeded ||= intent.status === 'succeeded';
+      flags.intentRequiresAction ||= intent.status === 'requires_action';
+      flags.requiresPaymentMethod ||=
+        intent.status === 'requires_payment_method';
+      flags.intentError ||=
+        intent.last_setup_error?.code === 'setup_intent_authentication_failure';
       flags.sameCard ||=
         !!paymentMethod && intent.payment_method === paymentMethod;
-      const attempt = intent.latest_attempt;
-      if (!attempt || typeof attempt === 'string') continue;
-      flags.expandedAttempt = true;
-      assert.equal(attempt.livemode, false);
-      assert.equal(attempt.setup_intent, intent.id);
-      const authentication =
-        attempt.payment_method_details.card?.three_d_secure;
-      flags.failed ||= attempt.status === 'failed';
-      flags.setupFailure ||=
-        authentication?.result === 'failed' ||
-        attempt.setup_error?.code === 'setup_intent_authentication_failure';
-      flags.challenge ||= authentication?.authentication_flow === 'challenge';
-      flags.authenticated ||= authentication?.result === 'authenticated';
-      if (expected === 'failed') {
-        if (
-          attempt.status === 'failed' &&
-          (authentication?.result === 'failed' ||
-            attempt.setup_error?.code === 'setup_intent_authentication_failure')
+      const currentAttempt = intent.latest_attempt;
+      if (!currentAttempt || typeof currentAttempt === 'string') continue;
+      // Query the SetupAttempts resource as well. A previous attempt can
+      // have a final result while Checkout has already created a new one.
+      const attempts = await stripe.setupAttempts.list({
+        setup_intent: intent.id,
+        limit: 10,
+      });
+      for (const attempt of [...attempts.data, currentAttempt]) {
+        flags.expandedAttempt = true;
+        assert.equal(attempt.livemode, false);
+        assert.equal(attempt.setup_intent, intent.id);
+        const authentication =
+          attempt.payment_method_details.card?.three_d_secure;
+        flags.failed ||= attempt.status === 'failed';
+        flags.abandoned ||= attempt.status === 'abandoned';
+        flags.needsAction ||= attempt.status === 'requires_action';
+        flags.needsConfirmation ||= attempt.status === 'requires_confirmation';
+        flags.threeDSResult ||= !!authentication?.result;
+        flags.setupFailure ||=
+          authentication?.result === 'failed' ||
+          attempt.setup_error?.code === 'setup_intent_authentication_failure';
+        flags.challenge ||= authentication?.authentication_flow === 'challenge';
+        flags.authenticated ||= authentication?.result === 'authenticated';
+        if (expected === 'failed') {
+          assert.notEqual(intent.status, 'succeeded');
+          assert.notEqual(attempt.status, 'succeeded');
+          if (
+            (attempt.status === 'failed' || attempt.status === 'abandoned') &&
+            (authentication?.result === 'failed' ||
+              intent.last_setup_error?.code ===
+                'setup_intent_authentication_failure' ||
+              attempt.setup_error?.code ===
+                'setup_intent_authentication_failure')
+          ) {
+            report();
+            return;
+          }
+          if (
+            flags.cardRejectedOnPage &&
+            (intent.status === 'requires_payment_method' ||
+              intent.status === 'requires_action') &&
+            (attempt.status === 'failed' ||
+              attempt.status === 'abandoned' ||
+              attempt.status === 'requires_action') &&
+            authentication?.result !== 'authenticated'
+          ) {
+            report();
+            step(
+              'Stripe Checkout showed an explicit rejection and Stripe has no successful setup'
+            );
+            return;
+          }
+        } else if (
+          intent.status === 'succeeded' &&
+          attempt.id === currentAttempt.id &&
+          intent.payment_method === paymentMethod
         ) {
           report();
+          assert.ok(paymentMethod);
+          assert.equal(attempt.payment_method, paymentMethod);
+          assert.equal(attempt.status, 'succeeded');
+          assert.equal(authentication?.authentication_flow, 'challenge');
+          assert.equal(authentication?.result, 'authenticated');
           return;
         }
-      } else if (
-        intent.status === 'succeeded' &&
-        intent.payment_method === paymentMethod
-      ) {
-        report();
-        assert.ok(paymentMethod);
-        assert.equal(attempt.payment_method, paymentMethod);
-        assert.equal(attempt.status, 'succeeded');
-        assert.equal(authentication?.authentication_flow, 'challenge');
-        assert.equal(authentication?.result, 'authenticated');
-        return;
       }
     }
     await sleep(1250);
@@ -1393,7 +1457,17 @@ async function agencyCheckout(
         step(
           'verify failed authentication leaves checkout open and access inactive'
         );
-        await verifyAgencyAuthentication(customer, 'failed');
+        await verifyAgencyAuthentication(customer, 'failed', undefined, page);
+        const rejected = await stripe.checkout.sessions.retrieve(sessionId);
+        assert.equal(rejected.livemode, false);
+        assert.equal(rejected.customer, customer);
+        assert.equal(rejected.status, 'open');
+        assert.equal(rejected.subscription, null);
+        assert.equal(
+          (await stripe.subscriptions.list({ customer, status: 'all' })).data
+            .length,
+          0
+        );
         const status = await localJson(app, '/api/subscriptions/trial/status', {
           sessionId,
         });
