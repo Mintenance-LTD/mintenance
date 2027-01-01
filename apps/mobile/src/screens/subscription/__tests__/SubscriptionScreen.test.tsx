@@ -108,7 +108,8 @@ it('reviews the Landlord offer, refreshes the confirmed trial and cancels renewa
   expect(mockPost).toHaveBeenNthCalledWith(
     1,
     '/api/subscriptions/create',
-    expect.objectContaining({ planType: 'landlord', trialCheckout: true })
+    expect.objectContaining({ planType: 'landlord', trialCheckout: true }),
+    expect.objectContaining({ signal: expect.anything(), retries: 0 })
   );
   expect(mockOpen).toHaveBeenCalledWith(checkout.trialCheckoutUrl);
   expect(mockPost).toHaveBeenNthCalledWith(
@@ -116,7 +117,8 @@ it('reviews the Landlord offer, refreshes the confirmed trial and cancels renewa
     '/api/subscriptions/trial/status',
     {
       sessionId: checkout.trialSessionId,
-    }
+    },
+    expect.objectContaining({ signal: expect.anything(), retries: 0 })
   );
   expect(ui.getByText('First charge on 31/01/2030')).toBeTruthy();
   expect(ui.queryByText('Review offer')).toBeNull();
@@ -153,6 +155,39 @@ it('keeps the free plan after a contractor closes an unfinished checkout', async
   expect(ui.queryByText(/days remaining in trial/)).toBeNull();
   expect(ui.queryByText('Cancel Subscription')).toBeNull();
   expect(await ui.findAllByText('Review offer')).toHaveLength(2);
+});
+
+it('rechecks the same checkout after an interrupted authenticated verification', async () => {
+  mockGet
+    .mockResolvedValueOnce({ role: 'homeowner', subscription: null })
+    .mockResolvedValueOnce({ role: 'homeowner', subscription: null })
+    .mockResolvedValueOnce(trialStatus);
+  mockPost
+    .mockResolvedValueOnce(checkout)
+    .mockRejectedValueOnce({ statusCode: 401 })
+    .mockResolvedValueOnce({
+      active: true,
+      status: 'complete',
+      trialEnd: Date.parse(periodEnd) / 1000,
+    });
+  const ui = renderScreen();
+  fireEvent.press((await ui.findAllByText('Review offer'))[0]!);
+  pressAlert('Continue');
+  const retry = await ui.findByText('Check status');
+  expect(ui.queryByText('Review offer')).toBeNull();
+  expect(ui.queryByText(/First charge/)).toBeNull();
+  expect(mockPost).toHaveBeenCalledTimes(2);
+  fireEvent.press(retry);
+  await ui.findByText('30 days remaining in trial');
+  expect(mockOpen).toHaveBeenCalledTimes(1);
+  expect(mockPost.mock.calls.map(([path]) => path)).toEqual([
+    '/api/subscriptions/create',
+    '/api/subscriptions/trial/status',
+    '/api/subscriptions/trial/status',
+  ]);
+  expect(mockPost.mock.calls[2][1]).toEqual({
+    sessionId: checkout.trialSessionId,
+  });
 });
 
 it.each(['homeowner', 'contractor'])(

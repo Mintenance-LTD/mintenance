@@ -16,6 +16,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAuth } from '../../contexts/AuthContext';
 import { useNavigation } from '@react-navigation/native';
 import { ScreenHeader } from '../../components/shared';
+import { Button } from '../../components/ui/Button';
 import { goBackSafe } from '../../navigation/hooks';
 import { me } from '../../design-system/mint-editorial';
 
@@ -50,8 +51,14 @@ export const SubscriptionScreen: React.FC = () => {
     refetch: refetchStatus,
   } = useSubscriptionStatusQuery(userRole, user?.id);
 
-  const subscribeMutation = useSubscribeMutation();
+  const subscribeMutation = useSubscribeMutation(user?.id);
   const cancelMutation = useCancelSubscriptionMutation();
+  const refresh = () => {
+    if (subscribeMutation.isPending) return;
+    if (subscribeMutation.pendingVerification)
+      subscribeMutation.retryVerification();
+    else void refetchStatus();
+  };
 
   const currentPlan = status?.subscription;
   // Early-access (founding-member) cohort: backend already grants the
@@ -84,7 +91,7 @@ export const SubscriptionScreen: React.FC = () => {
         refreshControl={
           <RefreshControl
             refreshing={false}
-            onRefresh={refetchStatus}
+            onRefresh={refresh}
             tintColor={me.brand}
             colors={[me.brand]}
           />
@@ -93,7 +100,7 @@ export const SubscriptionScreen: React.FC = () => {
         {isLoading ? (
           <InlineLoading />
         ) : statusError ? (
-          <InlineError onRetry={() => refetchStatus()} />
+          <InlineError onRetry={refresh} />
         ) : (
           <>
             {earlyAccess && currentPlan && (currentPlan.amount ?? 0) > 0 && (
@@ -122,32 +129,42 @@ export const SubscriptionScreen: React.FC = () => {
                   }
                 />
 
-                <Text style={styles.sectionTitle}>Available Plans</Text>
-
-                {plans.map((plan) => (
-                  <PlanCard
-                    key={plan.id}
-                    plan={plan}
-                    isCurrent={
-                      plan.id === 'free'
-                        ? freeAccount
-                        : currentPlan?.planType === plan.id &&
-                          ['active', 'trial', 'trialing'].includes(
-                            currentPlan.status
-                          )
-                    }
-                    isSelected={selectedPlan === plan.id}
-                    hasExistingSubscription={!freeAccount}
-                    subscribing={subscribeMutation.isPending}
-                    onSubscribe={() =>
-                      handleSubscribePress({
-                        plan,
-                        showTrialOffer: freeAccount,
-                        onSubscribe: (id) => subscribeMutation.mutate(id),
-                      })
-                    }
-                  />
-                ))}
+                {subscribeMutation.pendingVerification && freeAccount ? (
+                  <Button
+                    onPress={subscribeMutation.retryVerification}
+                    loading={subscribeMutation.isPending}
+                  >
+                    Check status
+                  </Button>
+                ) : (
+                  <>
+                    <Text style={styles.sectionTitle}>Available Plans</Text>
+                    {plans.map((plan) => (
+                      <PlanCard
+                        key={plan.id}
+                        plan={plan}
+                        isCurrent={
+                          plan.id === 'free'
+                            ? freeAccount
+                            : currentPlan?.planType === plan.id &&
+                              ['active', 'trial', 'trialing'].includes(
+                                currentPlan.status
+                              )
+                        }
+                        isSelected={selectedPlan === plan.id}
+                        hasExistingSubscription={!freeAccount}
+                        subscribing={subscribeMutation.isPending}
+                        onSubscribe={() =>
+                          handleSubscribePress({
+                            plan,
+                            showTrialOffer: freeAccount,
+                            onSubscribe: (id) => subscribeMutation.mutate(id),
+                          })
+                        }
+                      />
+                    ))}
+                  </>
+                )}
               </>
             )}
           </>

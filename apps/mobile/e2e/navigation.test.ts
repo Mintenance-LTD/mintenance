@@ -64,6 +64,60 @@ describe('Profile Sub-Screen Navigation', () => {
     await navigateToTab('Profile');
   });
 
+  it('shows the homeowner’s Agency benefits or trial terms without starting checkout', async () => {
+    await navigateToTab('Profile');
+    await settleIosTransition();
+    await openMenuItem('profile-scroll', 'Subscription');
+
+    // Both headings require a successful subscription status response. A
+    // loading indicator, the navigation title or an error cannot pass.
+    const heading = element(
+      by.text(/^(Available Plans|Your early-user benefits are active)$/)
+    );
+    await waitFor(heading).toBeVisible().withTimeout(30000);
+    const state = await heading.getAttributes();
+    if ('elements' in state) throw new Error('Ambiguous subscription state');
+
+    if ((state.text || state.label) === 'Your early-user benefits are active') {
+      await expect(
+        element(
+          by.text(
+            'Your early-access grant includes Agency features without a monthly subscription charge.'
+          )
+        )
+      ).toBeVisible();
+      await expect(element(by.text('Available Plans'))).not.toExist();
+      await expect(element(by.text('Review offer'))).not.toExist();
+      console.info('Verified homeowner Agency grant without an offer');
+    } else {
+      await expect(element(by.text('Available Plans'))).toBeVisible();
+      await expect(element(by.text('Manage 1 property'))).toBeVisible();
+      // Scope the scroll to this catalogue. Profile can remain mounted
+      // under the native stack. No plan, trial or payment button is tapped.
+      const catalogue = by
+        .type(
+          device.getPlatform() === 'ios'
+            ? 'UIScrollView'
+            : 'android.widget.ScrollView'
+        )
+        .withDescendant(by.text('Available Plans'));
+      await element(catalogue).scrollTo('bottom');
+      await waitFor(
+        element(
+          by.text(
+            'If this is your first paid plan and you qualify, pay £0 for 30 days. ' +
+              'Add a payment method at checkout. Then we charge £49.99 per month automatically. ' +
+              'Cancel in Subscription settings before the trial ends to avoid a charge.'
+          )
+        )
+      )
+        .toBeVisible()
+        .withTimeout(10000);
+      console.info('Verified homeowner Agency trial terms without checkout');
+    }
+    await backToProfile();
+  });
+
   it('navigates to payment history through Settings and back', async () => {
     await openPaymentHistory();
     await returnFromPaymentHistory();

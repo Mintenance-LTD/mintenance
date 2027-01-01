@@ -4,6 +4,7 @@ import {
   planChangeText,
   type PlanChange,
 } from '@mintenance/api-contracts';
+import { useRef } from 'react';
 import { Alert } from 'react-native';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useStripe } from '@stripe/stripe-react-native';
@@ -11,7 +12,11 @@ import { mobileApiClient } from '../../utils/mobileApiClient';
 import { mobileScheme } from '../../config/mobileScheme';
 import { logger } from '../../utils/logger';
 import type { SubscriptionStatus } from './types';
-import { runHostedTrial } from './hostedTrial';
+import {
+  postSubscription,
+  runHostedTrial,
+  verifyHostedTrial,
+} from './hostedTrial';
 
 /**
  * React Query hooks for the Subscription screen.
@@ -80,19 +85,26 @@ export function useSubscriptionStatusQuery(role: string, userId?: string) {
   });
 }
 
-export function useSubscribeMutation() {
+export function useSubscribeMutation(userId?: string) {
   const queryClient = useQueryClient();
   const { initPaymentSheet, presentPaymentSheet } = useStripe();
+  // Keep the opaque reference only in this screen's memory, scoped to the
+  // initiating account. Never persist a Checkout URL in mutation data.
+  const pending = useRef<{ owner?: string; sessionId: string } | null>(null);
 
-  return useMutation({
+  const mutation = useMutation({
     retry: false,
     mutationFn: async (
-      planType: string
+      planType: string | null
     ): Promise<
       'submitted' | 'active' | Awaited<ReturnType<typeof runHostedTrial>>
     > => {
+      if (pending.current && pending.current.owner === userId) {
+        return verifyHostedTrial(pending.current.sessionId);
+      }
+      if (!planType) return 'cancelled';
       const send = (confirmedChange?: PlanChange) =>
-        mobileApiClient.post<SubscribeResponse>('/api/subscriptions/create', {
+        postSubscription<SubscribeResponse>('/api/subscriptions/create', {
           planType,
           billingCycle: 'monthly',
           ...(planType !== 'free' && { trialCheckout: true }),
@@ -110,7 +122,13 @@ export function useSubscribeMutation() {
         !res.requiresReview &&
         (res.trialCheckoutUrl != null || res.trialSessionId != null)
       ) {
-        return runHostedTrial(res.trialCheckoutUrl, res.trialSessionId);
+        return runHostedTrial(
+          res.trialCheckoutUrl,
+          res.trialSessionId,
+          (sessionId) => {
+            pending.current = { owner: userId, sessionId };
+          }
+        );
       }
       // Basic is the default. It need not create a billing record.
       if (
@@ -204,12 +222,15 @@ export function useSubscribeMutation() {
       return 'submitted';
     },
     onSuccess: (outcome) => {
+      if (outcome !== 'trial-pending' && pending.current?.owner === userId) {
+        pending.current = null;
+      }
       queryClient.invalidateQueries({ queryKey: ['subscription-status'] });
       if (outcome === 'cancelled') return;
       if (outcome === 'trial-pending') {
         Alert.alert(
           'Checking trial status',
-          'We could not confirm your trial yet. Pull down to refresh your subscription before trying again.'
+          'We could not confirm your trial yet. Pull down to refresh or tap Check status. This will not start another checkout.'
         );
       } else if (typeof outcome === 'object' && outcome.trialEnd) {
         // A completed checkout can now be paid or scheduled to end.
@@ -238,6 +259,11 @@ export function useSubscribeMutation() {
       Alert.alert('Error', err.message || 'Failed to subscribe.');
     },
   });
+  return {
+    ...mutation,
+    pendingVerification: !!pending.current && pending.current.owner === userId,
+    retryVerification: () => mutation.mutate(null),
+  };
 }
 
 export function useCancelSubscriptionMutation() {

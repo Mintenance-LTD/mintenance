@@ -71,7 +71,10 @@ beforeEach(() => {
   mockPresent.mockResolvedValue({});
   mockBrowser.mockResolvedValue({ type: 'cancel' });
 });
-afterEach(() => jest.restoreAllMocks());
+afterEach(() => {
+  jest.restoreAllMocks();
+  jest.useRealTimers();
+});
 it('uses the same paid product ids as the API', () => {
   expect(
     [...HOMEOWNER_PLANS, ...CONTRACTOR_PLANS]
@@ -118,6 +121,10 @@ const checkout = {
   requiresPayment: false,
 };
 const complete = { active: true, status: 'complete', trialEnd: 2051222400 };
+const boundedRequest = expect.objectContaining({
+  signal: expect.anything(),
+  retries: 0,
+});
 
 it('explains the selected first paid plan and continues without a saved card', () => {
   const onSubscribe = jest.fn();
@@ -157,7 +164,8 @@ it('verifies a hosted trial after closing the browser, without using PaymentShee
       planType: 'professional',
       trialCheckout: true,
       billingCycle: 'monthly',
-    })
+    }),
+    boundedRequest
   );
   expect(mockBrowser).toHaveBeenCalledWith(checkout.trialCheckoutUrl);
   expect(mockPost).toHaveBeenNthCalledWith(
@@ -165,7 +173,8 @@ it('verifies a hosted trial after closing the browser, without using PaymentShee
     '/api/subscriptions/trial/status',
     {
       sessionId: checkout.trialSessionId,
-    }
+    },
+    boundedRequest
   );
   expect(mockInit).not.toHaveBeenCalled();
   expect(mockInvalidate).toHaveBeenCalledWith({
@@ -204,7 +213,7 @@ it.each(['open', 'expired'])(
 
 it('checks Android checkout after returning to the app and releases the listener', async () => {
   const remove = jest.fn();
-  let onState: (state: 'active') => void;
+  let onState: (state: 'active' | 'background') => void;
   jest
     .spyOn(AppState, 'addEventListener')
     .mockImplementationOnce((_, handler) => {
@@ -215,6 +224,7 @@ it('checks Android checkout after returning to the app and releases the listener
   mockBrowser.mockImplementationOnce(async () => {
     setTimeout(() => {
       expect(mockPost).toHaveBeenCalledTimes(1);
+      onState('background');
       onState('active');
     }, 0);
     return { type: 'opened' };
@@ -230,9 +240,131 @@ it('only retries verification while confirmation is outstanding', async () => {
     .mockResolvedValueOnce(complete);
   expect(await exercise()).toEqual({ trialEnd: complete.trialEnd });
   expect(mockPost.mock.calls.slice(1)).toEqual([
-    ['/api/subscriptions/trial/status', { sessionId: checkout.trialSessionId }],
-    ['/api/subscriptions/trial/status', { sessionId: checkout.trialSessionId }],
+    [
+      '/api/subscriptions/trial/status',
+      { sessionId: checkout.trialSessionId },
+      boundedRequest,
+    ],
+    [
+      '/api/subscriptions/trial/status',
+      { sessionId: checkout.trialSessionId },
+      boundedRequest,
+    ],
   ]);
+});
+
+it('allows a long Android checkout and handles return before the launch promise settles', async () => {
+  jest.useFakeTimers();
+  const state = jest.replaceProperty(AppState, 'currentState', 'active');
+  let onState: (state: 'active' | 'background') => void;
+  const remove = jest.fn();
+  jest
+    .spyOn(AppState, 'addEventListener')
+    .mockImplementationOnce((_, handler) => {
+      onState = handler as typeof onState;
+      return { remove };
+    });
+  mockPost.mockResolvedValueOnce(checkout).mockResolvedValueOnce(complete);
+  mockBrowser.mockImplementationOnce(async () => {
+    state.replaceValue('background');
+    onState('background');
+    await new Promise((resolve) => setTimeout(resolve, 61 * 60_000));
+    return { type: 'opened' };
+  });
+  const check = exercise();
+  await jest.advanceTimersByTimeAsync(60 * 60_000);
+  expect(mockPost).toHaveBeenCalledTimes(1);
+  state.replaceValue('active');
+  onState!('active');
+  await jest.advanceTimersByTimeAsync(60_000);
+  expect(await check).toEqual({ trialEnd: complete.trialEnd });
+  expect(remove).toHaveBeenCalledTimes(1);
+});
+
+it('does not trust an Android active event without leaving the app', async () => {
+  jest.useFakeTimers();
+  const remove = jest.fn();
+  let onState: (state: 'active') => void;
+  jest
+    .spyOn(AppState, 'addEventListener')
+    .mockImplementationOnce((_, handler) => {
+      onState = handler as typeof onState;
+      return { remove };
+    });
+  mockPost.mockResolvedValueOnce(checkout);
+  mockBrowser.mockImplementationOnce(async () => {
+    onState('active');
+    return { type: 'opened' };
+  });
+  const check = exercise();
+  await jest.advanceTimersByTimeAsync(15_001);
+  expect(await check).toBe('trial-pending');
+  expect(mockPost).toHaveBeenCalledTimes(1);
+  expect(remove).toHaveBeenCalledTimes(1);
+});
+
+it('waits for the iOS browser to close even after an external app switch', async () => {
+  jest.useFakeTimers();
+  let onState: (state: 'active' | 'background') => void;
+  jest
+    .spyOn(AppState, 'addEventListener')
+    .mockImplementationOnce((_, handler) => {
+      onState = handler as typeof onState;
+      return { remove: jest.fn() };
+    });
+  mockPost
+    .mockResolvedValueOnce(checkout)
+    .mockResolvedValueOnce({ status: 'open', active: false });
+  mockBrowser.mockImplementationOnce(async () => {
+    onState('background');
+    onState('active');
+    await new Promise((resolve) => setTimeout(resolve, 2 * 60_000));
+    return { type: 'cancel' };
+  });
+  const check = exercise();
+  await jest.advanceTimersByTimeAsync(60_000);
+  expect(mockPost).toHaveBeenCalledTimes(1);
+  await jest.advanceTimersByTimeAsync(60_000);
+  expect(await check).toBe('cancelled');
+  expect(Alert.alert).not.toHaveBeenCalled();
+});
+
+it('releases the listener when the native browser stops responding', async () => {
+  jest.useFakeTimers();
+  const remove = jest.fn();
+  jest.spyOn(AppState, 'addEventListener').mockReturnValueOnce({ remove });
+  mockPost.mockResolvedValueOnce(checkout);
+  mockBrowser.mockReturnValueOnce(new Promise(() => {}));
+  const check = exercise();
+  await jest.advanceTimersByTimeAsync(24 * 60 * 60_000);
+  expect(await check).toBe('trial-pending');
+  expect(remove).toHaveBeenCalledTimes(1);
+  expect(mockPost).toHaveBeenCalledTimes(1);
+});
+
+it('aborts a stalled verification without retrying creation or claiming activation', async () => {
+  jest.useFakeTimers();
+  mockPost
+    .mockResolvedValueOnce(checkout)
+    .mockReturnValueOnce(new Promise(() => {}));
+  const check = exercise();
+  await jest.advanceTimersByTimeAsync(30_001);
+  expect(await check).toBe('trial-pending');
+  expect(mockPost).toHaveBeenCalledTimes(2);
+  expect(mockPost.mock.calls[1][2].signal.aborted).toBe(true);
+});
+
+it('does not issue a second create after the first request hangs', async () => {
+  jest.useFakeTimers();
+  mockPost.mockReturnValueOnce(new Promise(() => {}));
+  const failed = expect(exercise()).rejects.toThrow(
+    'Refresh your subscription'
+  );
+  await jest.advanceTimersByTimeAsync(60_001);
+  await failed;
+  expect(mockPost).toHaveBeenCalledTimes(1);
+  expect(mockPost.mock.calls[0][2].signal.aborted).toBe(true);
+  expect(mockBrowser).not.toHaveBeenCalled();
 });
 
 it('refreshes without claiming activation if the status service remains unavailable', async () => {
