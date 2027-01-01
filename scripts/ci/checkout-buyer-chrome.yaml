@@ -1,0 +1,22 @@
+appId: com.android.chrome
+name: Open disposable emulator browser without a Google account
+---
+- launchApp:
+    permissions:
+      notifications: deny
+- waitForAnimationToEnd
+- tapOn:
+    text: 'Use (Chrome )?without an account|No thanks|Skip'
+    retryTapIfNoChange: false
+    optional: true
+- waitForAnimationToEnd
+- tapOn:
+    text: 'No thanks|Not now|Skip'
+    retryTapIfNoChange: false
+    optional: true
+- waitForAnimationToEnd
+- tapOn:
+    text: 'No thanks|Not now'
+    retryTapIfNoChange: false
+    optional: true
+- pressKey: Home

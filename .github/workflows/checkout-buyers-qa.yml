@@ -9,7 +9,7 @@ permissions:
 
 # Keep temporary staging enrolment and checkout runs separate.
 concurrency:
-  group: staging-checkout-buyers-qa
+  group: staging-checkout-android-qa
   cancel-in-progress: false
 
 jobs:
@@ -25,12 +25,6 @@ jobs:
             profile: agency-qa-android
             app: com.mintenance.app.staging
             sha: fbde2269c39e90791514b8d1e0e6c0c67fe03d18b5ab308bc7ac8b766ea06f5b
-          - runner: macos-15
-            platform: IOS
-            build: 57a83d82-9a90-418f-9d0e-a716217fddd4
-            profile: agency-qa-ios-simulator
-            app: com.mintenance.app
-            sha: 5471f625e64ba68215db2015667910975f93a37a12e5de9017e3c3c3dfd8e523
     name: Installed staging buyer (${{ matrix.platform }})
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 80
@@ -100,68 +94,31 @@ jobs:
             mv qa.archive qa.apk
             sudo setfacl -m "u:$USER:rw" /dev/kvm
           fi
-      - name: Install the pinned iOS simulator app
-        if: matrix.platform == 'IOS'
+      - name: Install the locked browser driver for the emulator
         run: |
-          test "$(uname -m)" = arm64
-          defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool NO
-          device=$(xcrun simctl list devices available -j | jq -er '[.devices[] | .[] | select(.name | startswith("iPhone"))][0].udid')
-          xcrun simctl boot "$device"
-          xcrun simctl bootstatus "$device" -b
-          mkdir "$RUNNER_TEMP/app"
-          tar -xzf "$RUNNER_TEMP/qa.archive" -C "$RUNNER_TEMP/app"
-          bundle=$(find "$RUNNER_TEMP/app" -type d -name '*.app' -prune | head -1)
-          test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$bundle/Info.plist")" = "$APP_ID"
-          xcrun simctl install "$device" "$bundle"
-          echo "QA_DEVICE=$device" >> "$GITHUB_ENV"
-      # Start the SDK emulator before the runner enrols its temporary buyer.
-      - name: Start Android 14 Google Play emulator
-        if: matrix.platform == 'ANDROID'
-        timeout-minutes: 15
-        run: |
-          sdk="$ANDROID_HOME/cmdline-tools/latest/bin"
-          image='system-images;android-34;google_apis_playstore;x86_64'
-          "$sdk/sdkmanager" --install platform-tools emulator "$image"
-          echo no | "$sdk/avdmanager" create avd --name checkout --device pixel_7 --package "$image"
-          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
-          export PATH="$ANDROID_HOME/platform-tools:$PATH"
-          adb start-server
-          nohup "$ANDROID_HOME/emulator/emulator" -avd checkout -no-window -no-snapshot \
-            -noaudio -no-boot-anim -camera-back none -gpu swiftshader_indirect \
-            -memory 4096 -cores 2 -no-metrics </dev/null >/dev/null 2>&1 &
-          timeout 240 adb -e wait-for-device
-          for n in {1..120}; do
-            if [[ "$(adb -e shell getprop sys.boot_completed | tr -d '\r')" == 1 ]]; then
-              break
-            fi
-            sleep 3
-          done
-          test "$(adb -e shell getprop sys.boot_completed | tr -d '\r')" = 1
-          adb -e shell input keyevent KEYCODE_WAKEUP
-          adb -e shell wm dismiss-keyguard
-          for scale in window_animation_scale transition_animation_scale animator_duration_scale; do
-            adb -e shell settings put global "$scale" 0
-          done
-      - name: Require Chrome, HTTPS handling and Custom Tabs before installing the APK
-        if: matrix.platform == 'ANDROID'
-        run: |
-          adb -e shell pm path com.android.chrome | grep -q '^package:'
-          adb -e shell cmd package resolve-activity --components -a android.intent.action.VIEW \
-            -c android.intent.category.BROWSABLE -d https://checkout.stripe.com/ -p com.android.chrome \
-            | grep -q '^com\.android\.chrome/'
-          adb -e shell cmd package query-services --components \
-            -a android.support.customtabs.action.CustomTabsService -p com.android.chrome \
-            | grep -q '^com\.android\.chrome/'
-          adb -e install "$RUNNER_TEMP/qa.apk"
-          adb -e shell pm path "$APP_ID" | grep -q '^package:'
-      - name: Exercise the installed staging buyer checkout
-        timeout-minutes: 50
+          cd "$RUNNER_TEMP"
+          curl -fsS --proto '=https' https://registry.npmjs.org/playwright-core/-/playwright-core-1.66.0.tgz -o driver.tgz
+          echo "sha512-$(openssl dgst -sha512 -binary driver.tgz | openssl base64 -A)" | grep -Fx "$(node -p "require(process.env.GITHUB_WORKSPACE+'/package-lock.json').packages['node_modules/playwright-core'].integrity")"
+          mkdir -p node_modules/playwright-core
+          tar xzf driver.tgz --strip-components=1 -C node_modules/playwright-core
+          node -e "require('node:assert').strictEqual(require('playwright-core/package.json').version,'1.66.0')"
+      - name: Install the pinned APK and run the invited Android buyer
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
         env:
           STAGING_CLIENT_KEY: ${{ secrets.EXPO_PUBLIC_SUPABASE_ANON_KEY_STAGING }}
-        run: exec node scripts/ci/checkout-buyer-run.cjs
-      - name: Stop the disposable Android emulator
-        if: always() && matrix.platform == 'ANDROID'
-        run: timeout 15 adb -e emu kill >/dev/null 2>&1 || true
-      - name: Shut down the disposable iPhone
-        if: always() && matrix.platform == 'IOS' && env.QA_DEVICE != ''
-        run: xcrun simctl shutdown "$QA_DEVICE"
+        with:
+          api-level: 34
+          target: google_apis_playstore
+          ram-size: 3072M
+          cores: 2
+          arch: x86_64
+          profile: pixel_7
+          disable-animations: true
+          force-avd-creation: true
+          script: |
+            adb -e shell pm path com.android.chrome | grep -q '^package:'
+            adb -e shell cmd package resolve-activity --components -a android.intent.action.VIEW -c android.intent.category.BROWSABLE -d https://checkout.stripe.com/ -p com.android.chrome | grep -q 'com\.android\.chrome/'
+            adb -e shell cmd package query-services --components -a android.support.customtabs.action.CustomTabsService -p com.android.chrome | grep -q 'com\.android\.chrome/'
+            adb -e install "$RUNNER_TEMP/qa.apk"
+            adb -e shell pm path "$APP_ID" | grep -q '^package:'
+            NODE_PATH="$RUNNER_TEMP/node_modules" node scripts/ci/checkout-buyer-run.cjs

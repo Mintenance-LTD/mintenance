@@ -316,12 +316,11 @@ async function run() {
     /\bgloire@mintenance\.co\.uk\b/i
   )?.[0];
   check(address, 'company-address-unverified');
-  const email = address
-    .toLowerCase()
-    .replace(
-      '@',
-      '+trialqa' + (ios ? 'ios' : 'android') + env.GITHUB_RUN_ID + '@'
-    );
+  const email = address.toLowerCase().replace(
+    '@',
+    // Reuse the two preissued invitations, including on an infrastructure retry.
+    '+trialqa' + (ios ? 'ios' : 'android') + '53201512146@'
+  );
   // Avoid accidentally generating sequences rejected by the normal signup policy.
   let password;
   do {
@@ -329,6 +328,11 @@ async function run() {
   } while (
     /012|123|234|345|456|567|678|789|abc|bcd|cde|def|(.)\1\1/.test(password)
   );
+  if (!ios) {
+    // Warm up the fresh browser separately from the payment session.
+    const warm = maestro(['test', 'scripts/ci/checkout-buyer-chrome.yaml']);
+    console.log('Chrome first-run checks', warm.status === 0);
+  }
   const token = await register(email, password);
   await waitForAdmission(token);
   try {
@@ -339,7 +343,10 @@ async function run() {
         MAESTRO_FIXTURE_PASSWORD: password,
       });
       password = undefined;
-      outcome = await runCard();
+      const tab = ios
+        ? null
+        : await require('./checkout-android-tab.cjs').runAndroidTab();
+      outcome = tab ?? (await runCard());
       console.log('verified-challenge-return', outcome);
     } catch (error) {
       screen();
