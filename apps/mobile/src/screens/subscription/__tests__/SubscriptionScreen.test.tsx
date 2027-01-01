@@ -1,0 +1,176 @@
+import React from 'react';
+import { Alert } from 'react-native';
+import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { SubscriptionScreen } from '../SubscriptionScreen';
+
+const mockGet = jest.fn();
+const mockPost = jest.fn();
+const mockOpen = jest.fn();
+let mockRole = 'homeowner';
+jest.mock('../../../contexts/AuthContext', () => ({
+  useAuth: () => ({ user: { id: 'test-owner', role: mockRole } }),
+}));
+jest.mock('../../../components/shared', () => ({ ScreenHeader: () => null }));
+jest.mock('../../../navigation/hooks', () => ({ goBackSafe: jest.fn() }));
+jest.mock('../../../hooks/useOnboardingTheme', () => ({
+  useOnboardingTokens: () => ({ font: {} }),
+}));
+jest.mock('../../../utils/mobileApiClient', () => ({
+  mobileApiClient: {
+    get: (...args: unknown[]) => mockGet(...args),
+    post: (...args: unknown[]) => mockPost(...args),
+  },
+}));
+jest.mock('expo-web-browser', () => ({
+  openBrowserAsync: (...args: unknown[]) => mockOpen(...args),
+}));
+jest.mock('@stripe/stripe-react-native', () => ({ useStripe: () => ({}) }));
+
+const checkout = {
+  trialCheckoutUrl: 'https://checkout.stripe.com/c/pay/cs_test_example',
+  trialSessionId: 'cs_test_example',
+};
+const periodEnd = '2030-01-31T12:00:00Z';
+const trialStatus = {
+  role: 'homeowner',
+  subscription: {
+    planType: 'landlord',
+    planName: 'Landlord',
+    billingCycle: 'monthly',
+    amount: 24.99,
+    status: 'trial',
+    currentPeriodEnd: periodEnd,
+    cancelAtPeriodEnd: false,
+  },
+  trial: { isTrialActive: true, daysRemaining: 30 },
+};
+
+function renderScreen() {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false, gcTime: Infinity } },
+  });
+  return render(
+    <QueryClientProvider client={client}>
+      <SubscriptionScreen />
+    </QueryClientProvider>
+  );
+}
+
+function pressAlert(action: string) {
+  const calls = jest.mocked(Alert.alert).mock.calls;
+  const button = calls[calls.length - 1]?.[2]?.find((b) => b.text === action);
+  expect(button?.onPress).toBeDefined();
+  act(() => button?.onPress?.());
+}
+
+beforeEach(() => {
+  mockRole = 'homeowner';
+  jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+  mockGet.mockResolvedValue({ role: mockRole, subscription: null });
+  mockOpen.mockResolvedValue({ type: 'dismiss' });
+});
+afterEach(() => {
+  jest.restoreAllMocks();
+  mockGet.mockReset();
+  mockPost.mockReset();
+  mockOpen.mockReset();
+});
+
+it('reviews the Landlord offer, refreshes the confirmed trial and cancels renewal in the app', async () => {
+  mockGet
+    .mockResolvedValueOnce({ role: 'homeowner', subscription: null })
+    .mockResolvedValueOnce(trialStatus)
+    .mockResolvedValueOnce({
+      ...trialStatus,
+      subscription: { ...trialStatus.subscription, cancelAtPeriodEnd: true },
+    });
+  mockPost
+    .mockResolvedValueOnce(checkout)
+    .mockResolvedValueOnce({
+      active: true,
+      status: 'complete',
+      trialEnd: Date.parse(periodEnd) / 1000,
+    })
+    .mockResolvedValueOnce({ success: true });
+
+  const ui = renderScreen();
+  const buttons = await ui.findAllByText('Review offer');
+  fireEvent.press(buttons[0]!);
+  expect(Alert.alert).toHaveBeenCalledWith(
+    'Review Landlord',
+    expect.stringMatching(/£0 for 30 days.*£24\.99 per month automatically/),
+    expect.anything()
+  );
+  expect(mockPost).not.toHaveBeenCalled();
+  pressAlert('Continue');
+  await ui.findByText('30 days remaining in trial');
+  expect(mockPost).toHaveBeenNthCalledWith(
+    1,
+    '/api/subscriptions/create',
+    expect.objectContaining({ planType: 'landlord', trialCheckout: true })
+  );
+  expect(mockOpen).toHaveBeenCalledWith(checkout.trialCheckoutUrl);
+  expect(mockPost).toHaveBeenNthCalledWith(
+    2,
+    '/api/subscriptions/trial/status',
+    {
+      sessionId: checkout.trialSessionId,
+    }
+  );
+  expect(ui.getByText('First charge on 31/01/2030')).toBeTruthy();
+  expect(ui.queryByText('Review offer')).toBeNull();
+  fireEvent.press(ui.getByText('Cancel Subscription'));
+  expect(mockPost).toHaveBeenCalledTimes(2);
+  pressAlert('Cancel');
+  await ui.findByText('Ends on 31/01/2030');
+  expect(mockPost).toHaveBeenLastCalledWith('/api/subscriptions/cancel', {
+    cancelAtPeriodEnd: true,
+  });
+  expect(ui.queryByText('Cancel Subscription')).toBeNull();
+  expect(ui.queryByText(/First charge/)).toBeNull();
+});
+
+it('keeps the free plan after a contractor closes an unfinished checkout', async () => {
+  mockRole = 'contractor';
+  mockGet.mockResolvedValue({ role: mockRole, subscription: null });
+  mockPost.mockResolvedValueOnce(checkout).mockResolvedValueOnce({
+    active: false,
+    status: 'open',
+    trialEnd: null,
+  });
+  const ui = renderScreen();
+  fireEvent.press((await ui.findAllByText('Review offer'))[0]!);
+  expect(Alert.alert).toHaveBeenCalledWith(
+    'Review Professional',
+    expect.stringMatching(/£0 for 30 days.*£29\.00 per month automatically/),
+    expect.anything()
+  );
+  pressAlert('Continue');
+  await waitFor(() => expect(mockGet).toHaveBeenCalledTimes(2));
+  expect(mockOpen).toHaveBeenCalledTimes(1);
+  expect(Alert.alert).toHaveBeenCalledTimes(1);
+  expect(ui.queryByText(/days remaining in trial/)).toBeNull();
+  expect(ui.queryByText('Cancel Subscription')).toBeNull();
+  expect(await ui.findAllByText('Review offer')).toHaveLength(2);
+});
+
+it.each(['homeowner', 'contractor'])(
+  'protects a founding %s from new checkout offers',
+  async (role) => {
+    mockRole = role;
+    mockGet.mockResolvedValue({
+      role,
+      subscription: null,
+      trial: { isTrialActive: true, daysRemaining: 30 },
+      earlyAccess: { eligible: true },
+    });
+    const ui = renderScreen();
+    await ui.findByText('Your early-user benefits are active');
+    expect(ui.queryByText(/days remaining in trial/)).toBeNull();
+    expect(ui.queryByText('Review offer')).toBeNull();
+    expect(ui.queryByText('Available Plans')).toBeNull();
+    expect(mockPost).not.toHaveBeenCalled();
+    expect(mockOpen).not.toHaveBeenCalled();
+  }
+);

@@ -177,6 +177,19 @@ it('verifies a hosted trial after closing the browser, without using PaymentShee
   );
 });
 
+it('does not promise a new trial or charge when the subscription has changed', async () => {
+  mockPost.mockResolvedValueOnce(checkout).mockResolvedValueOnce({
+    ...complete,
+    trialEnd: null,
+  });
+  expect(await exercise()).toEqual({ trialEnd: null });
+  expect(Alert.alert).toHaveBeenCalledTimes(1);
+  expect(Alert.alert).toHaveBeenCalledWith(
+    'Subscription updated',
+    'Check your current plan for details.'
+  );
+});
+
 it.each(['open', 'expired'])(
   'never grants a trial when the server reports an %s checkout',
   async (status) => {

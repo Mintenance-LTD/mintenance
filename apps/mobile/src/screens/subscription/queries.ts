@@ -211,16 +211,16 @@ export function useSubscribeMutation() {
           'Checking trial status',
           'We could not confirm your trial yet. Pull down to refresh your subscription before trying again.'
         );
-      } else if (typeof outcome === 'object') {
+      } else if (typeof outcome === 'object' && outcome.trialEnd) {
+        // A completed checkout can now be paid or scheduled to end.
+        // The server returns a date only for a trial still set to renew.
         Alert.alert(
           'Trial confirmed',
-          outcome.trialEnd
-            ? 'To avoid the first charge, cancel before ' +
-                new Date(outcome.trialEnd * 1000).toLocaleDateString('en-GB', {
-                  timeZone: 'Europe/London',
-                }) +
-                ' in Subscription settings.'
-            : 'Check your first charge date in Subscription settings.'
+          'To avoid the first charge, cancel before ' +
+            new Date(outcome.trialEnd * 1000).toLocaleDateString('en-GB', {
+              timeZone: 'Europe/London',
+            }) +
+            ' in Subscription settings.'
         );
       } else if (outcome === 'submitted') {
         Alert.alert(

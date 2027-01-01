@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomInt, randomUUID } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
 import type Stripe from 'stripe';
 import { chromium, type Browser, type Page } from 'playwright';
@@ -227,7 +227,10 @@ async function openSettings(browser: Browser, user: TestUser) {
   return page;
 }
 
-async function reservation(user: TestUser) {
+type TrialBuyer = Pick<TestUser, 'id' | 'email'>;
+type HomeownerTrial = 'landlord' | 'agency';
+
+async function reservation(user: TrialBuyer) {
   const { data, error } = await db
     .from('subscription_trials')
     .select('id,customer_id,session_id,subscription_id,started_at,trial_end')
@@ -323,7 +326,12 @@ async function fillTestCheckout(page: Page) {
   }
 }
 
-async function signedCompletion(page: Page, user: TestUser, sessionId: string) {
+async function signedCompletion(
+  page: Page,
+  user: TrialBuyer,
+  sessionId: string,
+  plan: HomeownerTrial
+) {
   const session = await stripe.checkout.sessions.retrieve(sessionId);
   assert.equal(session.livemode, false);
   assert.equal(session.status, 'complete');
@@ -337,6 +345,10 @@ async function signedCompletion(page: Page, user: TestUser, sessionId: string) {
   });
   assert.equal(sub.livemode, false);
   assert.equal(sub.metadata.mintenance_target, marker);
+  assert.equal(sub.customer, session.customer);
+  assert.equal(sub.metadata.userId, user.id);
+  assert.equal(sub.metadata.planType, plan);
+  assert.equal(sub.metadata.dbSubscriptionId, session.client_reference_id);
   assert.equal(sub.status, 'trialing');
   if (!sub.default_payment_method && !sub.default_source) {
     assert.ok(typeof session.customer === 'string');
@@ -350,7 +362,10 @@ async function signedCompletion(page: Page, user: TestUser, sessionId: string) {
   }
   assert.ok(sub.trial_end && sub.trial_start);
   assert.equal(sub.trial_end - sub.trial_start, 30 * 86_400);
-  assert.equal(sub.items.data[0].price.unit_amount, 2499);
+  assert.equal(
+    sub.items.data[0].price.unit_amount,
+    plan === 'agency' ? 4999 : 2499
+  );
   assert.equal(sub.items.data[0].price.currency, 'gbp');
   assert.equal(sub.items.data[0].price.recurring?.interval, 'month');
   assert.ok(sub.latest_invoice && typeof sub.latest_invoice !== 'string');
@@ -368,7 +383,7 @@ async function signedCompletion(page: Page, user: TestUser, sessionId: string) {
     .single();
   assert.ifError(local.error);
   assert.equal(local.data?.status, 'trial');
-  assert.equal(local.data?.plan_type, 'landlord');
+  assert.equal(local.data?.plan_type, plan);
   return sub;
 }
 
@@ -442,6 +457,15 @@ async function exerciseCheckout(browser: Browser, user: TestUser) {
   await page
     .getByRole('button', { name: /Continue to Stripe.*£0 today/ })
     .click();
+  return completeHostedTrial(page, user, sessionId, 'landlord');
+}
+
+async function completeHostedTrial(
+  page: Page,
+  user: TrialBuyer,
+  sessionId: string,
+  plan: HomeownerTrial
+) {
   await page.waitForURL(
     (url) => url.origin === checkoutOrigin && url.pathname.includes(sessionId)
   );
@@ -461,7 +485,7 @@ async function exerciseCheckout(browser: Browser, user: TestUser) {
         step(
           'verify the zero invoice and signed checkout webhook before browser return'
         );
-        subscription = await signedCompletion(page, user, sessionId);
+        subscription = await signedCompletion(page, user, sessionId, plan);
       } catch (error) {
         webhookError = error;
       } finally {
@@ -518,7 +542,7 @@ async function exerciseCheckout(browser: Browser, user: TestUser) {
         step(
           'Stripe completed without a return · verify the signed event independently'
         );
-        await signedCompletion(page, user, sessionId);
+        await signedCompletion(page, user, sessionId, plan);
         throw new SafeFailure(
           'Checkout completed and the local webhook passed, but the browser return did not load.'
         );
@@ -549,6 +573,409 @@ async function cancelTrial(page: Page, subscriptionId: string) {
   const cancelled = await stripe.subscriptions.retrieve(subscriptionId);
   assert.equal(cancelled.cancel_at_period_end, true);
   assert.equal(cancelled.status, 'trialing');
+}
+
+// Exercise the normal app session and the native create payload. Only the
+// disposable local stack is used for admission, signup and account checks.
+async function localJson(page: Page, path: string, data?: object) {
+  const url = new URL(path, origin);
+  assert.equal(url.origin, origin);
+  const options = { maxRedirects: 0, timeout: 120_000 };
+  if (!data) {
+    const response = await page.request.get(url.href, options);
+    assert.equal(response.status(), 200);
+    return response.json();
+  }
+  const token = await page.request.get(origin + '/api/csrf', options);
+  assert.equal(token.status(), 200);
+  const csrf = (await token.json()).token;
+  assert.ok(typeof csrf === 'string' && csrf.length > 0);
+  const response = await page.request.post(url.href, {
+    ...options,
+    headers: { origin, 'x-csrf-token': csrf },
+    data,
+  });
+  assert.equal(response.status(), 200);
+  return response.json();
+}
+
+async function registerAgencyBuyer(
+  page: Page,
+  email: string,
+  password: string
+) {
+  step('register a fresh UK homeowner on a mobile viewport');
+  await page.goto('/register?role=homeowner', {
+    waitUntil: 'domcontentloaded',
+  });
+  assert.equal(new URL(page.url()).origin, origin);
+  const admission = await db.rpc('issue_registration_admission', {
+    p_email: email,
+    p_purpose: 'browser_fixture',
+  });
+  assert.ifError(admission.error);
+  assert.ok(admission.data);
+  await page.locator('#reg-firstName').fill('Test');
+  await page.locator('#reg-lastName').fill('Agency');
+  await page.locator('#reg-email').fill(email);
+  await page.locator('#reg-phone').fill('+447700900123');
+  await page.locator('#reg-password').fill(password);
+  await page.locator('#reg-confirmPassword').fill(password);
+  await page.locator('input[name="acceptTerms"]').check();
+  const [signup] = await Promise.all([
+    page.waitForResponse(
+      (r) =>
+        r.url() === origin + '/api/auth/register' &&
+        r.request().method() === 'POST',
+      { timeout: 120_000 }
+    ),
+    page.getByRole('button', { name: 'Create account', exact: true }).click(),
+  ]);
+  assert.equal(signup.status(), 201);
+  const { user, requiresEmailVerification } = await signup.json();
+  assert.ok(user?.id);
+  assert.equal(user.email, email);
+  assert.equal(user.role, 'homeowner');
+  const auth = await db.auth.admin.getUserById(user.id);
+  assert.ifError(auth.error);
+  assert.equal(auth.data.user?.email, email);
+  assert.equal(requiresEmailVerification, true);
+  assert.ok(!auth.data.user?.email_confirmed_at);
+  return { id: user.id as string, email };
+}
+
+async function confirmLocalSignup(page: Page, user: TrialBuyer) {
+  step('verify the email gate and follow the local confirmation link');
+  const anonymous = await page.request.get(origin + '/api/auth/session', {
+    maxRedirects: 0,
+  });
+  assert.equal(anonymous.status(), 401);
+  const inbox = 'http://127.0.0.1:15724/api/v1';
+  const read = (path: string) =>
+    fetch(inbox + path, {
+      redirect: 'error',
+      signal: AbortSignal.timeout(5000),
+    });
+  // Supabase CLI versions ship either Mailpit or Inbucket. Never print
+  // the message, action URL or the fragment containing Auth tokens.
+  let html = '';
+  for (let attempt = 0; attempt < 30 && !html; attempt++) {
+    const listing = await read('/messages');
+    if (listing.ok && listing.headers.get('content-type')?.includes('json')) {
+      const { messages } = await listing.json();
+      const message = messages.find((m: { To: { Address: string }[] }) =>
+        m.To.some((to) => to.Address === user.email)
+      );
+      if (message) {
+        const detail = await read('/message/' + encodeURIComponent(message.ID));
+        assert.ok(detail.ok);
+        html = (await detail.json()).HTML;
+      }
+    } else {
+      const path = '/mailbox/' + encodeURIComponent(user.email.split('@')[0]);
+      const list = await read(path);
+      assert.ok(list.ok);
+      const [message] = await list.json();
+      if (message) {
+        const detail = await read(path + '/' + encodeURIComponent(message.id));
+        assert.ok(detail.ok);
+        const mail = await detail.json();
+        assert.ok(
+          mail.to.some((address: string) => address.includes(user.email))
+        );
+        html = mail.body.html;
+      }
+    }
+    if (!html) await sleep(500);
+  }
+  const href = html.match(/href=["']([^"']+)["']/i)?.[1];
+  assert.ok(href, 'No local signup email with a verification URL');
+  const action = new URL(href.replaceAll('&amp;', '&'));
+  assert.ok([localDb, 'http://localhost:57321'].includes(action.origin));
+  assert.equal(action.pathname, '/auth/v1/verify');
+  assert.equal(action.searchParams.get('type'), 'signup');
+  assert.equal(
+    action.searchParams.get('redirect_to'),
+    origin + '/auth/callback'
+  );
+  assert.ok(action.searchParams.get('token'));
+  const verification = await fetch(localDb + action.pathname + action.search, {
+    redirect: 'manual',
+    signal: AbortSignal.timeout(15000),
+  });
+  assert.ok([302, 303, 307].includes(verification.status));
+  const destination = new URL(verification.headers.get('location') ?? '');
+  assert.equal(destination.origin, origin);
+  assert.equal(destination.pathname, '/auth/callback');
+  assert.ok(!destination.searchParams.has('error'));
+  const auth = await db.auth.admin.getUserById(user.id);
+  assert.ifError(auth.error);
+  assert.equal(auth.data.user?.email, user.email);
+  assert.ok(auth.data.user?.email_confirmed_at);
+  await page.goto(origin + '/auth/callback', { waitUntil: 'domcontentloaded' });
+  await page.waitForURL(
+    (url) => url.origin === origin && url.pathname === '/login'
+  );
+}
+
+async function agencyCustomer(user: TrialBuyer, id: string) {
+  const customer = await stripe.customers.retrieve(id);
+  assert.ok(!customer.deleted && !customer.livemode);
+  assert.equal(customer.metadata.mintenance_target, marker);
+  assert.equal(customer.metadata.userId, user.id);
+  assert.equal(customer.metadata.userRole, 'homeowner');
+  assert.equal(customer.email, user.email);
+  assert.ok(!customer.test_clock);
+  return customer;
+}
+
+// Unlike the clock fixtures, this customer is created by the app. A failed
+// assertion after submission must never leave an automatic renewal running.
+async function removeAgencyFixture(user: TrialBuyer) {
+  const auth = await db.auth.admin.getUserById(user.id);
+  assert.ifError(auth.error);
+  assert.equal(auth.data.user?.email, user.email);
+  const profile = await db
+    .from('profiles')
+    .select('stripe_customer_id')
+    .eq('id', user.id)
+    .eq('email', user.email)
+    .single();
+  assert.ifError(profile.error);
+  const customerId = profile.data?.stripe_customer_id;
+  if (customerId) {
+    const customer = await agencyCustomer(user, customerId);
+    const row = await reservation(user);
+    if (row?.session_id) {
+      const session = await stripe.checkout.sessions.retrieve(row.session_id);
+      assert.equal(session.livemode, false);
+      assert.equal(session.customer, customer.id);
+      assert.equal(session.client_reference_id, row.id);
+      assert.equal(session.metadata?.userId, user.id);
+      assert.equal(session.metadata?.mintenance_target, marker);
+      if (session.status === 'open')
+        await stripe.checkout.sessions.expire(session.id);
+    }
+    const subs = await stripe.subscriptions.list({
+      customer: customer.id,
+      status: 'all',
+      limit: 100,
+    });
+    assert.equal(subs.has_more, false);
+    for (const sub of subs.data) {
+      assert.equal(sub.livemode, false);
+      assert.equal(sub.customer, customer.id);
+      assert.equal(sub.metadata.mintenance_target, marker);
+      assert.equal(sub.metadata.userId, user.id);
+      assert.equal(sub.metadata.homeownerId, user.id);
+      assert.equal(sub.metadata.planType, 'agency');
+      assert.ok(row?.id && sub.metadata.dbSubscriptionId === row.id);
+    }
+    for (const sub of subs.data) {
+      if (sub.status === 'canceled' || sub.status === 'incomplete_expired')
+        continue;
+      const stopped = await stripe.subscriptions.cancel(sub.id, {
+        invoice_now: false,
+        prorate: false,
+      });
+      assert.equal(stopped.status, 'canceled');
+    }
+    const removed = await stripe.customers.del(customer.id);
+    assert.equal(removed.deleted, true);
+  }
+  const removed = await db
+    .from('profiles')
+    .delete()
+    .eq('id', user.id)
+    .eq('email', user.email);
+  assert.ifError(removed.error);
+  const deleted = await db.auth.admin.deleteUser(user.id);
+  if (deleted.error?.code !== 'user_not_found') assert.ifError(deleted.error);
+}
+
+async function mobileAgencyTrial(browser: Browser) {
+  const context = await browser.newContext({
+    baseURL: origin,
+    locale: 'en-GB',
+    timezoneId: 'Europe/London',
+    isMobile: true,
+    hasTouch: true,
+    viewport: { width: 390, height: 844 },
+  });
+  let buyer: TrialBuyer | undefined;
+  try {
+    const page = await context.newPage();
+    page.setDefaultTimeout(60_000);
+    page.setDefaultNavigationTimeout(120_000);
+    for (const name of ['Reject Non-Essential', 'Skip tour']) {
+      const button = page.getByRole('button', { name, exact: true });
+      await page.addLocatorHandler(button, () => button.click());
+    }
+    const email = 'test' + Date.now() + randomInt(1000, 10000) + '@example.com';
+    const password =
+      'Uk7!' + randomBytes(22).toString('hex').match(/../g)!.join('-');
+    buyer = await registerAgencyBuyer(page, email, password);
+    await confirmLocalSignup(page, buyer);
+    step('sign in and prove a new account starts free without a customer');
+    const login = await localJson(page, '/api/auth/login', { email, password });
+    assert.equal(login.user?.id, buyer.id);
+    const who = await localJson(page, '/api/auth/session');
+    assert.equal(who.user?.id, buyer.id);
+    const fresh = await db
+      .from('profiles')
+      .select('role,verified,stripe_customer_id')
+      .eq('id', buyer.id)
+      .eq('email', email)
+      .single();
+    assert.ifError(fresh.error);
+    assert.deepEqual(fresh.data, {
+      role: 'homeowner',
+      verified: true,
+      stripe_customer_id: null,
+    });
+    const grants = await db
+      .from('early_access_grants')
+      .select('user_id')
+      .eq('user_id', buyer.id);
+    assert.ifError(grants.error);
+    assert.deepEqual(grants.data, []);
+    assert.equal(await reservation(buyer), null);
+    const before = await localJson(page, '/api/subscriptions/status');
+    assert.equal(before.subscription, null);
+    assert.equal(before.trial, null);
+    assert.equal(before.earlyAccess?.eligible, false);
+
+    // Same request body as apps/mobile/src/screens/subscription/queries.ts.
+    // No X-Checkout-Client web header, pre-created customer or test clock.
+    step(
+      'create Agency monthly as a mobile client and check automatic linking'
+    );
+    const create = () =>
+      localJson(page, '/api/subscriptions/create', {
+        planType: 'agency',
+        billingCycle: 'monthly',
+        trialCheckout: true,
+        reviewChanges: true,
+      });
+    const result = await create();
+    assert.ok(/^cs_test_[a-zA-Z0-9_]+$/.test(result.trialSessionId));
+    assert.equal((await create()).trialSessionId, result.trialSessionId);
+    const row = await reservation(buyer);
+    assert.ok(row?.id && row.customer_id);
+    assert.equal(row.session_id, result.trialSessionId);
+    assert.equal(row.subscription_id, null);
+    assert.equal(row.started_at, null);
+    const customer = await agencyCustomer(buyer, row.customer_id);
+    const profile = await db
+      .from('profiles')
+      .select('id')
+      .eq('stripe_customer_id', customer.id)
+      .single();
+    assert.ifError(profile.error);
+    assert.equal(profile.data?.id, buyer.id);
+    const session = await stripe.checkout.sessions.retrieve(
+      result.trialSessionId,
+      {
+        expand: ['line_items'],
+      }
+    );
+    assert.equal(session.livemode, false);
+    assert.equal(session.status, 'open');
+    assert.equal(session.mode, 'subscription');
+    assert.equal(session.customer, customer.id);
+    assert.equal(session.client_reference_id, row.id);
+    assert.equal(session.metadata?.userId, buyer.id);
+    assert.equal(session.metadata?.mintenance_target, marker);
+    assert.equal(session.metadata?.planType, 'agency');
+    assert.equal(session.payment_method_collection, 'always');
+    assert.equal(session.amount_total, 0);
+    assert.equal(session.line_items?.data.length, 1);
+    const item = session.line_items?.data[0];
+    assert.equal(item?.quantity, 1);
+    assert.equal(item?.price?.currency, 'gbp');
+    assert.equal(item?.price?.unit_amount, 4999);
+    assert.equal(item?.price?.recurring?.interval, 'month');
+    assert.ok(session.url);
+    const target = new URL(result.trialCheckoutUrl);
+    assert.equal(target.origin, checkoutOrigin);
+    assert.ok(!target.username && !target.password);
+    assert.equal(new URL(session.url).origin, checkoutOrigin);
+    assert.equal(target.pathname, new URL(session.url).pathname);
+    assert.ok(target.pathname.split('/').includes(session.id));
+    assert.equal(new URL(session.success_url ?? '').origin, origin);
+    assert.equal(new URL(session.cancel_url ?? '').origin, origin);
+    assert.equal(
+      (
+        await stripe.subscriptions.list({
+          customer: customer.id,
+          status: 'all',
+        })
+      ).data.length,
+      0
+    );
+    await page.goto(target.href, { waitUntil: 'domcontentloaded' });
+    const { subscription } = await completeHostedTrial(
+      page,
+      buyer,
+      session.id,
+      'agency'
+    );
+    step(
+      'verify exactly one Agency subscription, premium access and cancellation'
+    );
+    const confirmation = await localJson(
+      page,
+      '/api/subscriptions/trial/status',
+      {
+        sessionId: session.id,
+      }
+    );
+    assert.equal(confirmation.status, 'complete');
+    assert.equal(confirmation.active, true);
+    assert.equal(confirmation.trialEnd, subscription.trial_end);
+    const subscriptions = await stripe.subscriptions.list({
+      customer: customer.id,
+      status: 'all',
+    });
+    assert.equal(subscriptions.data.length, 1);
+    assert.equal(subscriptions.data[0].id, subscription.id);
+    assert.equal(subscription.customer, customer.id);
+    const plan = await db
+      .from('homeowner_subscriptions')
+      .select('id,stripe_customer_id,stripe_subscription_id,plan_type,status')
+      .eq('homeowner_id', buyer.id)
+      .single();
+    assert.ifError(plan.error);
+    assert.deepEqual(plan.data, {
+      id: row.id,
+      stripe_customer_id: customer.id,
+      stripe_subscription_id: subscription.id,
+      plan_type: 'agency',
+      status: 'trial',
+    });
+    const access = await localJson(page, '/api/subscriptions/feature-access');
+    assert.equal(access.tier, 'agency');
+    assert.equal(access.status, 'trial');
+    assert.equal(access.earlyAccess, false);
+    await cancelTrial(page, subscription.id);
+    const status = await localJson(page, '/api/subscriptions/status');
+    assert.equal(status.subscription?.cancelAtPeriodEnd, true);
+    assert.equal(status.subscription?.planType, 'agency');
+    assert.equal(status.requiresSubscription, false);
+    const invoices = await stripe.invoices.list({ customer: customer.id });
+    assert.equal(invoices.data.length, 1);
+    assert.equal(invoices.data[0].amount_paid, 0);
+    assert.equal(invoices.data[0].amount_due, 0);
+  } finally {
+    try {
+      if (buyer) await removeAgencyFixture(buyer);
+    } finally {
+      await context.close();
+    }
+  }
+  step(
+    'PASS · verified UK mobile browser signup, Agency trial and cancellation before billing'
+  );
 }
 
 async function clockCustomer(user: TestUser, clock: string) {
@@ -1133,6 +1560,8 @@ async function runHostedTrial() {
       }
       throw failure;
     }
+    // Keep signup and mobile-payload coverage separate from the clock controls.
+    await mobileAgencyTrial(browser);
   } finally {
     await browser.close();
   }

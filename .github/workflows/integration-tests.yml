@@ -50,6 +50,60 @@ on:
         default: false
 
 jobs:
+  android-trial-screen:
+    name: Android trial screen on Pixel emulator
+    if: github.event_name == 'workflow_dispatch' && inputs.payment_sandbox && github.repository == 'Mintenance-LTD/mintenance' && github.ref == 'refs/heads/qa/trial-20270101'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    permissions:
+      contents: read
+    env:
+      MINTENANCE_TRIAL_DEVICE_QA: '1'
+      EXPO_NO_TELEMETRY: '1'
+      EXPO_NO_DOTENV: '1'
+      SENTRY_DISABLE_AUTO_UPLOAD: 'true'
+      ONNXRUNTIME_NODE_INSTALL: skip
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@53b83947a5a98c8d113130e565377fae1a50d02f
+        with:
+          node-version: '22.23.5'
+          cache: npm
+      - run: npm ci --ignore-scripts=false
+      - run: npm run build:packages
+      - uses: actions/setup-java@c5195efecf7bdfc987ee8bae7a71cb8b11521c00
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407
+        with:
+          packages: platform-tools
+      - name: Install pinned React Native toolchain for the emulator
+        run: |
+          ndk=$(awk -F '"' '/^ndkVersion = / {print $2}' node_modules/react-native/gradle/libs.versions.toml)
+          [[ "$ndk" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 1
+          for attempt in 1 2 3; do
+            if sdkmanager --install "ndk;$ndk" "build-tools;35.0.0" "platforms;android-35" &&
+               test -x "$ANDROID_HOME/ndk/$ndk/ndk-build"; then break; fi
+            if [[ "$attempt" == 3 ]]; then exit 1; fi
+            sleep $((attempt * 10))
+          done
+          sudo setfacl -m "u:$USER:rw" /dev/kvm
+      - name: Build temporary app with the subscription screen and simulated billing
+        run: bash apps/mobile/e2e/qa-trial-device/build.sh
+      - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: 34
+          target: default
+          arch: x86_64
+          profile: pixel_7
+          ram-size: 3072M
+          cores: 2
+          disable-animations: true
+          script: python3 apps/mobile/e2e/qa-trial-device/smoke.py
+
   payment-sandbox:
     name: Stripe sandbox payment acceptance
     if: github.event_name == 'workflow_dispatch' && inputs.payment_sandbox
@@ -96,7 +150,12 @@ jobs:
         with:
           version: 2.119.0
       - name: Prepare isolated payment database
-        run: node scripts/readiness/prepare-local.cjs --payment
+        run: |
+          if [[ "$GITHUB_REF" == "refs/heads/qa/trial-20270101" ]]; then
+            node scripts/readiness/prepare-local.cjs --payment --trial-signup
+          else
+            node scripts/readiness/prepare-local.cjs --payment
+          fi
       - name: Start isolated payment database
         run: supabase start --workdir output/readiness-stack
       - name: Exercise isolated Stripe payments or the trial checkout on the trial QA branch

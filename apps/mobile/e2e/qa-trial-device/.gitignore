@@ -1,0 +1,5 @@
+# These are source files for the disposable test app.
+!build.sh
+!fixture.js
+!metro.config.js
+!smoke.py

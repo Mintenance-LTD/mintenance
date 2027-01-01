@@ -18,6 +18,18 @@ let config = fs
   .readFileSync(path.join(root, 'supabase/config.toml'), 'utf8')
   .replace(/^project_id = ".*"/m, 'project_id = "mintenance-readiness"')
   .replace(/543(\d\d)/g, '573$1');
+// Signup must reach the local mail sink. Keep its UI outside the ephemeral
+// port range used for outbound requests on GitHub runners.
+const trialSignup =
+  process.argv.includes('--trial-signup') && process.argv.includes('--payment');
+if (trialSignup) {
+  config = config
+    .replace(/^port = 57324$/m, 'port = 15724')
+    .replace(
+      /^additional_redirect_urls = \[/m,
+      'additional_redirect_urls = ["http://127.0.0.1:3000/auth/callback", '
+    );
+}
 for (const section of [
   'db.seed',
   'db.pooler',
@@ -26,7 +38,9 @@ for (const section of [
   'edge_runtime',
   // Payment fixtures create confirmed users directly; no SMTP inbox is used.
   // Keep it for other readiness uses, but avoid its host-port collision in CI.
-  ...(process.argv.includes('--payment') ? ['inbucket', 'local_smtp'] : []),
+  ...(process.argv.includes('--payment') && !trialSignup
+    ? ['inbucket', 'local_smtp']
+    : []),
 ]) {
   const escaped = section.replaceAll('.', '\\.');
   config = config.replace(
