@@ -991,6 +991,7 @@ async function simulated3DS(
     hooks: false,
     passiveFrame: false,
     captcha: false,
+    waitedForFrame: false,
     otp: false,
     verification: false,
     complete: false,
@@ -1000,7 +1001,7 @@ async function simulated3DS(
     process.stdout.write(
       'Trial QA · 3DS flags ' + JSON.stringify(flags) + '\n'
     );
-  do {
+  const inspectCheckout = async () => {
     if (
       !checkoutPage(page) ||
       !new URL(page.url()).pathname.split('/').includes(sessionId)
@@ -1008,6 +1009,7 @@ async function simulated3DS(
       throw new SafeFailure(
         'The test checkout changed before card authentication.'
       );
+    flags.captcha = false;
     const frames = page
       .frames()
       .filter(
@@ -1057,12 +1059,28 @@ async function simulated3DS(
         .filter({ visible: true })
         .first()
         .isVisible();
-      if (flags.captcha || flags.otp || flags.verification) {
+      if (flags.otp || flags.verification) {
         report();
         throw new SafeFailure(
           'Interactive verification requested. No authentication action taken.'
         );
       }
+    }
+    if (flags.captcha) {
+      if (!flags.waitedForFrame) {
+        flags.waitedForFrame = true;
+        step('verification frame visible · wait without interacting');
+        report();
+      }
+      return null;
+    }
+    return frames;
+  };
+  do {
+    const frames = await inspectCheckout();
+    if (!frames) {
+      await sleep(500);
+      continue;
     }
     for (const frame of frames) {
       if (
@@ -1091,8 +1109,15 @@ async function simulated3DS(
       flags.fail ||= hasFail;
       if (!hasComplete || !hasFail) continue;
       const button = outcome === 'complete' ? complete : fail;
+      // Recheck the whole Checkout after the controls settle. Do not touch
+      // the form or simulator while a verification frame is on screen.
+      await sleep(350);
+      const current = await inspectCheckout();
+      if (!current?.includes(frame)) break;
       report();
       if (
+        !(await complete.isVisible()) ||
+        !(await fail.isVisible()) ||
         !(await button.isEnabled({ timeout: 2000 })) ||
         !simulatorOrigins.has(new URL(frame.url()).origin) ||
         !checkoutPage(page) ||
@@ -1107,6 +1132,10 @@ async function simulated3DS(
     await sleep(350);
   } while (Date.now() < deadline);
   report();
+  if (flags.captcha)
+    throw new SafeFailure(
+      'Stripe verification remained on screen. No authentication action taken.'
+    );
   await checkChallenge(page);
   await formDiagnostics(page);
   throw new SafeFailure('Stripe did not show both sandbox 3D Secure controls.');
@@ -1120,6 +1149,20 @@ async function verifyAgencyAuthentication(
   // Checkout in subscription mode need not expose session.setup_intent.
   // Scope every lookup to this new, ownership-checked QA customer.
   const deadline = Date.now() + 25_000;
+  const flags = {
+    intent: false,
+    expandedAttempt: false,
+    failed: false,
+    setupFailure: false,
+    succeeded: false,
+    sameCard: false,
+    challenge: false,
+    authenticated: false,
+  };
+  const report = () =>
+    process.stdout.write(
+      'Trial QA · setup flags ' + JSON.stringify(flags) + '\n'
+    );
   do {
     const intents = await stripe.setupIntents.list({
       customer,
@@ -1129,23 +1172,37 @@ async function verifyAgencyAuthentication(
     for (const intent of intents.data) {
       assert.equal(intent.livemode, false);
       assert.equal(intent.customer, customer);
+      flags.intent = true;
+      flags.succeeded ||= intent.status === 'succeeded';
+      flags.sameCard ||=
+        !!paymentMethod && intent.payment_method === paymentMethod;
       const attempt = intent.latest_attempt;
       if (!attempt || typeof attempt === 'string') continue;
+      flags.expandedAttempt = true;
       assert.equal(attempt.livemode, false);
       assert.equal(attempt.setup_intent, intent.id);
       const authentication =
         attempt.payment_method_details.card?.three_d_secure;
+      flags.failed ||= attempt.status === 'failed';
+      flags.setupFailure ||=
+        authentication?.result === 'failed' ||
+        attempt.setup_error?.code === 'setup_intent_authentication_failure';
+      flags.challenge ||= authentication?.authentication_flow === 'challenge';
+      flags.authenticated ||= authentication?.result === 'authenticated';
       if (expected === 'failed') {
         if (
           attempt.status === 'failed' &&
           (authentication?.result === 'failed' ||
             attempt.setup_error?.code === 'setup_intent_authentication_failure')
-        )
+        ) {
+          report();
           return;
+        }
       } else if (
         intent.status === 'succeeded' &&
         intent.payment_method === paymentMethod
       ) {
+        report();
         assert.ok(paymentMethod);
         assert.equal(attempt.payment_method, paymentMethod);
         assert.equal(attempt.status, 'succeeded');
@@ -1156,6 +1213,7 @@ async function verifyAgencyAuthentication(
     }
     await sleep(1250);
   } while (Date.now() < deadline);
+  report();
   throw new SafeFailure(
     'Stripe did not confirm the expected ' +
       expected +
