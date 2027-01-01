@@ -327,8 +327,30 @@ async function fillTestCheckout(page: Page, authenticate: boolean) {
   let current: CheckoutField = 'number';
   const fill = async (key: CheckoutField, value: string, required = false) => {
     current = key;
-    const field = await pickTestField(page, key, required);
+    let field = await pickTestField(page, key, required);
     if (!field) return;
+    if (required) {
+      // The first static input may be replaced by a hosted Element as Stripe
+      // hydrates. Reacquire the editable field before typing any test value.
+      if (key === 'number') await sleep(900);
+      const deadline = Date.now() + 20000;
+      while (true) {
+        await checkChallenge(page);
+        const fresh = await findField(page, key);
+        if (
+          fresh &&
+          (await fresh.isEditable({ timeout: 1500 }).catch(() => false))
+        ) {
+          field = fresh;
+          break;
+        }
+        if (Date.now() >= deadline)
+          throw new SafeFailure(
+            'The Stripe test input never became editable: ' + key
+          );
+        await sleep(450);
+      }
+    }
     await checkChallenge(page);
     if (!checkoutPage(page)) throw new SafeFailure('The test form changed.');
     if (key === 'country') {
@@ -366,6 +388,17 @@ async function fillTestCheckout(page: Page, authenticate: boolean) {
   } catch (error) {
     await formDiagnostics(page);
     if (error instanceof SafeFailure) throw error;
+    const reason = error instanceof Error ? error.message : '';
+    step(
+      'form input diagnostics ' +
+        JSON.stringify({
+          key: current,
+          readonly: /not editable|not enabled|readonly/i.test(reason),
+          replaced: /detached|destroyed|disconnected/i.test(reason),
+          obscured: /intercepts pointer|not visible/i.test(reason),
+          missing: /waiting for locator/i.test(reason),
+        })
+    );
     throw new SafeFailure(
       'Stripe test field unavailable: ' +
         current +
