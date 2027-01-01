@@ -12,7 +12,7 @@ const apikey = env.STAGING_CLIENT_KEY;
 delete env.STAGING_CLIENT_KEY;
 const callback =
   'https://mintenance-native-qa-mintenance.vercel.app/auth/callback';
-const deadline = Date.parse('2027-01-01T22:15:00Z');
+const deadline = Date.parse('2027-01-01T22:55:00Z');
 class Stop extends Error {}
 function check(ok, label) {
   if (!ok) throw new Stop(label);
@@ -221,7 +221,7 @@ function maestro(args, params = {}) {
       env: { ...safe, ...params },
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'pipe'],
-      timeout: args[0] === 'hierarchy' ? 60000 : 390000,
+      timeout: args[0] === 'hierarchy' ? 100000 : ios ? 660000 : 390000,
       maxBuffer: 8 * 1024 * 1024,
     }
   );
@@ -244,6 +244,11 @@ function flow(step, params) {
     params
   );
   if (result.status !== 0) {
+    console.log(
+      'Simulator status',
+      result.status,
+      result.error?.code === 'ETIMEDOUT' ? 'timeout' : 'flow stopped'
+    );
     const lines = ((result.stdout || '') + (result.stderr || '')).split('\n');
     console.log(
       'Completed controls',

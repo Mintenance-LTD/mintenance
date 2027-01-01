@@ -1,0 +1,19 @@
+appId: com.mintenance.app
+name: Verify the staging iPhone has a working login screen
+---
+- launchApp:
+    clearState: true
+    clearKeychain: true
+    permissions:
+      all: deny
+- extendedWaitUntil:
+    visible: 'Sign in to an existing account'
+    timeout: 90000
+- tapOn: 'Sign in to an existing account'
+- extendedWaitUntil:
+    visible:
+      id: 'email-input'
+    timeout: 25000
+- assertVisible:
+    id: 'password-input'
+- stopApp
