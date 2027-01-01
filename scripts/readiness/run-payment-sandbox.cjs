@@ -85,7 +85,8 @@ async function run() {
           maxNetworkRetries: 1,
           timeout: 20000,
         }),
-        auditRenewals
+        auditRenewals,
+        'agency'
       );
     } catch (error) {
       const code = String(error.code || error.type || 'check_failed');
@@ -199,7 +200,13 @@ async function run() {
       ],
       {
         cwd: root,
-        env: signupPassword ? { ...env, TRIAL_SIGNUP_PASSWORD: signupPassword } : env,
+        env: signupPassword
+          ? {
+              ...env,
+              TRIAL_SIGNUP_PASSWORD: signupPassword,
+              TRIAL_SIGNUP_STRICT_CI: '1',
+            }
+          : env,
         stdio: 'inherit',
       }
     );
@@ -217,7 +224,8 @@ async function run() {
         rejected: report.includes('Supabase Auth registration failed'),
         profile: report.includes('User created in Supabase Auth'),
         mail: /SMTP|sending confirmation email/i.test(report),
-        passwordCheck: /Password security check|Password protection|failed to check password/i.test(report),
+        passwordBreach: /Password security check|failed to check password/i.test(report),
+        passwordPolicy: /Password protection/i.test(report),
         registrationGuard: /An active beta invitation is required|Database error saving new user/i.test(report),
       });
     }

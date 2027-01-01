@@ -29,7 +29,7 @@ import { pathToFileURL } from 'node:url';
 const run = 'mintenance-trial-' + randomUUID();
 const start = Math.floor(Date.now() / 1000);
 const end = start + 30 * 86_400;
-const price = 2900; // GBP pence, monthly Professional plan.
+const monthlyPence = Object.freeze({ professional: 2900, agency: 4999 });
 const fixtures = [
   ['paid', 'pm_card_visa'],
   ['declined', 'pm_card_chargeCustomerFail'],
@@ -49,7 +49,7 @@ async function advance(clocks, clock, target) {
   throw new Error('Stripe clock timed out');
 }
 
-async function newTrial(stripe, clock, product, scenario, method) {
+async function newTrial(stripe, clock, product, scenario, method, price) {
   const metadata = { run, scenario, mintenance_target: 'isolated_ci_v1' };
   const customer = await stripe.customers.create({
     test_clock: clock,
@@ -95,7 +95,7 @@ async function newTrial(stripe, clock, product, scenario, method) {
   };
 }
 
-function verifyRenewal({ scenario, initialInvoice }, sub) {
+function verifyRenewal({ scenario, initialInvoice }, sub, price) {
   const invoice = sub.latest_invoice;
   if (scenario === 'cancelled') {
     assert.equal(sub.status, 'canceled');
@@ -126,11 +126,13 @@ function verifyRenewal({ scenario, initialInvoice }, sub) {
 // Check the invoice itself, and preserve the original result across retries.
 export async function checkRenewals({
   trials,
+  plan = 'professional',
   trialEnd,
   advanceTo,
   read,
   output = console,
 }) {
+  assert.ok(Object.hasOwn(monthlyPence, plan));
   const pending = [];
   const failures = [];
   async function inspect(trial, hours, pendingInvoice) {
@@ -164,7 +166,7 @@ export async function checkRenewals({
         assert.equal(invoice.id, pendingInvoice, 'Cycle invoice changed');
       if (hours === 2 && trial.scenario !== 'cancelled')
         output.log('PASS timing', label, 'automatic payment attempted');
-      verifyRenewal(trial, sub);
+      verifyRenewal(trial, sub, monthlyPence[plan]);
       output.log(
         'PASS outcome',
         label,
@@ -193,7 +195,9 @@ export async function checkRenewals({
   assert.equal(failures.length, 0, failures.join('. '));
 }
 
-export async function simulate(stripe, auditRenewals) {
+export async function simulate(stripe, auditRenewals, plan = 'professional') {
+  assert.ok(Object.hasOwn(monthlyPence, plan));
+  const price = monthlyPence[plan];
   const clocks = stripe.testHelpers.testClocks;
   // First request is a test-only API. No other objects until it confirms test mode.
   const clock = await clocks.create({ name: run, frozen_time: start });
@@ -209,7 +213,7 @@ export async function simulate(stripe, auditRenewals) {
     const trials = [];
     for (const [scenario, method] of fixtures) {
       trials.push(
-        await newTrial(stripe, clock.id, productId, scenario, method)
+        await newTrial(stripe, clock.id, productId, scenario, method, price)
       );
     }
     await advance(clocks, clock.id, end - 86_400);
@@ -228,6 +232,7 @@ export async function simulate(stripe, auditRenewals) {
     await advance(clocks, clock.id, end);
     await checkRenewals({
       trials,
+      plan,
       trialEnd: end,
       advanceTo: (target) => advance(clocks, clock.id, target),
       read: (id) =>

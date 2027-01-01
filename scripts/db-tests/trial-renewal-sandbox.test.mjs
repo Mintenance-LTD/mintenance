@@ -37,7 +37,12 @@ for (const [reason, key, args, mode] of [
   });
 }
 
-function fixture(delayed = [], afterDelay = {}) {
+function fixture(
+  delayed = [],
+  afterDelay = {},
+  plan = 'professional',
+  pence = 2900
+) {
   const trialEnd = 1_800_000_000;
   const trials = ['paid', 'declined', 'cancelled'].map((scenario) => ({
     scenario,
@@ -52,6 +57,7 @@ function fixture(delayed = [], afterDelay = {}) {
     checkRenewals({
       trialEnd,
       trials,
+      plan,
       advanceTo: (target) => checkpoints.push((target - trialEnd) / 3600),
       output: {
         log: (...args) => events.push(args.join(' ')),
@@ -69,8 +75,8 @@ function fixture(delayed = [], afterDelay = {}) {
           latest_invoice: {
             id: cancelled ? 'initial' : 'cycle',
             currency: 'gbp',
-            amount_due: cancelled ? 0 : 2900,
-            amount_paid: !draft && scenario === 'paid' ? 2900 : 0,
+            amount_due: cancelled ? 0 : pence,
+            amount_paid: !draft && scenario === 'paid' ? pence : 0,
             status: draft ? 'draft' : declined ? 'open' : 'paid',
             attempt_count: draft || cancelled ? 0 : 1,
             automatically_finalizes_at: draft ? trialEnd + 72 * 3600 : null,
@@ -96,6 +102,25 @@ test('reports on-time renewal, decline and cancellation without extra advancemen
     3
   );
   assert.deepEqual(run.errors, []);
+});
+
+test('requires exactly £49.99 at renewal for the monthly Agency control', async () => {
+  const trial = fixture([], {}, 'agency', 4999);
+  await trial.verify();
+  assert.ok(
+    trial.events.includes(
+      'PASS outcome paid at +2h active 4999 pence due 4999 pence paid'
+    )
+  );
+  assert.ok(
+    trial.events.includes(
+      'PASS outcome declined at +2h past_due 4999 pence due 0 pence paid'
+    )
+  );
+  await assert.rejects(
+    fixture([], {}, 'agency', 2900).verify,
+    /failed its billing checks/
+  );
 });
 
 test('keeps timing failed even when the 72h drafts later collect or decline', async () => {

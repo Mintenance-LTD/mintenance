@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { randomBytes, randomInt, randomUUID } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
 import type Stripe from 'stripe';
@@ -540,8 +541,35 @@ async function completeHostedTrial(
   await checkChallenge(page);
   step('submit the hosted test checkout');
   try {
-    await submit.click({ noWaitAfter: true, timeout: 15000 });
-  } catch {
+    if (plan === 'agency') {
+      // Compact Checkout may have an overlay. Use keyboard activation on
+      // the actual enabled submit button, never a forced or scripted click.
+      const deadline = Date.now() + 15_000;
+      while (!(await submit.isEnabled({ timeout: 2000 }))) {
+        await checkChallenge(page);
+        if (Date.now() >= deadline)
+          throw new SafeFailure('Stripe test confirmation remains disabled.');
+        await sleep(250);
+      }
+      await submit.focus({ timeout: 5000 });
+      await checkChallenge(page);
+      if (
+        !checkoutPage(page) ||
+        !(await submit.isVisible()) ||
+        !(await submit.isEnabled({ timeout: 2000 })) ||
+        !(await submit.evaluate((el) =>
+          el.matches('button:focus, input[type="submit"]:focus')
+        ))
+      )
+        throw new SafeFailure(
+          'Stripe test confirmation is not ready for keyboard input.'
+        );
+      await submit.press('Enter', { noWaitAfter: true, timeout: 15000 });
+    } else {
+      await submit.click({ noWaitAfter: true, timeout: 15000 });
+    }
+  } catch (error) {
+    if (error instanceof SafeFailure) throw error;
     await checkChallenge(page);
     await formDiagnostics(page);
     const disabled = await submit
@@ -710,21 +738,23 @@ async function registerAgencyBuyer(
         ? 'rate limit'
         : /csrf|security token/i.test(message)
           ? 'CSRF'
-          : /password security|password protection/i.test(message)
-            ? 'password security service'
-            : /password|breach/i.test(message)
-              ? 'password validation'
-              : /validation/i.test(message)
-                ? 'request validation'
-                : /invite|invitation/i.test(message)
-                  ? 'registration admission'
-                  : /smtp|email|confirmation/i.test(message)
-                    ? 'email or confirmation'
-                    : status === 503
-                      ? 'service unavailable'
-                      : body
-                        ? 'auth or server response'
-                        : 'non-JSON response';
+          : /password protection/i.test(message)
+            ? 'password write policy or ticket'
+            : /password security/i.test(message)
+              ? 'password breach lookup'
+              : /password|breach/i.test(message)
+                ? 'password validation'
+                : /validation/i.test(message)
+                  ? 'request validation'
+                  : /invite|invitation/i.test(message)
+                    ? 'registration admission'
+                    : /smtp|email|confirmation/i.test(message)
+                      ? 'email or confirmation'
+                      : status === 503
+                        ? 'service unavailable'
+                        : body
+                          ? 'auth or server response'
+                          : 'non-JSON response';
     throw new SafeFailure(
       'Registration HTTP ' + status + ' (' + category + ').'
     );
@@ -1533,11 +1563,14 @@ async function recoverPayment(
   );
 }
 
-async function runClock(browser: Browser, hosted: boolean) {
-  const users: TestUser[] = [];
+async function runClock(
+  browser: Browser,
+  hosted: boolean,
+  pending: TestUser[]
+) {
+  const users = pending.splice(0, 3);
   try {
-    for (let i = 0; i < 3; i++)
-      users.push(await createTestUser({ role: 'homeowner' }));
+    assert.equal(users.length, 3);
     const [buyer, control, failed] = users;
     const clock = await stripe.testHelpers.testClocks.create({
       name: hosted
@@ -1600,6 +1633,51 @@ async function runClock(browser: Browser, hosted: boolean) {
   }
 }
 
+async function requireStrictSignup() {
+  step('verify the disposable password write policy');
+  const initial = await db.rpc('password_write_mode');
+  if (initial.error)
+    throw new SafeFailure('Password policy RPC HTTP ' + initial.status + '.');
+  // Match e2e-tests.yml, but only on the dedicated disposable CI stack.
+  // Keep the guard enabled for the remainder of this database's lifetime.
+  if (
+    initial.data === 'unavailable' &&
+    process.env.TRIAL_SIGNUP_STRICT_CI === '1'
+  ) {
+    assert.equal(process.platform, 'linux');
+    assert.equal(process.env.NEXT_PUBLIC_SUPABASE_URL, localDb);
+    assert.equal(process.env.SUPABASE_TEST_URL, localDb);
+    assert.ok(process.env.TRIAL_SIGNUP_PASSWORD);
+    step('enable strict signup on the isolated readiness database');
+    execFileSync(
+      'docker',
+      [
+        '--host',
+        'unix:///var/run/docker.sock',
+        'exec',
+        'supabase_db_mintenance-readiness',
+        'psql',
+        '-X',
+        '-U',
+        'postgres',
+        '-d',
+        'postgres',
+        '-v',
+        'ON_ERROR_STOP=1',
+        '-c',
+        'UPDATE password_guard.policy SET enforced = true WHERE singleton AND NOT compatibility',
+      ],
+      { stdio: 'pipe', timeout: 15_000 }
+    );
+  }
+  const mode = await db.rpc('password_write_mode');
+  if (mode.error || mode.data !== 'strict')
+    throw new SafeFailure(
+      'The disposable password write policy is not strict.'
+    );
+  step('verified strict password writes through the app database client');
+}
+
 async function runHostedTrial() {
   assert.equal(process.env.TRIAL_CHECKOUT_BROWSER_TESTS, '1');
   assert.equal(process.env.PAYMENT_BROWSER_TESTS, '1');
@@ -1616,16 +1694,22 @@ async function runHostedTrial() {
   assert.notEqual(stripe, regularStripe, 'Require the isolated Stripe adapter');
   assert.equal((await stripe.balance.retrieve()).livemode, false);
   const browser = await chromium.launch();
+  const pending: TestUser[] = [];
   try {
     step('check founding access without checkout');
     await checkFounder(browser);
-    // Test a fresh buyer independently, before the pre-linked clock cases.
+    // Both independent clocks use confirmed admin-created accounts. Seed
+    // them before strict cutover, then exercise real signup independently.
+    step('prepare confirmed Landlord and fallback control accounts');
+    for (let i = 0; i < 6; i++)
+      pending.push(await createTestUser({ role: 'homeowner' }));
+    await requireStrictSignup();
     await mobileAgencyTrial(browser);
-    step('create disposable test users and a new test clock');
+    step('create a new test clock');
     // Keep an incomplete hosted form a hard failure. Run separate API
     // fixtures to diagnose renewal, cancellation and decline independently.
     try {
-      await runClock(browser, true);
+      await runClock(browser, true, pending);
     } catch (error) {
       const line =
         error instanceof Error
@@ -1644,7 +1728,7 @@ async function runHostedTrial() {
       process.stderr.write(failure.message + '\n');
       step('independent API controls · the hosted test still failed');
       try {
-        await runClock(browser, false);
+        await runClock(browser, false, pending);
       } catch (controlError) {
         const line =
           controlError instanceof Error
@@ -1661,7 +1745,11 @@ async function runHostedTrial() {
       throw failure;
     }
   } finally {
-    await browser.close();
+    try {
+      for (const user of pending) await user.cleanup();
+    } finally {
+      await browser.close();
+    }
   }
 }
 
