@@ -19,7 +19,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - runner: macos-26
+          - runner: macos-15
             platform: IOS
             build: 57a83d82-9a90-418f-9d0e-a716217fddd4
             profile: agency-qa-ios-simulator
