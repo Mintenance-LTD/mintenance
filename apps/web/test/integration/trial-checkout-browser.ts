@@ -985,6 +985,9 @@ async function simulated3DS(
   const simulatorOrigins = new Set([
     'https://hooks.stripe.com',
     'https://js.stripe.com',
+    'https://3ds2-sandbox.stripe.com',
+    'https://3ds2-sandbox.stripe.network',
+    'https://3ds2-test.stripe.com',
     checkoutOrigin,
   ]);
   // Never log a provider URL, iframe contents or form values.
@@ -994,6 +997,9 @@ async function simulated3DS(
     otherPaymentHost: false,
     other3DSHost: false,
     otherStripePair: false,
+    sandboxPair: false,
+    sandboxLabel: false,
+    threeDsLabel: false,
     pair: false,
     passiveFrame: false,
     nestedFrame: false,
@@ -1127,6 +1133,11 @@ async function simulated3DS(
         flags.fail ||= fail;
         flags.pair ||= trusted && complete && fail;
         flags.otherStripePair ||= !trusted && complete && fail;
+        if (complete && fail) {
+          flags.sandboxPair ||= trusted && url.hostname.startsWith('3ds2-');
+          flags.sandboxLabel ||= /sandbox|test|simulator/.test(url.hostname);
+          flags.threeDsLabel ||= /^3ds2?[.-]/.test(url.hostname);
+        }
       }
       if (trusted && !captchaHost) frames.push(frame);
       try {
