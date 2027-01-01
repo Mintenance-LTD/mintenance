@@ -402,15 +402,37 @@ async function enterCard(client, ios) {
     fill(client, 'name', 'cardholder-unavailable');
     screen = verified(client);
   }
-  if (screen.has(postal)) {
+  if (screen.has(postal) || screen.hinted(postal)) {
     if (!screen.checkout || !screen.test) stop('checkout-proof-lost');
-    const code = screen.has(/^United States(?: of America)?$|^zip(?: code)?$/i)
-      ? '10001'
-      : screen.has(/^United Kingdom$|^Great Britain$|^post ?code$/i)
-        ? 'M1 1AE'
-        : null;
-    if (!code) stop('billing-country-unverified');
     const target = selector(postal);
+    flow('billing-section-unavailable', [
+      ...guard,
+      scroll(target),
+      visible(domain),
+      noLive,
+      noChallenge,
+    ]);
+    const section = client.inspect();
+    if (!section.checkout) stop('checkout-domain-lost');
+    const label = (pattern) =>
+      [screen, section].some((s) => s.has(pattern) || s.hinted(pattern));
+    // Both mobile browsers can combine a select's accessible name, value and role.
+    const uk = label(/\b(?:United Kingdom|Great Britain)\b/i);
+    const us = label(/\bUnited States(?: of America)?\b/i);
+    const zip = label(/^zip(?: code)?(?:[, :]+.*)?$/i);
+    const postcode = label(/^post ?code(?:[, :]+.*)?$/i);
+    const code =
+      uk !== us
+        ? uk
+          ? 'M1 1AE'
+          : '10001'
+        : !uk && zip !== postcode
+          ? zip
+            ? '10001'
+            : 'M1 1AE'
+          : null;
+    if (!code) stop('billing-country-unverified');
+    verified(client, section);
     flow('billing-postcode-unavailable', [
       ...guard,
       scroll(target),

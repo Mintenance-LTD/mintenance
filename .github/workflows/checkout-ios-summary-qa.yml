@@ -1,0 +1,43 @@
+name: iOS staging test summary
+on:
+  push:
+    branches: [qa/trial-20270101]
+    paths: [.github/workflows/checkout-ios-summary-qa.yml]
+permissions:
+  actions: read
+jobs:
+  summary:
+    if: github.repository == 'Mintenance-LTD/mintenance' && github.ref == 'refs/heads/qa/trial-20270101' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Summarise the release suite without printing raw simulator output
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          umask 077
+          job='repos/Mintenance-LTD/mintenance/actions/jobs/164745004769'
+          gh api "$job" | jq -e '.name=="E2E Tests (iOS)" and .run_id==53199416366 and .head_sha=="8805bdad4e1dba79b88d37337660f7ee66dd6aa3"' >/dev/null
+          gh api "$job/logs" > "$RUNNER_TEMP/qa-device.log" 2>/dev/null
+          unset GH_TOKEN
+          python3 - "$RUNNER_TEMP/qa-device.log" <<'PY'
+          import sys,re,collections
+          results=collections.deque(maxlen=50)
+          signals=collections.Counter()
+          for row in open(sys.argv[1],errors="replace"):
+              s=re.sub(r"\x1b\[[\d;]*[mK]","",row)
+              s=re.sub(r"^\S+Z ","",s).strip()
+              m=re.match(r"^(PASS|FAIL) (e2e/[a-zA-Z0-9._/-]+\.test\.[tj]s)",s)
+              if m: results.append(m.group(0))
+              m=re.match(r"^(Tests|Test Suites):\s+([\d\s,]+(?:failed|passed|skipped|total)[a-z0-9, ]*)$",s)
+              if m: results.append(m.group(0))
+              m=re.search(r"(?:\b|/)([a-zA-Z0-9._-]+\.test\.ts:\d+:\d+)\b",s)
+              if m: results.append(m.group(1))
+              if re.match(r"^(?:●|✕|✗|×|Test Failed:|Keyboard probe |Verified homeowner |Expected:|Received:|##\[error\]|Error: (?:Timed out|Cannot|Unable|Failed))",s,re.I) and not re.search(r"https?://|@|eyJ|(?:password|phone|email|address)[:=]|[a-z0-9/_.-]{40,}|[0-9]{7,}|(?:cus|sk|pk|whsec|cs)_|::",s,re.I):
+                  results.append(s[:160])
+              for token in ['keyboard probe','Unexpectedly found','Unable to scroll','login-error-banner','Invalid email or password','could not be found','failed to reach','timed out waiting','No elements found','Not hittable','Failed to type','failed to tap','Verified homeowner Agency','App has not responded','failed to launch','Failed to boot','Signal 9','Cannot find UI element','Tests failed','TEST FAILED','was not visible','app crashed','test runner exited','early user','visibility percentage']:
+                  if token.lower() in s.lower(): signals[token]+=1
+          for line in results: print('QA result',line)
+          for token,count in signals.items(): print('QA count',token,count)
+          PY
