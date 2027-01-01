@@ -1,0 +1,114 @@
+name: Checkout staging packages
+on:
+  push:
+    branches: [qa/trial-20270101]
+    paths: [.github/workflows/checkout-builds-qa.yml]
+permissions:
+  contents: read
+concurrency: checkout-packages-ddce2e324
+
+jobs:
+  staging:
+    if: github.repository == 'Mintenance-LTD/mintenance' && github.ref == 'refs/heads/qa/trial-20270101'
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    env:
+      REVISION: ddce2e324c0796ba6f52dd690d4e28dbb39da146
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+        with:
+          ref: ${{ env.REVISION }}
+          persist-credentials: false
+      - uses: actions/setup-node@53b83947a5a98c8d113130e565377fae1a50d02f
+        with:
+          node-version: '22.23.5'
+          cache: npm
+      - name: Prepare the pinned staging source
+        env:
+          ONNXRUNTIME_NODE_INSTALL: skip
+        run: |
+          test "$(git rev-parse HEAD)" = "$REVISION"
+          npm ci --no-audit --no-fund
+          npm run build:packages
+          npm ci --prefix tools/eas-cli --ignore-scripts --engine-strict --no-audit --no-fund
+          echo "$GITHUB_WORKSPACE/tools/eas-cli/node_modules/.bin" >> "$GITHUB_PATH"
+          git diff --exit-code --quiet HEAD
+      - name: Verify the two free internal builds and request each one once
+        working-directory: apps/mobile
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          MINTENANCE_ANDROID_STAGING_PROJECT: '1'
+          EXPO_NO_DOTENV: '1'
+          EXPO_NO_TELEMETRY: '1'
+        run: |
+          test -n "$EXPO_TOKEN"
+          umask 077
+          work="$RUNNER_TEMP/qa-builds"
+          mkdir "$work"
+          echo '{}' > "$work/package.json"
+          echo '{"expo":{"name":"Mintenance Staging","slug":"mintenance-android-staging","owner":"mintenance-ltd","extra":{"eas":{"projectId":"65a2e789-0cf7-4dad-b435-fc128a8e4cdc"}}}}' > "$work/app.json"
+          export SOURCE_DIR="$PWD"
+          cd "$work"
+          cat > build.cjs <<'JS'
+          const assert = require('node:assert/strict');
+          const {execFileSync} = require('node:child_process');
+          const path = require('node:path');
+          const env = process.env;
+          const app = '65a2e789-0cf7-4dad-b435-fc128a8e4cdc';
+          const root = env.GITHUB_WORKSPACE;
+          const cli = path.join(root, 'tools/eas-cli/node_modules/eas-cli/build');
+          const {createGraphqlClient} = require(path.join(cli,'commandUtils/context/contextUtils/createGraphqlClient'));
+          const {EasServiceMetric, UsageMetricType} = require(path.join(cli,'graphql/generated'));
+          const Session = require(path.join(cli,'user/SessionManager')).default;
+          const {AccountQuery} = require(path.join(cli,'graphql/queries/AccountQuery'));
+          const {AppQuery} = require(path.join(cli,'graphql/queries/AppQuery'));
+          async function checkAllowance() {
+            const {actor,authenticationInfo} = await new Session({setActor:()=>{}}).ensureLoggedInAsync({nonInteractive:true});
+            const client = createGraphqlClient(authenticationInfo);
+            const account = actor.accounts.find(a=>a.name==='mintenance-ltd');
+            const project = await AppQuery.byIdAsync(client,app);
+            assert(project.slug==='mintenance-android-staging' && project.ownerAccount.id===account.id);
+            const now = new Date();
+            const {start,end} = await AccountQuery.getBillingPeriodAsync(client,account.id,now);
+            assert(new Date(start)<=now && now<new Date(end));
+            const usage = await AccountQuery.getFullUsageAsync(client,account.id,now,start,end);
+            const m = usage.usageMetrics.EAS_BUILD.planMetrics.find(m=>m.serviceMetric===EasServiceMetric.Builds && m.metricType===UsageMetricType.Build);
+            const a = m.platformBreakdown.android;
+            assert(usage.subscription.name==='Free' && m.value+2<=m.limit && a.value<a.limit && m.value-a.value<m.limit-a.limit);
+          }
+          function eas(...args) {
+            return JSON.parse(execFileSync(process.execPath,[path.join(cli,'../bin/run'),...args,'--non-interactive','--json'],{
+              cwd:env.SOURCE_DIR, stdio:['ignore','pipe','pipe'], encoding:'utf8',timeout:300000,maxBuffer:16000000,
+            }));
+          }
+          let phase = 'staging configuration';
+          async function run() {
+            const profiles = require(path.join(env.SOURCE_DIR,'eas.json')).build;
+            assert(profiles['agency-qa-ios-simulator'].extends==='agency-qa-android' && profiles['agency-qa-ios-simulator'].ios.simulator===true);
+            assert(profiles['agency-qa-android'].environment==='preview' && profiles.staging.distribution==='internal');
+            Object.assign(env,profiles.staging.env,profiles['agency-qa-android'].env);
+            assert(env.MINTENANCE_STAGING_STRIPE_KEY?.startsWith('pk_test_51SDXwDJZfKi2oDP6'));
+            assert(env.MINTENANCE_STAGING_API_URL==='https://mintenance-native-qa-mintenance.vercel.app');
+            assert(env.MINTENANCE_STAGING_SUPABASE_URL==='https://pzothyoipifjwnypzcuv.supabase.co');
+            const conf = require(path.join(root,'scripts/validate-eas-config.cjs')).validateExpoConfig('agency-qa-android');
+            assert(conf.extra.eas.projectId===app && conf.updates.enabled===false && conf.android.package==='com.mintenance.app.staging');
+            phase = 'free allowance';
+            await checkAllowance();
+            for (const [platform,profile] of [['ios','agency-qa-ios-simulator'],['android','agency-qa-android']]){
+              phase = platform+' lookup';
+              const prior = eas('build:list','--platform',platform,'--build-profile',profile,'--git-commit-hash',env.REVISION,'--limit','5');
+              phase = platform+' upload';
+              const b = prior[0] ?? eas('build','--profile',profile,'--platform',platform,'--freeze-credentials','--no-wait','--message','Checkout QA ddce2e324')[0];
+              phase = platform+' staging identity';
+              assert(b.id && b.gitCommitHash===env.REVISION && b.platform.toLowerCase()===platform && b.distribution==='INTERNAL');
+              assert(!b.app?.id || b.app.id===app);
+              console.log(profile,b.status,b.id);
+            }
+          }
+          run().catch(e=>{
+            const markers = String(e.stderr??'').match(/error:|failed to upload|ENOENT|ECONNRESET|ENOTFOUND|ETIMEDOUT|quota|overage|EACCES|unexpected flag|timeout|request timed out|credentials|not authorized/ig);
+            console.error('Staging check failed', phase, e.name, markers?.slice(-4));
+            process.exitCode = 1;
+          });
+          JS
+          eas env:exec preview "node build.cjs" --non-interactive
