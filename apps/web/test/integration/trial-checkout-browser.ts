@@ -604,34 +604,102 @@ async function registerAgencyBuyer(
   email: string,
   password: string
 ) {
-  step('register a fresh UK homeowner on a mobile viewport');
-  await page.goto('/register?role=homeowner', {
+  step('load UK mobile homeowner registration');
+  const landing = await page.goto('/register?role=homeowner', {
     waitUntil: 'domcontentloaded',
   });
+  if (!landing?.ok())
+    throw new SafeFailure('Registration page HTTP ' + (landing?.status() ?? 0));
   assert.equal(new URL(page.url()).origin, origin);
+  step('reserve the disposable browser signup invitation');
   const admission = await db.rpc('issue_registration_admission', {
     p_email: email,
     p_purpose: 'browser_fixture',
   });
-  assert.ifError(admission.error);
+  if (admission.error)
+    throw new SafeFailure(
+      'Browser admission HTTP ' +
+        admission.status +
+        (admission.error.code === '42501'
+          ? ' (denied)'
+          : admission.error.code === 'PGRST202'
+            ? ' (missing RPC)'
+            : ' (database error)')
+    );
   assert.ok(admission.data);
-  await page.locator('#reg-firstName').fill('Test');
-  await page.locator('#reg-lastName').fill('Agency');
-  await page.locator('#reg-email').fill(email);
-  await page.locator('#reg-phone').fill('+447700900123');
-  await page.locator('#reg-password').fill(password);
-  await page.locator('#reg-confirmPassword').fill(password);
-  await page.locator('input[name="acceptTerms"]').check();
+  step('wait for registration hydration and CSRF');
+  const form = page
+    .locator('form')
+    .filter({ has: page.locator('input[name="firstName"]') });
+  const submit = form.locator('button[type="submit"]:enabled');
+  await submit.waitFor({ timeout: 30_000 });
+  for (const [field, value] of [
+    ['firstName', 'Test'],
+    ['lastName', 'Agency'],
+    ['email', email],
+    ['phone', '+447700900123'],
+    ['password', password],
+    ['confirmPassword', password],
+  ] as const) {
+    step('fill registration field ' + field);
+    await form
+      .locator('input[name="' + field + '"]:visible')
+      .fill(value, { timeout: 10_000 });
+  }
+  step('accept test signup terms');
+  await form.locator('input[name="acceptTerms"]').check({ timeout: 10_000 });
+  step('submit the mobile registration form');
   const [signup] = await Promise.all([
-    page.waitForResponse(
-      (r) =>
-        r.url() === origin + '/api/auth/register' &&
-        r.request().method() === 'POST',
-      { timeout: 120_000 }
-    ),
-    page.getByRole('button', { name: 'Create account', exact: true }).click(),
+    Promise.race([
+      page.waitForResponse(
+        (r) =>
+          r.url() === origin + '/api/auth/register' &&
+          r.request().method() === 'POST',
+        { timeout: 90_000 }
+      ),
+      form
+        .locator('[aria-invalid="true"]')
+        .first()
+        .waitFor({ timeout: 90_000 })
+        .then(() => {
+          throw new SafeFailure(
+            'Registration rejected by local form validation.'
+          );
+        }),
+    ]),
+    submit.click({ timeout: 15_000 }),
   ]);
-  assert.equal(signup.status(), 201);
+  const status = signup.status();
+  if (status !== 201) {
+    const body = await signup.json().catch(() => null);
+    const message = String(
+      body?.error?.message ?? body?.error ?? body?.message ?? ''
+    );
+    const category =
+      status === 429
+        ? 'rate limit'
+        : /csrf|security token/i.test(message)
+          ? 'CSRF'
+          : /password security|password protection/i.test(message)
+            ? 'password security service'
+            : /password|breach/i.test(message)
+              ? 'password validation'
+              : /validation/i.test(message)
+                ? 'request validation'
+                : /invite|invitation/i.test(message)
+                  ? 'registration admission'
+                  : /smtp|email|confirmation/i.test(message)
+                    ? 'email or confirmation'
+                    : status === 503
+                      ? 'service unavailable'
+                      : body
+                        ? 'auth or server response'
+                        : 'non-JSON response';
+    throw new SafeFailure(
+      'Registration HTTP ' + status + ' (' + category + ').'
+    );
+  }
+  step('verify registration HTTP 201 and the unconfirmed Auth record');
   const { user, requiresEmailVerification } = await signup.json();
   assert.ok(user?.id);
   assert.equal(user.email, email);
@@ -1573,7 +1641,28 @@ export async function verifyHostedTrial() {
   } catch (error) {
     // Stripe and Playwright errors can expose hosted checkout URLs, IDs or
     // request bodies. Keep only the predefined stage and safe diagnoses.
-    if (error instanceof SafeFailure) throw error;
-    throw new Error('Trial QA stopped during ' + checkpoint + '.');
+    const line =
+      error instanceof Error
+        ? error.stack?.match(/trial-checkout-browser\.ts:(\d+)/)?.[1]
+        : '';
+    if (error instanceof SafeFailure)
+      throw new SafeFailure(
+        error.message + ' (line ' + (line || 'unknown') + ')'
+      );
+    const category =
+      error instanceof Error && error.name === 'TimeoutError'
+        ? 'timeout'
+        : error instanceof assert.AssertionError
+          ? 'assertion'
+          : 'request or setup';
+    throw new Error(
+      'Trial QA stopped during ' +
+        checkpoint +
+        ' (' +
+        category +
+        ', line ' +
+        (line || 'unknown') +
+        ').'
+    );
   }
 }

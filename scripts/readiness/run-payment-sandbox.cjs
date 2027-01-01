@@ -183,6 +183,23 @@ async function run() {
       { cwd: root, env, stdio: 'inherit' }
     );
     if (result.error) throw result.error;
+    if (trialCheckout && result.status !== 0 && log !== undefined) {
+      // Emit only predefined flags. The Next log contains private links,
+      // generated test details and request headers and stays on the runner.
+      const report = fs.readFileSync(
+        path.join(root, 'output/payment-browser-server.log'),
+        'utf8'
+      );
+      console.log('Trial QA registration checks', {
+        request: report.includes('POST /api/auth/register'),
+        signup: report.includes('Creating user with Supabase Auth'),
+        rejected: report.includes('Supabase Auth registration failed'),
+        profile: report.includes('User created in Supabase Auth'),
+        mail: /SMTP|sending confirmation email/i.test(report),
+        passwordCheck: /Password security check|Password protection|failed to check password/i.test(report),
+        registrationGuard: /An active beta invitation is required|Database error saving new user/i.test(report),
+      });
+    }
     process.exitCode = providerFailed ? 1 : (result.status ?? 1);
   } finally {
     if (server?.pid) {
