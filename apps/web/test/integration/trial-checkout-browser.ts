@@ -986,6 +986,20 @@ async function simulated3DS(
     'https://js.stripe.com',
     checkoutOrigin,
   ]);
+  // Never log a provider URL, iframe contents or form values.
+  const flags = {
+    hooks: false,
+    passiveFrame: false,
+    captcha: false,
+    otp: false,
+    verification: false,
+    complete: false,
+    fail: false,
+  };
+  const report = () =>
+    process.stdout.write(
+      'Trial QA · 3DS flags ' + JSON.stringify(flags) + '\n'
+    );
   do {
     if (
       !checkoutPage(page) ||
@@ -994,29 +1008,63 @@ async function simulated3DS(
       throw new SafeFailure(
         'The test checkout changed before card authentication.'
       );
-    for (const frame of page.frames()) {
-      if (
-        !URL.canParse(frame.url()) ||
-        !simulatorOrigins.has(new URL(frame.url()).origin)
-      )
-        continue;
-      const unrelated = frame
-        .locator(
-          'iframe[title*="captcha" i], iframe[src*="captcha" i], input[autocomplete="one-time-code"]'
+    const frames = page
+      .frames()
+      .filter(
+        (frame) =>
+          URL.canParse(frame.url()) &&
+          simulatorOrigins.has(new URL(frame.url()).origin)
+      );
+    for (const frame of frames) {
+      flags.hooks ||=
+        new URL(frame.url()).origin === 'https://hooks.stripe.com';
+      // Playwright counts even transparent and one-pixel frames as visible.
+      // Check only the embedding element, never the challenge contents.
+      const captcha = await frame
+        .locator('iframe[title*="captcha" i], iframe[src*="captcha" i]')
+        .filter({ visible: true })
+        .evaluateAll((frames) =>
+          frames.map((element) => {
+            if (element.clientWidth <= 1 || element.clientHeight <= 1)
+              return false;
+            for (
+              let node: Element | null = element;
+              node;
+              node = node.parentElement
+            ) {
+              if (getComputedStyle(node).opacity === '0') return false;
+            }
+            return true;
+          })
         )
-        .or(
-          frame.getByText(
-            /verify (?:that )?you(?: are|'re|’re) (?:a )?human|security check|complete the captcha|checking your browser|confirm you are human|verify (?:your identity|it.s you)|enter (?:the )?verification code/i
-          )
+        .catch((error: unknown) => {
+          // Elements can remove a payment frame while opening the simulator.
+          if (frame.isDetached()) return null;
+          throw error;
+        });
+      if (!captcha) continue;
+      flags.passiveFrame ||= captcha.includes(false);
+      flags.captcha ||= captcha.includes(true);
+      flags.otp ||= await frame
+        .locator('input[autocomplete~="one-time-code"]')
+        .filter({ visible: true })
+        .first()
+        .isVisible();
+      flags.verification ||= await frame
+        .getByText(
+          /verify (?:that )?you(?: are|'re|’re) (?:a )?human|security check|complete the captcha|checking your browser|confirm you are human|verify (?:your identity|it.s you)|enter (?:the )?verification code/i
         )
         .filter({ visible: true })
-        .first();
-      if (await unrelated.isVisible().catch(() => false))
+        .first()
+        .isVisible();
+      if (flags.captcha || flags.otp || flags.verification) {
+        report();
         throw new SafeFailure(
           'Interactive verification requested. No authentication action taken.'
         );
+      }
     }
-    for (const frame of page.frames()) {
+    for (const frame of frames) {
       if (
         frame === page.mainFrame() ||
         !URL.canParse(frame.url()) ||
@@ -1027,21 +1075,28 @@ async function simulated3DS(
         .getByRole('button', {
           name: /^Complete authentication$/i,
         })
-        .or(frame.locator('#test-source-authorize-3ds'));
+        .or(frame.getByRole('link', { name: /^Complete authentication$/i }))
+        .or(frame.locator('#test-source-authorize-3ds'))
+        .filter({ visible: true });
       const fail = frame
         .getByRole('button', {
           name: /^Fail authentication$/i,
         })
-        .or(frame.locator('#test-source-fail-3ds'));
-      if (
-        !(await complete.isVisible().catch(() => false)) ||
-        !(await fail.isVisible().catch(() => false))
-      )
-        continue;
+        .or(frame.getByRole('link', { name: /^Fail authentication$/i }))
+        .or(frame.locator('#test-source-fail-3ds'))
+        .filter({ visible: true });
+      const hasComplete = await complete.isVisible().catch(() => false);
+      const hasFail = await fail.isVisible().catch(() => false);
+      flags.complete ||= hasComplete;
+      flags.fail ||= hasFail;
+      if (!hasComplete || !hasFail) continue;
       const button = outcome === 'complete' ? complete : fail;
+      report();
       if (
         !(await button.isEnabled({ timeout: 2000 })) ||
-        !simulatorOrigins.has(new URL(frame.url()).origin)
+        !simulatorOrigins.has(new URL(frame.url()).origin) ||
+        !checkoutPage(page) ||
+        !new URL(page.url()).pathname.split('/').includes(sessionId)
       )
         throw new SafeFailure(
           'The Stripe sandbox authentication controls changed.'
@@ -1051,6 +1106,7 @@ async function simulated3DS(
     }
     await sleep(350);
   } while (Date.now() < deadline);
+  report();
   await checkChallenge(page);
   await formDiagnostics(page);
   throw new SafeFailure('Stripe did not show both sandbox 3D Secure controls.');
