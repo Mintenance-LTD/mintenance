@@ -1,4 +1,4 @@
-name: Android staging browser readiness
+name: Installed staging buyer checkout
 on:
   push:
     branches: [qa/trial-20270101]
@@ -9,7 +9,7 @@ permissions:
 
 # Keep temporary staging enrolment and checkout runs separate.
 concurrency:
-  group: staging-browser-check-qa
+  group: staging-checkout-android-qa
   cancel-in-progress: false
 
 jobs:
@@ -25,7 +25,7 @@ jobs:
             profile: agency-qa-android
             app: com.mintenance.app.staging
             sha: fbde2269c39e90791514b8d1e0e6c0c67fe03d18b5ab308bc7ac8b766ea06f5b
-    name: Browser preflight (${{ matrix.platform }})
+    name: Installed staging buyer (${{ matrix.platform }})
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 80
     env:
@@ -48,6 +48,37 @@ jobs:
       - uses: actions/setup-node@53b83947a5a98c8d113130e565377fae1a50d02f
         with:
           node-version: '22.23.5'
+      - name: Check buyer runner syntax before using credentials
+        run: node --check scripts/ci/checkout-buyer-run.cjs
+      - name: Install pinned EAS client
+        run: |
+          cd tools/eas-cli
+          node -e 'const p=require("./package.json");delete p.overrides["diff@7.0.0"];p.overrides["eas-cli"]={diff:"$diff"};require("fs").writeFileSync("package.json",JSON.stringify(p,null,2))'
+          npm ci --ignore-scripts --engine-strict --no-audit --no-fund
+          node -e 'require("node:assert").strictEqual(require("diff/package.json").version,"8.0.4")'
+      - name: Locate internal staging artifact
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          umask 077
+          test -n "$EXPO_TOKEN"
+          mkdir .qa-build-reader
+          cd .qa-build-reader
+          echo '{}' > package.json
+          echo '{"expo":{"name":"Mintenance Staging","slug":"mintenance-android-staging","owner":"mintenance-ltd","extra":{"eas":{"projectId":"65a2e789-0cf7-4dad-b435-fc128a8e4cdc"}}}}' > app.json
+          ../tools/eas-cli/node_modules/.bin/eas build:view "$BUILD_ID" --json > "$RUNNER_TEMP/build.json" 2>/dev/null
+      - name: Verify project, profile, source and archive
+        run: |
+          umask 077
+          cd "$RUNNER_TEMP"
+          trap 'rm -f build.json' EXIT
+          jq -e '.app.id == "65a2e789-0cf7-4dad-b435-fc128a8e4cdc" and .status == "FINISHED" and
+            .id == env.BUILD_ID and .buildProfile == "${{ matrix.profile }}" and
+            .appIdentifier == env.APP_ID and .gitCommitHash == "ddce2e324c0796ba6f52dd690d4e28dbb39da146" and
+            .platform == "${{ matrix.platform }}" and (.platform != "IOS" or .isForIosSimulator == true)' build.json >/dev/null
+          url=$(jq -er '.artifacts.buildUrl | select(startswith("https://expo.dev/"))' build.json)
+          curl --proto '=https' --proto-redir '=https' -fsL "$url" -o qa.archive
+          echo "$BUILD_SHA256  qa.archive" | shasum -a 256 -c -
       - name: Install verified Maestro CLI
         run: |
           cd "$RUNNER_TEMP"
@@ -60,6 +91,7 @@ jobs:
             echo "JAVA_HOME=$(/usr/libexec/java_home -v 17)" >> "$GITHUB_ENV"
           else
             echo "JAVA_HOME=$JAVA_HOME_17_X64" >> "$GITHUB_ENV"
+            mv qa.archive qa.apk
             sudo setfacl -m "u:$USER:rw" /dev/kvm
           fi
       - name: Install the locked browser driver for the emulator
@@ -70,8 +102,10 @@ jobs:
           mkdir -p node_modules/playwright-core
           tar xzf driver.tgz --strip-components=1 -C node_modules/playwright-core
           node -e "require('node:assert').strictEqual(require('playwright-core/package.json').version,'1.66.0')"
-      - name: Test the Android browser on a local page
+      - name: Install the pinned APK and run the invited Android buyer
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        env:
+          STAGING_CLIENT_KEY: ${{ secrets.EXPO_PUBLIC_SUPABASE_ANON_KEY_STAGING }}
         with:
           api-level: 34
           target: google_apis_playstore
@@ -85,4 +119,7 @@ jobs:
             adb -e shell pm path com.android.chrome | grep -q '^package:'
             adb -e shell cmd package resolve-activity --components -a android.intent.action.VIEW -c android.intent.category.BROWSABLE -d https://checkout.stripe.com/ -p com.android.chrome | grep -q 'com\.android\.chrome/'
             adb -e shell cmd package query-services --components -a android.support.customtabs.action.CustomTabsService -p com.android.chrome | grep -q 'com\.android\.chrome/'
-            NODE_PATH="$RUNNER_TEMP/node_modules" node scripts/ci/checkout-emulator-preflight.cjs
+            adb -e install "$RUNNER_TEMP/qa.apk"
+            adb -e shell pm path "$APP_ID" | grep -q '^package:'
+            env -u STAGING_CLIENT_KEY NODE_PATH="$RUNNER_TEMP/node_modules" node scripts/ci/checkout-emulator-preflight.cjs
+            NODE_PATH="$RUNNER_TEMP/node_modules" node scripts/ci/checkout-buyer-run.cjs

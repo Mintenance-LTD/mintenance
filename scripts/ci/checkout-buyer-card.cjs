@@ -9,7 +9,7 @@ const domain =
   /^(?:(?:secure|address|website|connection is secure)[, :]+)?(?:https:\/\/)?checkout\.stripe\.com(?:\/[^\s]*)?(?:[, :]+(?:secure|address|website|connection is secure))?$/i;
 const sandbox = /^(?:stripe[ ,:]+|mintenance[ ,:]+)?(?:test mode|sandbox)$/i;
 const challenge =
-  /verify (?:that )?you(?: are|'re|’re) (?:a )?human|security check|captcha challenge|complete the captcha|checking your browser|confirm you are human|verify (?:your identity|it.s you)|(?:enter|send|resend) (?:a |the |your )?(?:[0-9]-digit )?(?:code|otp)|one.time (?:password|code|passcode)|verification code|not a robot|confirm your phone|enter your pin|^(?:otp|captcha|hcaptcha|recaptcha)$/i;
+  /verify (?:that )?you(?: are|'re|’re) (?:a )?human|security check|captcha challenge|complete the captcha|checking your browser|confirm you are human|verify (?:your identity|your phone|your email|it.s you)|(?:enter|send|resend) (?:a |the |your )?(?:[0-9][- ]digit )?(?:code|otp|passcode)|one.time (?:password|code|passcode)|verification code|authenticator code|not a robot|confirm your phone|enter your pin|^(?:otp|captcha|hcaptcha|recaptcha)$/i;
 const failed =
   /authentication (?:failed|unsuccessful)|couldn.t authenticate|unable to authenticate|your card was declined|invalid card|your card number is (?:incorrect|incomplete)/i;
 const complete = /^Complete authentication$/i;
@@ -17,16 +17,21 @@ const reject = /^Fail authentication$/i;
 const submit =
   /^(?:start(?: your| my| a)?(?: 30[- ]day)?(?: free)? trial|try (?:for )?free|subscribe|confirm subscription|set up payment method)(?: now| today)?$/i;
 const number =
-  /^(?:card number|1234[ -]?1234[ -]?1234[ -]?1234)(?:[, :]+.*)?$/i;
+  /^(?:(?:credit |debit )?card number|1234[\s-]?1234[\s-]?1234[\s-]?1234)(?:[, :]+.*)?$/i;
 const expiry =
-  /^(?:(?:expiration|expiry|exp\.?) date|mm\s*\/\s*yy(?:yy)?|card expiry)(?:[, :]+.*)?$/i;
+  /^(?:(?:card )?(?:expiration|expiry|exp\.?)(?: date)?|mm\s*\/\s*yy(?:yy)?)(?:[, :]+.*)?$/i;
 const cvc = /^(?:cvc|cvv|security code|card security code)(?:[, :]+.*)?$/i;
 const cardName =
   /^(?:cardholder name|name on card|full name on card|cardholder.s name)(?:[, :]+.*)?$/i;
 const postal =
   /^(?:postal code|postcode|post code|zip(?: code)?)(?:[, :]+.*)?$/i;
 const card =
-  /^(?:pay with )?(?:(?:credit (?:or|\/) debit |credit |debit )?card)$/i;
+  /^(?:(?:pay (?:with|by)|use|add) (?:a )?)?(?:credit\s*(?:or|\/)\s*debit |credit |debit )?card(?: payment)?(?:, (?:radio button|not selected|collapsed))?$/i;
+const more =
+  /^(?:(?:show (?:all |more )?|more |other |additional )payment (?:methods|options)|pay another way)$/i;
+const cardOptionId =
+  /^(?:.*:id\/)?(?:payment-method-card|card-accordion-item-button|payment-method-accordion-item-card)$/i;
+const moreId = /^(?:.*:id\/)?show-more-payment-methods$/i;
 
 // Only fixed expressions, never text or IDs extracted from the hierarchy,
 // are used to generate a flow. Do not retry even a single tap.
@@ -36,15 +41,18 @@ const visible = (pattern) => ({ assertVisible: selector(pattern) });
 const noChallenge = {
   assertNotVisible: { text: '(?is).*(?:' + challenge.source + ').*' },
 };
-const scroll = (element) => ({
+const scroll = (element, direction = 'DOWN') => ({
   scrollUntilVisible: {
     element,
-    direction: 'DOWN',
+    direction,
     timeout: 16000,
     visibilityPercentage: 70,
   },
 });
-const guard = [visible(domain), visible(sandbox), noChallenge];
+const noLive = {
+  assertNotVisible: { text: '(?is).*checkout\\.stripe\\.com/.*cs_live_.*' },
+};
+const guard = [visible(domain), visible(sandbox), noLive, noChallenge];
 
 class CardStop extends Error {}
 function stop(label) {
@@ -76,7 +84,19 @@ function classify(raw, ios) {
     ]
       .filter((value) => typeof value === 'string')
       .map((value) => value.replace(/\s+/g, ' ').trim());
-    if (id || values.length) rows.push({ id, values, web });
+    // Field hints may help find a control. They are never proof of a trusted
+    // browser address or the test badge.
+    const hints = [
+      a.hint,
+      a['hint-text'],
+      a.placeholder,
+      a.placeholderValue,
+      a.accessibilityLabel,
+    ]
+      .filter((value) => typeof value === 'string')
+      .map((value) => value.replace(/\s+/g, ' ').trim());
+    if (id || values.length || hints.length)
+      rows.push({ id, values, hints, web });
     for (const child of node.children || []) visit(child, web);
   }
   visit(root);
@@ -102,7 +122,9 @@ function classify(raw, ios) {
             id
           ))
   );
-  return { has, byId, chrome, checkout, test: has(sandbox) };
+  const hinted = (pattern) =>
+    rows.some(({ hints }) => hints.some((text) => pattern.test(text)));
+  return { has, hinted, byId, chrome, checkout, test: has(sandbox) };
 }
 
 function device(env, ios, temp) {
@@ -184,7 +206,8 @@ function device(env, ios, temp) {
     );
     if (screen.has(/checkout\.stripe\.com\/.*cs_live_/i))
       stop('checkout-mode-conflict');
-    if (screen.has(challenge)) stop('interactive-verification');
+    if (screen.has(challenge) || screen.hinted(challenge))
+      stop('interactive-verification');
     if (screen.has(failed)) stop('card-authentication-failed');
     return screen;
   }
@@ -242,53 +265,142 @@ const fields = {
     'Mintenance Test',
   ],
 };
-function field(screen, key) {
-  const [text, id, value] = fields[key];
-  const target = screen.byId(id) ? { id: '(?i)' + id.source } : selector(text);
-  return [
+function targetFor(screen, [text, id]) {
+  if (screen.byId(id)) return { id: '(?i)' + id.source };
+  if (screen.has(text) || screen.hinted(text)) return selector(text);
+  return null;
+}
+
+function verified(client, screen = client.inspect()) {
+  if (!screen.checkout) stop('checkout-domain-lost');
+  if (!screen.test) {
+    // Scrolling can move the test badge offscreen. Bring it back before
+    // taking any action. Never infer test mode from an earlier screen.
+    client.flow('test-badge-unavailable', [
+      visible(domain),
+      noLive,
+      noChallenge,
+      scroll(selector(sandbox), 'UP'),
+      ...guard,
+    ]);
+    screen = client.inspect();
+  }
+  if (!screen.checkout || !screen.test) stop('checkout-proof-lost');
+  return screen;
+}
+
+async function revealCard(client, initial) {
+  const choice = [card, cardOptionId];
+  const disclosure = [more, moreId];
+  const available = selector(
+    new RegExp(
+      [number, card, more].map((pattern) => pattern.source).join('|'),
+      'i'
+    )
+  );
+  let screen = initial;
+  let openedMore = false;
+  let selectedCard = false;
+  let scrolled = false;
+  // The Stripe header often renders before its payment elements. Re-read
+  // after each disclosure. Never toggle the same option a second time.
+  for (let attempt = 0; attempt < 9; attempt++) {
+    if (attempt) {
+      await sleep(1200);
+      screen = client.inspect();
+      if (!screen.checkout) stop('checkout-domain-lost');
+    }
+    if (targetFor(screen, fields.number)) return;
+    const option = targetFor(screen, choice);
+    const extra = targetFor(screen, disclosure);
+    if (!selectedCard && option) {
+      verified(client, screen);
+      client.flow('card-option-unavailable', [
+        ...guard,
+        scroll(option),
+        visible(domain),
+        noLive,
+        noChallenge,
+        tap(option),
+        'waitForAnimationToEnd',
+      ]);
+      selectedCard = true;
+    } else if (!openedMore && !selectedCard && extra) {
+      verified(client, screen);
+      client.flow('additional-methods-unavailable', [
+        ...guard,
+        scroll(extra),
+        visible(domain),
+        noLive,
+        noChallenge,
+        tap(extra),
+        'waitForAnimationToEnd',
+      ]);
+      openedMore = true;
+    } else if (
+      attempt >= 3 &&
+      !scrolled &&
+      !selectedCard &&
+      !option &&
+      !extra
+    ) {
+      verified(client, screen);
+      client.flow('card-controls-unavailable', [
+        ...guard,
+        scroll(available),
+        noLive,
+        noChallenge,
+      ]);
+      scrolled = true;
+    }
+  }
+  stop('card-number-unavailable');
+}
+
+// Use a fresh view for each field: a keyboard, auto-advance or newly expanded
+// accordion can hide the labels seen before the last input.
+function fill(client, key, label) {
+  const beforeScroll = client.inspect();
+  const screen = verified(client, beforeScroll);
+  const [text, , value] = fields[key];
+  const target =
+    targetFor(screen, fields[key]) ||
+    targetFor(beforeScroll, fields[key]) ||
+    selector(text);
+  client.flow(label, [
+    ...guard,
     scroll(target),
+    visible(domain),
+    noLive,
     noChallenge,
     tap(target),
+    noLive,
     noChallenge,
     { inputText: value },
     'waitForAnimationToEnd',
-  ];
+  ]);
+  client.flow('test-field-keyboard-unavailable', [
+    noLive,
+    noChallenge,
+    'hideKeyboard',
+    'waitForAnimationToEnd',
+  ]);
 }
 
 async function enterCard(client, ios) {
-  const { flow, inspect } = client;
+  const { flow } = client;
   let screen = await checkoutScreen(client, ios);
   console.log('checkout-test-mode-visible');
-  if (
-    !screen.has(number) &&
-    !screen.byId(fields.number[1]) &&
-    screen.has(card)
-  ) {
-    flow('card-option-unavailable', [
-      ...guard,
-      tap(selector(card)),
-      'waitForAnimationToEnd',
-    ]);
-    screen = inspect();
-  }
-  if (!screen.test || !screen.checkout) stop('checkout-proof-lost');
-  flow('test-card-fields-unavailable', [
-    ...guard,
-    ...field(screen, 'number'),
-    ...field(screen, 'expiry'),
-    ...field(screen, 'cvc'),
-    'hideKeyboard',
-  ]);
+  await revealCard(client, screen);
+  console.log('checkout-card-control-visible');
+  fill(client, 'number', 'test-card-number-unavailable');
+  fill(client, 'expiry', 'test-card-expiry-unavailable');
+  fill(client, 'cvc', 'test-card-cvc-unavailable');
   console.log('checkout-card-fields-entered');
-  screen = inspect();
-  if (!screen.checkout) stop('checkout-domain-lost');
-  if (screen.has(cardName) || screen.byId(fields.name[1])) {
-    flow('cardholder-unavailable', [
-      ...guard,
-      ...field(screen, 'name'),
-      'hideKeyboard',
-    ]);
-    screen = inspect();
+  screen = verified(client);
+  if (targetFor(screen, fields.name)) {
+    fill(client, 'name', 'cardholder-unavailable');
+    screen = verified(client);
   }
   if (screen.has(postal)) {
     if (!screen.checkout || !screen.test) stop('checkout-proof-lost');
@@ -302,20 +414,27 @@ async function enterCard(client, ios) {
     flow('billing-postcode-unavailable', [
       ...guard,
       scroll(target),
+      visible(domain),
+      noLive,
+      noChallenge,
       tap(target),
+      noLive,
       noChallenge,
       { inputText: code },
+      noLive,
+      noChallenge,
       'hideKeyboard',
     ]);
-    screen = inspect();
+    screen = verified(client);
   }
   if (!screen.checkout || screen.has(/required field|incomplete|invalid card/i))
     stop('checkout-form-unverified');
   const button = selector(submit);
   flow('trial-submit-unavailable', [
-    visible(domain),
-    noChallenge,
+    ...guard,
     scroll(button),
+    visible(domain),
+    noLive,
     noChallenge,
     tap(button),
   ]);
@@ -339,6 +458,7 @@ async function confirmCard({ flow, inspect }) {
       attempted = true;
       flow('simulator-confirmation-failed', [
         visible(domain),
+        noLive,
         visible(complete),
         visible(reject),
         noChallenge,

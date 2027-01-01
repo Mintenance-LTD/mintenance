@@ -318,8 +318,7 @@ async function run() {
   check(address, 'company-address-unverified');
   const email = address.toLowerCase().replace(
     '@',
-    // Reuse the two preissued invitations, including on an infrastructure retry.
-    '+trialqa' + (ios ? 'ios' : 'android') + '53201512146@'
+      '+trialqa' + (ios ? 'ios' : 'android') + env.GITHUB_RUN_ID + '@'
   );
   // Avoid accidentally generating sequences rejected by the normal signup policy.
   let password;
@@ -328,11 +327,6 @@ async function run() {
   } while (
     /012|123|234|345|456|567|678|789|abc|bcd|cde|def|(.)\1\1/.test(password)
   );
-  if (!ios) {
-    // Warm up the fresh browser separately from the payment session.
-    const warm = maestro(['test', 'scripts/ci/checkout-buyer-chrome.yaml']);
-    console.log('Chrome first-run checks', warm.status === 0);
-  }
   const token = await register(email, password);
   await waitForAdmission(token);
   try {

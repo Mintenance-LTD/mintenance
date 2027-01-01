@@ -179,7 +179,13 @@ async function inspect(page, id, afterSubmit = false) {
       !/\.stripe\.(?:com|network)$/.test(u.hostname)
     )
       continue;
-    if (await interactive(f)) blocked = true;
+    try {
+      if (await interactive(f)) blocked = true;
+    } catch {
+      // The Stripe payment frame was replaced. Do not act on a partial check.
+      if (afterSubmit) return false;
+      stop('android-form-changed');
+    }
     if (/captcha/i.test(u.hostname + u.pathname)) continue;
     const prompt = f
       .getByText(
@@ -241,7 +247,22 @@ async function enter(page, id) {
     ['city', 'Manchester'],
     ['postal', 'M1 1AE'],
   ]) {
-    const input = await field(page, key);
+    // The static number field can be replaced when the hosted form loads.
+    if (key === 'number') await sleep(1100);
+    if (key === 'name') await sleep(450);
+    let input = await field(page, key);
+    if (['number', 'expiry', 'cvc'].includes(key)) {
+      const end = Date.now() + 12000;
+      while (
+        Date.now() < end &&
+        (!input ||
+          !(await input.isEditable({ timeout: 1000 }).catch(() => false)))
+      ) {
+        await check();
+        await sleep(500);
+        input = await field(page, key);
+      }
+    }
     if (!input) {
       if (['number', 'expiry', 'cvc'].includes(key))
         stop('android-card-field-missing');
@@ -274,7 +295,7 @@ async function enter(page, id) {
   stop('android-submit-unavailable');
 }
 async function authenticate(page, id) {
-  const deadline = Date.now() + 45000;
+  const deadline = Date.now() + 80000;
   do {
     if (await inspect(page, id, true)) {
       for (const frame of page.frames()) {
