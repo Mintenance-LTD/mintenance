@@ -46,6 +46,7 @@ function allowed() {
 }
 
 function target(page) {
+  if (!URL.canParse(page.url())) return null;
   const url = new URL(page.url());
   return url.origin === checkout &&
     !url.username &&
@@ -92,7 +93,11 @@ const labels = {
 };
 async function field(page, key) {
   for (const frame of page.frames()) {
-    if (![checkout, js].includes(new URL(frame.url()).origin)) continue;
+    if (
+      !URL.canParse(frame.url()) ||
+      ![checkout, js].includes(new URL(frame.url()).origin)
+    )
+      continue;
     let loc = frame.locator(fields[key]);
     if (labels[key])
       for (const role of key === 'submit'
@@ -167,6 +172,7 @@ async function inspect(page, id, afterSubmit = false) {
   if (target(page) !== id || !(await active(page))) stop('android-tab-changed');
   let blocked = false;
   for (const f of page.frames()) {
+    if (!URL.canParse(f.url())) continue;
     const u = new URL(f.url());
     if (
       u.protocol !== 'https:' ||
@@ -272,6 +278,7 @@ async function authenticate(page, id) {
   do {
     if (await inspect(page, id, true)) {
       for (const frame of page.frames()) {
+        if (!URL.canParse(frame.url())) continue;
         const u = new URL(frame.url());
         if (
           frame === page.mainFrame() ||
@@ -338,7 +345,56 @@ async function returned(page) {
   }
   stop('android-return-unverified');
 }
-async function runAndroidTab() {
+const probe = 'http://127.0.0.1:8940/buyer-test';
+
+async function connect(chromium, port, flags) {
+  // Android's Chrome socket exposes /devtools/browser directly. Keep the
+  // public CDP HTTP discovery path for Chrome versions using a browser UUID.
+  for (const direct of [true, false]) {
+    const endpoint = direct
+      ? 'ws://127.0.0.1:' + port + '/devtools/browser'
+      : 'http://127.0.0.1:' + port;
+    try {
+      const browser = await chromium.connectOverCDP(endpoint, {
+        noDefaults: true,
+        timeout: 5000,
+      });
+      if (direct) flags.websocket = true;
+      else flags.discovery = true;
+      return browser;
+    } catch (error) {
+      flags.attachFailed = true;
+      flags.timeout ||= error?.name === 'TimeoutError';
+    }
+  }
+  return null;
+}
+
+async function verifyProbe(page, flags) {
+  const title = page.getByRole('heading', {
+    name: 'Test browser',
+    exact: true,
+  });
+  const input = page
+    .locator('input:not([type]),input[type="text"],textarea')
+    .filter({ visible: true });
+  flags.heading = await title.isVisible();
+  flags.editable =
+    (await input.count()) === 1 && (await input.isEditable({ timeout: 1500 }));
+  if (!flags.heading || !flags.editable || page.url() !== probe) return false;
+  await input.focus({ timeout: 3000 });
+  flags.inputFocus = await input.evaluate((el) => el.matches(':focus'));
+  flags.focused = await active(page);
+  return (
+    page.url() === probe &&
+    flags.inputFocus &&
+    flags.focused &&
+    (await title.isVisible()) &&
+    (await input.isEditable({ timeout: 1500 }))
+  );
+}
+
+async function withAndroidTab(preflight) {
   if (!allowed()) stop('android-job-unverified');
   const serial = adb('get-serialno');
   if (
@@ -348,39 +404,93 @@ async function runAndroidTab() {
     !adb('shell', 'pm', 'path', 'com.android.vending')?.startsWith('package:')
   )
     stop('android-play-device-unverified');
-  const port = adb('forward', 'tcp:0', 'localabstract:chrome_devtools_remote');
-  if (!/^\d{1,5}$/.test(port || '') || Number(port) < 1 || Number(port) > 65535)
-    return null;
-  let browser,
-    committed = false;
+  const flags = {
+    preflight,
+    driver: false,
+    forward: false,
+    websocket: false,
+    discovery: false,
+    attachFailed: false,
+    timeout: false,
+    disconnected: false,
+    pages: false,
+    target: false,
+    visible: false,
+    focused: false,
+    heading: false,
+    editable: false,
+    inputFocus: false,
+    testBadge: false,
+    unstable: false,
+    committed: false,
+    submitted: false,
+    confirmed: false,
+  };
+  let port, browser;
   try {
-    const { chromium } = require('playwright-core');
-    if (!/^1\.66\./.test(require('playwright-core/package.json').version))
+    if (require('playwright-core/package.json').version !== '1.66.0')
       stop('android-driver-unverified');
-    browser = await chromium.connectOverCDP('http://127.0.0.1:' + port, {
-      noDefaults: true,
-      timeout: 9000,
-    });
-    const deadline = Date.now() + 20000;
+    const { chromium } = require('playwright-core');
+    flags.driver = true;
+    const raw = adb('forward', 'tcp:0', 'localabstract:chrome_devtools_remote');
+    const selected = /^(?:tcp:)?(\d{1,5})$/.exec(raw || '')?.[1];
+    if (!selected || Number(selected) < 1 || Number(selected) > 65535)
+      return null;
+    port = selected;
+    flags.forward = true;
+    const deadline = Date.now() + 35000;
+    let attempts = 0;
     while (Date.now() < deadline) {
-      const choices = browser
-        .contexts()
-        .flatMap((c) => c.pages())
-        .filter((page) => target(page));
-      if (choices.length > 1) stop('android-tabs-ambiguous');
-      const page = choices[0];
-      if (page && (await active(page))) {
-        const id = target(page);
-        if (!id) return null;
-        await inspect(page, id);
-        if (await badge(page)) {
-          committed = true;
-          console.log('android-test-tab-verified');
-          await enter(page, id);
-          console.log('android-test-tab-submitted');
-          await authenticate(page, id);
-          console.log('android-test-tab-confirmed');
-          return await returned(page);
+      if (!browser?.isConnected()) {
+        if (browser) flags.disconnected = true;
+        if (++attempts > 3) break;
+        browser = await connect(chromium, port, flags);
+        if (!browser) {
+          await sleep(900);
+          continue;
+        }
+      }
+      const pages = browser.contexts().flatMap((c) => c.pages());
+      flags.pages ||= !!pages.length;
+      const candidates = pages.filter((page) =>
+        preflight ? page.url() === probe : !!target(page)
+      );
+      if (candidates.length > 1) stop('android-tabs-ambiguous');
+      const page = candidates[0];
+      if (page) {
+        flags.target = true;
+        try {
+          const id = preflight ? null : target(page);
+          if (preflight ? page.url() !== probe : !id) continue;
+          flags.visible = await page.evaluate(
+            () => document.visibilityState === 'visible'
+          );
+          if (flags.visible && preflight) {
+            if (await verifyProbe(page, flags)) return true;
+          } else if (flags.visible) {
+            flags.focused = await active(page);
+            if (flags.focused) {
+              await inspect(page, id);
+              flags.testBadge = await badge(page);
+              if (flags.testBadge && target(page) === id) {
+                // From this point onward no fallback or reattachment is safe.
+                flags.committed = true;
+                console.log('android-test-tab-verified');
+                await enter(page, id);
+                flags.submitted = true;
+                console.log('android-test-tab-submitted');
+                await authenticate(page, id);
+                flags.confirmed = true;
+                console.log('android-test-tab-confirmed');
+                return await returned(page);
+              }
+            }
+          }
+        } catch (error) {
+          if (error instanceof Stop || flags.committed) throw error;
+          // Cross-document loads can replace an execution context or frame.
+          // Reacquire only before any Checkout interaction.
+          flags.unstable = true;
         }
       }
       await sleep(650);
@@ -388,14 +498,23 @@ async function runAndroidTab() {
     return null;
   } catch (error) {
     if (error instanceof Stop) throw error;
-    if (!committed) return null;
-    stop('android-checkout-stopped');
+    if (flags.committed) stop('android-checkout-stopped');
+    return null;
   } finally {
-    // connectOverCDP borrowed Chrome. close() disconnects this Playwright
-    // client, with no created contexts, tabs or browser processes to close.
+    console.log('android-tab-checks', JSON.stringify(flags));
+    // A connected browser owns no contexts here. Disconnect the client,
+    // leaving the external Chrome tab intact for the app's return check.
     if (browser) await browser.close().catch(() => {});
-    if (adb('forward', '--remove', 'tcp:' + port) === null)
+    if (port && adb('forward', '--remove', 'tcp:' + port) === null)
       stop('android-forward-cleanup-failed');
   }
 }
-module.exports = { runAndroidTab };
+
+async function preflightAndroidTab() {
+  if ((await withAndroidTab(true)) !== true) stop('android-preflight-failed');
+  return true;
+}
+async function runAndroidTab() {
+  return withAndroidTab(false);
+}
+module.exports = { preflightAndroidTab, runAndroidTab };
