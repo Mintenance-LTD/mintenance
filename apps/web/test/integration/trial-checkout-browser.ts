@@ -639,9 +639,17 @@ async function localJson(page: Page, path: string, data?: object) {
   const url = new URL(path, origin);
   assert.equal(url.origin, origin);
   const options = { maxRedirects: 0, timeout: 120_000 };
+  const checkHttp = (code: number) => {
+    if (code !== 200) {
+      const route = /^\/api\/(?:auth|subscriptions)\/[a-z\/-]+$/.test(path)
+        ? path
+        : 'local app';
+      throw new SafeFailure(route + ' HTTP ' + code);
+    }
+  };
   if (!data) {
     const response = await page.request.get(url.href, options);
-    assert.equal(response.status(), 200);
+    checkHttp(response.status());
     return response.json();
   }
   const token = await page.request.get(origin + '/api/csrf', options);
@@ -653,7 +661,7 @@ async function localJson(page: Page, path: string, data?: object) {
     headers: { origin, 'x-csrf-token': csrf },
     data,
   });
-  assert.equal(response.status(), 200);
+  checkHttp(response.status());
   return response.json();
 }
 
@@ -840,10 +848,32 @@ async function confirmLocalSignup(page: Page, user: TrialBuyer) {
   assert.ifError(auth.error);
   assert.equal(auth.data.user?.email, user.email);
   assert.ok(auth.data.user?.email_confirmed_at);
-  await page.goto(origin + '/auth/callback', { waitUntil: 'domcontentloaded' });
-  await page.waitForURL(
-    (url) => url.origin === origin && url.pathname === '/login'
+  // Next dev can canonicalise the numeric loopback address to localhost.
+  // Inspect the actual redirect, then stay on the test cookie origin for
+  // login. Never forward the confirmation URL, its fragment or any tokens.
+  step('verify callback redirect is confined to local login');
+  const callback = await page.request.get(origin + '/auth/callback', {
+    maxRedirects: 0,
+    timeout: 30_000,
+  });
+  assert.ok([302, 303, 307].includes(callback.status()));
+  const login = new URL(callback.headers().location, origin);
+  assert.ok([origin, 'http://localhost:3000'].includes(login.origin));
+  assert.equal(login.pathname, '/login');
+  assert.ok(!login.username && !login.password && !login.search && !login.hash);
+  assert.equal(
+    (
+      await page.request.get(origin + '/api/auth/session', {
+        maxRedirects: 0,
+      })
+    ).status(),
+    401
   );
+  const landing = await page.goto(origin + login.pathname, {
+    waitUntil: 'domcontentloaded',
+  });
+  assert.ok(landing?.ok());
+  assert.equal(new URL(page.url()).pathname, '/login');
 }
 
 async function agencyCustomer(user: TrialBuyer, id: string) {
