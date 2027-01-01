@@ -15,6 +15,49 @@ import {
   settleIosTransition,
 } from './helpers';
 
+async function openProfileSubscription() {
+  if (device.getPlatform() !== 'ios') {
+    await openMenuItem('profile-scroll', 'Subscription');
+    return;
+  }
+
+  // When the activity summary arrives, the menu can move while the iOS
+  // scroll view is still settling. Locate the row within Profile and adjust
+  // from its current screen position instead of swiping to the top first.
+  const profile = by.id('profile-scroll');
+  const list = element(profile);
+  const row = element(by.text('Subscription').withAncestor(profile));
+  await waitFor(list).toBeVisible().withTimeout(10000);
+  await waitFor(row).toExist().withTimeout(10000);
+  for (let move = 0; move < 8; move++) {
+    const viewport = await list.getAttributes();
+    const item = await row.getAttributes();
+    if (!('frame' in viewport) || !('frame' in item))
+      throw new Error('Expected one iOS profile and one subscription row');
+    const middle = viewport.frame.y + viewport.frame.height / 2;
+    const rowY = item.frame.y + item.frame.height / 2;
+    if (item.visible) {
+      try {
+        await expect(row).toBeVisible();
+        break;
+      } catch {
+        // The midpoint alone can show even when the label is partly clipped.
+      }
+    }
+    const below = rowY >= middle;
+    await list.swipe(
+      below ? 'up' : 'down',
+      'slow',
+      0.28,
+      0.5,
+      below ? 0.75 : 0.25
+    );
+    await settleIosTransition();
+  }
+  await waitFor(row).toBeVisible().withTimeout(5000);
+  await row.tap();
+}
+
 describe('Tab Navigation', () => {
   beforeAll(async () => {
     await freshInstall();
@@ -67,7 +110,8 @@ describe('Profile Sub-Screen Navigation', () => {
   it('shows the homeowner’s Agency benefits or trial terms without starting checkout', async () => {
     await navigateToTab('Profile');
     await settleIosTransition();
-    await openMenuItem('profile-scroll', 'Subscription');
+    await openProfileSubscription();
+    await settleIosTransition();
 
     // Both headings require a successful subscription status response. A
     // loading indicator, the navigation title or an error cannot pass.
