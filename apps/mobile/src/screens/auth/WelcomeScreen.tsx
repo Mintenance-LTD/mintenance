@@ -7,14 +7,12 @@
  *   - Leaf icon tile in --brand on bg --bg.
  *   - Instrument-style display headline ("Trusted trades in your pocket.")
  *     in the bundled Inter-Black display face.
- *   - Three full-width role tiles (homeowner / contractor / both) with
+ *   - Three full-width role tiles (homeowner / agency / contractor) with
  *     brand border + brand-soft fill when selected, in keeping with the
  *     design's MRolePick spec.
  *   - Continue CTA at bottom; "Sign in" as a footer link.
  *
  * Brand rule: no emoji in product UI (CLAUDE.md content fundamentals).
- * Tiles use Ionicons (`home-outline`, `construct-outline`, `swap-horizontal`)
- * to mirror the design's emoji slots.
  */
 
 import React, { useState } from 'react';
@@ -32,46 +30,28 @@ import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { useNavigation } from '@react-navigation/native';
 import type { AuthStackParamList } from '../../navigation/types';
 import { me } from '../../design-system/mint-editorial';
+import { AgencyDemoLink } from '../register/components/AgencyDemoLink';
+import {
+  RoleSelector,
+  type RegistrationChoice,
+} from '../register/components/RoleSelector';
 
 type WelcomeScreenNavigationProp = NativeStackNavigationProp<
   AuthStackParamList,
   'Welcome'
 >;
 
-type RoleChoice = 'homeowner' | 'contractor';
-
-interface RoleTile {
-  id: RoleChoice;
-  icon: keyof typeof Ionicons.glyphMap;
-  title: string;
-  subtitle: string;
-  accessibilityLabel: string;
-}
-
-const ROLE_TILES: readonly RoleTile[] = [
-  {
-    id: 'homeowner',
-    icon: 'home-outline',
-    title: 'I need work done',
-    subtitle: 'Post jobs, compare bids, pay via escrow.',
-    accessibilityLabel: 'Continue as homeowner — I need work done',
-  },
-  {
-    id: 'contractor',
-    icon: 'construct-outline',
-    title: 'I’m a tradesperson',
-    subtitle: 'Find local jobs, send bids and manage work.',
-    accessibilityLabel: 'Continue as a tradesperson',
-  },
-];
-
 export const WelcomeScreen: React.FC = () => {
   const navigation = useNavigation<WelcomeScreenNavigationProp>();
-  const [selected, setSelected] = useState<RoleChoice>('homeowner');
+  const [selected, setSelected] = useState<RegistrationChoice>('homeowner');
 
   const handleContinue = () => {
-    // Role maps 1:1 to the existing Register screen param.
-    navigation.navigate('Register', { role: selected });
+    navigation.navigate(
+      'Register',
+      selected === 'agency'
+        ? { role: 'homeowner', purpose: 'agency' }
+        : { role: selected }
+    );
   };
 
   const handleSignIn = () => {
@@ -108,50 +88,14 @@ export const WelcomeScreen: React.FC = () => {
           How will you use{'\n'}Mintenance?
         </Text>
         <Text style={styles.subtitle}>
-          Choose the role that fits what you want to do.
+          Choose how you’ll use the app. You’ll need an invitation to register.
         </Text>
 
-        <View style={styles.tiles}>
-          {ROLE_TILES.map((tile) => {
-            const active = selected === tile.id;
-            return (
-              <TouchableOpacity
-                key={tile.id}
-                style={[styles.tile, active && styles.tileActive]}
-                onPress={() => setSelected(tile.id)}
-                accessibilityRole='radio'
-                accessibilityState={{ checked: active }}
-                accessibilityLabel={tile.accessibilityLabel}
-                activeOpacity={0.85}
-              >
-                <View
-                  style={[
-                    styles.tileIconWrap,
-                    active && styles.tileIconWrapActive,
-                  ]}
-                >
-                  <Ionicons
-                    name={tile.icon}
-                    size={22}
-                    color={active ? me.onBrand : me.brand}
-                  />
-                </View>
-                <View style={styles.tileBody}>
-                  <Text style={styles.tileTitle}>{tile.title}</Text>
-                  <Text style={styles.tileSubtitle}>{tile.subtitle}</Text>
-                </View>
-                {active ? (
-                  <View style={styles.tileCheck}>
-                    <Ionicons name='checkmark' size={14} color={me.onBrand} />
-                  </View>
-                ) : null}
-              </TouchableOpacity>
-            );
-          })}
-        </View>
+        <RoleSelector welcome role={selected} onRoleChange={setSelected} />
       </ScrollView>
 
       <View style={styles.footer}>
+        {selected === 'agency' && <AgencyDemoLink />}
         <TouchableOpacity
           style={styles.primaryBtn}
           onPress={handleContinue}
@@ -232,56 +176,6 @@ const styles = StyleSheet.create({
     color: me.ink2,
     lineHeight: 22,
     marginBottom: 28,
-  },
-  tiles: {
-    gap: 10,
-  },
-  tile: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: me.surface,
-    borderRadius: me.radius.card,
-    borderWidth: 1.5,
-    borderColor: me.line,
-    padding: 14,
-    gap: 12,
-  },
-  tileActive: {
-    backgroundColor: me.brandSoft,
-    borderColor: me.brand,
-  },
-  tileIconWrap: {
-    width: 40,
-    height: 40,
-    borderRadius: 10,
-    backgroundColor: me.brandSoft,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  tileIconWrapActive: {
-    backgroundColor: me.brand,
-  },
-  tileBody: {
-    flex: 1,
-  },
-  tileTitle: {
-    fontSize: 15,
-    fontWeight: '600',
-    color: me.ink,
-    marginBottom: 2,
-  },
-  tileSubtitle: {
-    fontSize: 12,
-    color: me.ink2,
-    lineHeight: 16,
-  },
-  tileCheck: {
-    width: 22,
-    height: 22,
-    borderRadius: 11,
-    backgroundColor: me.brand,
-    alignItems: 'center',
-    justifyContent: 'center',
   },
   footer: {
     paddingHorizontal: 22,

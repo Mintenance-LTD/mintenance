@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { trialTerms } from './subscription-terms';
 import { LegalPageLayout } from '@/components/legal/LegalPageLayout';
+import { JOB_PAYMENT_PROCESS } from '@/lib/marketing/job-payment-copy';
 import {
   CUSTOMER_TERMS_VERSION,
   CUSTOMER_TERMS_DATE,
@@ -12,7 +13,7 @@ import {
 export const metadata = {
   title: 'Customer terms | Mintenance',
   description:
-    'Mintenance customer terms, payment process and cancellation rights.',
+    'Read the Mintenance customer terms, including job payment release, bank payouts, subscriptions and cancellation rights.',
 };
 export default function TermsPage() {
   return (
@@ -28,6 +29,12 @@ export default function TermsPage() {
         · <Link href='/privacy'>Privacy notice</Link> ·{' '}
         <Link href='/support'>Get help</Link>
       </p>
+      <aside aria-label='Job payment guide' className='mb-8'>
+        <p>
+          {JOB_PAYMENT_PROCESS} See section 5 below for the release conditions
+          and bank payout timing.
+        </p>
+      </aside>
       <section id='subscription-trials' className='mb-8 scroll-mt-24'>
         <h2>Subscription trials and automatic renewal</h2>
         {trialTerms.map((text) => (

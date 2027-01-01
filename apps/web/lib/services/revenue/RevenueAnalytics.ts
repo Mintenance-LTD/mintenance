@@ -1,6 +1,7 @@
 import { serverSupabase } from '@/lib/api/supabaseServer';
 import { logger } from '@mintenance/shared';
 import { RevenueBreakdowns } from './RevenueBreakdowns';
+import { getTrialConversions } from './trial-conversions';
 
 export interface RevenueMetrics {
   subscriptionRevenue: number;
@@ -178,59 +179,15 @@ export class RevenueAnalytics {
     }
   }
 
-  /**
-   * Get trial conversion rate
-   */
-  static async getTrialConversionRate(): Promise<{
-    conversionRate: number;
-    totalTrials: number;
-    convertedTrials: number;
-  }> {
+  /** All recorded account trials, independent of the revenue chart's period. */
+  static async getTrialConversionRate() {
     try {
-      // Get total contractors who started trials
-      const { data: trials, error: trialsError } = await serverSupabase
-        .from('profiles')
-        .select('id')
-        .eq('role', 'contractor')
-        .not('trial_started_at', 'is', null);
-
-      if (trialsError) {
-        logger.error('Failed to get trial data', trialsError, {
-          service: 'RevenueAnalytics',
-        });
-        return { conversionRate: 0, totalTrials: 0, convertedTrials: 0 };
-      }
-
-      const totalTrials = trials?.length || 0;
-
-      // Get contractors with active subscriptions
-      const { data: subscriptions, error: subscriptionsError } =
-        await serverSupabase
-          .from('contractor_subscriptions')
-          .select('contractor_id')
-          .in('status', ['active', 'trial']);
-
-      if (subscriptionsError) {
-        logger.error('Failed to get subscription data', subscriptionsError, {
-          service: 'RevenueAnalytics',
-        });
-        return { conversionRate: 0, totalTrials, convertedTrials: 0 };
-      }
-
-      const convertedTrials = subscriptions?.length || 0;
-      const conversionRate =
-        totalTrials > 0 ? (convertedTrials / totalTrials) * 100 : 0;
-
-      return {
-        conversionRate: Math.round(conversionRate * 100) / 100,
-        totalTrials,
-        convertedTrials,
-      };
+      return await getTrialConversions();
     } catch (err) {
       logger.error('Error calculating trial conversion rate', err, {
         service: 'RevenueAnalytics',
       });
-      return { conversionRate: 0, totalTrials: 0, convertedTrials: 0 };
+      return null;
     }
   }
 
@@ -256,9 +213,7 @@ export class RevenueAnalytics {
   /**
    * Get monthly revenue breakdown (for charts)
    */
-  static async getMonthlyRevenue(
-    months: number = 12
-  ): Promise<
+  static async getMonthlyRevenue(months: number = 12): Promise<
     Array<{
       month: string;
       revenue: number;

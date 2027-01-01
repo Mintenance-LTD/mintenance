@@ -25,20 +25,20 @@ export function paymentConfirmationTemplate(
     credit > 0
       ? `This includes ${formatMoney(data.amount - credit)} paid by you and ${formatMoney(credit)} of Mintenance credit.`
       : '';
-  const subject = `${fmtAmount} held in escrow for ${data.jobTitle}.`;
-  const preview = 'Your payment is held. Check the job for the current payment status.';
+  const subject = `${fmtAmount} funded for ${data.jobTitle}.`;
+  const preview = 'Funding is confirmed. Check the job for the current release status.';
   const releaseNote = 'Review the work when it is ready and raise any issues from the job page. Release is subject to the review, cooling-off period and final checks.';
   const html = mintEmailShell(
     subject,
     preview,
     `<p>Hi ${e(data.homeownerName)},</p>
-     <p>Your <strong>${fmtAmount}</strong> for <strong>${e(data.jobTitle)}</strong> is held in escrow. <strong>${e(data.contractorName)}</strong> can see that funding is confirmed.</p>
+     <p>You funded <strong>${fmtAmount}</strong> for <strong>${e(data.jobTitle)}</strong>. <strong>${e(data.contractorName)}</strong> can see that funding is confirmed.</p>
      ${fundingNote ? `<p>${e(fundingNote)}</p>` : ''}
      <div class="note">${releaseNote}</div>
      <a href="${e(data.viewUrl)}" class="cta">See payment details →</a>`,
     unsubscribeFooter
   );
-  const text = `Hi ${data.homeownerName},\n\n${fmtAmount} for "${data.jobTitle}" is held in escrow. ${data.contractorName} can see that funding is confirmed.\n\n${fundingNote ? `${fundingNote}\n\n` : ''}${releaseNote}\n\nView details: ${data.viewUrl}\n\n© ${year()} Mintenance Ltd.`;
+  const text = `Hi ${data.homeownerName},\n\nYou funded ${fmtAmount} for "${data.jobTitle}". ${data.contractorName} can see that funding is confirmed.\n\n${fundingNote ? `${fundingNote}\n\n` : ''}${releaseNote}\n\nView details: ${data.viewUrl}\n\n© ${year()} Mintenance Ltd.`;
   return { subject, html, text };
 }
 
@@ -55,12 +55,12 @@ export function paymentReceivedTemplate(
     subject,
     preview,
     `<p>Hi ${e(data.contractorName)},</p>
-     <p><strong>${e(data.homeownerName)}</strong> funded <strong>${fmtAmount}</strong> into escrow for <strong>${e(data.jobTitle)}</strong>.</p>
+     <p><strong>${e(data.homeownerName)}</strong> funded <strong>${fmtAmount}</strong> for <strong>${e(data.jobTitle)}</strong>.</p>
      <div class="note">${nextStep}</div>
      <a href="${e(data.viewUrl)}" class="cta">Open the job →</a>`,
     unsubscribeFooter
   );
-  const text = `Hi ${data.contractorName},\n\n${data.homeownerName} funded ${fmtAmount} into escrow for "${data.jobTitle}".\n\n${nextStep}\n\nOpen the job: ${data.viewUrl}\n\n© ${year()} Mintenance Ltd.`;
+  const text = `Hi ${data.contractorName},\n\n${data.homeownerName} funded ${fmtAmount} for "${data.jobTitle}".\n\n${nextStep}\n\nOpen the job: ${data.viewUrl}\n\n© ${year()} Mintenance Ltd.`;
   return { subject, html, text };
 }
 
@@ -76,12 +76,12 @@ export function paymentReleasedTemplate(
     subject,
     preview,
     `<p>Hi ${e(data.contractorName)},</p>
-     <p><strong>${fmtAmount}</strong> was released from escrow for <strong>${e(data.jobTitle)}</strong>. Check payment details for the current transfer and bank payout status.</p>
+     <p><strong>${fmtAmount}</strong> was released for <strong>${e(data.jobTitle)}</strong>. Check payment details for the current transfer and bank payout status.</p>
      ${data.transactionId ? `<p style="font-size:12px;color:#888">Ref: ${e(data.transactionId)}</p>` : ''}
      <a href="${e(data.viewUrl)}" class="cta">See breakdown →</a>`,
     unsubscribeFooter
   );
-  const text = `Hi ${data.contractorName},\n\n${fmtAmount} was released from escrow for "${data.jobTitle}". Check payment details for the current transfer and bank payout status.\n\n${data.transactionId ? `Ref: ${data.transactionId}\n\n` : ''}Breakdown: ${data.viewUrl}\n\n© ${year()} Mintenance Ltd.`;
+  const text = `Hi ${data.contractorName},\n\n${fmtAmount} was released for "${data.jobTitle}". Check payment details for the current transfer and bank payout status.\n\n${data.transactionId ? `Ref: ${data.transactionId}\n\n` : ''}Breakdown: ${data.viewUrl}\n\n© ${year()} Mintenance Ltd.`;
   return { subject, html, text };
 }
 

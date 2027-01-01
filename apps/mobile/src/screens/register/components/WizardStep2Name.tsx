@@ -12,13 +12,13 @@
 import React from 'react';
 import { Text, View, StyleSheet } from 'react-native';
 import { Input } from '../../../components/ui/Input';
-import { RoleSelector } from './RoleSelector';
+import { RoleSelector, type RegistrationChoice } from './RoleSelector';
 import { me } from '../../../design-system/mint-editorial';
 
 interface WizardStep2NameProps {
   firstName: string;
   lastName: string;
-  role: 'homeowner' | 'contractor';
+  role: RegistrationChoice;
   errors: {
     firstName?: string;
     lastName?: string;
@@ -27,7 +27,7 @@ interface WizardStep2NameProps {
   onChangeLastName: (value: string) => void;
   onBlurFirstName: () => void;
   onBlurLastName: () => void;
-  onChangeRole: (role: 'homeowner' | 'contractor') => void;
+  onChangeRole: (role: RegistrationChoice) => void;
 }
 
 export const WizardStep2Name: React.FC<WizardStep2NameProps> = ({
@@ -88,7 +88,7 @@ export const WizardStep2Name: React.FC<WizardStep2NameProps> = ({
         required
       />
 
-      <Text style={styles.roleLabel}>I am a…</Text>
+      <Text style={styles.roleLabel}>Account type</Text>
       <RoleSelector role={role} onRoleChange={onChangeRole} />
     </View>
   );

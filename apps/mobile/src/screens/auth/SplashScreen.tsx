@@ -63,8 +63,8 @@ export const SplashScreen: React.FC = () => {
               <Text style={{ color: me.mint }}>made simple.</Text>
             </Text>
             <Text style={styles.subhead}>
-              Find trusted trades and compare bids. Fund escrow before work
-              starts, then release payment once you approve the work.
+              Post a repair, compare bids and track work across your properties.
+              Beta sign-up is by invitation.
             </Text>
 
             <View style={styles.ctaStack}>

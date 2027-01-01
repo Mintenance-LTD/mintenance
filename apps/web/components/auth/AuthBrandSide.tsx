@@ -21,8 +21,8 @@ export function AuthBrandSide({ title, description, role }: AuthBrandSideProps) 
     },
     {
       icon: Shield,
-      title: 'Secure Payments',
-      description: 'Track payment and release through Stripe',
+      title: 'Job payments',
+      description: 'Track payment status and Stripe payouts separately',
     },
     {
       icon: Zap,
@@ -37,8 +37,8 @@ export function AuthBrandSide({ title, description, role }: AuthBrandSideProps) 
     },
     {
       icon: Shield,
-      title: 'Payment Protection',
-      description: 'Escrow system keeps your money safe',
+      title: 'Job payments',
+      description: 'Pay through Stripe and track release checks on the job',
     },
     {
       icon: Zap,

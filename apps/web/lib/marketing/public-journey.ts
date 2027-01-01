@@ -5,6 +5,7 @@ import {
 
 export const MINTENANCE_PUBLIC_ORIGIN = 'https://www.mintenance.co.uk';
 export const AGENCY_DEMO_PATH = '/contact?category=agency-demo';
+export const AGENCY_REGISTRATION_PATH = '/register?role=agency';
 
 export function publicShareCard(
   name: 'home' | 'homeowners' | 'tradespeople' | 'letting-agents',

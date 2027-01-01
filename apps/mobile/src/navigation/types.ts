@@ -64,11 +64,10 @@ export type AuthStackParamList = {
   // because React Navigation may serialize state to storage when
   // deep-linking is enabled.
   Login: { email?: string } | undefined;
-  // `role` is populated by the Welcome screen tile tap (Phase 2) so
-  // the registration form opens with the selected role already set.
-  // When null/absent (e.g. deep-link straight to Register) the form
-  // falls back to the default 'homeowner'.
-  Register: { role?: 'homeowner' | 'contractor' } | undefined;
+  // The agency choice only changes the registration copy. Its account role
+  // remains homeowner. Registration does not select a subscription.
+  Register:
+    { role?: 'homeowner' | 'contractor'; purpose?: 'agency' } | undefined;
   // Phase 1.2 (Branch B) — shown after signUp while the Supabase-issued
   // confirmation email is pending. Entirely driven by user action; no
   // silent polling, no session state mutations.

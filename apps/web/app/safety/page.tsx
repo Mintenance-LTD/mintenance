@@ -1,4 +1,5 @@
 import { PageHead } from '@/components/marketing/Sections';
+import { JOB_PAYMENT_PROCESS } from '@/lib/marketing/job-payment-copy';
 import { Metadata } from 'next';
 import Link from 'next/link';
 import { Shield, CheckCircle, AlertTriangle, Users } from 'lucide-react';
@@ -9,7 +10,7 @@ import { ErrorBoundary } from '@/components/ErrorBoundary';
 export const metadata: Metadata = {
   title: 'Trust & Safety | Mintenance',
   description:
-    'Learn how Mintenance ensures a safe and secure platform for homeowners and contractors.',
+    'Review contractor checks, job payments through Stripe and how to raise a concern about work on Mintenance.',
 };
 
 const cardStyle: React.CSSProperties = {
@@ -98,35 +99,38 @@ export default function SafetyPage() {
                   className='w-12 h-12 mb-4'
                   style={{ color: 'var(--me-brand)' }}
                 />
-                <h2 style={cardHeadingStyle}>Secure Payments</h2>
+                <h2 style={cardHeadingStyle}>Job payments</h2>
                 <p style={{ color: 'var(--me-ink-2)', marginBottom: 16 }}>
-                  We use industry-leading security measures to protect your
-                  financial information:
+                  {JOB_PAYMENT_PROCESS}
                 </p>
                 <ul className='space-y-2' style={{ color: 'var(--me-ink-2)' }}>
                   <li className='flex items-start'>
                     <span className='mr-2' style={{ color: 'var(--me-brand)' }}>
                       •
                     </span>
-                    <span>Encrypted payment processing</span>
+                    <span>
+                      Check the amount and payment stages before signing.
+                    </span>
                   </li>
                   <li className='flex items-start'>
                     <span className='mr-2' style={{ color: 'var(--me-brand)' }}>
                       •
                     </span>
-                    <span>Protected Payment on every job</span>
+                    <span>Confirm funding before work starts.</span>
                   </li>
                   <li className='flex items-start'>
                     <span className='mr-2' style={{ color: 'var(--me-brand)' }}>
                       •
                     </span>
-                    <span>PCI DSS compliant</span>
+                    <span>
+                      Review the work before any automatic approval deadline.
+                    </span>
                   </li>
                   <li className='flex items-start'>
                     <span className='mr-2' style={{ color: 'var(--me-brand)' }}>
                       •
                     </span>
-                    <span>Secure data storage</span>
+                    <span>Raise any concerns through the job promptly.</span>
                   </li>
                 </ul>
               </div>

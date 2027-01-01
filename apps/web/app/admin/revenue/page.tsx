@@ -61,6 +61,11 @@ const gbp = new Intl.NumberFormat('en-GB', {
 });
 
 interface RevenueData {
+  conversionRate: {
+    conversionRate: number;
+    totalTrials: number;
+    convertedTrials: number;
+  } | null;
   revenueMetrics: {
     totalRevenue: number;
     transactionFeeRevenue: number;
@@ -149,6 +154,7 @@ export default function AdminRevenueDashboard2025() {
     averageTransactionValue: data?.revenueMetrics?.averageTransactionValue || 0,
   };
   const revenueByMonth = data?.monthlyRevenue || [];
+  const trials = data?.conversionRate;
   const revenueByCategory = data?.revenueByCategory || [];
   const revenueByContractorType = data?.revenueByContractorType || [];
   const transactions = useMemo(
@@ -299,6 +305,29 @@ export default function AdminRevenueDashboard2025() {
 
       {/* Main Content */}
       <div className='max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4'>
+        <section className='bg-white rounded-xl shadow-sm border border-gray-200 p-6 mb-8'>
+          <h2 className='text-xl font-semibold text-gray-900'>
+            Trial-to-paid conversion · All time
+          </h2>
+          <p className='mt-2 text-gray-900'>
+            {!trials ? (
+              'Trial conversion data is unavailable.'
+            ) : trials.totalTrials === 0 ? (
+              'No trials have started yet.'
+            ) : (
+              <>
+                <strong>{trials.conversionRate}%</strong> ·{' '}
+                {trials.convertedTrials.toLocaleString('en-GB')} of{' '}
+                {trials.totalTrials.toLocaleString('en-GB')} trials converted
+              </>
+            )}
+          </p>
+          <p className='mt-2 text-sm text-gray-600'>
+            Includes all homeowner and contractor trials, even those still
+            running. Each trial counts once when a payment above £0 is recorded
+            for the same subscription at or after the trial ends.
+          </p>
+        </section>
         {/* Time Range Selector */}
         <MotionDiv
           initial={{ opacity: 0, y: 20 }}

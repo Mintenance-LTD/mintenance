@@ -15,8 +15,9 @@ const staggerItem = {
 
 const features = [
   {
-    title: 'Secure Payments',
-    description: 'Protected Payment ensures fair handling for both parties',
+    title: 'Job payments',
+    description:
+      'Stripe processes payments. Mintenance checks the job record before releasing funds to the contractor.',
     icon: Shield,
   },
   {

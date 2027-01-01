@@ -90,8 +90,8 @@ export const HOMEOWNER_FEATURES: Record<string, FeatureDefinition> = {
   },
   HOMEOWNER_ESCROW: {
     id: 'HOMEOWNER_ESCROW',
-    name: 'Escrow Protection',
-    description: 'Hold payments in escrow until work is completed',
+    name: 'Payment release checks',
+    description: 'Track funding, review completed work and check the payment status',
     category: 'Payments',
     limits: { homeowner: true },
   },

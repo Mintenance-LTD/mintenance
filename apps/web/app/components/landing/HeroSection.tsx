@@ -103,8 +103,8 @@ export function HeroSection() {
               margin: '0 0 32px',
             }}
           >
-            Compare local quotes, agree the work in writing, and review the
-            finished job before payment is released.
+            Compare local quotes, agree the work in writing and track the
+            repair from the first payment to the final review.
           </motion.p>
 
           <motion.div
@@ -187,7 +187,7 @@ export function HeroSection() {
             <span aria-hidden='true'>·</span>
             <span>
               <b style={{ color: 'var(--me-ink-2)', fontWeight: 600 }}>
-                Stripe payment
+                Stripe
               </b>{' '}
               payments
             </span>

@@ -90,11 +90,13 @@ export default function PrivacyPolicyPage() {
             <br />
             Registered in England and Wales
             <br />
+            Information Commissioner’s Office (ICO)
+            <br />
             <a
               href='https://ico.org.uk/ESDWebPages/Entry/ZC115779'
               className='underline'
             >
-              Mintenance Ltd · ICO registration ZC115779
+              View Mintenance Ltd’s ICO registration ZC115779
             </a>
           </p>
         </section>
@@ -373,7 +375,11 @@ export default function PrivacyPolicyPage() {
           <p style={pStyle}>We use cookies and similar technologies to:</p>
           <ul className='list-disc pl-6 mb-4 space-y-2' style={listStyle}>
             <li>Keep you signed in</li>
-            <li>Remember your preferences</li>
+            <li>
+              Remember your preferences. During agency email verification, a
+              cookie remembers the Properties page for up to 30 minutes in the
+              same browser. It contains no contact or sign-in details.
+            </li>
             <li>Analyse site usage and improve performance</li>
             <li>Provide personalised content</li>
           </ul>

@@ -6,7 +6,10 @@ import styles from './plans.module.css';
 import { PageHead } from '@/components/marketing/Sections';
 import React, { useState } from 'react';
 import Link from 'next/link';
-import { AGENCY_DEMO_PATH } from '@/lib/marketing/public-journey';
+import {
+  AGENCY_DEMO_PATH,
+  AGENCY_REGISTRATION_PATH,
+} from '@/lib/marketing/public-journey';
 import {
   logger,
   PLATFORM_FEE_RATE_BY_TIER,
@@ -405,6 +408,14 @@ export function PricingClient({
                     plan.cta
                   )}
                 </MotionButton>
+                {plan.id === 'agency' && !user && (
+                  <Link
+                    href={AGENCY_REGISTRATION_PATH}
+                    className='mb-3 block text-center font-semibold underline'
+                  >
+                    Invited? Create an agency account
+                  </Link>
+                )}
                 {plan.id === 'agency' && (
                   <Link
                     href={AGENCY_DEMO_PATH}

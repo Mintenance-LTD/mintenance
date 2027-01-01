@@ -34,7 +34,7 @@ const BENEFITS = [
 const PROMISES = [
   { label: 'Clear plans and fees', sub: 'Review the costs before choosing' },
   { label: 'No credit system', sub: 'See full job details before you bid' },
-  { label: 'Payment protected', sub: 'Funds secured before work begins' },
+  { label: 'Job funding', sub: 'Check payment status before you start' },
 ];
 
 export function ContractorCTA() {
@@ -94,9 +94,8 @@ export function ContractorCTA() {
               margin: '0 0 28px',
             }}
           >
-            You&apos;ve tried the others. Here&apos;s what&apos;s actually
-            different: real jobs from real homeowners, payment secured before
-            you start, and photo proof that protects your reputation.
+            Review the agreed price, check that the customer has funded the
+            job before you start and share photos of your finished work.
           </p>
 
           <div

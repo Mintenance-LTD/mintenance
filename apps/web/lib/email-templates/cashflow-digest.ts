@@ -30,7 +30,7 @@ export function cashFlowDigestTemplate(
   const e = escapeHtml;
   const range = `${fmtShortDate(data.weekStart)} – ${fmtShortDate(data.weekEnd)}`;
   const subject = `${fmtGBP(data.earnedThisWeek)} earned · ${range}`;
-  const preview = `${fmtGBP(data.releasingNextWeek)} expected to release next week, ${fmtGBP(data.activeEscrowTotal)} held for active jobs.`;
+  const preview = `${fmtGBP(data.releasingNextWeek)} expected to release next week, ${fmtGBP(data.activeEscrowTotal)} awaiting release for active jobs.`;
   const releaseNote = 'Release estimates depend on the review, cooling-off period and final checks. Open your payments for the current status.';
 
   const statCard = (value: string, label: string) => `
@@ -51,7 +51,7 @@ export function cashFlowDigestTemplate(
        </tr>
        <tr>
          <td style="padding:6px;width:50%">${statCard(String(data.jobsCompleted), 'Jobs completed')}</td>
-         <td style="padding:6px;width:50%">${statCard(fmtGBP(data.activeEscrowTotal), `${data.activeEscrowCount} held in escrow`)}</td>
+         <td style="padding:6px;width:50%">${statCard(fmtGBP(data.activeEscrowTotal), `${data.activeEscrowCount} awaiting release`)}</td>
        </tr>
      </table>
      <a href="${e(data.viewUrl)}" class="cta">Open your payments →</a>
@@ -59,7 +59,7 @@ export function cashFlowDigestTemplate(
     unsubscribeFooter
   );
 
-  const text = `Hi ${data.contractorName},\n\nYour week on Mintenance (${range}):\n- Earned this week: ${fmtGBP(data.earnedThisWeek)}\n- Expected release next week: ${fmtGBP(data.releasingNextWeek)}\n- Jobs completed: ${data.jobsCompleted}\n- Held in escrow: ${fmtGBP(data.activeEscrowTotal)} across ${data.activeEscrowCount} job${data.activeEscrowCount === 1 ? '' : 's'}\n\n${releaseNote}\n\nOpen your payments: ${data.viewUrl}\n\n© ${year()} Mintenance Ltd.`;
+  const text = `Hi ${data.contractorName},\n\nYour week on Mintenance (${range}):\n- Earned this week: ${fmtGBP(data.earnedThisWeek)}\n- Expected release next week: ${fmtGBP(data.releasingNextWeek)}\n- Jobs completed: ${data.jobsCompleted}\n- Awaiting release: ${fmtGBP(data.activeEscrowTotal)} across ${data.activeEscrowCount} job${data.activeEscrowCount === 1 ? '' : 's'}\n\n${releaseNote}\n\nOpen your payments: ${data.viewUrl}\n\n© ${year()} Mintenance Ltd.`;
 
   return { subject, html, text };
 }

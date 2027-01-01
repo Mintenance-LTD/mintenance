@@ -32,7 +32,11 @@ const topics = [
     'Understand profiles, credentials and reviews.',
     'contractor',
   ],
-  ['Payments', 'Understand payment protection and platform fees.', 'payment'],
+  [
+    'Payments',
+    'Check how job payments, release and platform fees work.',
+    'payment',
+  ],
   ['Reviews and feedback', 'Share your experience after a job.', 'reviews'],
   [
     'Problems with a job',

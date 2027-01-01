@@ -28,7 +28,7 @@ export const metadata: Metadata = {
   description:
     'Explore the homeowner demo. Organise properties and visits, post maintenance jobs and compare contractor proposals with Mintenance.',
   keywords:
-    'homeowner maintenance, property repair, find contractor UK, protected payment, AI building assessment, local tradespeople',
+    'homeowner maintenance, property repair, find contractor UK, job payments, AI building assessment, local tradespeople',
   alternates: { canonical },
   openGraph: {
     title: 'For Homeowners - Your Property, Protected | Mintenance',
@@ -94,9 +94,10 @@ const FEATURES: MarketingFeature[] = [
       'Check what you’ve funded, what’s been paid and what still needs approval.',
     screenshot: '/media/landing/homeowner-payments.webp',
     screenshotAlt:
-      'Current payments screen with demo paid, protected and refunded amounts',
+      'Demo payment history showing payments, amounts awaiting release and refunds',
     mobileScreenshot: '/media/landing/mobile-agreement.webp',
-    mobileAlt: 'Mobile signed demo agreement and next step to fund escrow',
+    mobileAlt:
+      'Signed demo agreement on a phone with the next step to fund the job',
   },
 ];
 

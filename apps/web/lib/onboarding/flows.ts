@@ -93,9 +93,9 @@ const homeownerFlow: OnboardingFlow = {
     },
     {
       id: 'payments',
-      title: 'Payments & Escrow',
+      title: 'Job payments',
       description:
-        'Your payments are protected with our escrow system. When you accept a bid, funds are held securely until the job is completed and you approve the work.',
+        'After both parties sign the agreement, fund the job through Stripe. Check the review deadline and raise any concerns promptly. Track payment release here.',
       targetSelector: '[data-tutorial="payments"]',
       action: 'observe',
       position: 'right',

@@ -44,8 +44,8 @@ const ROWS: Row[] = [
     note: 'MyBuilder charges vary by job value and category; ours is a commission on completed work only.',
   },
   {
-    metric: 'Paid in advance or protected',
-    mintenance: { label: 'Held before work starts', tone: 'good' },
+    metric: 'Job payments',
+    mintenance: { label: 'Stripe payments with release checks', tone: 'good' },
     checkatrade: { label: 'No payment platform', tone: 'bad' },
     mybuilder: { label: 'No payment platform', tone: 'bad' },
     ratedPeople: { label: 'No payment platform', tone: 'bad' },

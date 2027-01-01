@@ -48,25 +48,24 @@ interface PushSoftAskModalProps {
   onOpenSettings: () => void | Promise<unknown>;
 }
 
-const BENEFITS: { icon: keyof typeof Ionicons.glyphMap; text: string }[] =
-  [
-    {
-      icon: 'briefcase-outline',
-      text: 'Get notified the moment a contractor bids on your job',
-    },
-    {
-      icon: 'cash-outline',
-      text: 'Never miss a payment confirmation or escrow update',
-    },
-    {
-      icon: 'chatbubbles-outline',
-      text: 'Get real-time messages from the other side of the job',
-    },
-    {
-      icon: 'calendar-outline',
-      text: 'Reminders for site visits and meeting times',
-    },
-  ];
+const BENEFITS: { icon: keyof typeof Ionicons.glyphMap; text: string }[] = [
+  {
+    icon: 'briefcase-outline',
+    text: 'Get notified the moment a contractor bids on your job',
+  },
+  {
+    icon: 'cash-outline',
+    text: 'Get payment confirmations and status updates',
+  },
+  {
+    icon: 'chatbubbles-outline',
+    text: 'Get real-time messages from the other side of the job',
+  },
+  {
+    icon: 'calendar-outline',
+    text: 'Reminders for site visits and meeting times',
+  },
+];
 
 export function PushSoftAskModal({
   visible,

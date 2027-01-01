@@ -3,6 +3,8 @@ import { render, fireEvent } from '@testing-library/react-native';
 import { FirstPropertyPromptModal } from '../FirstPropertyPromptModal';
 import { ServiceAreaPromptModal } from '../ServiceAreaPromptModal';
 import { IdentitySetupPromptModal } from '../IdentitySetupPromptModal';
+import { StripeConnectPromptModal } from '../StripeConnectPromptModal';
+import { PushSoftAskModal } from '../PushSoftAskModal';
 jest.mock('../../../design-system/theme', () => ({
   useTheme: () => ({ colorScheme: 'light' }),
 }));
@@ -14,6 +16,35 @@ jest.mock('react-native-safe-area-context', () => ({
   SafeAreaView: require('react-native').View,
 }));
 jest.mock('@expo/vector-icons', () => ({ Ionicons: () => null }));
+
+it('distinguishes payment release from bank payout and retains the payout setup link', () => {
+  const view = render(
+    <StripeConnectPromptModal visible onDismiss={jest.fn()} />
+  );
+  expect(view.getByText(/48-hour hold/)).toBeTruthy();
+  expect(view.getByText(/Bank payouts take additional time/)).toBeTruthy();
+  expect(view.queryByText(/escrow|the moment|as soon as/i)).toBeNull();
+  fireEvent.press(view.getByLabelText('Set up payouts'));
+  expect(mockNavigate).toHaveBeenCalledWith('BusinessTab', {
+    screen: 'Payouts',
+  });
+});
+
+it('offers payment notifications without promising escrow', () => {
+  const view = render(
+    <PushSoftAskModal
+      visible
+      permissionStatus={null}
+      onAllow={jest.fn()}
+      onDismiss={jest.fn()}
+      onOpenSettings={jest.fn()}
+    />
+  );
+  expect(
+    view.getByText(/payment confirmations and status updates/)
+  ).toBeTruthy();
+  expect(view.queryByText(/escrow/i)).toBeNull();
+});
 
 it('opens the homeowner property form and releases the prompt overlay', () => {
   const dismiss = jest.fn();

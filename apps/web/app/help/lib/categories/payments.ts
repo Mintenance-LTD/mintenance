@@ -4,7 +4,14 @@
  */
 
 import type { Category } from './types';
-import { PAYMENT_RELEASE_TIMING } from '@/lib/marketing/public-journey';
+import {
+  JOB_PAYMENT_PROCESS,
+  JOB_PAYMENT_REVIEW,
+} from '@/lib/marketing/job-payment-copy';
+import {
+  PAYMENT_METHODS,
+  PAYMENT_RELEASE_TIMING,
+} from '@/lib/marketing/public-journey';
 
 export const paymentsCategory: Category = {
   id: 'payments',
@@ -17,214 +24,64 @@ export const paymentsCategory: Category = {
       content: 'How Stripe processes payments and when a transfer can be released.',
       fullContent: `# How payments work
 
-1. Agree the quote and both sign the job agreement.
-2. The homeowner funds the job before work starts.
-3. The contractor completes the job and submits evidence for review.
-4. The homeowner reviews the work and records their decision on the job.
+${JOB_PAYMENT_PROCESS}
+
+1. Agree the scope, price and payment stages, then both sign the job agreement.
+2. The payer funds the job through Stripe. Confirm funding in the job record before work starts.
+3. The contractor submits evidence of the finished work for review.
+4. The homeowner records their decision on the job.
+
+${JOB_PAYMENT_REVIEW}
 
 ## Release and bank arrival
 
 ${PAYMENT_RELEASE_TIMING}
 
-Check the payment details for the job’s current status. If something goes wrong, raise the issue on the job so the team can review it.`
+Check the payment details on the job for its current status. Private work orders let an agency record work with its own contractor without moving money through Mintenance.`,
     },
-    { 
-      title: 'Payment methods accepted', 
-      content: 'Supported payment options and how to add them.',
-      fullContent: `# Payment Methods Accepted
+    {
+      title: 'Payment methods accepted',
+      content: 'Find the payment options available for your job.',
+      fullContent: `# Payment methods accepted
 
-Mintenance accepts various secure payment methods.
+${PAYMENT_METHODS}
 
-## Accepted Methods
-
-### Credit/Debit Cards
-- Visa
-- Mastercard
-- American Express
-- All major cards accepted
-
-### Digital Wallets
-- PayPal
-- Apple Pay
-- Google Pay
-
-### Bank Transfer
-- Direct bank transfer
-- Faster Payments
-- BACS
-
-## Adding Payment Methods
-
-1. Go to Account Settings
-2. Select Payment Methods
-3. Click Add Payment Method
-4. Enter payment details
-5. Verify and save
-
-## Security
-
-- All payments encrypted
-- PCI DSS compliant
-- Secure storage
-- Fraud protection
-- Regular security audits
-
-## Payment Preferences
-
-- Set default method
-- Save multiple methods
-- Update as needed
-- Remove old methods
-- View payment history`
+Check the amount before confirming. Your bank may ask you to authenticate the payment. If you leave checkout early, check the job’s payment status before trying again.`,
     },
-    { 
-      title: 'Releasing payment', 
-      content: 'When and how to approve payment to your tradesperson.',
-      fullContent: `# Releasing Payment
+    {
+      title: 'Releasing payment',
+      content: 'How to review completed work and check the release status.',
+      fullContent: `# Releasing payment
 
-Releasing payment confirms work completion and pays your tradesperson.
+${JOB_PAYMENT_REVIEW}
 
-## When to Release
+Compare the photos and completed work with the agreed scope. Check the agreed stages if your job involves several payments. Record any problems through the job and keep the agreement, messages and photos.
 
-### Completion Criteria
-- Work is completed as agreed
-- Quality meets expectations
-- All items in quote are done
-- Cleanup is finished
-- You're satisfied with results
+## After approval
 
-### Before Releasing
-- Inspect completed work
-- Verify all items done
-- Check quality standards
-- Ensure cleanup complete
-- Test functionality if applicable
+${PAYMENT_RELEASE_TIMING}
 
-## Release Process
-
-1. **Review Work**: Inspect completed project
-2. **Click Release**: Approve payment
-3. **Confirm**: Final confirmation
-4. **Payment Processed**: Funds released
-5. **Leave Review**: Share your experience
-
-## Partial Releases
-
-- Release for completed milestones
-- Hold final payment until fully done
-- Release in stages for large projects
-- Adjust as work progresses
-
-## Disputes
-
-If work doesn't meet standards:
-- Don't release payment
-- Document issues with photos
-- Contact tradesperson
-- Use dispute resolution
-- Contact support if needed`
+If the job offers immediate release and you choose it, you waive the usual platform hold. Other release checks still apply. You keep your statutory rights.`,
     },
-    { 
-      title: 'Refunds and disputes', 
-      content: 'Process for handling payment issues and disagreements.',
-      fullContent: `# Refunds and Disputes
+    {
+      title: 'Refunds and disputes',
+      content: 'What to do if the work or payment differs from the agreement.',
+      fullContent: `# Refunds and disputes
 
-Mintenance provides fair dispute resolution for payment issues.
+Report the problem through the job as soon as possible. Include the agreement, photos, messages and relevant payment records. If you notice an unrecognised charge, contact your payment provider and Mintenance support promptly.
 
-## When to Dispute
-
-- Work not completed as agreed
-- Quality doesn't meet standards
-- Unauthorized charges
-- Tradesperson no-show
-- Safety concerns
-
-## Dispute Process
-
-1. **Document Issues**: Take photos/videos
-2. **Contact Tradesperson**: Try to resolve directly
-3. **Open Dispute**: If resolution fails
-4. **Mediation**: Mintenance reviews case
-5. **Resolution**: Fair outcome determined
-
-## Documentation Needed
-
-- Photos/videos of issues
-- Original quote/agreement
-- Communication records
-- Timeline of events
-- Any relevant evidence
-
-## Refund Process
-
-- Reviewed case-by-case
-- Fair resolution sought
-- Partial refunds possible
-- Full refunds when warranted
-- Timely processing
-
-## Prevention
-
-- Clear agreements upfront
-- Regular communication
-- Document everything
-- Set expectations clearly
-- Use milestone payments`
+Support can check the payment status and review the evidence with both parties. Refunds depend on the circumstances and applicable rights. Ask whether a refund has been requested, submitted or completed. Your bank may need additional time to show it.`,
     },
-    { 
-      title: 'Dispute resolution process', 
-      content: 'Step-by-step guide to creating and resolving disputes, including mediation options and SLA timelines.',
-      fullContent: `# Dispute Resolution Process
+    {
+      title: 'Dispute resolution process',
+      content: 'How to report a dispute and follow the review.',
+      fullContent: `# Dispute resolution process
 
-Mintenance provides comprehensive dispute resolution to protect all parties.
+1. Open the job and describe the problem. Include the dates, agreed work and what you would like put right.
+2. Attach the agreement, messages and any relevant photos or payment records.
+3. Check for requests for further evidence. An open dispute can delay release while the team reviews it.
 
-## Opening a Dispute
-
-1. **Document the Issue**: Take photos/videos
-2. **Contact Tradesperson**: Attempt direct resolution
-3. **Gather Evidence**: Collect all relevant documents
-4. **Submit Dispute**: Use the dispute form
-5. **Wait for Review**: Mediation team reviews
-
-## Dispute Timeline
-
-- **Initial Response**: Within 24 hours
-- **Evidence Review**: 2-3 business days
-- **Mediation**: 5-7 business days
-- **Resolution**: Within 14 days typically
-
-## Mediation Process
-
-### Step 1: Review
-- Both parties submit evidence
-- Mediation team reviews
-- Initial assessment made
-
-### Step 2: Discussion
-- Mediator facilitates discussion
-- Both sides present case
-- Attempt to find compromise
-
-### Step 3: Resolution
-- Fair outcome determined
-- Payment adjustments made
-- Case closed
-
-## Types of Disputes
-
-- **Quality Issues**: Work not meeting standards
-- **Completion**: Work not finished
-- **Payment**: Payment disagreements
-- **Timeline**: Delays or scheduling
-- **Materials**: Wrong materials used
-
-## Best Practices
-
-- Communicate clearly
-- Document everything
-- Be reasonable
-- Respond promptly
-- Cooperate with mediation`
+The time needed depends on the evidence and payment status. Contact support for an update. The platform review does not limit your statutory rights or the options available through your payment provider.`,
     },
     { 
       title: 'Submitting evidence for disputes', 
@@ -291,123 +148,21 @@ Strong evidence helps resolve disputes fairly and quickly.
     },
     { 
       title: 'Mediation services', 
-      content: 'How to request and participate in mediation sessions to resolve disputes.',
-      fullContent: `# Mediation Services
+      content: 'How to ask about mediation for an unresolved dispute.',
+      fullContent: `# Mediation services
 
-Mintenance mediation helps resolve disputes fairly and efficiently.
+If a dispute remains open, contact support through the job to ask whether mediation is available. Share the signed agreement, a timeline and any steps already taken to resolve the problem.
 
-## Requesting Mediation
-
-1. **Open Dispute**: Submit dispute form
-2. **Provide Evidence**: Upload documentation
-3. **Request Mediation**: Select mediation option
-4. **Wait for Assignment**: Mediator assigned
-5. **Participate**: Engage in process
-
-## Mediation Process
-
-### Initial Review
-- Mediator reviews evidence
-- Understands both perspectives
-- Identifies key issues
-- Prepares for discussion
-
-### Mediation Session
-- Facilitated discussion
-- Both parties present case
-- Mediator asks questions
-- Explores solutions
-
-### Resolution
-- Fair outcome determined
-- Agreement reached
-- Payment adjustments made
-- Case closed
-
-## Participating Effectively
-
-- Be prepared with evidence
-- Be respectful
-- Listen to other party
-- Be open to compromise
-- Focus on solutions
-
-## Mediation Benefits
-
-- Faster resolution
-- Lower costs
-- Preserves relationships
-- Fair outcomes
-- Professional guidance
-
-## Timeline
-
-- Request: Immediate
-- Assignment: Within 24 hours
-- Session: Within 3-5 days
-- Resolution: Within 7-10 days`
+Ask how the review affects your payment and when to expect the next update. Keep a written record of any agreement and check the payment status separately.`,
     },
     { 
       title: 'VAT and invoices', 
-      content: 'Understanding tax documentation and receipt generation.',
-      fullContent: `# VAT and Invoices
+      content: 'Where to ask for a job invoice or help with a payment record.',
+      fullContent: `# VAT and invoices
 
-Mintenance provides proper invoicing and VAT documentation.
+Ask the tradesperson for an invoice for the work. If you need a VAT breakdown, check with them before accepting the quote. Keep the agreed quote, invoice and payment confirmation together.
 
-## Invoice Generation
-
-### Automatic Invoices
-- Generated upon payment
-- Include all details
-- VAT breakdown included
-- Downloadable PDF
-- Email copy sent
-
-### Invoice Contents
-- Invoice number
-- Date and payment details
-- Itemized services
-- VAT amount
-- Total amount
-- Tradesperson details
-
-## VAT Information
-
-### VAT Rates
-- Standard rate: 20%
-- Reduced rate: 5% (some services)
-- Zero rate: Some exemptions
-- Check with tradesperson
-
-### VAT Registration
-- Tradesperson VAT status shown
-- VAT number included
-- Proper documentation
-- Compliant invoicing
-
-## Accessing Invoices
-
-1. Go to Payments section
-2. Find completed payment
-3. Click "View Invoice"
-4. Download PDF
-5. Save for records
-
-## Tax Records
-
-- Keep all invoices
-- Download PDFs
-- Organise by date
-- Keep for tax purposes
-- Consult accountant if needed
-
-## Questions
-
-- Contact tradesperson for VAT queries
-- Check invoice details
-- Verify VAT registration
-- Contact support if issues
-- Consult tax advisor for advice`
+For a question about a Mintenance subscription, contact support with the invoice reference, date and amount. Never include full card details in a message.`,
     },
   ],
 };

@@ -121,7 +121,7 @@ export const WizardStep1Identity: React.FC<WizardStep1IdentityProps> = ({
     <View>
       <Text style={styles.stepHeading}>Account Details</Text>
       <Text style={styles.stepHint}>
-        Use an email you check regularly — we&apos;ll send a confirmation link.
+        We’ll send a confirmation link to this address.
       </Text>
 
       <Input
@@ -140,7 +140,7 @@ export const WizardStep1Identity: React.FC<WizardStep1IdentityProps> = ({
         keyboardType='email-address'
         autoCapitalize='none'
         autoCorrect={false}
-        accessibilityHint='Enter your email address for account creation'
+        accessibilityHint='Enter the email address on your invitation'
         textContentType={Platform.OS === 'ios' ? 'username' : 'emailAddress'}
         autoComplete='email'
         variant='outline'

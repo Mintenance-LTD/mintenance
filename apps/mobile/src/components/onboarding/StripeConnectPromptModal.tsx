@@ -32,21 +32,20 @@ interface StripeConnectPromptModalProps {
   onAfterNavigate?: () => void | Promise<unknown>;
 }
 
-const BENEFITS: { icon: keyof typeof Ionicons.glyphMap; text: string }[] =
-  [
-    {
-      icon: 'cash-outline',
-      text: 'Receive your Protected Payment the moment homeowners approve',
-    },
-    {
-      icon: 'lock-closed-outline',
-      text: 'Bank-level security — Stripe handles your details, we never see them',
-    },
-    {
-      icon: 'time-outline',
-      text: 'Takes about 5 minutes. Required before your first payout',
-    },
-  ];
+const BENEFITS: { icon: keyof typeof Ionicons.glyphMap; text: string }[] = [
+  {
+    icon: 'cash-outline',
+    text: 'Approval usually starts a 48-hour hold',
+  },
+  {
+    icon: 'lock-closed-outline',
+    text: 'Release depends on evidence, disputes and risk checks',
+  },
+  {
+    icon: 'time-outline',
+    text: 'Bank payouts take additional time after release',
+  },
+];
 
 export const StripeConnectPromptModal: React.FC<
   StripeConnectPromptModalProps
@@ -84,8 +83,7 @@ export const StripeConnectPromptModal: React.FC<
             You won a job — let&apos;s get you paid
           </Text>
           <Text style={styles.subtitle}>
-            Set up your payout account so the money lands as soon as the
-            homeowner approves the work.
+            Set up your payout account with Stripe before your first payout.
           </Text>
 
           <View style={styles.benefits}>
@@ -110,9 +108,8 @@ export const StripeConnectPromptModal: React.FC<
               color={theme.colors.textTertiary}
             />
             <Text style={styles.privacyText}>
-              Stripe is a licensed UK payment institution. You&apos;ll fill in
-              your details on their site; we only see confirmation that it
-              succeeded.
+              Enter your bank details on Stripe’s website. Check your payout
+              status in Mintenance.
             </Text>
           </View>
         </View>

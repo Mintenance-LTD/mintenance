@@ -63,8 +63,8 @@ export function jobCompletedTemplate(
     preview,
     `<p>Hi ${e(data.homeownerName)},</p><p><strong>${e(data.contractorName)}</strong> marked <strong>${e(data.jobTitle)}</strong> complete. ${
       fmtAmount
-        ? `<strong>${fmtAmount}</strong> is held in escrow.`
-        : `Payment is held in escrow.`
+        ? `<strong>${fmtAmount}</strong> is awaiting review.`
+        : `Payment is awaiting review.`
     }</p>
      <p>Review the work and leave a rating for <strong>${e(data.contractorName)}</strong>.</p>
      <div style="text-align:center;margin:18px 0">${starsRow}</div>
@@ -72,7 +72,7 @@ export function jobCompletedTemplate(
      <p style="font-size:12px;color:#888">${reviewNote}</p>`,
     unsubscribeFooter
   );
-  const text = `Hi ${data.homeownerName},\n\n${data.contractorName} marked "${data.jobTitle}" complete. ${fmtAmount ?? 'Payment'} is held in escrow.\n\nReview the work: ${data.viewUrl}\n\n${reviewNote}\n\n© ${year()} Mintenance Ltd.`;
+  const text = `Hi ${data.homeownerName},\n\n${data.contractorName} marked "${data.jobTitle}" complete. ${fmtAmount ?? 'Payment'} is awaiting review.\n\nReview the work: ${data.viewUrl}\n\n${reviewNote}\n\n© ${year()} Mintenance Ltd.`;
   return { subject, html, text };
 }
 
@@ -109,12 +109,12 @@ export function workApprovedTemplate(
     subject,
     preview,
     `<p>Hi ${e(data.contractorName)},</p>
-     <p><strong>${e(data.homeownerName)}</strong> approved the work on <strong>${e(data.jobTitle)}</strong>. The escrow amount is <strong>${fmtAmount}</strong>.</p>
+     <p><strong>${e(data.homeownerName)}</strong> approved the work on <strong>${e(data.jobTitle)}</strong>. The funded amount is <strong>${fmtAmount}</strong>.</p>
      <div class="note">Payment release is subject to the cooling-off period and final checks. Approval does not confirm that a transfer has been sent. Check the job for the current payment status.</div>
      <a href="${e(data.viewUrl)}" class="cta">See breakdown →</a>`,
     unsubscribeFooter
   );
-  const text = `Hi ${data.contractorName},\n\n${data.homeownerName} approved "${data.jobTitle}". The escrow amount is ${fmtAmount}. Payment release is subject to the cooling-off period and final checks. Approval does not confirm that a transfer has been sent.\n\nPayment status: ${data.viewUrl}\n\n© ${year()} Mintenance Ltd.`;
+  const text = `Hi ${data.contractorName},\n\n${data.homeownerName} approved "${data.jobTitle}". The funded amount is ${fmtAmount}. Payment release is subject to the cooling-off period and final checks. Approval does not confirm that a transfer has been sent.\n\nPayment status: ${data.viewUrl}\n\n© ${year()} Mintenance Ltd.`;
   return { subject, html, text };
 }
 

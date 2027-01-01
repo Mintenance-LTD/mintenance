@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { beforeEach, expect, it, vi } from 'vitest';
 import { NextRequest } from 'next/server';
 vi.unmock('next/navigation');
@@ -17,6 +18,33 @@ vi.mock('@/lib/api/supabaseServer', () => ({
   }),
 }));
 import { GET } from '@/app/auth/callback/route';
+import { AGENCY_RETURN_COOKIE } from '@/lib/auth/agency-return';
+it.each(['', '?type=signup&token=synthetic-hash'])(
+  'preserves the agency destination, clears the hint and still requires login %s',
+  async (query) => {
+    const response = await GET(
+      new NextRequest('https://example.test/auth/callback' + query, {
+        headers: { cookie: AGENCY_RETURN_COOKIE + '=1' },
+      })
+    );
+    const target = new URL(response.headers.get('location')!);
+    expect(target.pathname).toBe('/login');
+    expect(target.searchParams.get('redirect')).toBe('/properties');
+    expect(target.searchParams.has('verified')).toBe(Boolean(query));
+    expect(response.headers.get('set-cookie')).toContain('Max-Age=0');
+    expect(response.headers.get('set-cookie')).toContain('Path=/auth/callback');
+  }
+);
+it('ignores arbitrary return values and callback query destinations', async () => {
+  const response = await GET(
+    new NextRequest('https://example.test/auth/callback?redirect=/admin', {
+      headers: { cookie: AGENCY_RETURN_COOKIE + '=/admin' },
+    })
+  );
+  const target = new URL(response.headers.get('location')!);
+  expect(target.pathname).toBe('/login');
+  expect(target.searchParams.has('redirect')).toBe(false);
+});
 beforeEach(() => {
   vi.clearAllMocks();
   m.verify.mockResolvedValue({

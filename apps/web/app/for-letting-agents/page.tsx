@@ -11,6 +11,7 @@ import { LandingNavigation } from '@/components/landing/landing-navigation';
 import { Footer2025 } from '@/app/components/landing/Footer2025';
 import {
   AGENCY_DEMO_PATH,
+  AGENCY_REGISTRATION_PATH,
   MINTENANCE_PUBLIC_ORIGIN,
   publicShareCard,
 } from '@/lib/marketing/public-journey';
@@ -44,10 +45,10 @@ export default function LettingAgentsPage() {
             accent: 'in one place.',
             description:
               'Give tenants a simple way to report repairs. See who’s handling each issue and what needs attention next across your portfolio.',
-            primary: { href: AGENCY_DEMO_PATH, label: 'Book a demo' },
+            primary: { href: AGENCY_DEMO_PATH, label: 'Request a demo' },
             secondary: {
-              href: '/pricing#plan-agency',
-              label: 'See agency pricing',
+              href: AGENCY_REGISTRATION_PATH,
+              label: 'Sign up with an invitation',
             },
           }}
         />
@@ -61,6 +62,10 @@ export default function LettingAgentsPage() {
         />
         <Questions
           items={[
+            {
+              q: 'How do I get started?',
+              a: 'Use the work email on your beta invitation to create your account. After signing in, open Properties to add your first property. If you haven’t been invited, request a demo and tell us how many properties you manage.',
+            },
             { q: 'Can I try the Agency plan?', a: TRIAL_OFFER },
             {
               q: 'How does a tenant report an issue?',
@@ -78,8 +83,11 @@ export default function LettingAgentsPage() {
         />
         <Closing
           title='See how your team could handle its next repair.'
-          primary={{ href: AGENCY_DEMO_PATH, label: 'Book a demo' }}
-          secondary={{ href: '/pricing#plans', label: 'Explore plans' }}
+          primary={{ href: AGENCY_DEMO_PATH, label: 'Request a demo' }}
+          secondary={{
+            href: '/pricing#plan-agency',
+            label: 'See agency pricing',
+          }}
         />
       </main>
       <Footer2025 />

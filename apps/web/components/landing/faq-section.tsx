@@ -23,9 +23,9 @@ export function FAQSection() {
             CONTRACTOR_PLAN_FEES,
         },
         {
-          q: 'How does protected payment work?',
+          q: 'When does the contractor get paid?',
           a:
-            'Once both sides sign, the customer funds the job. The contractor uploads evidence for review. ' +
+            'Once both sides sign, the customer funds the job through Stripe. The contractor submits evidence of the finished work for review. ' +
             PAYMENT_RELEASE_TIMING,
         },
         {

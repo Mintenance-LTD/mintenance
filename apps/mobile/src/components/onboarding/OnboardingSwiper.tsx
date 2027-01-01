@@ -373,7 +373,7 @@ export const homeownerSlides: OnboardingSlide[] = [
     id: 'secure-payment',
     title: 'Protected Payment',
     description:
-      'Your money is held securely until you approve the work. Release payments milestone by milestone.',
+      'Check the work and photos before you approve a job. Approval usually starts a 48-hour hold. Disputes or further checks can delay payment.',
     icon: 'card-outline',
   },
 ];
@@ -427,7 +427,7 @@ export const contractorSlides: OnboardingSlide[] = [
   },
   {
     id: 'get-paid',
-    title: 'Get paid faster',
+    title: 'Track your payments',
     description:
       'Check that the job is funded before starting. Submit completion evidence and track approval and payout readiness in Mintenance.',
     icon: 'wallet-outline',
@@ -439,7 +439,7 @@ export const contractorSlides: OnboardingSlide[] = [
     id: 'protected-payment-contractor',
     title: 'Protected Payment works for you too',
     description:
-      'Funds are held before you arrive and released on homeowner approval (or automatically after the 7-day review window). No chasing invoices.',
+      'Approval usually starts a 48-hour hold. Release depends on evidence, disputes and risk checks. Bank payouts take additional time.',
     icon: 'shield-checkmark-outline',
   },
   {

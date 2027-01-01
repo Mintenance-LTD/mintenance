@@ -28,7 +28,7 @@ import React from 'react';
 const SAFEGUARDS = [
   'Payments processed by Stripe',
   'Photo proof before & after',
-  'You approve before payment releases',
+  'Review the work and track release checks',
   'Stripe-powered payouts',
   'GBP only · UK-based',
   'Dispute support if work isn’t right',

@@ -70,7 +70,7 @@ it('reads only the exact payment for the payee and keeps escrow, Stripe and bank
   );
   expect(record).toMatchObject({ id: 'payment', contractorAmount: 0.5 });
   expect(record?.steps).toMatchObject([
-    { label: 'Released from escrow', at: payment.released_at },
+    { label: 'Job payment released', at: payment.released_at },
     {
       label: 'Credited to Stripe balance',
       at: new Date(1795269600 * 1000).toISOString(),

@@ -49,7 +49,7 @@ const FEATURES = [
     linkLabel: 'Watch the agreement demo',
   },
   {
-    title: 'Protected payments',
+    title: 'Track job payments',
     description:
       'Review the completed work, then follow the payment’s release checks and status in the job record.',
     icon: ShieldCheck,

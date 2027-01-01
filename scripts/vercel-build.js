@@ -34,6 +34,9 @@ if (process.env.MINTENANCE_QA_PREVIEW === 'true') {
     );
   }
   console.log('QA target and Stripe test mode verified');
+  if (env.QA_STRIPE_PREFLIGHT === 'true') {
+    run('node scripts/readiness/verify-qa-stripe.cjs');
+  }
 }
 // Git deployments run independently of the GitHub production preflight.
 if (process.env.VERCEL_ENV === 'production') {

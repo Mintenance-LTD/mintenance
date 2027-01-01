@@ -6,6 +6,10 @@ import { PageHead } from '@/components/marketing/Sections';
 import { TRIAL_OFFER } from '@/components/checkout/TrialTerms';
 import Link from 'next/link';
 import {
+  JOB_PAYMENT_PROCESS,
+  JOB_PAYMENT_REVIEW,
+} from '@/lib/marketing/job-payment-copy';
+import {
   CONTRACTOR_PLAN_FEES,
   PAYMENT_METHODS,
   PAYMENT_RELEASE_TIMING,
@@ -133,8 +137,8 @@ export default function FAQPageClient({
     },
     {
       id: '4',
-      question: 'How does payment protection work?',
-      answer: `Both parties sign the agreement, then the homeowner funds the job before work starts. Review completion and its evidence before approving. ${PAYMENT_RELEASE_TIMING}`,
+      question: 'How do job payments work? Is my money in escrow?',
+      answer: `Both parties sign the agreement, then the homeowner funds the job before work starts. ${JOB_PAYMENT_PROCESS} ${JOB_PAYMENT_REVIEW}`,
       category: 'payments',
     },
     {
@@ -196,7 +200,7 @@ export default function FAQPageClient({
       id: '13',
       question: 'What happens after I accept a bid?',
       answer:
-        'Accepting a bid opens messaging and contract preparation. Both parties sign, then the homeowner separately funds Protected Payment. Confirm visit times and the work schedule before work begins. The contractor will keep you updated throughout the project.',
+        'Accepting a bid opens messaging and contract preparation. Once both parties have signed, the homeowner pays for the job through Stripe. Check the funding status and agree visit times before work begins.',
       category: 'jobs',
     },
 

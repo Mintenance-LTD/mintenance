@@ -1,12 +1,30 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createAnonClient, serverSupabase } from '@/lib/api/supabaseServer';
 import { logger } from '@mintenance/shared';
+import {
+  AGENCY_RETURN_COOKIE,
+  VERIFICATION_PATH,
+} from '@/lib/auth/agency-return';
 
 /** Verification does not create an application session or bypass login/MFA. */
 export async function GET(request: NextRequest) {
   // Explicitly empty fragment prevents browsers carrying an implicit Auth token
   // fragment forward from the callback URL onto the login page.
   const loginUrl = new URL('/login#', request.url);
+  function signIn() {
+    if (request.cookies.get(AGENCY_RETURN_COOKIE)?.value !== '1') {
+      return NextResponse.redirect(loginUrl);
+    }
+    loginUrl.searchParams.set('redirect', '/properties');
+    const response = NextResponse.redirect(loginUrl);
+    response.cookies.set(AGENCY_RETURN_COOKIE, '', {
+      path: VERIFICATION_PATH,
+      maxAge: 0,
+      sameSite: 'lax',
+      secure: true,
+    });
+    return response;
+  }
   function fail(code: string, message: string) {
     loginUrl.searchParams.set('error', code);
     loginUrl.searchParams.set('message', message);
@@ -26,7 +44,7 @@ export async function GET(request: NextRequest) {
     // Default confirmation links are consumed by Auth before redirecting here.
     // Browser-only session fragments are not proof available to this handler.
     // Require login, which checks Auth again, without claiming verification.
-    return NextResponse.redirect(loginUrl);
+    return signIn();
   }
   if (
     !token ||
@@ -70,7 +88,7 @@ export async function GET(request: NextRequest) {
       'message',
       'Email verified successfully! You can now sign in.'
     );
-    return NextResponse.redirect(loginUrl);
+    return signIn();
   } catch {
     logger.error('Email verification callback failed', undefined, {
       service: 'auth',

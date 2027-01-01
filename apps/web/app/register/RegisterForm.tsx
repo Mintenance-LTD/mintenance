@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { useForm, useWatch } from 'react-hook-form';
+import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import Link from 'next/link';
 import { AlertCircle, CheckCircle2 } from 'lucide-react';
@@ -9,26 +9,11 @@ import { LeafMark } from './RegisterBrandPanel';
 import { RegisterRoleChooser } from './RegisterRoleChooser';
 import { RegisterPasswordField } from './RegisterPasswordField';
 import {
+  accountRole,
   registerFormSchema,
   useRegisterSubmit,
   type RegisterFormData,
 } from './useRegisterSubmit';
-
-/**
- * Register form — Direction A · Mint Editorial. Source of truth:
- * redesign-v2/auth.html WebSignUp (form side, with role chooser).
- *
- * Auth logic (CSRF gating, duplicate-email surfacing, tenant-invite
- * acceptance, role-aware redirect) lives in `useRegisterSubmit`; the
- * role chooser + password fields are split into sibling components so
- * this file stays under the 500-line per-file cap.
- *
- * Deviation from the spec: the spec shows no password-strength meter
- * and a single password field. We keep a confirm-password field and
- * the platform's complexity rules (enforced by the Zod schema +
- * server) — losing those would be a security regression — but render
- * them as plain Mint Editorial `.field` inputs, matching /login.
- */
 
 const labelStyle: React.CSSProperties = {
   display: 'block',
@@ -86,7 +71,9 @@ export function RegisterForm() {
     submitStatus,
     errorMessage,
     onSubmit,
-    initialRole,
+    choice,
+    setChoice,
+    tenantInvite,
     verificationRequired,
     verificationLoginPath,
     resendVerification,
@@ -99,7 +86,7 @@ export function RegisterForm() {
     handleSubmit,
     formState: { errors, isReady, isSubmitting },
     setValue,
-    control,
+    trigger,
   } = useForm<RegisterFormData>({
     resolver: zodResolver(registerFormSchema),
     mode: 'onSubmit',
@@ -111,12 +98,12 @@ export function RegisterForm() {
       firstName: '',
       lastName: '',
       phone: '',
-      role: initialRole,
+      role: accountRole(choice),
       acceptTerms: false,
     },
   });
 
-  const selectedRole = useWatch({ control, name: 'role' });
+  const isAgency = choice === 'agency';
   const submitting = isSubmitting || csrfLoading;
 
   return (
@@ -172,14 +159,15 @@ export function RegisterForm() {
         </Link>
 
         <h1 id='register-heading' className='t-h1' style={{ marginBottom: 4 }}>
-          Create your account
+          {isAgency ? 'Create your agency account' : 'Create your account'}
         </h1>
         <p
           className='t-body'
           style={{ marginBottom: 22, color: 'var(--me-ink-2)' }}
         >
-          Beta access is by invitation. Use the email address on your current
-          invitation.
+          {isAgency
+            ? 'Use the work email on your beta invitation. Once signed in, open Properties to add your first property.'
+            : 'Beta access is by invitation. Use the email address on your current invitation.'}
         </p>
 
         {/* Success */}
@@ -272,19 +260,24 @@ export function RegisterForm() {
         )}
 
         <form
+          hidden={submitStatus === 'success'}
           onSubmit={handleSubmit(onSubmit)}
           aria-labelledby='register-heading'
           aria-busy={!isReady}
           noValidate
         >
-          {/* React Hook Form applies defaults on registration. Do not accept
-              edits or choices until those defaults have been applied. */}
-          <RegisterRoleChooser
-            value={selectedRole}
-            onChange={(role) => setValue('role', role)}
-            disabled={!isReady || isSubmitting}
-            error={errors.role?.message}
-          />
+          {!tenantInvite && (
+            <RegisterRoleChooser
+              value={choice}
+              onChange={(next) => {
+                setChoice(next);
+                setValue('role', accountRole(next));
+                if (errors.phone) void trigger('phone');
+              }}
+              disabled={!isReady || isSubmitting}
+              error={errors.role?.message}
+            />
+          )}
 
           {/* Name */}
           <div className='grid grid-cols-1 sm:grid-cols-2 gap-6 [&>*]:min-w-0'>
@@ -321,12 +314,16 @@ export function RegisterForm() {
           </div>
 
           {/* Email */}
-          <Field id='reg-email' label='Email' error={errors.email?.message}>
+          <Field
+            id='reg-email'
+            label={isAgency ? 'Work email' : 'Email'}
+            error={errors.email?.message}
+          >
             <input
               id='reg-email'
               type='email'
               className='field'
-              placeholder='you@home.uk'
+              placeholder={isAgency ? 'you@agency.co.uk' : 'you@home.uk'}
               autoComplete='email'
               readOnly={!isReady}
               aria-invalid={!!errors.email}
@@ -334,13 +331,10 @@ export function RegisterForm() {
             />
           </Field>
 
-          {/* Phone */}
-          {/* Only genuinely optional for contractors — the API requires a phone
-              number for homeowners. */}
           <Field
             id='reg-phone'
             label='Phone number'
-            optional={selectedRole !== 'homeowner'}
+            optional={choice === 'contractor'}
             error={errors.phone?.message}
           >
             <input
@@ -408,7 +402,8 @@ export function RegisterForm() {
               >
                 Privacy Policy
               </Link>
-              . Payments are processed through Stripe.
+              . Stripe processes online payments. Creating an account doesn’t
+              start a subscription.
             </span>
           </label>
           {errors.acceptTerms && (
@@ -451,7 +446,7 @@ export function RegisterForm() {
         >
           Already have one?{' '}
           <Link
-            href='/login'
+            href={isAgency ? '/login?redirect=%2Fproperties' : '/login'}
             style={{
               color: 'var(--me-brand)',
               fontWeight: 600,

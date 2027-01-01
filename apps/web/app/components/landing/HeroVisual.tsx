@@ -47,7 +47,7 @@ export function HeroVisual() {
           </div>
           <span className='inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-teal-500/15 text-teal-300 text-[11px] font-medium border border-teal-400/20'>
             <span className='w-1.5 h-1.5 rounded-full bg-teal-400' />
-            Payment protected
+            Job funded
           </span>
         </div>
 
@@ -128,7 +128,7 @@ export function HeroVisual() {
         </div>
       </motion.div>
 
-      {/* Floating card: Escrow confirmation */}
+      {/* Job payment status */}
       <motion.div
         {...fadeIn(0.3)}
         className='absolute -bottom-2 -left-4 sm:-left-6 lg:left-0 lg:-bottom-4 z-30 w-[220px] rounded-xl bg-white shadow-[0_20px_50px_-10px_rgba(0,0,0,0.4)] border border-white/80 p-3.5'
@@ -142,10 +142,10 @@ export function HeroVisual() {
           </div>
           <div className='min-w-0'>
             <p className='text-[13px] font-semibold text-slate-900 leading-tight'>
-              Payment secured
+              Job funded
             </p>
             <p className='text-[11px] text-slate-500 mt-0.5'>
-              Held pending review and release checks
+              Awaiting review and release checks
             </p>
           </div>
         </div>

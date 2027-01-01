@@ -88,6 +88,24 @@ async function verifyQaStripe(keys, request = fetch) {
     })
   )
     throw new Error('A Stripe test destination points at production');
+  return required.filter((event) => !subscribed(event));
+}
+
+// A read-only QA build can check its own hidden test key and subscriptions
+// without registering a buyer, starting a checkout or sending an event.
+if (require.main === module) {
+  verifyQaStripe(process.env).then(
+    (missing) => {
+      if (missing.length) {
+        console.error('Required staging Stripe events are missing');
+        process.exitCode = 1;
+      }
+    },
+    () => {
+      console.error('Could not verify the QA Stripe account and destinations');
+      process.exitCode = 1;
+    }
+  );
 }
 
 // Verify the real Stripe event, independently of any locally signed callbacks.

@@ -3,6 +3,9 @@ import { Platform } from 'react-native';
 import { act } from '@testing-library/react-native';
 import { render, fireEvent, waitFor } from '../test-utils';
 import RegisterScreen from '../../screens/RegisterScreen';
+import { WelcomeScreen } from '../../screens/auth/WelcomeScreen';
+import { openBrowserAsync } from 'expo-web-browser';
+import type { AuthStackParamList } from '../../navigation/types';
 import { useAuth } from '../../contexts/AuthContext';
 import { CUSTOMER_TERMS_TEXT, PRIVACY_POLICY_TEXT } from '@mintenance/shared';
 
@@ -38,11 +41,13 @@ jest.mock('../../hooks/useScreenCaptureGuard', () => ({
 
 // Mock dependencies
 jest.mock('../../contexts/AuthContext');
+jest.mock('expo-web-browser', () => ({ openBrowserAsync: jest.fn() }));
 
 const mockNavigate = jest.fn();
 const mockReplace = jest.fn();
 const mockGoBack = jest.fn();
 const mockCanGoBack = jest.fn(() => true);
+let mockRouteParams: AuthStackParamList['Register'] = {};
 jest.mock('@react-navigation/native', () => ({
   useNavigation: () => ({
     navigate: mockNavigate,
@@ -51,13 +56,15 @@ jest.mock('@react-navigation/native', () => ({
     canGoBack: mockCanGoBack,
   }),
   useRoute: () => ({
-    params: {},
+    params: mockRouteParams,
     key: 'test-route',
     name: 'Register',
   }),
 }));
 
 const mockUseAuth = jest.mocked(useAuth);
+const originalEnvironment = process.env.EXPO_PUBLIC_ENVIRONMENT;
+const originalWebUrl = process.env.EXPO_PUBLIC_WEB_URL;
 
 // RegisterScreen is now a 3-step wizard backed by useRegistrationForm:
 //   Step 1: email / password / confirm-password / terms ("Continue")
@@ -131,8 +138,143 @@ const fillThroughToStep3 = async (
 describe('RegisterScreen', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    mockRouteParams = {};
     renderAuth();
   });
+
+  afterEach(() => {
+    if (originalEnvironment === undefined)
+      delete process.env.EXPO_PUBLIC_ENVIRONMENT;
+    else process.env.EXPO_PUBLIC_ENVIRONMENT = originalEnvironment;
+    if (originalWebUrl === undefined) delete process.env.EXPO_PUBLIC_WEB_URL;
+    else process.env.EXPO_PUBLIC_WEB_URL = originalWebUrl;
+    jest.restoreAllMocks();
+  });
+
+  it('carries the letting agency choice into the wizard and submits only the homeowner role', async () => {
+    const submitted = jest.fn();
+    renderAuth({ signUp: async (...args) => submitted(...args) });
+    const welcome = render(<WelcomeScreen />);
+    expect(welcome.queryByText(/escrow/i)).toBeNull();
+    expect(welcome.getByText(/need an invitation/i)).toBeTruthy();
+    fireEvent.press(welcome.getByText('Letting agency'));
+    expect(
+      welcome.getByTestId('welcome-role-agency').props.accessibilityState
+        .checked
+    ).toBe(true);
+    fireEvent.press(welcome.getByLabelText('Continue with selected role'));
+    expect(mockNavigate).toHaveBeenCalledWith('Register', {
+      role: 'homeowner',
+      purpose: 'agency',
+    });
+    mockRouteParams = mockNavigate.mock.calls[0][1];
+    welcome.unmount();
+
+    const wizard = render(<RegisterScreen />);
+    expect(
+      wizard.getByText(/Letting agency registration is by invitation/)
+    ).toBeTruthy();
+    await fillThroughToStep3(wizard);
+    expect(
+      wizard.getByText(/Signing up does not start a subscription/)
+    ).toBeTruthy();
+    fireEvent.press(wizard.getByLabelText('Previous step'));
+    expect(
+      wizard.getByTestId('role-agency').props.accessibilityState.checked
+    ).toBe(true);
+    expect(
+      wizard.getByTestId('role-homeowner').props.accessibilityState.checked
+    ).toBe(false);
+    fireEvent.press(wizard.getByText('Continue'));
+    expect(submitted).not.toHaveBeenCalled();
+    await act(async () => {
+      fireEvent.press(wizard.getByText('Create Account'));
+    });
+    expect(submitted).toHaveBeenCalledTimes(1);
+    expect(submitted.mock.calls[0][2]).toEqual({
+      firstName: 'John',
+      lastName: 'Doe',
+      role: 'homeowner',
+      phone: undefined,
+      termsAccepted: true,
+      termsVersion: expect.any(String),
+    });
+  });
+
+  it('supports direct registration, including switching from an agency to contractor requirements', async () => {
+    const wizard = render(<RegisterScreen />);
+    await fillThroughToStep3(wizard);
+    fireEvent.press(wizard.getByLabelText('Previous step'));
+    fireEvent.press(wizard.getByText('Letting agency'));
+    fireEvent.press(wizard.getByText('Continue'));
+    expect(
+      wizard.getByText(/Your letting agency will use a homeowner account/)
+    ).toBeTruthy();
+    fireEvent.press(wizard.getByLabelText('Previous step'));
+    fireEvent.press(wizard.getByTestId('role-contractor'));
+    fireEvent.press(wizard.getByText('Continue'));
+    expect(wizard.queryByText(/Your letting agency/)).toBeNull();
+    await act(async () => {
+      fireEvent.press(wizard.getByText('Create Account'));
+    });
+    expect(
+      wizard.getAllByText(/Phone number is required for contractors/).length
+    ).toBeGreaterThan(0);
+    expect(mockUseAuth().signUp).not.toHaveBeenCalled();
+  });
+
+  it('opens the configured QA demo only on request without sharing the registration fields or submitting them', async () => {
+    const origin = 'https://mintenance-native-qa-mintenance.vercel.app';
+    process.env.EXPO_PUBLIC_ENVIRONMENT = 'staging';
+    process.env.EXPO_PUBLIC_WEB_URL = origin + '/';
+    const wizard = render(<RegisterScreen />);
+    fireEvent.changeText(
+      wizard.getByTestId('registration-email-input'),
+      'agency@example.test'
+    );
+    expect(openBrowserAsync).not.toHaveBeenCalled();
+    await act(async () => {
+      fireEvent.press(wizard.getByText(/Request an agency demo/));
+    });
+    expect(openBrowserAsync).toHaveBeenCalledTimes(1);
+    expect(openBrowserAsync).toHaveBeenCalledWith(
+      origin + '/contact?category=agency-demo'
+    );
+    expect(mockUseAuth().signUp).not.toHaveBeenCalled();
+    expect(mockNavigate).not.toHaveBeenCalled();
+  });
+
+  it('offers the public demo before an invited agency enters its details', async () => {
+    process.env.EXPO_PUBLIC_ENVIRONMENT = 'production';
+    delete process.env.EXPO_PUBLIC_WEB_URL;
+    const welcome = render(<WelcomeScreen />);
+    expect(welcome.queryByText(/Request an agency demo/)).toBeNull();
+    fireEvent.press(welcome.getByText('Letting agency'));
+    await act(async () => {
+      fireEvent.press(welcome.getByText(/Request an agency demo/));
+    });
+    expect(openBrowserAsync).toHaveBeenCalledWith(
+      'https://www.mintenance.co.uk/contact?category=agency-demo'
+    );
+    expect(mockNavigate).not.toHaveBeenCalled();
+    expect(mockUseAuth().signUp).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['staging', ''],
+    ['staging', 'https://www.mintenance.co.uk'],
+    ['staging', 'https://unrelated.example.test'],
+    ['production', 'https://mintenance-native-qa-mintenance.vercel.app'],
+  ])(
+    'does not fall back to a live or untrusted demo in %s with origin %s',
+    (environment, origin) => {
+      process.env.EXPO_PUBLIC_ENVIRONMENT = environment;
+      process.env.EXPO_PUBLIC_WEB_URL = origin;
+      const wizard = render(<RegisterScreen />);
+      expect(wizard.queryByText(/Request an agency demo/)).toBeNull();
+      expect(openBrowserAsync).not.toHaveBeenCalled();
+    }
+  );
 
   it('renders step 1 of the wizard correctly', () => {
     const { getByTestId, getByText } = render(<RegisterScreen />);
@@ -612,7 +754,10 @@ describe('RegisterScreen', () => {
     expect(utils.getByTestId('registration-email-input').props.value).toBe(
       'john@example.com'
     );
-    for (const id of ['registration-password-input', 'confirm-password-input']) {
+    for (const id of [
+      'registration-password-input',
+      'confirm-password-input',
+    ]) {
       const { value, defaultValue } = utils.getByTestId(id).props;
       // Android controls value. iOS seeds the native secure input only if non-empty.
       expect(value ?? defaultValue ?? '').toBe('');

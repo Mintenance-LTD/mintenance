@@ -4,6 +4,7 @@
  */
 
 import type { Category } from './types';
+import { PAYMENT_RELEASE_TIMING } from '@/lib/marketing/public-journey';
 
 export const tradespeopleCategory: Category = {
   id: 'tradespeople',
@@ -229,55 +230,17 @@ Effective calendar management helps you balance workload and availability.
       content: 'Understanding the payout process and timeline.',
       fullContent: `# Receiving Payments
 
-Understanding how and when you'll receive payments for completed work.
+Complete Stripe Connect onboarding and check that your bank details are up to date. Before starting, make sure the job shows that the customer has funded the agreed payment.
 
-## Payment Process
+## From completion to payout
 
-### How It Works
-1. **Work Completed**: Finish the job
-2. **Customer Approval**: Customer reviews work
-3. **Payment released** after the job’s approval and release checks
-4. **Transfer**: Money sent to your account
-5. **Confirmation**: You receive notification
+1. Submit the work and supporting photos for review.
+2. Follow the approval status and any outstanding checks in the job record.
+3. Check your Stripe payout status separately after the transfer.
 
-## Payment Timeline
+${PAYMENT_RELEASE_TIMING}
 
-- **Immediate**: Upon customer approval
-- **Processing**: 1-2 business days
-- **Transfer**: 2-3 business days
-- **Total**: 3-5 business days typically
-
-## Payment Methods
-
-- Bank transfer
-- PayPal
-- Other methods available
-- Set in account settings
-- Update as needed
-
-## Milestone Payments
-
-- For larger projects
-- Payments at milestones
-- Agreed in advance
-- Released upon approval
-- Final payment at completion
-
-## Getting Paid Faster
-
-- Complete work to standard
-- Communicate clearly
-- Request approval promptly
-- Follow up if delayed
-- Maintain good ratings
-
-## Payment Issues
-
-- Contact customer first
-- Use dispute resolution if needed
-- Contact support for help
-- Document everything
-- Stay professional`
+If a payment is delayed, check for a dispute or a request for more information. Contact support with the job reference if you need help.`,
     },
   ],
 };

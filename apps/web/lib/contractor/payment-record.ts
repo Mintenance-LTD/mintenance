@@ -31,12 +31,12 @@ export async function readContractorPaymentRecord(id: string, payeeId: string) {
   );
   const steps = [
     {
-      label: 'Released from escrow',
+      label: 'Job payment released',
       detail: payment.released_at
         ? 'Mintenance recorded the release.'
         : payment.status === 'disputed'
           ? 'Release is paused while the dispute is reviewed.'
-          : 'No escrow release date is recorded for this payment.',
+          : 'No release date is recorded for this payment.',
       at: payment.released_at,
     },
     {

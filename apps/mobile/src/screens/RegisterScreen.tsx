@@ -33,6 +33,8 @@ import { AuthStackParamList } from '../navigation/types';
 import { Button } from '../components/ui/Button';
 import { Banner } from '../components/ui/Banner';
 import { TermsModal } from './register/components/TermsSection';
+import { AgencyDemoLink } from './register/components/AgencyDemoLink';
+import type { RegistrationChoice } from './register/components/RoleSelector';
 import { WizardStep1Identity } from './register/components/WizardStep1Identity';
 import { WizardStep2Name } from './register/components/WizardStep2Name';
 import { WizardStep3Contact } from './register/components/WizardStep3Contact';
@@ -55,12 +57,12 @@ const STEP_COPY = [
     sub: 'Beta access is by invitation. Use the email address on your current invitation.',
   },
   {
-    title: 'Who are we addressing?',
-    sub: 'Homeowners and tradespeople see this on your profile.',
+    title: 'Your name and account type',
+    sub: 'Use your own name, even if you manage properties for an agency.',
   },
   {
     title: 'How should we reach you?',
-    sub: 'Used for job alerts and bid notifications. Never shared.',
+    sub: 'You can use this number for job updates.',
   },
 ] as const;
 
@@ -69,7 +71,11 @@ const RegisterScreen: React.FC<Props> = () => {
 
   const navigation = useNavigation<RegisterScreenNavigationProp>();
   const route = useRoute<RouteProp<AuthStackParamList, 'Register'>>();
-  const initialRole = route.params?.role;
+  const initialRole =
+    route.params?.role === 'contractor' ? 'contractor' : 'homeowner';
+  const [agency, setAgency] = React.useState(
+    initialRole === 'homeowner' && route.params?.purpose === 'agency'
+  );
   const {
     form,
     fieldErrors,
@@ -98,6 +104,11 @@ const RegisterScreen: React.FC<Props> = () => {
 
   const isFirstStep = currentStep === 1;
   const isLastStep = currentStep === totalSteps;
+
+  const selectAccount = (choice: RegistrationChoice) => {
+    setAgency(choice === 'agency');
+    updateField('role', choice === 'agency' ? 'homeowner' : choice);
+  };
 
   const primaryLabel = isLastStep
     ? loading
@@ -168,7 +179,14 @@ const RegisterScreen: React.FC<Props> = () => {
                 <Text style={styles.formTitle} accessibilityRole='header'>
                   {stepCopy.title}
                 </Text>
-                <Text style={styles.formSubtitle}>{stepCopy.sub}</Text>
+                <Text style={styles.formSubtitle}>
+                  {agency && isFirstStep
+                    ? 'Letting agency registration is by invitation. Use the email address on your invitation.'
+                    : agency && isLastStep
+                      ? 'Your letting agency will use a homeowner account. Signing up does not start a subscription.'
+                      : stepCopy.sub}
+                </Text>
+                {isFirstStep && <AgencyDemoLink />}
               </View>
             </SlideIn>
 
@@ -223,7 +241,7 @@ const RegisterScreen: React.FC<Props> = () => {
                 <WizardStep2Name
                   firstName={form.firstName}
                   lastName={form.lastName}
-                  role={form.role}
+                  role={agency ? 'agency' : form.role}
                   errors={{
                     firstName: fieldErrors.firstName,
                     lastName: fieldErrors.lastName,
@@ -232,7 +250,7 @@ const RegisterScreen: React.FC<Props> = () => {
                   onChangeLastName={(v) => updateField('lastName', v)}
                   onBlurFirstName={() => validateOnBlur('firstName')}
                   onBlurLastName={() => validateOnBlur('lastName')}
-                  onChangeRole={(role) => updateField('role', role)}
+                  onChangeRole={selectAccount}
                 />
               )}
 

@@ -51,16 +51,16 @@ const homeownerSteps = [
   },
   {
     number: 4,
-    title: 'Choose & Pay Securely',
+    title: 'Sign the agreement and fund the job',
     description:
-      'Select your contractor and pay through our secure platform. Funds are held until work is completed.',
+      'Agree the scope and price with your contractor. Once you have both signed, fund the job through Stripe before work starts.',
     icon: CreditCard,
   },
   {
     number: 5,
     title: 'Track Progress',
     description:
-      'Monitor project milestones, communicate with your contractor, and approve completed work.',
+      'Check the photos and work against the agreement. Raise any concerns through the job before the review deadline.',
     icon: TrendingUp,
   },
   {
@@ -110,9 +110,9 @@ const contractorSteps = [
   },
   {
     number: 6,
-    title: 'Get Paid Fast',
+    title: 'Track your payment',
     description:
-      'Receive secure payments directly to your account. Build your reputation with 5-star reviews.',
+      'Submit evidence of the finished work for review. Track the transfer to your Stripe balance and the bank payout separately.',
     icon: CreditCard,
   },
 ];

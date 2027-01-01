@@ -27,8 +27,8 @@ const COMPARISON_ROWS = [
       'Self-declared business, licence and insurance info visible before you hire',
   },
   {
-    feature: 'Payment protection',
-    traditional: 'Pay up front: and hope',
+    feature: 'Job payment release',
+    traditional: 'Agree payment arrangements directly',
     mintenance: PAYMENT_RELEASE_COPY.summary,
   },
 ];

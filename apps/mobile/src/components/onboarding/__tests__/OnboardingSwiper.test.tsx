@@ -1,6 +1,10 @@
 import React from 'react';
 import { render, fireEvent } from '../../test-utils';
-import { OnboardingSwiper } from '../OnboardingSwiper';
+import {
+  contractorSlides,
+  homeownerSlides,
+  OnboardingSwiper,
+} from '../OnboardingSwiper';
 jest.mock('../../../design-system/theme', () => ({
   useTheme: () => ({ colorScheme: 'light' }),
 }));
@@ -21,6 +25,17 @@ jest.mock('react-native-swiper', () => {
 });
 
 describe('OnboardingSwiper', () => {
+  it('explains the review hold without promising automatic or immediate payment', () => {
+    for (const slides of [homeownerSlides, contractorSlides]) {
+      const copy = slides.map(({ description }) => description).join(' ');
+      expect(copy).toContain('Approval usually starts a 48-hour hold');
+      expect(copy).toMatch(/disputes/i);
+      expect(copy).not.toMatch(
+        /escrow|released on homeowner approval|automatically after/i
+      );
+    }
+  });
+
   const defaultProps = {
     slides: [
       { id: 'slide-1', title: 'Welcome', description: 'Intro' },

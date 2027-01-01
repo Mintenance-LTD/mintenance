@@ -69,6 +69,19 @@ test('QA requires preview, schema verification, staging URLs and two test keys',
   };
   const start = (env, target = 'preview') => simulate(undefined, target, env);
   assert.equal(start(qa).commands.at(-1), 'npx next build');
+  const stripe = 'node scripts/readiness/verify-qa-stripe.cjs';
+  const preflight = { ...qa, QA_STRIPE_PREFLIGHT: 'true' };
+  assert.ok(!start(qa).commands.includes(stripe));
+  assert.ok(!start({ QA_STRIPE_PREFLIGHT: 'true' }).commands.includes(stripe));
+  assert.ok(start(preflight).commands.includes(stripe));
+  assert.ok(
+    !start(preflight).commands.some((cmd) =>
+      cmd.includes('password-guard-hosted')
+    )
+  );
+  const blocked = simulate((cmd) => cmd === stripe, 'preview', preflight);
+  assert.equal(blocked.exitCode, 7);
+  assert.ok(!blocked.commands.includes('npx next build'));
   const probe = 'node scripts/readiness/review-staging-payments.cjs';
   const checks = { ...qa, QA_HOSTED_CHECKS: 'true' };
   assert.ok(!start(qa).commands.includes(probe));

@@ -5,18 +5,21 @@ import React from 'react';
 import { z } from 'zod';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useCSRF } from '@/lib/hooks/useCSRF';
+import { rememberAgencyReturn } from '@/lib/auth/agency-return';
 import { CUSTOMER_TERMS_VERSION } from '@mintenance/shared';
 
 /**
  * Register form schema + submit logic, extracted from RegisterForm so
  * the presentational component stays under the 500-line per-file cap.
- *
- * This is the pre-2026-05-15-redesign register behaviour preserved
- * verbatim — CSRF gating, duplicate-email surfacing, the optional
- * tenant-invite acceptance, and the role-aware post-signup redirect.
  */
 
 export type Role = 'homeowner' | 'contractor';
+// An agency manages properties with the existing homeowner permissions.
+// Choosing this route never grants a plan, team membership or beta access.
+export type RegistrationChoice = Role | 'agency';
+export function accountRole(choice: RegistrationChoice): Role {
+  return choice === 'contractor' ? 'contractor' : 'homeowner';
+}
 
 export const registerFormSchema = z
   .object({
@@ -36,7 +39,11 @@ export const registerFormSchema = z
     lastName: personName('Last'),
     phone: z
       .string()
-      .regex(/^\+?[\d\s-()]+$/, 'Invalid phone number')
+      .trim()
+      .refine((value) => {
+        const number = value.replace(/[\s\-()]/g, '');
+        return !value || /^(?:0\d{9,10}|\+?[1-9]\d{9,14})$/.test(number);
+      }, 'Enter a valid phone number, for example 07700 900000')
       .optional()
       .or(z.literal('')),
     role: z.enum(['homeowner', 'contractor']),
@@ -57,7 +64,7 @@ export const registerFormSchema = z
   // and the API rejected it with a bare "Validation failed" that named no
   // field, so homeowner signup dead-ended with nothing to correct.
   .refine((data) => !(data.role === 'homeowner' && !data.phone), {
-    message: 'Phone number is required for homeowners',
+    message: 'Enter a phone number to continue',
     path: ['phone'],
   });
 
@@ -79,9 +86,12 @@ export function useRegisterSubmit() {
     React.useState('/login');
 
   const roleParam = searchParams?.get('role') ?? null;
-  const initialRole: Role =
-    roleParam === 'contractor' ? 'contractor' : 'homeowner';
   const inviteToken = searchParams?.get('invite') ?? null;
+  const [choice, setChoice] = React.useState<RegistrationChoice>(
+    !inviteToken && (roleParam === 'contractor' || roleParam === 'agency')
+      ? roleParam
+      : 'homeowner'
+  );
 
   const onSubmit = async (data: RegisterFormData) => {
     if (!csrfToken) {
@@ -125,6 +135,14 @@ export function useRegisterSubmit() {
             responseData.error ||
             responseData.message ||
             'Invalid registration data. Please check your information.';
+          if (
+            typeof errorMsg !== 'string' ||
+            /database error saving new user|invitation required/i.test(errorMsg)
+          ) {
+            throw new Error(
+              'We couldn’t create your account. Check that you used the email on your current beta invitation. If the problem continues, contact support.'
+            );
+          }
           throw new Error(errorMsg);
         } else if (response.status === 403) {
           throw new Error(
@@ -139,13 +157,20 @@ export function useRegisterSubmit() {
       }
 
       setSubmitStatus('success');
+      rememberAgencyReturn(
+        responseData.requiresEmailVerification === true &&
+          !inviteToken &&
+          choice === 'agency'
+      );
+      const returnPath = inviteToken
+        ? `/register/invitation?token=${encodeURIComponent(inviteToken)}`
+        : data.role === 'contractor'
+          ? '/contractor/onboarding'
+          : choice === 'agency'
+            ? '/properties'
+            : '/onboarding/homeowner';
       if (responseData.requiresEmailVerification === true) {
         setVerificationEmail(data.email);
-        const returnPath = inviteToken
-          ? `/register/invitation?token=${encodeURIComponent(inviteToken)}`
-          : data.role === 'contractor'
-            ? '/contractor/onboarding'
-            : '/onboarding/homeowner';
         setVerificationRequired(true);
         setVerificationLoginPath(
           `/login?redirect=${encodeURIComponent(returnPath)}`
@@ -153,20 +178,7 @@ export function useRegisterSubmit() {
         return;
       }
       setTimeout(() => {
-        // 2026-05-25 audit-P0-2: fresh homeowner sign-ups now land on
-        // the onboarding wizard (mirrors the mobile HomeownerSetupModal
-        // flow) before they hit the dashboard, so we capture the same
-        // property_type + concern_tags + flip onboarding_completed that
-        // mobile has been quietly accumulating. The wizard page itself
-        // redirects to /dashboard if the flag is already true, so the
-        // unconditional homeowner-to-wizard route is idempotent and
-        // safe even on repeat sign-ups with the same email.
-        const redirectPath = inviteToken
-          ? `/register/invitation?token=${encodeURIComponent(inviteToken)}`
-          : data.role === 'contractor'
-            ? '/contractor/onboarding'
-            : '/onboarding/homeowner';
-        router.push(redirectPath);
+        router.push(returnPath);
         router.refresh();
       }, 1500);
     } catch (err) {
@@ -193,6 +205,8 @@ export function useRegisterSubmit() {
         body: JSON.stringify({ email: verificationEmail }),
       });
       const result = await response.json();
+      if (response.ok && choice === 'agency' && !inviteToken)
+        rememberAgencyReturn(true);
       setResendMessage(
         response.ok
           ? result.message
@@ -211,7 +225,9 @@ export function useRegisterSubmit() {
     submitStatus,
     errorMessage,
     onSubmit,
-    initialRole,
+    choice,
+    setChoice,
+    tenantInvite: Boolean(inviteToken),
     verificationRequired,
     verificationLoginPath,
     resendVerification,

@@ -6,9 +6,9 @@ import type { Metadata } from 'next';
 export const metadata: Metadata = {
   title: 'FAQs - Frequently Asked Questions | Mintenance',
   description:
-    'Find answers to common questions about Mintenance. Learn about our platform, pricing, contractor verification, payment protection, and how to get started.',
+    'Find answers about hiring a contractor, pricing, job payments through Stripe, release checks and bank payouts.',
   keywords:
-    'mintenance faq, help, support, platform questions, contractor verification, payment protection, getting started guide',
+    'Mintenance FAQ, support, contractor verification, Stripe payments, payment release, bank payouts',
   openGraph: {
     title: 'FAQs - Frequently Asked Questions | Mintenance',
     description:
