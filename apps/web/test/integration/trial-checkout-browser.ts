@@ -323,11 +323,13 @@ async function reviewLandlord(page: Page) {
 
 // Use the visible controls on the hosted test Checkout and its Stripe frames.
 // Never submit or retry around a validation or interactive verification prompt.
-async function fillTestCheckout(page: Page) {
+async function fillTestCheckout(page: Page, plan: HomeownerTrial) {
   try {
     await checkChallenge(page);
+    // Stripe's "Authenticate unless set up" card exercises off-session setup.
+    // https://docs.stripe.com/testing#regulatory-cards
     for (const [key, value] of [
-      ['number', '4242424242424242'],
+      ['number', plan === 'agency' ? '4000002500003155' : '4242424242424242'],
       ['expiry', '1234'],
       ['cvc', '123'],
     ] as const) {
@@ -488,21 +490,15 @@ async function exerciseCheckout(browser: Browser, user: TestUser) {
   await page
     .getByRole('button', { name: /Continue to Stripe.*£0 today/ })
     .click();
-  return completeHostedTrial(page, user, sessionId, 'landlord');
+  return completeHostedTrial(page, user, sessionId);
 }
 
 async function completeHostedTrial(
   page: Page,
   user: TrialBuyer,
-  sessionId: string,
-  plan: HomeownerTrial
+  sessionId: string
 ) {
-  await page.waitForURL(
-    (url) => url.origin === checkoutOrigin && url.pathname.includes(sessionId)
-  );
-  step('enter the Stripe test payment method');
-  await fillTestCheckout(page);
-
+  const plan = 'landlord';
   // Delay only the return navigation until the webhook has independently
   // activated the local plan, then let the real authenticated page load.
   let webhookError: unknown;
@@ -525,6 +521,62 @@ async function completeHostedTrial(
     },
     { times: 1 }
   );
+  await submitHostedTrial(page, sessionId, plan);
+  step('wait for the authenticated return from Stripe');
+  await page
+    .waitForURL(
+      (url) =>
+        url.origin === origin && url.pathname === '/subscription/trial-return',
+      { timeout: 90_000, waitUntil: 'domcontentloaded' }
+    )
+    .catch(async () => {
+      await checkChallenge(page);
+      await formDiagnostics(page);
+      const state = await stripe.checkout.sessions.retrieve(sessionId);
+      if (
+        state.livemode === false &&
+        state.status === 'complete' &&
+        !subscription
+      ) {
+        step(
+          'Stripe completed without a return · verify the signed event independently'
+        );
+        await signedCompletion(page, user, sessionId, plan);
+        throw new SafeFailure(
+          'Checkout completed and the local webhook passed, but the browser return did not load.'
+        );
+      }
+      throw new SafeFailure(
+        'Checkout did not return to the isolated app. Check the hosted form, any verification prompt and the sandbox return URL.'
+      );
+    });
+  if (webhookError) throw webhookError;
+  assert.ok(
+    subscription,
+    'Stripe must return through the signed callback check'
+  );
+  step('verify the authenticated return and active trial in settings');
+  await page
+    .getByRole('heading', { name: 'Your trial is active', exact: true })
+    .waitFor();
+  await page.getByRole('link', { name: 'Manage subscription' }).click();
+  await page.getByText(/Your free trial ends/).waitFor();
+  return { page, subscription };
+}
+
+async function submitHostedTrial(
+  page: Page,
+  sessionId: string,
+  plan: HomeownerTrial
+) {
+  await page.waitForURL(
+    (url) =>
+      url.origin === checkoutOrigin &&
+      url.pathname.split('/').includes(sessionId),
+    { waitUntil: 'domcontentloaded' }
+  );
+  step('enter the Stripe test payment method');
+  await fillTestCheckout(page, plan);
   assert.equal(new URL(page.url()).origin, checkoutOrigin);
   await checkChallenge(page);
   step('locate the visible Stripe test subscription confirmation');
@@ -581,46 +633,6 @@ async function completeHostedTrial(
         : 'The test confirmation was not clickable.'
     );
   }
-  step('wait for the authenticated return from Stripe');
-  await page
-    .waitForURL(
-      (url) =>
-        url.origin === origin && url.pathname === '/subscription/trial-return',
-      { timeout: 90_000, waitUntil: 'domcontentloaded' }
-    )
-    .catch(async () => {
-      await checkChallenge(page);
-      await formDiagnostics(page);
-      const state = await stripe.checkout.sessions.retrieve(sessionId);
-      if (
-        state.livemode === false &&
-        state.status === 'complete' &&
-        !subscription
-      ) {
-        step(
-          'Stripe completed without a return · verify the signed event independently'
-        );
-        await signedCompletion(page, user, sessionId, plan);
-        throw new SafeFailure(
-          'Checkout completed and the local webhook passed, but the browser return did not load.'
-        );
-      }
-      throw new SafeFailure(
-        'Checkout did not return to the isolated app. Check the hosted form, any verification prompt and the sandbox return URL.'
-      );
-    });
-  if (webhookError) throw webhookError;
-  assert.ok(
-    subscription,
-    'Stripe must return through the signed callback check'
-  );
-  step('verify the authenticated return and active trial in settings');
-  await page
-    .getByRole('heading', { name: 'Your trial is active', exact: true })
-    .waitFor();
-  await page.getByRole('link', { name: 'Manage subscription' }).click();
-  await page.getByText(/Your free trial ends/).waitFor();
-  return { page, subscription };
 }
 
 async function cancelTrial(page: Page, subscriptionId: string) {
@@ -951,15 +963,255 @@ async function removeAgencyFixture(user: TrialBuyer) {
   if (deleted.error?.code !== 'user_not_found') assert.ifError(deleted.error);
 }
 
+const mobileOptions = {
+  baseURL: origin,
+  locale: 'en-GB',
+  timezoneId: 'Europe/London',
+  isMobile: true,
+  hasTouch: true,
+  viewport: { width: 390, height: 844 },
+};
+
+// Only the Stripe sandbox 3DS simulator presents both of these choices.
+// Never interact with an issuer, Link, CAPTCHA, OTP or identity prompt.
+async function simulated3DS(
+  page: Page,
+  sessionId: string,
+  outcome: 'fail' | 'complete'
+) {
+  step('wait for Stripe test 3D Secure · ' + outcome);
+  const deadline = Date.now() + 40_000;
+  const simulatorOrigins = new Set([
+    'https://hooks.stripe.com',
+    'https://js.stripe.com',
+    checkoutOrigin,
+  ]);
+  do {
+    if (
+      !checkoutPage(page) ||
+      !new URL(page.url()).pathname.split('/').includes(sessionId)
+    )
+      throw new SafeFailure(
+        'The test checkout changed before card authentication.'
+      );
+    for (const frame of page.frames()) {
+      if (
+        !URL.canParse(frame.url()) ||
+        !simulatorOrigins.has(new URL(frame.url()).origin)
+      )
+        continue;
+      const unrelated = frame
+        .locator(
+          'iframe[title*="captcha" i], iframe[src*="captcha" i], input[autocomplete="one-time-code"]'
+        )
+        .or(
+          frame.getByText(
+            /verify (?:that )?you(?: are|'re|’re) (?:a )?human|security check|complete the captcha|checking your browser|confirm you are human|verify (?:your identity|it.s you)|enter (?:the )?verification code/i
+          )
+        )
+        .filter({ visible: true })
+        .first();
+      if (await unrelated.isVisible().catch(() => false))
+        throw new SafeFailure(
+          'Interactive verification requested. No authentication action taken.'
+        );
+    }
+    for (const frame of page.frames()) {
+      if (
+        frame === page.mainFrame() ||
+        !URL.canParse(frame.url()) ||
+        !simulatorOrigins.has(new URL(frame.url()).origin)
+      )
+        continue;
+      const complete = frame
+        .getByRole('button', {
+          name: /^Complete authentication$/i,
+        })
+        .or(frame.locator('#test-source-authorize-3ds'));
+      const fail = frame
+        .getByRole('button', {
+          name: /^Fail authentication$/i,
+        })
+        .or(frame.locator('#test-source-fail-3ds'));
+      if (
+        !(await complete.isVisible().catch(() => false)) ||
+        !(await fail.isVisible().catch(() => false))
+      )
+        continue;
+      const button = outcome === 'complete' ? complete : fail;
+      if (
+        !(await button.isEnabled({ timeout: 2000 })) ||
+        !simulatorOrigins.has(new URL(frame.url()).origin)
+      )
+        throw new SafeFailure(
+          'The Stripe sandbox authentication controls changed.'
+        );
+      await button.click({ timeout: 10_000 });
+      return;
+    }
+    await sleep(350);
+  } while (Date.now() < deadline);
+  await checkChallenge(page);
+  await formDiagnostics(page);
+  throw new SafeFailure('Stripe did not show both sandbox 3D Secure controls.');
+}
+
+async function verifyAgencyAuthentication(
+  customer: string,
+  expected: 'failed' | 'authenticated',
+  paymentMethod?: string
+) {
+  // Checkout in subscription mode need not expose session.setup_intent.
+  // Scope every lookup to this new, ownership-checked QA customer.
+  const deadline = Date.now() + 25_000;
+  do {
+    const intents = await stripe.setupIntents.list({
+      customer,
+      limit: 10,
+      expand: ['data.latest_attempt'],
+    });
+    for (const intent of intents.data) {
+      assert.equal(intent.livemode, false);
+      assert.equal(intent.customer, customer);
+      const attempt = intent.latest_attempt;
+      if (!attempt || typeof attempt === 'string') continue;
+      assert.equal(attempt.livemode, false);
+      assert.equal(attempt.setup_intent, intent.id);
+      const authentication =
+        attempt.payment_method_details.card?.three_d_secure;
+      if (expected === 'failed') {
+        if (
+          attempt.status === 'failed' &&
+          (authentication?.result === 'failed' ||
+            attempt.setup_error?.code === 'setup_intent_authentication_failure')
+        )
+          return;
+      } else if (
+        intent.status === 'succeeded' &&
+        intent.payment_method === paymentMethod
+      ) {
+        assert.ok(paymentMethod);
+        assert.equal(attempt.payment_method, paymentMethod);
+        assert.equal(attempt.status, 'succeeded');
+        assert.equal(authentication?.authentication_flow, 'challenge');
+        assert.equal(authentication?.result, 'authenticated');
+        return;
+      }
+    }
+    await sleep(1250);
+  } while (Date.now() < deadline);
+  throw new SafeFailure(
+    'Stripe did not confirm the expected ' +
+      expected +
+      ' 3D Secure setup attempt.'
+  );
+}
+
+async function agencyCheckout(
+  browser: Browser,
+  app: Page,
+  buyer: TrialBuyer,
+  customer: string,
+  sessionId: string,
+  checkout: URL
+) {
+  for (const outcome of ['fail', 'complete'] as const) {
+    // Like a native external browser, this context has no app cookies.
+    // Reopen the same session only after a confirmed test authentication failure.
+    const external = await browser.newContext(mobileOptions);
+    try {
+      const page = await external.newPage();
+      assert.equal((await external.cookies(origin)).length, 0);
+      await page.goto(checkout.href, { waitUntil: 'domcontentloaded' });
+      await submitHostedTrial(page, sessionId, 'agency');
+      if (outcome === 'fail') {
+        await simulated3DS(page, sessionId, outcome);
+        step(
+          'verify failed authentication leaves checkout open and access inactive'
+        );
+        await verifyAgencyAuthentication(customer, 'failed');
+        const status = await localJson(app, '/api/subscriptions/trial/status', {
+          sessionId,
+        });
+        assert.equal(status.status, 'open');
+        assert.equal(status.active, false);
+        const row = await reservation(buyer);
+        assert.equal(row?.session_id, sessionId);
+        assert.equal(row?.subscription_id, null);
+        assert.equal(row?.started_at, null);
+        const access = await localJson(app, '/api/subscriptions/status');
+        assert.equal(access.subscription, null);
+        assert.equal(access.trial, null);
+        step('PASS · failed test 3D Secure did not start a trial');
+        continue;
+      }
+      const path = '/subscription/trial-return';
+      const [navigation] = await Promise.all([
+        page.waitForRequest(
+          (request) => {
+            const target = new URL(request.url());
+            return (
+              request.isNavigationRequest() &&
+              request.frame() === page.mainFrame() &&
+              target.origin === origin &&
+              target.pathname === path
+            );
+          },
+          { timeout: 90_000 }
+        ),
+        simulated3DS(page, sessionId, outcome),
+      ]);
+      assert.equal(
+        new URL(navigation.url()).searchParams.get('session_id'),
+        sessionId
+      );
+      step(
+        'check signed-out return heading and removal of the checkout reference'
+      );
+      const cleanReturn = origin + '/pricing/return-to-app';
+      await page.waitForURL(
+        (url) =>
+          url.href === cleanReturn ||
+          (url.origin === origin && url.pathname === path),
+        { waitUntil: 'commit', timeout: 60_000 }
+      );
+      await page
+        .getByRole('heading', { name: 'Return to Mintenance', exact: true })
+        .waitFor({ timeout: 10_000 });
+      await page.waitForURL(cleanReturn, {
+        waitUntil: 'commit',
+        timeout: 20_000,
+      });
+      assert.equal(page.url(), cleanReturn);
+      await page
+        .getByRole('link', { name: 'Sign in on the website' })
+        .waitFor({ timeout: 5000 });
+      step(
+        'verify signed completion and the authenticated Agency renewal card'
+      );
+      const sub = await signedCompletion(app, buyer, sessionId, 'agency');
+      assert.equal(sub.customer, customer);
+      const method =
+        sub.default_payment_method ??
+        (await agencyCustomer(buyer, customer)).invoice_settings
+          .default_payment_method;
+      assert.ok(typeof method === 'string');
+      await verifyAgencyAuthentication(customer, 'authenticated', method);
+      step(
+        'PASS · Stripe confirmed a successful 3D Secure challenge for the saved card'
+      );
+      return sub;
+    } finally {
+      await external.close();
+    }
+  }
+  throw new SafeFailure('Agency card authentication did not complete.');
+}
+
 async function mobileAgencyTrial(browser: Browser) {
   const context = await browser.newContext({
+    ...mobileOptions,
     storageState: trialBrowserState(),
-    baseURL: origin,
-    locale: 'en-GB',
-    timezoneId: 'Europe/London',
-    isMobile: true,
-    hasTouch: true,
-    viewport: { width: 390, height: 844 },
   });
   let buyer: TrialBuyer | undefined;
   try {
@@ -1071,12 +1323,13 @@ async function mobileAgencyTrial(browser: Browser) {
       ).data.length,
       0
     );
-    await page.goto(target.href, { waitUntil: 'domcontentloaded' });
-    const { subscription } = await completeHostedTrial(
+    const subscription = await agencyCheckout(
+      browser,
       page,
       buyer,
+      customer.id,
       session.id,
-      'agency'
+      target
     );
     step(
       'verify exactly one Agency subscription, premium access and cancellation'
@@ -1115,6 +1368,10 @@ async function mobileAgencyTrial(browser: Browser) {
     assert.equal(access.tier, 'agency');
     assert.equal(access.status, 'trial');
     assert.equal(access.earlyAccess, false);
+    await page.goto('/homeowner/subscription', {
+      waitUntil: 'domcontentloaded',
+    });
+    await page.getByText(/Your free trial ends/).waitFor();
     await cancelTrial(page, subscription.id);
     const status = await localJson(page, '/api/subscriptions/status');
     assert.equal(status.subscription?.cancelAtPeriodEnd, true);
