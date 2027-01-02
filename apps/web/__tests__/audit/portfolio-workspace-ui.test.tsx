@@ -358,3 +358,50 @@ it('creates a separate workspace for an eligible coordinator without granting ow
     }),
   });
 });
+
+it.each([false, true])(
+  'directs a lapsed staff member to the agency owner in the inbox and CRM (CRM %s)',
+  async (crm) => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        Response.json(
+          { message: 'Upgrade your personal plan' },
+          { status: 402 }
+        )
+      )
+    );
+    render(<PortfolioWorkspace user={user} targetOrgId='old' crm={crm} />);
+    expect(await screen.findByText('Workspace unavailable')).toBeVisible();
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      /ask the agency owner/i
+    );
+    expect(screen.queryByText('Upgrade your personal plan')).toBeNull();
+    expect(screen.queryByRole('link', { name: 'View plans' })).toBeNull();
+    expect(
+      screen.getByRole('link', { name: 'Open agency dashboard' })
+    ).toHaveAttribute('href', '/agency?orgId=old');
+  }
+);
+
+it('does not silently switch a stale ticket deep link to another active workspace', async () => {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(() =>
+      reply({
+        workspaces: [{ id: 'other', name: 'Other team', role: 'owner' }],
+        unlinkedProperties: [],
+        canSetUp: true,
+      })
+    )
+  );
+  render(
+    <PortfolioWorkspace
+      user={user}
+      targetOrgId='removed'
+      targetTicketId='ticket'
+    />
+  );
+  expect(await screen.findByText('Workspace unavailable')).toBeVisible();
+  expect(screen.queryByText(/Inbox for/)).toBeNull();
+});

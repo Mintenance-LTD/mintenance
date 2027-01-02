@@ -65,7 +65,7 @@ export function PortfolioWorkspace({
   const [adding, setAdding] = useState(false);
   const [inviting, setInviting] = useState(false);
   const [loadError, setLoadError] = useState('');
-  const [upgrade, setUpgrade] = useState(false);
+  const [unavailable, setUnavailable] = useState(false);
   const [notice, setNotice] = useState('');
   const [actionError, setActionError] = useState('');
 
@@ -73,8 +73,21 @@ export function PortfolioWorkspace({
     const response = await fetch('/api/portfolio/workspace', {
       cache: 'no-store',
     });
-    setUpgrade(response.status === 402);
-    const next = await read<Setup>(response);
+    const next = response.status === 402 ? null : await read<Setup>(response);
+    if (
+      !next ||
+      (preferred && !next.workspaces.some((w) => w.id === preferred))
+    ) {
+      setData(undefined);
+      setWorkspaceId('');
+      setUnavailable(true);
+      setLoadError(
+        'Ask the agency owner to check your membership and their Agency plan. Joining a team does not require a personal upgrade.'
+      );
+      return;
+    }
+    setUnavailable(false);
+    setLoadError('');
     setData(next);
     setWorkspaceId((current) => {
       const target = preferred || current;
@@ -338,19 +351,24 @@ export function PortfolioWorkspace({
             aria-labelledby='portfolio-access-title'
           >
             <h2 id='portfolio-access-title' className='text-xl font-semibold'>
-              {upgrade
-                ? 'Portfolio access required'
+              {unavailable
+                ? 'Workspace unavailable'
                 : 'Couldn’t load your workspace'}
             </h2>
             <p role='alert' className='mt-2 text-sm leading-6 text-slate-700'>
               {loadError}
             </p>
-            {upgrade ? (
+            {unavailable ? (
               <Link
-                href='/pricing?feature=portfolio_mode'
+                href={
+                  targetOrgId
+                    ? '/agency?orgId=' + encodeURIComponent(targetOrgId)
+                    : '/agency'
+                }
                 className={secondary}
               >
-                View plans <ArrowRight size={16} aria-hidden='true' />
+                Open agency dashboard{' '}
+                <ArrowRight size={16} aria-hidden='true' />
               </Link>
             ) : (
               <button
@@ -358,7 +376,7 @@ export function PortfolioWorkspace({
                 className={secondary}
                 onClick={() => {
                   setLoadError('');
-                  void refresh().catch((error: Error) =>
+                  void refresh(targetOrgId).catch((error: Error) =>
                     setLoadError(error.message)
                   );
                 }}
