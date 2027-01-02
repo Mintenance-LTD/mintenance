@@ -304,10 +304,7 @@ export default function ContactForm() {
               label='Your Name'
               required
               error={touchedFields.name ? errors.name : undefined}
-              success={isFieldValid('name')}
-              helperText={
-                isFieldValid('name') ? 'Perfect!' : 'Enter your full name'
-              }
+              helperText='Enter your full name'
               htmlFor='contact-name'
             >
               <ValidatedInput
@@ -328,12 +325,7 @@ export default function ContactForm() {
               label='Email Address'
               required
               error={touchedFields.email ? errors.email : undefined}
-              success={isFieldValid('email')}
-              helperText={
-                isFieldValid('email')
-                  ? 'Email verified'
-                  : "We'll respond to this email"
-              }
+              helperText='We’ll reply to this address'
               htmlFor='contact-email'
             >
               <ValidatedInput
@@ -353,8 +345,7 @@ export default function ContactForm() {
             <FormField
               label='Phone Number'
               error={touchedFields.phone ? errors.phone : undefined}
-              success={isFieldValid('phone')}
-              helperText='Optional - for urgent matters'
+              helperText='Optional'
               htmlFor='contact-phone'
             >
               <ValidatedInput
@@ -375,12 +366,7 @@ export default function ContactForm() {
               label='Subject'
               required
               error={touchedFields.subject ? errors.subject : undefined}
-              success={isFieldValid('subject')}
-              helperText={
-                isFieldValid('subject')
-                  ? 'Subject specified'
-                  : 'Brief description of your inquiry'
-              }
+              helperText='Briefly describe your enquiry'
               htmlFor='contact-subject'
             >
               <ValidatedInput
@@ -452,12 +438,7 @@ export default function ContactForm() {
             label='Message'
             required
             error={touchedFields.message ? errors.message : undefined}
-            success={isFieldValid('message')}
-            helperText={
-              isFieldValid('message')
-                ? 'Message looks great!'
-                : 'Tell us how we can help (minimum 10 characters)'
-            }
+            helperText='Tell us how we can help (minimum 10 characters)'
             htmlFor='contact-message'
           >
             <ValidatedTextarea
@@ -483,7 +464,7 @@ export default function ContactForm() {
                 handleFieldChange('consent', e.target.checked)
               }
               onBlur={() => handleFieldBlur('consent')}
-              className='mt-1 h-4 w-4 rounded'
+              className='mt-1 h-5 w-5 shrink-0 rounded'
               style={{
                 accentColor: 'var(--me-brand)',
                 borderColor:
