@@ -28,14 +28,18 @@ export default async function PortfolioPage({
   const user = await getCurrentUserFromCookies();
 
   if (!user) {
+    const view = crm || target.view === 'manage' ? target.view : undefined;
     redirect(
-      crm
+      view || targetOrgId
         ? '/login?redirect=' +
             encodeURIComponent(
               '/portfolio?' +
                 new URLSearchParams({
-                  view: 'crm',
+                  ...(view ? { view } : {}),
                   ...(targetOrgId ? { orgId: targetOrgId } : {}),
+                  ...(targetOrgId && targetTicketId && !view
+                    ? { ticketId: targetTicketId }
+                    : {}),
                 }).toString()
             )
         : '/login?redirect=/portfolio'

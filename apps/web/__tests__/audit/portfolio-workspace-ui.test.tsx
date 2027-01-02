@@ -128,6 +128,10 @@ it('switches between explicit memberships rather than mixing workspaces', async 
     )
   );
   render(<PortfolioWorkspace user={user} />);
+  const selector = await screen.findByLabelText('Workspace');
+  expect(selector).toHaveValue('');
+  expect(screen.queryByText(/Inbox for/)).toBeNull();
+  fireEvent.change(selector, { target: { value: 'first' } });
   expect(
     await screen.findByText('Inbox for first as maintenance_coordinator')
   ).toBeTruthy();
@@ -404,4 +408,29 @@ it('does not silently switch a stale ticket deep link to another active workspac
   );
   expect(await screen.findByText('Workspace unavailable')).toBeVisible();
   expect(screen.queryByText(/Inbox for/)).toBeNull();
+});
+
+it('requires an agency choice before offering owner controls from an unscoped mobile link', async () => {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(() =>
+      reply({
+        workspaces: [
+          { id: 'one', name: 'North Lettings', role: 'owner' },
+          { id: 'two', name: 'South Lettings', role: 'owner' },
+        ],
+        unlinkedProperties: [],
+        canSetUp: true,
+      })
+    )
+  );
+  render(<PortfolioWorkspace user={user} />);
+  const selector = await screen.findByLabelText('Workspace');
+  expect(selector).toHaveValue('');
+  expect(screen.queryByLabelText('Teammate email')).toBeNull();
+  expect(screen.queryByText('Set up your workspace')).toBeNull();
+  expect(screen.queryByText(/Inbox for/)).toBeNull();
+  fireEvent.change(selector, { target: { value: 'two' } });
+  expect(await screen.findByText('Inbox for two as owner')).toBeVisible();
+  expect(screen.getByLabelText('Teammate email')).toBeTruthy();
 });

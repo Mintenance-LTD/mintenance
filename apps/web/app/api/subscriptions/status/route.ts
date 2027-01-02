@@ -24,7 +24,10 @@ export const GET = withApiHandler(
 
     if (user.role === 'homeowner') {
       const subscription =
-        await HomeownerSubscriptionService.getCurrentSubscription(user.id);
+        await HomeownerSubscriptionService.getCurrentSubscription(
+          user.id,
+          'display'
+        );
       const earlyAccessEligible =
         earlyAccess.eligible && earlyAccess.role === 'homeowner';
       const hasActivePremium = Boolean(

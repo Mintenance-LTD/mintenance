@@ -24,13 +24,23 @@ export class HomeownerSubscriptionService {
     agency: { monthly: 49.99, yearly: 499, name: 'Agency' },
   };
 
-  static async getCurrentSubscription(homeownerId: string) {
-    const { data, error } = await serverSupabase
+  static async getCurrentSubscription(
+    homeownerId: string,
+    purpose: 'manage' | 'display' = 'manage'
+  ) {
+    const query = serverSupabase
       .from('homeowner_subscriptions')
       .select('*')
-      .eq('homeowner_id', homeownerId)
-      .in('status', ['incomplete', 'active', 'past_due', 'unpaid', 'trial'])
+      .eq('homeowner_id', homeownerId);
+    // Management needs the open Stripe record even for inconsistent history.
+    // For display, match the plan checks by reading the latest record first.
+    const open = ['incomplete', 'active', 'past_due', 'unpaid', 'trial'];
+    const { data, error } = await (purpose === 'manage'
+      ? query.in('status', open)
+      : query
+    )
       .order('created_at', { ascending: false })
+      .order('id', { ascending: false })
       .limit(1)
       .maybeSingle();
 
@@ -42,7 +52,7 @@ export class HomeownerSubscriptionService {
       });
       throw new Error('Failed to load homeowner subscription');
     }
-    return data;
+    return data && open.includes(data.status) ? data : null;
   }
 
   static async getOrCreateStripeCustomer(homeownerId: string, email: string) {

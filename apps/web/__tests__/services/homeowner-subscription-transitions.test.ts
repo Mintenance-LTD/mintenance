@@ -397,3 +397,33 @@ it('uses the actual item price rather than stale subscription metadata after a p
     })
   );
 });
+
+it('uses the latest status in settings even when a historical plan still looks open', async () => {
+  row = { ...row, status: 'canceled' };
+  expect(await service.getCurrentSubscription('owner', 'display')).toBeNull();
+  const lookup = mocks.from.mock.results[0].value;
+  expect(lookup.in).not.toHaveBeenCalled();
+  expect(lookup.order.mock.calls).toEqual([
+    ['created_at', { ascending: false }],
+    ['id', { ascending: false }],
+  ]);
+  expect(lookup.limit).toHaveBeenCalledWith(1);
+});
+
+it('reports the full line amount if a quantity changes outside checkout', async () => {
+  await syncHomeownerProviderState(
+    provider({
+      items: {
+        data: [{ id: 'si_one', price: monthly, quantity: 2 }],
+      },
+    }) as unknown as Stripe.Subscription,
+    'owner'
+  );
+  expect(mocks.rpc).toHaveBeenCalledWith(
+    'sync_homeowner_subscription',
+    expect.objectContaining({
+      p_state: expect.objectContaining({ amount: 49.98 }),
+    })
+  );
+  expect(mocks.update).not.toHaveBeenCalled();
+});

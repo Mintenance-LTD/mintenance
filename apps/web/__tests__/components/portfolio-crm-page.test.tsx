@@ -54,6 +54,28 @@ describe('Agency CRM page entry', () => {
     );
   });
 
+  it('preserves the selected ticket and agency through sign-in', async () => {
+    mocks.getUser.mockResolvedValue(null);
+    const ticketId = 'c66526fc-ebf2-4c67-bd09-58b98f6c880a';
+    await expect(
+      PortfolioPage({ searchParams: Promise.resolve({ orgId, ticketId }) })
+    ).rejects.toThrow(
+      'redirect:/login?redirect=' +
+        encodeURIComponent('/portfolio?orgId=' + orgId + '&ticketId=' + ticketId)
+    );
+  });
+
+  it('keeps only valid workspace parameters on the management link', async () => {
+    mocks.getUser.mockResolvedValue(null);
+    await expect(
+      PortfolioPage({
+        searchParams: Promise.resolve({ view: 'manage', orgId: 'invalid' }),
+      })
+    ).rejects.toThrow(
+      'redirect:/login?redirect=' + encodeURIComponent('/portfolio?view=manage')
+    );
+  });
+
   it('does not route a contractor through the agency staff workspace', async () => {
     mocks.getUser.mockResolvedValue({ id: 'tradie', role: 'contractor' });
     await expect(

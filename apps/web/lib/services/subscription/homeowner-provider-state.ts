@@ -49,7 +49,9 @@ export async function syncHomeownerProviderState(
         stripe_price_id: item.price.id,
         plan_type: tier,
         plan_name: `Homeowner ${tier === 'agency' ? 'Agency' : 'Landlord'}`,
-        amount: (item.price.unit_amount ?? 0) / 100,
+        // Checkout sells one plan. Reflect any external change to the line
+        // total without changing the subscription or assigning seats.
+        amount: ((item.price.unit_amount ?? 0) * (item.quantity ?? 1)) / 100,
         currency: item.price.currency,
         current_period_start: currentPeriodStart,
         current_period_end: currentPeriodEnd,

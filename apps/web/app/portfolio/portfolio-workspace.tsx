@@ -93,7 +93,9 @@ export function PortfolioWorkspace({
       const target = preferred || current;
       return next.workspaces.some((item) => item.id === target)
         ? target
-        : next.workspaces[0]?.id || '';
+        : next.workspaces.length === 1
+          ? next.workspaces[0].id
+          : '';
     });
   }
 
@@ -196,7 +198,8 @@ export function PortfolioWorkspace({
     'inline-flex min-h-11 items-center gap-2 rounded-lg text-sm font-semibold text-teal-900 underline-offset-4 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-800';
   const panel =
     'min-w-0 rounded-2xl border border-slate-200 bg-white shadow-sm';
-  const firstSetup = !!data && !workspace && data.canSetUp;
+  const chooseWorkspace = !workspace && (data?.workspaces.length ?? 0) > 1;
+  const firstSetup = !!data && !data.workspaces.length && data.canSetUp;
   const hasUnlinked = !!data?.unlinkedProperties.length;
   const workspaceTools = !!data?.canSetUp && workspace?.role === 'owner';
   const canOpenDirectory =
@@ -304,7 +307,7 @@ export function PortfolioWorkspace({
                 : 'Track repairs across your properties and hand work over to your team.'}
             </p>
           </div>
-          {workspace && (
+          {(workspace || chooseWorkspace) && (
             <label className='block w-full min-w-0 text-sm font-semibold text-slate-800 sm:w-64'>
               Workspace
               <select
@@ -319,6 +322,11 @@ export function PortfolioWorkspace({
                 }}
                 disabled={adding || inviting}
               >
+                {chooseWorkspace && (
+                  <option value='' disabled>
+                    Choose a workspace
+                  </option>
+                )}
                 {data?.workspaces.map((item) => (
                   <option key={item.id} value={item.id}>
                     {item.name}
@@ -387,7 +395,14 @@ export function PortfolioWorkspace({
           </section>
         )}
 
-        {data && !workspace && (
+        {chooseWorkspace && (
+          <p role='status' className={panel + ' p-5 text-sm text-slate-700'}>
+            Choose the agency you want to work with before opening its records
+            or managing teammates.
+          </p>
+        )}
+
+        {data && !data.workspaces.length && (
           <div className='grid min-w-0 gap-4 lg:grid-cols-[1.45fr_1fr] lg:gap-6'>
             <section
               className={panel + ' p-5 sm:p-8'}
