@@ -4,6 +4,7 @@ const s = vi.hoisted(() => ({
   failed: '',
   actor: 'owner',
   memberRole: '',
+  sponsorStatus: 'active',
   queries: vi.fn(),
   theme: 'mint-editorial',
   renderDetail: vi.fn(),
@@ -45,17 +46,27 @@ vi.mock('@/lib/api/supabaseServer', () => ({
         data:
           s.failed === table
             ? null
-            : table === 'properties'
-              ? {
-                  id: 'property',
-                  owner_id: 'owner',
-                  key_safe_code: 'synthetic-entry-code',
-                }
-              : table === 'property_team_members'
-                ? s.memberRole
-                  ? { role: s.memberRole }
-                  : null
-                : [],
+            : table === 'profiles'
+              ? { role: 'homeowner', deleted_at: null }
+              : table === 'early_access_grants'
+                ? null
+                : table === 'homeowner_subscriptions'
+                  ? {
+                      plan_type: 'agency',
+                      status: s.sponsorStatus,
+                      current_period_end: null,
+                    }
+                  : table === 'properties'
+                    ? {
+                        id: 'property',
+                        owner_id: 'owner',
+                        key_safe_code: 'synthetic-entry-code',
+                      }
+                    : table === 'property_team_members'
+                      ? s.memberRole
+                        ? { role: s.memberRole }
+                        : null
+                      : [],
         error: s.failed === table ? { code: '08006' } : null,
       });
       const q = {
@@ -70,7 +81,9 @@ vi.mock('@/lib/api/supabaseServer', () => ({
         },
         single: async () => result(),
         maybeSingle: async () => result(),
-        order: async () => result(),
+        order: () =>
+          table === 'homeowner_subscriptions' ? q : Promise.resolve(result()),
+        limit: () => q,
       };
       return q;
     },
@@ -81,6 +94,7 @@ beforeEach(() => {
   s.failed = '';
   s.actor = 'owner';
   s.memberRole = '';
+  s.sponsorStatus = 'active';
   s.queries.mockClear();
   s.theme = 'mint-editorial';
   s.renderDetail.mockClear();
@@ -145,6 +159,20 @@ it.each(['viewer', 'manager', 'admin'])(
     );
   }
 );
+it('denies accepted staff before loading property jobs when the owner loses coverage', async () => {
+  s.actor = 'member';
+  s.memberRole = 'admin';
+  s.sponsorStatus = 'canceled';
+  await expect(
+    Page({ params: Promise.resolve({ id: 'property' }) })
+  ).rejects.toThrow('not-found');
+  expect(s.queries).toHaveBeenCalledWith(
+    'homeowner_subscriptions',
+    'homeowner_id',
+    'owner'
+  );
+  expect(s.queries.mock.calls.some(([table]) => table === 'jobs')).toBe(false);
+});
 it('denies unrelated or revoked members before loading job records', async () => {
   s.actor = 'unrelated';
   await expect(
