@@ -2,6 +2,29 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { PortfolioWorkspace } from '@/app/portfolio/portfolio-workspace';
 
+vi.mock('@/hooks/useCurrentUser', () => ({
+  useCurrentUser: () => ({
+    user: { role: 'homeowner', postcode: 'M1 1AE', first_name: 'Alex' },
+  }),
+}));
+
+vi.mock('@/app/dashboard/components/mint-editorial/MintEditorialShell', () => ({
+  MintEditorialShell: ({
+    role,
+    postcode,
+    children,
+  }: {
+    role: string;
+    postcode?: string;
+    children: React.ReactNode;
+  }) => (
+    <>
+      <aside>{[role, postcode].filter(Boolean).join(' · ')}</aside>
+      {children}
+    </>
+  ),
+}));
+
 vi.mock('@/lib/csrf-client', () => ({
   getCsrfHeaders: vi.fn(async () => ({ 'X-CSRF-Token': 'test-csrf' })),
 }));
@@ -28,6 +51,44 @@ const user = {
 const reply = (body: unknown) => Promise.resolve(Response.json(body));
 
 afterEach(() => vi.unstubAllGlobals());
+
+it('uses the verified role in the inbox and sidebar when switching workspaces', async () => {
+  const previous = document.documentElement.dataset.theme;
+  document.documentElement.dataset.theme = 'mint-editorial';
+  try {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() =>
+        reply({
+          workspaces: [
+            { id: 'one', name: 'Willow', role: 'owner' },
+            { id: 'two', name: 'Brook', role: 'maintenance_coordinator' },
+            { id: 'three', name: 'Elm', role: 'manager' },
+          ],
+          unlinkedProperties: [],
+          canSetUp: false,
+        })
+      )
+    );
+    render(<PortfolioWorkspace user={user} showDashboardShell />);
+    const picker = await screen.findByLabelText('Workspace');
+    const card = screen.getByRole('complementary');
+    expect(card.textContent).toBe('Property management');
+    for (const [value, label] of [
+      ['one', 'Agency owner'],
+      ['two', 'Maintenance coordinator'],
+      ['three', 'Agency manager'],
+    ]) {
+      fireEvent.change(picker, { target: { value } });
+      expect(card.textContent).toBe(label);
+      expect(screen.getAllByText(label)).toHaveLength(2);
+    }
+    expect(screen.queryByText(/M1 1AE|Homeowner/)).toBeNull();
+  } finally {
+    if (previous === undefined) delete document.documentElement.dataset.theme;
+    else document.documentElement.dataset.theme = previous;
+  }
+});
 
 it('shows a separate access requirement without displaying an empty ticket workspace', async () => {
   vi.stubGlobal(

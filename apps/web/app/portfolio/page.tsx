@@ -57,6 +57,7 @@ export default async function PortfolioPage({
   return (
     <PortfolioWorkspace
       key={user.id + (targetOrgId || '')}
+      showDashboardShell={user.role === 'homeowner'}
       crm={crm}
       manage={target.view === 'manage'}
       targetOrgId={targetOrgId}

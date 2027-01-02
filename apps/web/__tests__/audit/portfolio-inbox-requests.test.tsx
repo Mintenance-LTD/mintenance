@@ -73,6 +73,35 @@ it('refetches the server list when filtering, including tickets outside the init
     expect.anything()
   );
 });
+it('returns from a repair link to the coordinator’s filtered phone inbox', async () => {
+  setup();
+  render(
+    <PortfolioInboxClient
+      workspaceId='agency'
+      workspaceRole='maintenance_coordinator'
+      user={user}
+      initialTicketId='First job'
+    />
+  );
+  await screen.findByText('First job detail');
+  const filter = screen.getByLabelText('Assignee filter');
+  const list = filter.closest('section');
+  expect(list).toHaveClass('hidden');
+  fireEvent.click(screen.getByRole('button', { name: /Back to tickets/ }));
+  expect(list).not.toHaveClass('hidden');
+  fireEvent.change(filter, { target: { value: 'mine' } });
+  await waitFor(() =>
+    expect(fetcher).toHaveBeenCalledWith(
+      '/api/portfolio/tickets?limit=50&orgId=agency&assignee=mine',
+      expect.anything()
+    )
+  );
+  fireEvent.click(await screen.findByRole('button', { name: /First job/ }));
+  expect(list).toHaveClass('hidden');
+  fireEvent.click(screen.getByRole('button', { name: /Back to tickets/ }));
+  expect(filter).toHaveValue('mine');
+});
+
 it('ignores late detail from the previously selected ticket', async () => {
   let finish!: (value: unknown) => void;
   setup((id) =>

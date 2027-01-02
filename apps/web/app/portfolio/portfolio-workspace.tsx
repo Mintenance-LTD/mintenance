@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
+import { HomeownerPageWrapper } from '@/app/dashboard/components/HomeownerPageWrapper';
 import { getCsrfHeaders } from '@/lib/csrf-client';
 import {
   ArrowLeft,
@@ -44,12 +45,14 @@ async function read<T>(response: Response): Promise<T> {
 
 export function PortfolioWorkspace({
   user,
+  showDashboardShell = false,
   targetOrgId,
   targetTicketId,
   crm = false,
   manage = false,
 }: {
   user: User;
+  showDashboardShell?: boolean;
   targetOrgId?: string;
   targetTicketId?: string;
   crm?: boolean;
@@ -268,7 +271,17 @@ export function PortfolioWorkspace({
     );
   }
 
-  return (
+  // Use only the selected membership from the authorised workspace response.
+  // The account role and the preferred view do not identify agency staff.
+  const workspaceLabel =
+    workspace?.role === 'owner'
+      ? 'Agency owner'
+      : workspace?.role === 'manager'
+        ? 'Agency manager'
+        : workspace?.role === 'maintenance_coordinator'
+          ? 'Maintenance coordinator'
+          : 'Property management';
+  const content = (
     <section className='min-w-0 text-slate-950'>
       <div className='border-b border-slate-200'>
         <div className='mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-4 px-4 py-2 sm:px-8'>
@@ -296,7 +309,7 @@ export function PortfolioWorkspace({
         <header className='mb-6 flex flex-wrap items-end justify-between gap-5 sm:mb-8'>
           <div className='min-w-0'>
             <p className='mb-2 flex items-center gap-2 text-xs font-bold uppercase tracking-widest text-teal-800'>
-              <Layers3 size={17} aria-hidden='true' /> Property management
+              <Layers3 size={17} aria-hidden='true' /> {workspaceLabel}
             </p>
             <h1 className='text-3xl font-bold tracking-tight sm:text-4xl'>
               {crm ? 'Agency CRM' : 'Portfolio Inbox'}
@@ -640,5 +653,12 @@ export function PortfolioWorkspace({
         )}
       </div>
     </section>
+  );
+  return showDashboardShell ? (
+    <HomeownerPageWrapper workspaceLabel={workspaceLabel}>
+      {content}
+    </HomeownerPageWrapper>
+  ) : (
+    content
   );
 }

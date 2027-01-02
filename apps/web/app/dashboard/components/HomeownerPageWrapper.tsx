@@ -6,6 +6,8 @@ import { MintEditorialShell } from './mint-editorial/MintEditorialShell';
 
 interface HomeownerPageWrapperProps {
   children: ReactNode;
+  /** Display only. The portfolio supplies this after checking workspace access. */
+  workspaceLabel?: string;
   className?: string;
   /**
    * Pages whose own JSX already renders an internal scroll/back-button
@@ -39,6 +41,7 @@ interface HomeownerPageWrapperProps {
  */
 export function HomeownerPageWrapper({
   children,
+  workspaceLabel,
   className = '',
   disableMintEditorialShell = false,
 }: HomeownerPageWrapperProps) {
@@ -61,8 +64,8 @@ export function HomeownerPageWrapper({
       <MintEditorialShell
         homeownerName={fullName}
         email={user?.email ?? undefined}
-        role={user?.role}
-        postcode={user?.postcode}
+        role={workspaceLabel || user?.role}
+        postcode={workspaceLabel ? undefined : user?.postcode}
         profileImageUrl={user?.profile_image_url ?? null}
       >
         <div className={className}>{children}</div>
