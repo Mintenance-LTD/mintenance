@@ -13,11 +13,13 @@ function runs(
   draft = false,
   ref = 'refs/pull/1/merge',
   vars = {},
-  profile = 'internal'
+  profile = 'internal',
+  { inputs = {}, repository = 'Mintenance-LTD/mintenance' } = {}
 ) {
   const github = {
     event_name: event,
     ref,
+    repository,
     event: { pull_request: { draft }, inputs: { platform: 'all' } },
   };
   const needs = {
@@ -28,11 +30,20 @@ function runs(
     'native-build-changes': { outputs: { 'should-build': 'true' } },
   };
   // Evaluate the checked-in boolean gate with deliberately enabled secrets and changed native inputs.
-  expression = expression.replace(
-    /\.(e2e-secrets-gate|has-staging|pre-build-checks|should-build|build-profile|native-build-changes)/g,
-    '["$1"]'
-  );
-  return Function('github', 'needs', 'vars', `return (${expression});`)(github, needs, vars);
+  expression = expression
+    .replace(/^\$\{\{\s*(.*?)\s*\}\}$/, '$1')
+    .replace(
+      /\.(e2e-secrets-gate|has-staging|pre-build-checks|should-build|build-profile|native-build-changes)/g,
+      '["$1"]'
+    );
+  return Function(
+    'github',
+    'needs',
+    'vars',
+    'inputs',
+    'always',
+    `return (${expression});`
+  )(github, needs, vars, inputs, () => true);
 }
 test('draft PR skips every native build job, even with staging credentials and native changes', () => {
   for (const [file, jobs] of [
@@ -105,11 +116,56 @@ test('aggregate gates still execute when draft native jobs are skipped', () => {
     assert.equal(
       workflow(file).jobs[job].if,
       file === 'mobile-tests.yml'
-        ? "always() && (github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch')"
+        ? "always() && !inputs.standalone_beta_apk && (github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch')"
         : "always() && github.event_name == 'pull_request'"
     );
+    assert.equal(runs(workflow(file).jobs[job].if, 'pull_request', true), true);
     assert.ok(
       workflow(file).on.pull_request.types.includes('ready_for_review')
+    );
+  }
+});
+
+test('ordinary dispatch runs the mobile checks and standalone dispatch only runs its APK job', () => {
+  const config = workflow('mobile-tests.yml');
+  const input = config.on.workflow_dispatch.inputs.standalone_beta_apk;
+  assert.equal(input.type, 'boolean');
+  assert.equal(input.default, false);
+  for (const standalone of [input.default, true]) {
+    for (const [name, job] of Object.entries(config.jobs)) {
+      const actual = runs(
+        job.if,
+        'workflow_dispatch',
+        false,
+        'refs/heads/qa/readiness-20261224',
+        {},
+        'internal',
+        { inputs: { standalone_beta_apk: standalone } }
+      );
+      assert.equal(
+        actual,
+        name === 'standalone-beta-apk' ? standalone : !standalone,
+        name
+      );
+    }
+  }
+});
+
+test('standalone dispatch stays restricted to the approved event, branch and repository', () => {
+  const gate = workflow('mobile-tests.yml').jobs['standalone-beta-apk'].if;
+  const ref = 'refs/heads/qa/readiness-20261224';
+  for (const [event, branch, repository] of [
+    ['push', ref],
+    ['pull_request', ref],
+    ['workflow_dispatch', 'refs/heads/main'],
+    ['workflow_dispatch', ref, 'other/mintenance'],
+  ]) {
+    assert.equal(
+      runs(gate, event, false, branch, {}, 'internal', {
+        repository,
+        inputs: { standalone_beta_apk: true },
+      }),
+      false
     );
   }
 });
