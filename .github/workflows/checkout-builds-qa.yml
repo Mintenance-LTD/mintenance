@@ -1,11 +1,11 @@
-name: Checkout staging packages
+name: Agency staging packages
 on:
   push:
     branches: [qa/trial-20270101]
     paths: [.github/workflows/checkout-builds-qa.yml]
 permissions:
   contents: read
-concurrency: checkout-packages-ddce2e324
+concurrency: checkout-packages-b4951b834
 
 jobs:
   staging:
@@ -13,7 +13,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 18
     env:
-      REVISION: ddce2e324c0796ba6f52dd690d4e28dbb39da146
+      REVISION: b4951b834192c0805b0fc74fdc86c5a1ee81d135
     steps:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
         with:
@@ -106,7 +106,7 @@ jobs:
               phase = platform+' lookup';
               const prior = eas('build:list','--platform',platform,'--build-profile',profile,'--git-commit-hash',env.REVISION,'--limit','5');
               phase = platform+' upload';
-              const b = prior[0] ?? eas('build','--profile',profile,'--platform',platform,'--freeze-credentials','--no-wait','--message','Checkout QA ddce2e324')[0];
+              const b = prior[0] ?? eas('build','--profile',profile,'--platform',platform,'--freeze-credentials','--no-wait','--message','Agency QA b4951b834')[0];
               phase = platform+' staging identity';
               assert(b.id && b.gitCommitHash===env.REVISION && b.platform.toLowerCase()===platform && b.distribution==='INTERNAL');
               assert(!b.app?.id || b.app.id===app);
