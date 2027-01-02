@@ -14,12 +14,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - runner: macos-15
-            platform: IOS
-            build: dfde9cc8-0b12-4c31-90fe-88fde43ccc01
-            profile: agency-qa-ios-simulator
-            app: com.mintenance.app
-            sha: c79c0a713b1a0f1b0629b909f9218a9642367ab4b18dff985f7e349a8063e5a9
+          - runner: ubuntu-latest
+            platform: ANDROID
+            build: dd968d07-ecba-41c2-b9cb-3b500822a18a
+            profile: agency-qa-android
+            app: com.mintenance.app.staging
+            sha: f14e1873113940e54e8593b52648654e16f9733690e748372a2c650a6c7687d0
     name: Installed agency signup (${{ matrix.platform }})
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 35
