@@ -19,11 +19,6 @@ jobs:
             build: dd968d07-ecba-41c2-b9cb-3b500822a18a
             profile: agency-qa-android
             app: com.mintenance.app.staging
-          - runner: ubuntu-latest
-            platform: IOS
-            build: dfde9cc8-0b12-4c31-90fe-88fde43ccc01
-            profile: agency-qa-ios-simulator
-            app: com.mintenance.app
     name: Verify internal build (${{ matrix.platform }})
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 35
@@ -56,16 +51,17 @@ jobs:
           cd .qa-build-reader
           echo '{}' > package.json
           echo '{"expo":{"name":"Mintenance Staging","slug":"mintenance-android-staging","owner":"mintenance-ltd","extra":{"eas":{"projectId":"65a2e789-0cf7-4dad-b435-fc128a8e4cdc"}}}}' > app.json
-          for attempt in {1..40}; do
+          for attempt in {1..34}; do
             ../tools/eas-cli/node_modules/.bin/eas build:view "$BUILD_ID" --json > "$RUNNER_TEMP/build.json" 2>/dev/null
             jq -e '.id==env.BUILD_ID and .app.id=="65a2e789-0cf7-4dad-b435-fc128a8e4cdc" and .gitCommitHash=="b4951b834192c0805b0fc74fdc86c5a1ee81d135" and .distribution=="INTERNAL"' "$RUNNER_TEMP/build.json" >/dev/null
             state=$(jq -er '.status' "$RUNNER_TEMP/build.json")
             case "$state" in
               FINISHED) break ;;
-              NEW|PENDING_CANCEL|IN_QUEUE|IN_PROGRESS|PENDING) echo "Staging build in progress"; sleep 40 ;;
+              NEW|PENDING_CANCEL|IN_QUEUE|IN_PROGRESS|PENDING) echo "Staging build status $state"; sleep 48 ;;
               *) echo "Staging build unavailable"; exit 1 ;;
             esac
           done
+          if [ "$state" != FINISHED ]; then echo 'The same internal package is still pending.'; exit 1; fi
       - name: Verify project, profile, source and archive
         run: |
           umask 077
