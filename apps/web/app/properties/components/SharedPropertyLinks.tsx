@@ -1,11 +1,14 @@
 import Link from 'next/link';
 import { serverSupabase } from '@/lib/api/supabaseServer';
 import { SharedPropertiesRetry } from './SharedPropertiesRetry';
+import { getAgencyOwnerIds } from '@/lib/services/property-team/property-plan';
 
 export async function SharedPropertyLinks({ userId }: { userId: string }) {
   const { data, error } = await serverSupabase
     .from('property_team_members')
-    .select('property_id, role, properties:property_id(id, property_name)')
+    .select(
+      'property_id, role, properties:property_id(id, owner_id, property_name)'
+    )
     .eq('user_id', userId)
     .eq('status', 'accepted')
     .in('role', ['admin', 'manager', 'viewer']);
@@ -14,11 +17,11 @@ export async function SharedPropertyLinks({ userId }: { userId: string }) {
     property_id: string;
     role: string;
     properties:
-      | { id: string; property_name: string | null }
-      | { id: string; property_name: string | null }[]
+      | { id: string; owner_id: string; property_name: string | null }
+      | { id: string; owner_id: string; property_name: string | null }[]
       | null;
   };
-  const rows = ((data as unknown as Membership[]) || []).flatMap((member) => {
+  const shares = ((data as unknown as Membership[]) || []).flatMap((member) => {
     const property = Array.isArray(member.properties)
       ? member.properties[0]
       : member.properties;
@@ -26,6 +29,11 @@ export async function SharedPropertyLinks({ userId }: { userId: string }) {
       ? [{ ...property, role: member.role }]
       : [];
   });
+  const agencyOwners = await getAgencyOwnerIds(
+    shares.map((row) => row.owner_id)
+  ).catch(() => null);
+  if (!agencyOwners) return <SharedPropertiesRetry />;
+  const rows = shares.filter((row) => agencyOwners.has(row.owner_id));
   if (!rows.length) return null;
   return (
     <section className='card card-pad my-4' aria-label='Shared properties'>

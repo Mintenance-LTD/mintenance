@@ -36,6 +36,7 @@ import { restoreSessionFromBiometricTokens as runBiometricRestore } from './auth
 export type { TokenValidationResult } from './auth/jwt';
 
 export interface SignUpData {
+  agency?: { companyName: string; propertyCount: number };
   termsVersion?: string;
   termsAccepted?: boolean;
   email: string;
@@ -107,6 +108,14 @@ export class AuthService {
               first_name: userData.firstName,
               last_name: userData.lastName,
               role: userData.role,
+              // Preferences for setup after confirmation. Membership, workspace
+              // permissions and subscription status only come from the API.
+              ...(userData.role === 'homeowner' && userData.agency
+                ? {
+                    agency_name: userData.agency.companyName.trim(),
+                    agency_portfolio_size: userData.agency.propertyCount,
+                  }
+                : {}),
               ...(userData.termsVersion && userData.termsAccepted === true
                 ? { terms_version: userData.termsVersion, terms_accepted: true }
                 : {}),

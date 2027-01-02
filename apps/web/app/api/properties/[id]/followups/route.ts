@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { withApiHandler } from '@/lib/api/with-api-handler';
 import { serverSupabase } from '@/lib/api/supabaseServer';
 import { PropertyTeamService } from '@/lib/services/property-team/PropertyTeamService';
+import { getEffectiveHomeownerTier } from '@/lib/subscription/early-access';
 import { BadRequestError, ForbiddenError } from '@/lib/errors/api-error';
 const source = z.object({
   kind: z.enum(['job', 'report', 'maintenance', 'certificate']),
@@ -110,7 +111,12 @@ export const GET = withApiHandler({}, async (request, { user, params }) => {
   ]);
   for (const result of results) if (result.error) throw result.error;
   const owner = results[1].data as { owner_id: string };
-  const members = results[2].data as { user_id: string }[];
+  const accepted = results[2].data as { user_id: string }[];
+  const members =
+    accepted.length &&
+    (await getEffectiveHomeownerTier(owner.owner_id)) === 'agency'
+      ? accepted
+      : [];
   const { data: people, error } = await serverSupabase
     .from('profiles')
     .select('id,first_name,last_name')
@@ -135,7 +141,21 @@ export const PATCH = withApiHandler({}, async (request, { user, params }) => {
   const parsed = save.safeParse(await request.json());
   if (!parsed.success) throw new BadRequestError('Invalid follow-up');
   const value = parsed.data;
-  await authorize(user.id, params.id, value.kind, value.sourceId);
+  const isOwner = await authorize(
+    user.id,
+    params.id,
+    value.kind,
+    value.sourceId
+  );
+  if (
+    isOwner &&
+    value.assignedTo &&
+    value.assignedTo !== user.id &&
+    (await getEffectiveHomeownerTier(user.id)) !== 'agency'
+  )
+    throw new ForbiddenError(
+      'An Agency plan is required to assign work to staff.'
+    );
   const { data, error } = await serverSupabase.rpc(
     'save_property_action_followup',
     {

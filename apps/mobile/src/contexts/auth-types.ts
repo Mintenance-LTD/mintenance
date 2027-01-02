@@ -12,6 +12,8 @@ export interface AuthSession {
 }
 
 export interface SignUpUserData {
+  /** Setup preferences only. The server checks organization membership. */
+  agency?: { companyName: string; propertyCount: number };
   firstName: string;
   lastName: string;
   role: 'homeowner' | 'contractor';

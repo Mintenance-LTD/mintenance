@@ -1,6 +1,7 @@
 import { InternalServerError } from '@/lib/errors/api-error';
 import { cache } from 'react';
 import { serverSupabase } from '@/lib/api/supabaseServer';
+import { getEffectiveHomeownerTier } from '@/lib/subscription/early-access';
 
 type PropertyRole = 'owner' | 'admin' | 'manager' | 'viewer';
 
@@ -87,6 +88,9 @@ const getRoleCached = cache(
     if (memberError)
       throw new InternalServerError('Unable to verify property membership');
     if (!member) return null;
+    if (!['admin', 'manager', 'viewer'].includes(member.role)) return null;
+    if ((await getEffectiveHomeownerTier(property.owner_id)) !== 'agency')
+      return null;
     return member.role as PropertyRole;
   }
 );

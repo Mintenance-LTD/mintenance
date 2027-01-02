@@ -41,7 +41,9 @@ export const PUT = withApiHandler(
         'Enter the exact email of an existing landlord account'
       );
     if (parsed.data.landlordEmail !== null) {
-      const blocked = await requirePortfolioModeSubscription(request, user.id);
+      const blocked = await requirePortfolioModeSubscription(request, user.id, {
+        orgId: params.id,
+      });
       if (blocked) return blocked;
     }
     const { data, error } = await serverSupabase.rpc(

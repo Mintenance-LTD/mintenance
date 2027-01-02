@@ -1,4 +1,5 @@
 import { getPropertyForManagement } from '@/lib/services/property-team/property-management-access';
+import { requireLandlordPlan } from '@/lib/services/property-team/property-plan';
 import { NextResponse } from 'next/server';
 import { serverSupabase } from '@/lib/api/supabaseServer';
 import { withApiHandler } from '@/lib/api/with-api-handler';
@@ -47,6 +48,7 @@ export const POST = withApiHandler(
       propertyId,
       'manage_compliance'
     );
+    await requireLandlordPlan(property.owner_id, user.role);
 
     const validation = await validateRequest(req, upsertComplianceCertSchema);
     if ('headers' in validation) {

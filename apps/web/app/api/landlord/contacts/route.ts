@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { serverSupabase } from '@/lib/api/supabaseServer';
 import { withApiHandler } from '@/lib/api/with-api-handler';
 import { PropertyTeamService } from '@/lib/services/property-team/PropertyTeamService';
+import { requireLandlordPlan } from '@/lib/services/property-team/property-plan';
 
 // GET /api/landlord/contacts - List all contacts for the authenticated user.
 // 2026-05-24 audit-30 P1: optional ?propertyId= scopes the result to a
@@ -141,6 +142,8 @@ export const POST = withApiHandler(
       );
     }
     const safeRole = contact_role ?? 'tenant';
+    if (safeRole !== 'emergency_contact')
+      await requireLandlordPlan(property.owner_id, user.role);
     const safeEmail = typeof email === 'string' ? email.trim() : '';
     const safePhone = typeof phone === 'string' ? phone.trim() : '';
     if (safeRole === 'emergency_contact' && !safeEmail && !safePhone) {

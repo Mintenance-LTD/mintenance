@@ -25,6 +25,7 @@ import type {
   AuthContextType,
   AuthProviderProps,
   AuthSession,
+  SignUpUserData,
 } from './auth-types';
 import {
   clearAppCachesOnLogout,
@@ -156,16 +157,8 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
   );
 
   const signUp = useCallback(
-    (
-      email: string,
-      password: string,
-      userData: {
-        firstName: string;
-        lastName: string;
-        role: 'homeowner' | 'contractor';
-        phone?: string;
-      }
-    ) => performSignUp(email, password, userData, dispatch, biometricAuth),
+    (email: string, password: string, userData: SignUpUserData) =>
+      performSignUp(email, password, userData, dispatch, biometricAuth),
     [dispatch, biometricAuth]
   );
 

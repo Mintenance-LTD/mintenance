@@ -1,3 +1,4 @@
+import { DashboardDestination } from '@/app/agency/DashboardDestination';
 import React from 'react';
 import { cookies } from 'next/headers';
 import { DashboardWithAirbnbSearch } from './DashboardWithAirbnbSearch';
@@ -115,10 +116,15 @@ const DashboardClient: React.FC<DashboardClientProps> = async ({ data }) => {
   const isMintEditorial =
     cookieStore.get('mintenance-theme')?.value === 'mint-editorial';
 
-  if (isMintEditorial) {
-    return <MintEditorialHomeownerDashboard data={data} />;
-  }
-  return <DashboardWithAirbnbSearch data={data} />;
+  return (
+    <DashboardDestination>
+      {isMintEditorial ? (
+        <MintEditorialHomeownerDashboard data={data} />
+      ) : (
+        <DashboardWithAirbnbSearch data={data} />
+      )}
+    </DashboardDestination>
+  );
 };
 
 export { DashboardClient };

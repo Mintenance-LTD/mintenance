@@ -4,10 +4,12 @@ import { ChevronDown, Check } from 'lucide-react';
 import { PROPERTY_VIEWS } from '@mintenance/shared';
 import { usePropertyView } from '@/hooks/usePropertyView';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 
 export function PropertyViewSwitcher() {
   const { view, setView, enabled, ready, saved } = usePropertyView();
   const [open, setOpen] = useState(false);
+  const router = useRouter();
   const root = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const id = useId();
@@ -66,6 +68,16 @@ export function PropertyViewSwitcher() {
               aria-describedby={`${id}-${option.value}-description`}
               onClick={() => {
                 setView(option.value);
+                if (
+                  option.value === 'agency' &&
+                  window.location.pathname !== '/dashboard'
+                )
+                  router.push('/agency');
+                else if (
+                  option.value !== 'agency' &&
+                  window.location.pathname === '/agency'
+                )
+                  router.push('/dashboard');
                 setOpen(false);
                 trigger.current?.focus();
               }}

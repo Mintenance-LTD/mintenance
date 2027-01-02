@@ -4,6 +4,7 @@ import { personName } from '@mintenance/api-contracts';
  */
 import { z } from 'zod';
 import { sanitizeEmail } from '@/lib/sanitizer';
+import { agencyIntent } from './agency-intent';
 import { CUSTOMER_TERMS_VERSION } from '@mintenance/shared';
 
 export const loginSchema = z
@@ -36,6 +37,7 @@ export const registerSchema = z
     firstName: personName('First'),
     lastName: personName('Last'),
     role: z.enum(['homeowner', 'contractor']),
+    agency: agencyIntent.optional(),
     phone: z.preprocess(
       (val) => {
         if (!val || typeof val !== 'string' || val.trim() === '')
@@ -51,6 +53,10 @@ export const registerSchema = z
     ),
   })
   .strict()
+  .refine((data) => !data.agency || data.role === 'homeowner', {
+    message: 'Select a property account for agency setup',
+    path: ['agency'],
+  })
   .refine((data) => !(data.role === 'homeowner' && !data.phone), {
     message: 'Phone number is required for homeowners',
     path: ['phone'],

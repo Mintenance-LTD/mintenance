@@ -39,7 +39,7 @@ vi.mock('@/lib/api/with-api-handler', () => ({
 vi.mock('@/lib/subscription/early-access', () => ({
   getEffectiveHomeownerTier: (id: string) => {
     m.tier(id);
-    return 'landlord';
+    return !m.entitled ? 'free' : m.role === 'owner' ? 'landlord' : 'agency';
   },
 }));
 vi.mock('@/lib/feature-access-config', () => ({
@@ -367,7 +367,7 @@ it.each(['owner', 'admin', 'manager', 'viewer'])(
     );
   }
 );
-it('uses the property owner plan and denies creation after downgrade', async () => {
+it('denies staff access after a downgrade without exposing the property', async () => {
   m.role = 'manager';
   m.entitled = false;
   await expect(
@@ -378,12 +378,22 @@ it('uses the property owner plan and denies creation after downgrade', async () 
         ends_on: null,
       })
     )
-  ).rejects.toMatchObject({ statusCode: 402 });
+  ).rejects.toMatchObject({ statusCode: 404 });
   expect(m.tier).toHaveBeenCalledWith('property-owner');
   expect(m.rpc).not.toHaveBeenCalled();
 });
 it('keeps existing report history after downgrade', async () => {
   m.entitled = false;
+  await expect(
+    createFolder(
+      request('POST', {
+        label: 'Tenancy',
+        starts_on: '2026-01-01',
+        ends_on: null,
+      })
+    )
+  ).rejects.toMatchObject({ statusCode: 402 });
+  expect(m.rpc).not.toHaveBeenCalled();
   expect((await detail(request())).status).toBe(200);
   expect(m.filters).toHaveBeenCalledWith(
     'property_inspection_reports',

@@ -5,7 +5,9 @@ import { agencyLandlordResponse } from '@/lib/services/property-team/agency-land
 export const GET = withApiHandler(
   { rateLimit: { maxRequests: 30 } },
   async (request, { user, params }) => {
-    const blocked = await requirePortfolioModeSubscription(request, user.id);
+    const blocked = await requirePortfolioModeSubscription(request, user.id, {
+      orgId: params.id,
+    });
     if (blocked) return blocked;
     return agencyLandlordResponse(params.id, user.id, null, null);
   }
@@ -14,7 +16,9 @@ export const GET = withApiHandler(
 export const POST = withApiHandler(
   { rateLimit: { maxRequests: 15 } },
   async (request, { user, params }) => {
-    const blocked = await requirePortfolioModeSubscription(request, user.id);
+    const blocked = await requirePortfolioModeSubscription(request, user.id, {
+      orgId: params.id,
+    });
     if (blocked) return blocked;
     return agencyLandlordResponse(params.id, user.id, null, request);
   }

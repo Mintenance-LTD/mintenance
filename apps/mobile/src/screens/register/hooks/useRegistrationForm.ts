@@ -11,6 +11,8 @@ interface RegistrationFormState {
   firstName: string;
   lastName: string;
   email: string;
+  companyName: string;
+  propertyCount: string;
   phoneNumber: string;
   password: string;
   confirmPassword: string;
@@ -25,6 +27,8 @@ const INITIAL_STATE: RegistrationFormState = {
   firstName: '',
   lastName: '',
   email: '',
+  companyName: '',
+  propertyCount: '',
   phoneNumber: '',
   password: '',
   confirmPassword: '',
@@ -72,6 +76,16 @@ function validateField(
       if (!value.trim()) return 'Email is required';
       if (!EMAIL_REGEX.test(value)) return 'Please enter a valid email';
       return undefined;
+    case 'companyName': {
+      const name = value.trim();
+      if (name.length < 2 || name.length > 100)
+        return 'Enter a company name between 2 and 100 characters';
+      return undefined;
+    }
+    case 'propertyCount':
+      return /^[1-9]\d{0,6}$/.test(value.trim())
+        ? undefined
+        : 'Enter a whole number between 1 and 9,999,999';
     case 'password': {
       if (!value) return 'Password is required';
       const rules = getPasswordStrengthBreakdown(value);
@@ -104,6 +118,7 @@ function validateField(
 }
 
 export interface UseRegistrationFormOptions {
+  agencyOwner?: boolean;
   /**
    * Called after a successful signUp, with the email the user just
    * registered with. Intended to navigate to the
@@ -125,6 +140,7 @@ export function useRegistrationForm(options: UseRegistrationFormOptions = {}) {
   const [form, setForm] = useState<RegistrationFormState>(() =>
     initialRole ? { ...INITIAL_STATE, role: initialRole } : INITIAL_STATE
   );
+  const agencyOwner = options.agencyOwner && form.role === 'homeowner';
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [submissionError, setSubmissionError] = useState<string | null>(null);
   const [submissionSuccess, setSubmissionSuccess] = useState<string | null>(
@@ -184,7 +200,11 @@ export function useRegistrationForm(options: UseRegistrationFormOptions = {}) {
   const validateStep = useCallback(
     (step: WizardStep): boolean => {
       const errors: FieldErrors = {};
-      for (const field of STEP_FIELDS[step]) {
+      const fields: (keyof RegistrationFormState)[] =
+        step === 3 && agencyOwner
+          ? ['companyName', 'propertyCount']
+          : STEP_FIELDS[step];
+      for (const field of fields) {
         const err = validateField(field, String(form[field] ?? ''), form);
         if (err) errors[field] = err;
       }
@@ -207,7 +227,7 @@ export function useRegistrationForm(options: UseRegistrationFormOptions = {}) {
       setSubmissionError(null);
       return true;
     },
-    [form]
+    [form, agencyOwner]
   );
 
   const goToNextStep = useCallback(() => {
@@ -251,7 +271,13 @@ export function useRegistrationForm(options: UseRegistrationFormOptions = {}) {
         // 2026-05-23: was collected + validated but never forwarded.
         // Now flows through performSignUp -> AuthService.signUp -> the
         // signup metadata that handle_new_user reads.
-        phone: trimmedPhone || undefined,
+        phone: agencyOwner ? undefined : trimmedPhone || undefined,
+        ...(agencyOwner && {
+          agency: {
+            companyName: form.companyName.trim(),
+            propertyCount: Number(form.propertyCount.trim()),
+          },
+        }),
       };
       if ((signUp as unknown as { mock?: boolean })?.mock) {
         await (signUp as unknown as (p: typeof payload) => Promise<void>)(
@@ -263,6 +289,7 @@ export function useRegistrationForm(options: UseRegistrationFormOptions = {}) {
           lastName: payload.lastName,
           role: payload.role,
           phone: payload.phone,
+          ...(payload.agency && { agency: payload.agency }),
           termsVersion: CUSTOMER_TERMS_VERSION,
           termsAccepted: form.termsAccepted,
         });

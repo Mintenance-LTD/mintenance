@@ -151,7 +151,7 @@ describe('RegisterScreen', () => {
     jest.restoreAllMocks();
   });
 
-  it('carries the letting agency choice into the wizard and submits only the homeowner role', async () => {
+  it('validates company details and registers an agency owner under the homeowner role', async () => {
     const submitted = jest.fn();
     renderAuth({ signUp: async (...args) => submitted(...args) });
     const welcome = render(<WelcomeScreen />);
@@ -187,6 +187,18 @@ describe('RegisterScreen', () => {
     ).toBe(false);
     fireEvent.press(wizard.getByText('Continue'));
     expect(submitted).not.toHaveBeenCalled();
+    const company = wizard.getByTestId('agency-company-input');
+    const count = wizard.getByTestId('agency-properties-input');
+    fireEvent.changeText(company, ' ');
+    fireEvent.changeText(count, '1.5');
+    fireEvent.press(wizard.getByText('Create Account'));
+    expect(submitted).not.toHaveBeenCalled();
+    expect(wizard.getAllByText(/Enter a company name/).length).toBeGreaterThan(
+      0
+    );
+    expect(wizard.getByText(/Enter a whole number/)).toBeTruthy();
+    fireEvent.changeText(company, '  Test Lettings  ');
+    fireEvent.changeText(count, '34');
     await act(async () => {
       fireEvent.press(wizard.getByText('Create Account'));
     });
@@ -195,10 +207,35 @@ describe('RegisterScreen', () => {
       firstName: 'John',
       lastName: 'Doe',
       role: 'homeowner',
+      agency: { companyName: 'Test Lettings', propertyCount: 34 },
       phone: undefined,
       termsAccepted: true,
       termsVersion: expect.any(String),
     });
+  });
+
+  it('excludes agency ownership preferences for invited staff even after filling the owner form', async () => {
+    mockRouteParams = { role: 'homeowner', purpose: 'agency' };
+    const submitted = jest.fn();
+    renderAuth({ signUp: async (...args) => submitted(...args) });
+    const wizard = render(<RegisterScreen />);
+    expect(wizard.getByText(/Work email/)).toBeTruthy();
+    await fillThroughToStep3(wizard);
+    fireEvent.changeText(
+      wizard.getByTestId('agency-company-input'),
+      'Agency name'
+    );
+    fireEvent.changeText(wizard.getByTestId('agency-properties-input'), '12');
+    fireEvent.press(wizard.getByText('Join a team'));
+    expect(wizard.queryByTestId('agency-company-input')).toBeNull();
+    expect(wizard.getByText(/workspace owner handles billing/)).toBeTruthy();
+    await act(async () => {
+      fireEvent.press(wizard.getByText('Create Account'));
+    });
+    expect(submitted).toHaveBeenCalledTimes(1);
+    const details = submitted.mock.calls[0][2];
+    expect(details).toMatchObject({ role: 'homeowner', termsAccepted: true });
+    expect(details).not.toHaveProperty('agency');
   });
 
   it('supports direct registration, including switching from an agency to contractor requirements', async () => {
@@ -207,9 +244,7 @@ describe('RegisterScreen', () => {
     fireEvent.press(wizard.getByLabelText('Previous step'));
     fireEvent.press(wizard.getByText('Letting agency'));
     fireEvent.press(wizard.getByText('Continue'));
-    expect(
-      wizard.getByText(/Your letting agency will use a homeowner account/)
-    ).toBeTruthy();
+    expect(wizard.getByText('Your letting agency')).toBeTruthy();
     fireEvent.press(wizard.getByLabelText('Previous step'));
     fireEvent.press(wizard.getByTestId('role-contractor'));
     fireEvent.press(wizard.getByText('Continue'));

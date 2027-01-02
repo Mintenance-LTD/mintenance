@@ -21,7 +21,7 @@ vi.mock('@/lib/admin-verification', () => ({
 vi.mock('@/lib/subscription/early-access', () => ({
   getEffectiveHomeownerTier: (id: string) => {
     m.tier(id);
-    return Promise.resolve('landlord');
+    return Promise.resolve('agency');
   },
 }));
 vi.mock('@/lib/feature-access-config', () => ({
@@ -245,6 +245,6 @@ it('accepts the empty optional category sent by the existing property form', asy
   expect(response.status).toBe(201);
   expect(m.insert).toHaveBeenCalledWith(
     'recurring_schedules',
-      expect.objectContaining({ category: 'handyman' })
+    expect.objectContaining({ category: 'handyman' })
   );
 });

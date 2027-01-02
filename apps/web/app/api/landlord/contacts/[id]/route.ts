@@ -2,6 +2,8 @@ import { NextResponse } from 'next/server';
 import { serverSupabase } from '@/lib/api/supabaseServer';
 import { withApiHandler } from '@/lib/api/with-api-handler';
 import { PropertyTeamService } from '@/lib/services/property-team/PropertyTeamService';
+import { getPropertyForManagement } from '@/lib/services/property-team/property-management-access';
+import { requireLandlordPlan } from '@/lib/services/property-team/property-plan';
 
 /**
  * /api/landlord/contacts/[id]
@@ -151,6 +153,22 @@ export const PATCH = withApiHandler(
         },
         { status: 400 }
       );
+    }
+
+    // Keep emergency contacts and deactivation available after a downgrade.
+    const deactivating =
+      updates.is_active === false && Object.keys(updates).length === 1;
+    if (!deactivating && next.contact_role !== 'emergency_contact') {
+      const ownerId = existing.property_id
+        ? (
+            await getPropertyForManagement(
+              user,
+              existing.property_id,
+              'manage_contacts'
+            )
+          ).owner_id
+        : existing.owner_id;
+      await requireLandlordPlan(ownerId, user.role);
     }
 
     const { data: contact, error } = await serverSupabase

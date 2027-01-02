@@ -10,8 +10,8 @@ import {
 } from '@/lib/errors/api-error';
 import { getEffectiveHomeownerTier } from '@/lib/subscription/early-access';
 import { hasFeatureAccess } from '@/lib/feature-access-config';
+import { listAgencyWorkspaces } from '@/lib/subscription/agency-access';
 
-const types = ['portfolio', 'agency', 'property_management'];
 const propertyFields = 'id, property_name, address';
 const schema = z.object({
   propertyId: z.string().uuid(),
@@ -32,48 +32,26 @@ async function canSetUpWorkspace(userId: string) {
 export const GET = withApiHandler(
   { roles: ['homeowner', 'admin'], csrf: false },
   async (request, { user }) => {
-    const blocked = await requirePortfolioModeSubscription(request, user.id);
-    if (blocked) return blocked;
-
-    const { data: memberships, error } = await serverSupabase
-      .from('organization_memberships')
-      .select('org_id, org_role')
-      .eq('user_id', user.id)
-      .eq('status', 'active');
-    if (error) throw error;
-
-    const roles = new Map(
-      (memberships ?? []).map((member) => [member.org_id, member.org_role])
-    );
+    const workspaces = await listAgencyWorkspaces(user.id);
+    if (!workspaces.length) {
+      const blocked = await requirePortfolioModeSubscription(request, user.id);
+      if (blocked) return blocked;
+    }
     const canSetUp =
       user.role === 'homeowner' && (await canSetUpWorkspace(user.id));
 
-    const [orgs, owned] = await Promise.all([
-      roles.size
-        ? serverSupabase
-            .from('organizations')
-            .select('id, name')
-            .in('id', [...roles.keys()])
-            .in('organization_type', types)
-            .order('name')
-        : Promise.resolve({ data: [], error: null }),
-      canSetUp
-        ? serverSupabase
-            .from('properties')
-            .select(propertyFields)
-            .eq('owner_id', user.id)
-            .is('org_id', null)
-            .order('property_name')
-        : Promise.resolve({ data: [], error: null }),
-    ]);
-    if (orgs.error) throw orgs.error;
+    const owned = canSetUp
+      ? await serverSupabase
+          .from('properties')
+          .select(propertyFields)
+          .eq('owner_id', user.id)
+          .is('org_id', null)
+          .order('property_name')
+      : { data: [], error: null };
     if (owned.error) throw owned.error;
     return NextResponse.json(
       {
-        workspaces: (orgs.data ?? []).map((org) => ({
-          ...org,
-          role: roles.get(org.id),
-        })),
+        workspaces,
         unlinkedProperties: owned.data ?? [],
         canSetUp,
       },
@@ -97,6 +75,12 @@ export const POST = withApiHandler(
     if (!parsed.success)
       throw new BadRequestError('Choose a property and a valid workspace');
     const { propertyId, workspace } = parsed.data;
+    if (workspace.action === 'link') {
+      const denied = await requirePortfolioModeSubscription(request, user.id, {
+        orgId: workspace.orgId,
+      });
+      if (denied) return denied;
+    }
     const { data, error } = await serverSupabase.rpc(
       'setup_portfolio_workspace',
       {

@@ -35,14 +35,25 @@ import { CurrentPlanCard } from './components/CurrentPlanCard';
 import { FoundingMemberCard } from './components/FoundingMemberCard';
 import { PlanCard } from './components/PlanCard';
 import { InlineError, InlineLoading } from './components/StatusInline';
+import type {
+  ProfileStackParamList,
+  RootTabParamList,
+} from '../../navigation/types';
+import type { NavigationProp } from '@react-navigation/native';
 
-export const SubscriptionScreen: React.FC = () => {
-  const navigation = useNavigation();
+export const SubscriptionScreen: React.FC<{
+  route?: { params?: ProfileStackParamList['Subscription'] };
+}> = ({ route }) => {
+  const navigation = useNavigation<NavigationProp<RootTabParamList>>();
   const { user } = useAuth();
   const [selectedPlan] = useState<string | null>(null);
 
   const userRole = user?.role || 'homeowner';
-  const plans = plansForRole(userRole);
+  const agencySetup =
+    userRole === 'homeowner' && route?.params?.focus === 'agency';
+  const plans = plansForRole(userRole).filter(
+    (plan) => !agencySetup || plan.id === 'agency'
+  );
 
   const {
     data: status,
@@ -65,6 +76,10 @@ export const SubscriptionScreen: React.FC = () => {
   // top-tier feature set + 5% fee with no subscription, so suppress the
   // trial countdown and plan picker (mirrors web audit-89).
   const earlyAccess = !!status?.earlyAccess?.eligible;
+  const agencyCovered =
+    earlyAccess ||
+    (currentPlan?.planType === 'agency' &&
+      ['active', 'trial', 'trialing'].includes(currentPlan.status));
   const freeAccount =
     !currentPlan || ['basic', 'free'].includes(currentPlan.planType);
   const rawTrial = status?.trial;
@@ -80,9 +95,13 @@ export const SubscriptionScreen: React.FC = () => {
     <SafeAreaView style={styles.container}>
       <StatusBar barStyle='dark-content' backgroundColor={me.bg2} />
       <ScreenHeader
-        title='Subscription'
+        title={agencySetup ? 'Agency plan' : 'Subscription'}
         showBack
-        onBack={() => goBackSafe(navigation, 'ProfileMain')}
+        onBack={() =>
+          agencySetup
+            ? navigation.navigate('HomeTab')
+            : goBackSafe(navigation, 'ProfileMain')
+        }
       />
 
       <ScrollView
@@ -103,6 +122,13 @@ export const SubscriptionScreen: React.FC = () => {
           <InlineError onRetry={refresh} />
         ) : (
           <>
+            {agencySetup && (
+              <Text style={styles.periodText}>
+                {earlyAccess
+                  ? 'Your founding membership already includes Agency access.'
+                  : 'One Agency subscription covers the workspace. Invited staff can use it without buying their own plan.'}
+              </Text>
+            )}
             {earlyAccess && currentPlan && (currentPlan.amount ?? 0) > 0 && (
               <CurrentPlanCard
                 currentPlan={currentPlan}
@@ -138,7 +164,9 @@ export const SubscriptionScreen: React.FC = () => {
                   </Button>
                 ) : (
                   <>
-                    <Text style={styles.sectionTitle}>Available Plans</Text>
+                    {!agencySetup && (
+                      <Text style={styles.sectionTitle}>Available Plans</Text>
+                    )}
                     {plans.map((plan) => (
                       <PlanCard
                         key={plan.id}
@@ -151,7 +179,7 @@ export const SubscriptionScreen: React.FC = () => {
                                 currentPlan.status
                               )
                         }
-                        isSelected={selectedPlan === plan.id}
+                        isSelected={agencySetup || selectedPlan === plan.id}
                         hasExistingSubscription={!freeAccount}
                         subscribing={subscribeMutation.isPending}
                         onSubscribe={() =>
@@ -166,6 +194,11 @@ export const SubscriptionScreen: React.FC = () => {
                   </>
                 )}
               </>
+            )}
+            {agencySetup && agencyCovered && (
+              <Button onPress={() => navigation.navigate('HomeTab')}>
+                Continue to agency workspace
+              </Button>
             )}
           </>
         )}

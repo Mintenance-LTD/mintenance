@@ -1,6 +1,7 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 import { NextRequest } from 'next/server';
 const m = vi.hoisted(() => ({
+  tier: vi.fn(),
   send: vi.fn(),
   removed: false,
   consumed: false,
@@ -8,6 +9,9 @@ const m = vi.hoisted(() => ({
   insert: vi.fn(),
   identity: vi.fn(),
   contact: null as Record<string, unknown> | null,
+}));
+vi.mock('@/lib/subscription/early-access', () => ({
+  getEffectiveHomeownerTier: m.tier,
 }));
 vi.mock('@/lib/api/with-api-handler', () => ({
   withApiHandler: (_: unknown, fn: Function) => (req: NextRequest) =>
@@ -84,11 +88,24 @@ const request = (body: unknown) =>
   });
 beforeEach(() => {
   vi.clearAllMocks();
+  m.tier.mockResolvedValue('landlord');
   m.allowed = true;
   m.removed = false;
   m.consumed = false;
   m.contact = null;
   m.send.mockResolvedValue(false);
+});
+it('requires a current owner plan before creating or re-inviting tenant contacts', async () => {
+  m.tier.mockResolvedValue('free');
+  await expect(POST(request({ name: 'Tenant' }), ctx)).rejects.toMatchObject({
+    statusCode: 402,
+  });
+  await expect(
+    PATCH(request({ tenantId: '00000000-0000-4000-8000-000000000001' }), ctx)
+  ).rejects.toMatchObject({ statusCode: 402 });
+  expect(m.tier).toHaveBeenCalledWith('owner');
+  expect(m.send).not.toHaveBeenCalled();
+  expect(m.insert).not.toHaveBeenCalled();
 });
 it('does not claim email delivery when provider declines', async () => {
   const res = await POST(

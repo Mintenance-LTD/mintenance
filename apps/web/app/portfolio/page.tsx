@@ -53,6 +53,7 @@ export default async function PortfolioPage({
   return (
     <PortfolioWorkspace
       crm={crm}
+      manage={target.view === 'manage'}
       targetOrgId={targetOrgId}
       targetTicketId={targetTicketId}
       user={{

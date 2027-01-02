@@ -47,6 +47,10 @@ afterEach(() => {
 
 function fill(phone = '07700900001') {
   const values = {
+    ...(document.getElementById('reg-company') && {
+      company: '  Test Lettings  ',
+      portfolioSize: '135',
+    }),
     firstName: 'Alex',
     lastName: 'Test',
     email: 'alex@example.invalid',
@@ -84,7 +88,23 @@ async function submitAndVerify(role: string, redirect: string) {
     termsAccepted: true,
     email: 'alex@example.invalid',
   });
+  const agency = { name: 'Test Lettings', portfolioSize: 135 };
+  if (redirect === '/agency') expect(body.agency).toEqual(agency);
+  for (const bad of [
+    { ...agency, plan: 'agency' },
+    { ...agency, portfolioSize: 0 },
+    { ...agency, portfolioSize: 1.5 },
+    { ...agency, name: ' ' },
+  ]) {
+    expect(registerSchema.safeParse({ ...body, agency: bad }).success).toBe(
+      false
+    );
+  }
+  expect(
+    registerSchema.safeParse({ ...body, role: 'contractor', agency }).success
+  ).toBe(false);
   expect(Object.keys(body).sort()).toEqual([
+    ...(redirect === '/agency' ? ['agency'] : []),
     'email',
     'firstName',
     'lastName',
@@ -118,7 +138,30 @@ describe('invited agency registration', () => {
       screen.getByText(/Creating an account doesn’t start a subscription/)
     ).toBeVisible();
     fill();
-    await submitAndVerify('homeowner', '/properties');
+    await submitAndVerify('homeowner', '/agency');
+  });
+  it('joins from a team invitation without an owner plan or company metadata', async () => {
+    const token = 'b3fb4222-f7af-429c-be38-6be4404e17ac';
+    state.search = 'role=agency&teamInvite=' + token;
+    render(<RegisterForm />);
+    expect(screen.getByLabelText('Join my team')).toBeChecked();
+    expect(screen.queryByLabelText('Agency name')).toBeNull();
+    fill();
+    await submitAndVerify('homeowner', '/accept-invite?token=' + token);
+  });
+  it('requires company details for a new workspace and clears them for staff', async () => {
+    render(<RegisterForm />);
+    fill();
+    fireEvent.change(screen.getByLabelText('Agency name'), {
+      target: { value: ' ' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Create account' }));
+    expect(await screen.findByText('Enter your agency name')).toBeVisible();
+    expect(post).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByLabelText('Join my team'));
+    fireEvent.click(screen.getByRole('button', { name: 'Create account' }));
+    await screen.findByRole('link', { name: 'Sign in after verification' });
+    expect(JSON.parse(post.mock.calls[0][1].body).agency).toBeUndefined();
   });
   it('requires a phone number and explicit consent', async () => {
     state.search = 'role=contractor';
@@ -140,7 +183,7 @@ describe('invited agency registration', () => {
     fireEvent.change(screen.getByLabelText('Phone number'), {
       target: { value: '020 7946 0001' },
     });
-    await submitAndVerify('homeowner', '/properties');
+    await submitAndVerify('homeowner', '/agency');
   });
   it('keeps the demo option available when registration is refused', async () => {
     post.mockResolvedValueOnce({

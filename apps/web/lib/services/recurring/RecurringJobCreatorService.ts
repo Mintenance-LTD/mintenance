@@ -1,4 +1,5 @@
 import { recurringCategory } from './recurring-category';
+import { getEffectiveHomeownerTier } from '@/lib/subscription/early-access';
 import { advanceRecurringDate } from './advance-recurring-date';
 import { serverSupabase } from '@/lib/api/supabaseServer';
 import { JobCreationService } from '@/lib/services/job-creation-service';
@@ -59,7 +60,7 @@ export class RecurringJobCreatorService {
     const { data: schedules, error } = await serverSupabase
       .from('recurring_schedules')
       .select(
-        'id, owner_id, property_id, title, description, category, frequency, next_due_date, auto_create_job, task_type, preferred_contractor_id, notification_audience'
+        'id, owner_id, property_id, title, description, category, frequency, next_due_date, auto_create_job, task_type, preferred_contractor_id, notification_audience, property:property_id(owner_id)'
       )
       .eq('is_active', true)
       .eq('auto_create_job', true)
@@ -89,6 +90,20 @@ export class RecurringJobCreatorService {
 
     for (const schedule of schedules) {
       try {
+        const property = Array.isArray(schedule.property)
+          ? schedule.property[0]
+          : schedule.property;
+        // Retain the schedule and its history, but never post on a former
+        // owner's behalf or automatically create jobs on a lapsed plan.
+        if (
+          property?.owner_id !== schedule.owner_id ||
+          !['landlord', 'agency'].includes(
+            await getEffectiveHomeownerTier(schedule.owner_id)
+          )
+        ) {
+          result.skipped++;
+          continue;
+        }
         const nextDate = advanceRecurringDate(
           schedule.next_due_date,
           schedule.frequency

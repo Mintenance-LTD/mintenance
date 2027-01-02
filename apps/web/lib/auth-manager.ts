@@ -1,5 +1,8 @@
 import { preparePasswordWrite } from '@/lib/checked-password';
-import { BadRequestError, ServiceUnavailableError } from '@/lib/errors/api-error';
+import {
+  BadRequestError,
+  ServiceUnavailableError,
+} from '@/lib/errors/api-error';
 import {
   verifyToken,
   clearAuthCookie,
@@ -12,6 +15,7 @@ import { config } from './config';
 import { logger } from '@mintenance/shared';
 import { createAnonClient, serverSupabase } from './api/supabaseServer';
 import { getAppUrl } from './env';
+import { readAgencyIntent } from './validation/agency-intent';
 import type {
   AuthResult,
   LoginCredentials,
@@ -163,6 +167,10 @@ export class AuthManager {
       return {
         success: true,
         user,
+        ...(user.role === 'homeowner' &&
+          readAgencyIntent(authData.user.user_metadata) && {
+            agencySetup: true,
+          }),
         cookieHeaders,
       };
     } catch (error) {
@@ -247,12 +255,19 @@ export class AuthManager {
       const { data: authData, error: initialAuthError } =
         await createAnonClient().auth.signUp({
           email: userData.email,
-          password: await preparePasswordWrite(userData.password, { email: userData.email }),
+          password: await preparePasswordWrite(userData.password, {
+            email: userData.email,
+          }),
           options: {
             data: {
               first_name: userData.first_name,
               last_name: userData.last_name,
               role: userData.role,
+              ...(userData.agency &&
+                userData.role === 'homeowner' && {
+                  agency_name: userData.agency.name,
+                  agency_portfolio_size: userData.agency.portfolioSize,
+                }),
               phone: userData.phone || null,
               full_name: `${userData.first_name} ${userData.last_name}`,
               ...(userData.termsVersion && userData.termsAccepted === true
@@ -369,7 +384,11 @@ export class AuthManager {
         cookieHeaders,
       };
     } catch (error) {
-      if (error instanceof BadRequestError || error instanceof ServiceUnavailableError) throw error;
+      if (
+        error instanceof BadRequestError ||
+        error instanceof ServiceUnavailableError
+      )
+        throw error;
       logger.error('Registration error', error, {
         service: 'auth',
         email: userData.email,

@@ -49,6 +49,9 @@ beforeEach(() => {
 describe('agency private repair endpoints', () => {
   it('reads exact ticket via actor verified by route wrapper', async () => {
     const response = await call(GET);
+    expect(mock.subscription).toHaveBeenCalledWith(expect.anything(), actor, {
+      ticketId: id,
+    });
     expect(response.headers.get('cache-control')).toBe('private, no-store');
     expect(await response.json()).toEqual({ dispatch: { viewer: 'staff' } });
     expect(mock.rpc).toHaveBeenCalledWith('agency_private_dispatch', {
@@ -56,6 +59,14 @@ describe('agency private repair endpoints', () => {
       p_actor_id: actor,
       p_command: null,
     });
+  });
+
+  it('blocks lapsed staff reads but leaves personal approver access intact', async () => {
+    mock.subscription.mockResolvedValue(Response.json({}, { status: 402 }));
+    expect((await call(GET)).status).toBe(402);
+    mock.rpc.mockResolvedValue({ data: { viewer: 'landlord' }, error: null });
+    expect((await call(GET)).status).toBe(200);
+    expect(mock.subscription).toHaveBeenCalledOnce();
   });
 
   it('lists only actor records without a Portfolio subscription', async () => {

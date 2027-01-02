@@ -29,7 +29,7 @@ it.each(['', '?type=signup&token=synthetic-hash'])(
     );
     const target = new URL(response.headers.get('location')!);
     expect(target.pathname).toBe('/login');
-    expect(target.searchParams.get('redirect')).toBe('/properties');
+    expect(target.searchParams.get('redirect')).toBe('/agency');
     expect(target.searchParams.has('verified')).toBe(Boolean(query));
     expect(response.headers.get('set-cookie')).toContain('Max-Age=0');
     expect(response.headers.get('set-cookie')).toContain('Path=/auth/callback');

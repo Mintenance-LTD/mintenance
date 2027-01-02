@@ -32,6 +32,7 @@ export function LoginForm() {
     csrfToken,
     csrfLoading,
     retrySecurity,
+    registrationPath,
     submitStatus,
     errorMessage,
     onSubmit,
@@ -395,7 +396,7 @@ export function LoginForm() {
         >
           New here?{' '}
           <Link
-            href='/register'
+            href={registrationPath || '/register'}
             style={{
               color: 'var(--me-brand)',
               fontWeight: 600,

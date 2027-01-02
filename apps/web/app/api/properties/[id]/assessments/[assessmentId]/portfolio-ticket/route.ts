@@ -1,4 +1,4 @@
-import { NextResponse } from 'next/server';
+import { NextResponse, type NextRequest } from 'next/server';
 import { z } from 'zod';
 import { serverSupabase } from '@/lib/api/supabaseServer';
 import { withApiHandler } from '@/lib/api/with-api-handler';
@@ -26,6 +26,7 @@ const bodySchema = z
   .strict();
 
 async function loadHandoff(
+  request: NextRequest,
   actorId: string,
   propertyId: string,
   assessmentId: string
@@ -62,6 +63,11 @@ async function loadHandoff(
     )
   )
     throw new ForbiddenError('Workspace staff access required');
+
+  const blocked = await requirePortfolioModeSubscription(request, actorId, {
+    orgId: property.org_id,
+  });
+  if (blocked) return { blocked };
 
   const { data: assessment, error: assessmentError } = await serverSupabase
     .from('building_assessments')
@@ -139,11 +145,10 @@ async function loadHandoff(
 export const GET = withApiHandler(
   { rateLimit: { maxRequests: 30 } },
   async (request, { user, params }) => {
-    const blocked = await requirePortfolioModeSubscription(request, user.id);
-    if (blocked) return blocked;
     const target = ids.safeParse(params);
     if (!target.success) throw new BadRequestError('Invalid assessment');
     const result = await loadHandoff(
+      request,
       user.id,
       target.data.id,
       target.data.assessmentId
@@ -157,6 +162,7 @@ export const GET = withApiHandler(
         },
         { headers: { 'Cache-Control': 'private, no-store' } }
       );
+    if (result.blocked) return result.blocked;
     const { orgId, canCreate, ticketId } = result;
     return NextResponse.json(
       {
@@ -174,8 +180,6 @@ export const GET = withApiHandler(
 export const POST = withApiHandler(
   { rateLimit: { maxRequests: 15 } },
   async (request, { user, params }) => {
-    const blocked = await requirePortfolioModeSubscription(request, user.id);
-    if (blocked) return blocked;
     const target = ids.safeParse(params);
     const input = bodySchema.safeParse(await request.json().catch(() => null));
     if (!target.success || !input.success)
@@ -183,8 +187,14 @@ export const POST = withApiHandler(
         'Provide a valid task title, summary and priority'
       );
     const { id: propertyId, assessmentId } = target.data;
-    const handoff = await loadHandoff(user.id, propertyId, assessmentId);
+    const handoff = await loadHandoff(
+      request,
+      user.id,
+      propertyId,
+      assessmentId
+    );
     if (!handoff) throw new ServiceUnavailableError('Assessment handoff');
+    if (handoff.blocked) return handoff.blocked;
     const { assessment, reviewId, imageIds, canCreate, ticketId } = handoff;
     if (!canCreate && !ticketId)
       throw new ConflictError(

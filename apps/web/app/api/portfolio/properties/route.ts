@@ -9,9 +9,6 @@ import { BadRequestError, ForbiddenError } from '@/lib/errors/api-error';
 const orgSchema = z.string().uuid();
 
 export const GET = withApiHandler({}, async (request, { user }) => {
-  const blocked = await requirePortfolioModeSubscription(request, user.id);
-  if (blocked) return blocked;
-
   const url = request.nextUrl;
   const orgId = url.searchParams.get('orgId');
   if (orgId !== null) {
@@ -24,6 +21,12 @@ export const GET = withApiHandler({}, async (request, { user }) => {
       );
   }
 
+  const blocked = await requirePortfolioModeSubscription(
+    request,
+    user.id,
+    orgId === null ? undefined : { orgId }
+  );
+  if (blocked) return blocked;
   const pageParam = parseInt(url.searchParams.get('page') || '1', 10);
   const limitParam = parseInt(url.searchParams.get('limit') || '50', 10);
   const page = Number.isFinite(pageParam) && pageParam > 0 ? pageParam : 1;

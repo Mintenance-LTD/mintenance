@@ -265,6 +265,25 @@ it('does not fetch an exact ticket for an unavailable workspace', async () => {
       ([url]) => url === '/api/portfolio/tickets/' + ticket.id
     )
   ).toBe(false);
+  expect(
+    mockGet.mock.calls.some(([url]) =>
+      url.startsWith('/api/portfolio/tickets?')
+    )
+  ).toBe(false);
+  expect(view.queryByText(workspace.name)).toBeNull();
+});
+
+it('rejects tickets for a different organization in a scoped inbox response', async () => {
+  respond();
+  const fallback = mockGet.getMockImplementation()!;
+  mockGet.mockImplementation(async (url: string) =>
+    url.startsWith('/api/portfolio/tickets?')
+      ? { tickets: [{ ...ticket, org_id: otherOrg }] }
+      : fallback(url)
+  );
+  const view = show({ orgId: org });
+  expect(await view.findByText(/could not load.*tickets/i)).toBeTruthy();
+  expect(view.queryByText(ticket.title)).toBeNull();
 });
 
 it('fails closed when the detail response belongs to another workspace', async () => {

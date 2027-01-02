@@ -9,9 +9,13 @@ const s = vi.hoisted(() => ({
   role: 'manager',
   status: 'accepted',
   signed: vi.fn(),
+  tier: vi.fn(),
   filters: vi.fn(),
   reads: [] as string[],
   failure: false,
+}));
+vi.mock('@/lib/subscription/early-access', () => ({
+  getEffectiveHomeownerTier: s.tier,
 }));
 vi.mock('@/lib/api/with-api-handler', () => ({
   withApiHandler: (_: unknown, handler: unknown) => handler,
@@ -66,6 +70,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   s.actor = 'owner';
   s.role = 'manager';
+  s.tier.mockResolvedValue('agency');
   s.status = 'accepted';
   s.failure = false;
   s.reads = [];
@@ -73,6 +78,15 @@ beforeEach(() => {
     data: { signedUrl: 'https://example.invalid/temporary' },
     error: null,
   });
+});
+it('revokes old staff access when Agency ends while the owner retains document history', async () => {
+  s.tier.mockResolvedValue('landlord');
+  s.actor = 'member';
+  await expect(download()).rejects.toMatchObject({ statusCode: 403 });
+  expect(s.signed).not.toHaveBeenCalled();
+  expect(s.tier).toHaveBeenCalledWith('owner');
+  s.actor = 'owner';
+  expect((await download()).status).toBe(200);
 });
 it.each(['owner', 'admin', 'manager'])(
   'allows the property %s to request a short-lived download',

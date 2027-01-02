@@ -47,11 +47,13 @@ export function PortfolioWorkspace({
   targetOrgId,
   targetTicketId,
   crm = false,
+  manage = false,
 }: {
   user: User;
   targetOrgId?: string;
   targetTicketId?: string;
   crm?: boolean;
+  manage?: boolean;
 }) {
   const [data, setData] = useState<Setup>();
   const [workspaceId, setWorkspaceId] = useState('');
@@ -161,7 +163,7 @@ export function PortfolioWorkspace({
       setEmail('');
       setNotice(
         result.added
-          ? 'Teammate added. They can open Portfolio Inbox once their account has Portfolio access.'
+          ? 'Teammate added. They can open the agency dashboard with their own login under your plan.'
           : result.invitationId
             ? 'Invitation recorded. The teammate must accept it before they can see tickets.'
             : result.message || 'No membership was changed.'
@@ -254,9 +256,22 @@ export function PortfolioWorkspace({
     <section className='min-w-0 text-slate-950'>
       <div className='border-b border-slate-200'>
         <div className='mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-4 px-4 py-2 sm:px-8'>
-          <Link href={crm ? inboxHref : '/properties'} className={secondary}>
+          <Link
+            href={
+              crm
+                ? inboxHref
+                : workspace
+                  ? '/agency?orgId=' + workspace.id
+                  : '/properties'
+            }
+            className={secondary}
+          >
             <ArrowLeft size={16} aria-hidden='true' />{' '}
-            {crm ? 'Portfolio Inbox' : 'Properties'}
+            {crm
+              ? 'Portfolio Inbox'
+              : workspace
+                ? 'Agency dashboard'
+                : 'Properties'}
           </Link>
         </div>
       </div>
@@ -488,7 +503,11 @@ export function PortfolioWorkspace({
           </section>
         )}
         {!crm && workspaceTools && (
-          <details key={workspace?.id} className={panel + ' mb-5 p-4 sm:p-5'}>
+          <details
+            open={manage || undefined}
+            key={workspace?.id}
+            className={panel + ' mb-5 p-4 sm:p-5'}
+          >
             <summary className='cursor-pointer rounded-md py-2 text-base font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-teal-800'>
               Manage workspace
             </summary>

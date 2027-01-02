@@ -59,6 +59,7 @@ export const POST = withApiHandler(
       role,
       phone: phone as string | undefined, // Type assertion for Zod preprocess result
       termsVersion: validation.data.termsVersion,
+      ...(validation.data.agency && { agency: validation.data.agency }),
       termsAccepted: validation.data.termsAccepted,
     });
 

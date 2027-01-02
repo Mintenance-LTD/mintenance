@@ -113,6 +113,10 @@ const ME = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const INVITE_ID = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
 const PROPERTY_ID = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
 const MY_EMAIL = 'me@example.com';
+const tier = vi.hoisted(() => vi.fn());
+vi.mock('@/lib/subscription/early-access', () => ({
+  getEffectiveHomeownerTier: tier,
+}));
 
 const me = {
   id: ME,
@@ -191,6 +195,7 @@ async function callGet() {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  tier.mockResolvedValue('agency');
   updatePayload = null;
   listRows = [];
   mocks.casWon = true;
@@ -201,6 +206,7 @@ beforeEach(() => {
   inviteRow = {
     id: INVITE_ID,
     property_id: PROPERTY_ID,
+    properties: { id: PROPERTY_ID, owner_id: 'owner' },
     email: MY_EMAIL,
     role: 'manager',
     status: 'pending',
@@ -230,6 +236,7 @@ describe('GET /api/properties/invites', () => {
         property_id: PROPERTY_ID,
         properties: {
           id: PROPERTY_ID,
+          owner_id: 'owner',
           property_name: '14 Bramley Court',
           address: 'Bath',
         },
@@ -253,7 +260,12 @@ describe('GET /api/properties/invites', () => {
         created_at: '2026-07-01T00:00:00Z',
         property_id: PROPERTY_ID,
         properties: [
-          { id: PROPERTY_ID, property_name: 'Flat 2', address: 'Bristol' },
+          {
+            id: PROPERTY_ID,
+            owner_id: 'owner',
+            property_name: 'Flat 2',
+            address: 'Bristol',
+          },
         ],
       },
     ];
@@ -264,6 +276,16 @@ describe('GET /api/properties/invites', () => {
 });
 
 describe('POST /api/properties/invites', () => {
+  it('prevents activation after a downgrade without charging the recipient or preventing decline', async () => {
+    tier.mockResolvedValue('landlord');
+    const response = await callPost({ inviteId: INVITE_ID, action: 'accept' });
+    expect(response.status).toBe(403);
+    expect(tier).toHaveBeenCalledWith('owner');
+    expect(updatePayload).toBeNull();
+    expect(
+      (await callPost({ inviteId: INVITE_ID, action: 'decline' })).status
+    ).toBe(200);
+  });
   it('accepts an invite addressed to me and binds it to my account', async () => {
     const res = await callPost({ inviteId: INVITE_ID, action: 'accept' });
     expect(res.status).toBe(200);
@@ -277,6 +299,26 @@ describe('POST /api/properties/invites', () => {
     const res = await callPost({ inviteId: INVITE_ID, action: 'decline' });
     expect(res.status).toBe(200);
     expect(updatePayload).toMatchObject({ status: 'declined', user_id: null });
+  });
+
+  it('does not reassign an invitation already bound to another account with the same email', async () => {
+    inviteRow = { ...inviteRow!, user_id: 'other' };
+    expect(
+      (await callPost({ inviteId: INVITE_ID, action: 'accept' })).status
+    ).toBe(403);
+    expect(updatePayload).toBeNull();
+  });
+
+  it('requires verified email even for a pending invitation linked by id', async () => {
+    inviteRow = { ...inviteRow!, user_id: ME };
+    mocks.authUser.mockResolvedValue({
+      data: { user: { email: MY_EMAIL, email_confirmed_at: null } },
+      error: null,
+    });
+    expect(
+      (await callPost({ inviteId: INVITE_ID, action: 'accept' })).status
+    ).toBe(403);
+    expect(updatePayload).toBeNull();
   });
 
   it('never takes the role from the request body', async () => {

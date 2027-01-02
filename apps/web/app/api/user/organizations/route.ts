@@ -32,7 +32,7 @@ export const GET = withApiHandler(
 
     const { data: orgs, error: orgErr } = await serverSupabase
       .from('organizations')
-      .select('id, name, organization_type')
+      .select('id, name, organization_type, created_by')
       .in('id', orgIds);
     if (orgErr) {
       throw orgErr;
@@ -42,13 +42,18 @@ export const GET = withApiHandler(
       (memberships || []).map((m) => [m.org_id as string, m.org_role as string])
     );
 
-    return NextResponse.json({
-      organizations: (orgs || []).map((o) => ({
-        id: o.id as string,
-        name: o.name as string,
-        organization_type: o.organization_type as string,
-        myRole: roleByOrgId[o.id as string] ?? null,
-      })),
-    });
+    return NextResponse.json(
+      {
+        organizations: (orgs || []).map((o) => ({
+          id: o.id as string,
+          name: o.name as string,
+          organization_type: o.organization_type as string,
+          isBillingOwner:
+            o.created_by === user.id && roleByOrgId[o.id as string] === 'owner',
+          myRole: roleByOrgId[o.id as string] ?? null,
+        })),
+      },
+      { headers: { 'Cache-Control': 'private, no-store' } }
+    );
   }
 );

@@ -15,7 +15,7 @@ export async function GET(request: NextRequest) {
     if (request.cookies.get(AGENCY_RETURN_COOKIE)?.value !== '1') {
       return NextResponse.redirect(loginUrl);
     }
-    loginUrl.searchParams.set('redirect', '/properties');
+    loginUrl.searchParams.set('redirect', '/agency');
     const response = NextResponse.redirect(loginUrl);
     response.cookies.set(AGENCY_RETURN_COOKIE, '', {
       path: VERIFICATION_PATH,

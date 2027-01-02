@@ -29,13 +29,13 @@ jest.mock('../../../utils/mobileApiClient', () => ({
   mobileApiClient: { get: (...args: unknown[]) => mockGet(...args) },
 }));
 
-function openCrm() {
+function openCrm(orgId?: string) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false, gcTime: 0 } },
   });
   const props = {
     navigation: {},
-    route: { key: 'test', name: 'AgencyCrm' },
+    route: { key: 'test', name: 'AgencyCrm', params: { orgId } },
   } as React.ComponentProps<typeof AgencyCrmScreen>;
   return render(
     <QueryClientProvider client={client}>
@@ -89,6 +89,16 @@ afterEach(() => {
   if (startingWebUrl === undefined) delete process.env.EXPO_PUBLIC_WEB_URL;
   else process.env.EXPO_PUBLIC_WEB_URL = startingWebUrl;
   jest.restoreAllMocks();
+});
+
+it('honours the dashboard workspace without loading a different directory', async () => {
+  respond();
+  const ui = openCrm(secondWorkspaceId);
+  expect(await ui.findByText(/No landlords have been recorded/)).toBeTruthy();
+  expect(mockGet.mock.calls.some(([url]) => url === route(workspaceId))).toBe(
+    false
+  );
+  expect(ui.queryByText('Test Agency')).toBeNull();
 });
 
 it('opens a native read-only directory and links eligible managers to the exact web workspace', async () => {

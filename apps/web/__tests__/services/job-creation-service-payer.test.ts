@@ -2,6 +2,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   from: vi.fn(),
+  tier: vi.fn(),
+}));
+vi.mock('@/lib/subscription/early-access', () => ({
+  getEffectiveHomeownerTier: mocks.tier,
 }));
 
 vi.mock('@/lib/api/supabaseServer', () => ({
@@ -57,6 +61,7 @@ function resolvePayer(payload: PayerPayload, userId = 'creator-id') {
 describe('JobCreationService payer delegation', () => {
   beforeEach(() => {
     mocks.from.mockReset();
+    mocks.tier.mockResolvedValue('agency');
   });
 
   it('rejects a client-supplied payer id instead of trusting it', async () => {
@@ -87,6 +92,17 @@ describe('JobCreationService payer delegation', () => {
     ).rejects.toThrow('accepted property admin or manager');
   });
 
+  it('stops payer delegation after the owner loses Agency access', async () => {
+    mocks.from.mockReturnValueOnce(queryResult({ id: 'payer-id' }));
+    mocks.from.mockReturnValueOnce(queryResult({ id: 'team-member-id' }));
+    mocks.tier.mockResolvedValue('landlord');
+    await expect(
+      resolvePayer({
+        property_id: 'property-id',
+        tenancy_metadata: { payer_email: 'manager@example.com' },
+      })
+    ).rejects.toMatchObject({ statusCode: 403 });
+  });
   it('resolves an accepted property admin or manager as the payer', async () => {
     mocks.from.mockReturnValueOnce(queryResult({ id: 'payer-id' }));
     mocks.from.mockReturnValueOnce(queryResult({ id: 'team-member-id' }));

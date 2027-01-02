@@ -3,6 +3,7 @@ import { logger } from '@mintenance/shared';
 import type { HomeownerSubscriptionTier } from '@/lib/feature-access-config';
 
 import { hasCurrentPlan } from './entitlement';
+import { InternalServerError } from '@/lib/errors/api-error';
 
 type EligibleRole = 'homeowner' | 'contractor';
 
@@ -67,12 +68,12 @@ export async function getEarlyAccessEntitlement(
     // award record when a homeowner becomes a contractor or vice versa.
     const { data: profile, error: profileError } = await serverSupabase
       .from('profiles')
-      .select('role')
+      .select('role,deleted_at')
       .eq('id', userId)
       .single();
     if (profileError || !profile)
       throw new Error('Could not verify the founding member role');
-    const role = profile.role;
+    const role = profile.deleted_at ? null : profile.role;
     if (role !== 'homeowner' && role !== 'contractor') {
       return {
         eligible: false,
@@ -105,22 +106,70 @@ export async function getEarlyAccessEntitlement(
 export async function getEffectiveHomeownerTier(
   userId: string
 ): Promise<HomeownerSubscriptionTier> {
-  const earlyAccess = await getEarlyAccessEntitlement(userId);
+  return (await getHomeownerPlan(userId)).tier;
+}
 
-  if (earlyAccess.eligible && earlyAccess.role === 'homeowner') {
-    return 'agency';
-  }
+/** The same owner entitlement drives web feature labels and server permissions. */
+export async function getHomeownerPlan(userId: string): Promise<{
+  tier: HomeownerSubscriptionTier;
+  status: string;
+  currentPeriodEnd: string | null;
+  earlyAccess: boolean;
+}> {
+  const [profile, grant] = await Promise.all([
+    serverSupabase
+      .from('profiles')
+      .select('role,deleted_at')
+      .eq('id', userId)
+      .maybeSingle(),
+    serverSupabase
+      .from('early_access_grants')
+      .select('role')
+      .eq('user_id', userId)
+      .eq('grant_type', 'max_subscription_features')
+      .maybeSingle(),
+  ]);
+  if (profile.error || grant.error)
+    throw new InternalServerError('Unable to verify the property owner’s plan');
+  if (profile.data?.role !== 'homeowner' || profile.data.deleted_at)
+    return {
+      tier: 'free',
+      status: 'free',
+      currentPeriodEnd: null,
+      earlyAccess: false,
+    };
+  if (grant.data?.role === 'homeowner' || grant.data?.role === 'contractor')
+    return {
+      tier: 'agency',
+      status: 'active',
+      currentPeriodEnd: null,
+      earlyAccess: true,
+    };
 
-  const { data: sub } = await serverSupabase
+  // Match sync_homeowner_subscription. Filtering for active rows before
+  // choosing the newest one could revive an older plan after cancellation.
+  const { data: sub, error } = await serverSupabase
     .from('homeowner_subscriptions')
     .select('plan_type,status,current_period_end')
     .eq('homeowner_id', userId)
-    .in('status', ['active', 'trial'])
     .order('created_at', { ascending: false })
+    .order('id', { ascending: false })
     .limit(1)
     .maybeSingle();
 
-  return sub && hasCurrentPlan(sub.status, sub.current_period_end)
-    ? (sub.plan_type as HomeownerSubscriptionTier)
-    : 'free';
+  if (error)
+    throw new InternalServerError('Unable to verify the property owner’s plan');
+  const active = sub && hasCurrentPlan(sub.status, sub.current_period_end);
+  return {
+    tier:
+      active && (sub.plan_type === 'agency' || sub.plan_type === 'landlord')
+        ? sub.plan_type
+        : 'free',
+    status:
+      !active && (sub?.status === 'trial' || sub?.status === 'active')
+        ? 'expired'
+        : (sub?.status ?? 'free'),
+    currentPeriodEnd: sub?.current_period_end ?? null,
+    earlyAccess: false,
+  };
 }

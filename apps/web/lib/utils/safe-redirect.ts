@@ -67,6 +67,7 @@ export function isAllowedRedirect(url: string | null | undefined): boolean {
         '/register/invitation',
         '/properties/invitations',
         '/properties',
+        '/agency',
         '/properties/work-queue',
         '/landlord/reports',
         '/landlord/reporting-links',

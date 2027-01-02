@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { requireLandlordPlan } from '@/lib/services/property-team/property-plan';
 import { serverSupabase } from '@/lib/api/supabaseServer';
 import { withApiHandler } from '@/lib/api/with-api-handler';
 import { JobCreationService } from '@/lib/services/job-creation-service';
@@ -46,6 +47,7 @@ export const POST = withApiHandler(
     if (!property || property.owner_id !== user.id) {
       throw new ForbiddenError('Not authorized');
     }
+    await requireLandlordPlan(property.owner_id, user.role);
 
     // Only renew expired or expiring certs
     if (cert.status !== 'expired' && cert.status !== 'expiring') {

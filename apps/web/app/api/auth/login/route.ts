@@ -216,6 +216,7 @@ export const POST = withApiHandler(
           firstName: result.user.first_name,
           lastName: result.user.last_name,
           emailVerified: result.user.verified,
+          ...(result.agencySetup && { agencySetup: true }),
         },
       },
       { status: 200 }

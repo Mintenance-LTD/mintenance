@@ -46,13 +46,15 @@ const trialStatus = {
   trial: { isTrialActive: true, daysRemaining: 30 },
 };
 
-function renderScreen() {
+function renderScreen(agency = false) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false, gcTime: Infinity } },
   });
   return render(
     <QueryClientProvider client={client}>
-      <SubscriptionScreen />
+      <SubscriptionScreen
+        route={agency ? { params: { focus: 'agency' } } : undefined}
+      />
     </QueryClientProvider>
   );
 }
@@ -149,6 +151,57 @@ it('reviews the Landlord offer, refreshes the confirmed trial and cancels renewa
   });
   expect(ui.queryByText('Cancel Subscription')).toBeNull();
   expect(ui.queryByText(/First charge/)).toBeNull();
+});
+
+it('shows only Agency at owner setup, waits for consent and unlocks the return only after confirmation', async () => {
+  mockGet
+    .mockResolvedValueOnce({ role: 'homeowner', subscription: null })
+    .mockResolvedValue({
+      ...trialStatus,
+      subscription: {
+        ...trialStatus.subscription,
+        planName: 'Agency',
+        planType: 'agency',
+        amount: 49.99,
+      },
+    });
+  mockPost.mockResolvedValueOnce(checkout).mockResolvedValueOnce({
+    active: true,
+    status: 'complete',
+    trialEnd: Date.parse(periodEnd) / 1000,
+  });
+  const ui = renderScreen(true);
+  const review = await ui.findByText('Review offer');
+  expect(ui.queryByText('Landlord')).toBeNull();
+  expect(ui.queryByText('Continue to agency workspace')).toBeNull();
+  expect(mockOpen).not.toHaveBeenCalled();
+  fireEvent.press(review);
+  expect(Alert.alert).toHaveBeenCalledWith(
+    'Review Agency',
+    expect.stringMatching(/£0 for 30 days.*£49\.99 per month automatically/),
+    expect.anything()
+  );
+  expect(mockPost).not.toHaveBeenCalled();
+  pressAlert('Continue');
+  await ui.findByText('Continue to agency workspace');
+  expect(mockPost.mock.calls[0]?.[1]).toMatchObject({
+    planType: 'agency',
+    trialCheckout: true,
+  });
+  expect(mockOpen).toHaveBeenCalledTimes(1);
+  expect(mockPost).toHaveBeenCalledTimes(2);
+});
+
+it('preserves founder access on the agency setup route', async () => {
+  mockGet.mockResolvedValue({
+    role: 'homeowner',
+    earlyAccess: { eligible: true },
+    subscription: null,
+  });
+  const ui = renderScreen(true);
+  await ui.findByText('Continue to agency workspace');
+  expect(ui.queryByText('Review offer')).toBeNull();
+  expect(mockPost).not.toHaveBeenCalled();
 });
 
 it('keeps the free plan after a contractor closes an unfinished checkout', async () => {

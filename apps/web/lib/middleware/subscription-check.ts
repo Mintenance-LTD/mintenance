@@ -1,6 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getCurrentUserFromCookies } from '@/lib/auth';
 import { hasCurrentPlan } from '@/lib/subscription/entitlement';
+import {
+  hasAgencyAccess,
+  type AgencyScope,
+} from '@/lib/subscription/agency-access';
 import { SubscriptionService } from '@/lib/services/subscription/SubscriptionService';
 import { getFeatureLimit } from '@/lib/feature-access-config';
 import { serverSupabase } from '@/lib/api/supabaseServer';
@@ -241,7 +245,8 @@ export async function checkPortfolioModeAccess(
  */
 export async function requirePortfolioModeSubscription(
   _request: NextRequest,
-  authenticatedUserId: string
+  authenticatedUserId: string,
+  scope?: AgencyScope
 ): Promise<NextResponse | null> {
   // The caller is a withApiHandler route that has already authenticated
   // either the browser session or the native bearer token.
@@ -252,6 +257,20 @@ export async function requirePortfolioModeSubscription(
     );
   }
 
+  // Keep the shared check distinct from personal entitlements. In particular,
+  // query parameters cannot grant access to an unscoped personal request.
+  if (scope) {
+    if (await hasAgencyAccess(authenticatedUserId, scope)) return null;
+    return NextResponse.json(
+      {
+        error: 'Agency workspace access required',
+        message: 'Ask the workspace owner to check their Agency plan.',
+        feature: 'agency_workspace',
+        requiresSubscription: true,
+      },
+      { status: 402, headers: { 'Cache-Control': 'private, no-store' } }
+    );
+  }
   const access = await checkPortfolioModeAccess(authenticatedUserId);
   if (access.allowed) {
     return null;

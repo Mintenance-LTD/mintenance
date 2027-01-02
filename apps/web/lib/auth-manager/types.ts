@@ -6,6 +6,7 @@ export interface AuthResult {
   error?: string;
   cookieHeaders?: Headers;
   requiresEmailVerification?: boolean;
+  agencySetup?: boolean;
 }
 
 export interface LoginCredentials {
@@ -14,6 +15,7 @@ export interface LoginCredentials {
 }
 
 export type RegisterData = CreateUserData & {
+  agency?: { name: string; portfolioSize: number };
   termsVersion?: string;
   termsAccepted?: boolean;
 };

@@ -64,8 +64,8 @@ export type AuthStackParamList = {
   // because React Navigation may serialize state to storage when
   // deep-linking is enabled.
   Login: { email?: string } | undefined;
-  // The agency choice only changes the registration copy. Its account role
-  // remains homeowner. Registration does not select a subscription.
+  // Agency signup captures setup details. It never grants membership or
+  // selects a subscription. The underlying account role remains homeowner.
   Register:
     { role?: 'homeowner' | 'contractor'; purpose?: 'agency' } | undefined;
   // Phase 1.2 (Branch B) — shown after signUp while the Supabase-issued
@@ -219,7 +219,7 @@ export type ProfileStackParamList = {
   PropertyDetail: { propertyId: string };
   PropertyRepair: { propertyId: string; jobId: string };
   PortfolioInbox: { ticketId?: string; orgId?: string } | undefined;
-  AgencyCrm: undefined;
+  AgencyCrm: { orgId?: string } | undefined;
   AgencyPrivateWork: { viewer: 'landlord' | 'contractor' };
   PropertyInspection: { propertyId: string; reportId: string };
   EditProperty: { propertyId: string };
@@ -269,7 +269,7 @@ export type ProfileStackParamList = {
     rating: number;
   };
   PaymentHistory: undefined;
-  Subscription: undefined;
+  Subscription: { focus?: 'agency' } | undefined;
   // R5 deferred #6 — mobile Home Health (£9.99/mo) subscribe flow
   HomeHealthSubscribe: undefined;
   Financials: undefined;

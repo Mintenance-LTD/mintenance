@@ -63,6 +63,7 @@ function useSecureInput(
 }
 
 interface WizardStep1IdentityProps {
+  agency?: boolean;
   email: string;
   password: string;
   confirmPassword: string;
@@ -86,6 +87,7 @@ interface WizardStep1IdentityProps {
 }
 
 export const WizardStep1Identity: React.FC<WizardStep1IdentityProps> = ({
+  agency,
   email,
   password,
   confirmPassword,
@@ -119,7 +121,9 @@ export const WizardStep1Identity: React.FC<WizardStep1IdentityProps> = ({
 
   return (
     <View>
-      <Text style={styles.stepHeading}>Account Details</Text>
+      <Text style={styles.stepHeading}>
+        {agency ? 'Work email and password' : 'Account Details'}
+      </Text>
       <Text style={styles.stepHint}>
         We’ll send a confirmation link to this address.
       </Text>
@@ -127,11 +131,11 @@ export const WizardStep1Identity: React.FC<WizardStep1IdentityProps> = ({
       <Input
         mint
         testID='registration-email-input'
-        label='Email'
+        label={agency ? 'Work email' : 'Email'}
         returnKeyType='next'
         submitBehavior='submit'
         onSubmitEditing={() => passwordRef.current?.focus()}
-        placeholder='you@example.com'
+        placeholder={agency ? 'you@youragency.co.uk' : 'you@example.com'}
         value={email}
         onChangeText={onChangeEmail}
         onBlur={onBlurEmail}

@@ -6,6 +6,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import Link from 'next/link';
 import { AlertCircle, CheckCircle2 } from 'lucide-react';
 import { LeafMark } from './RegisterBrandPanel';
+import { AgencyFields } from './AgencyFields';
 import { RegisterRoleChooser } from './RegisterRoleChooser';
 import { RegisterPasswordField } from './RegisterPasswordField';
 import {
@@ -15,54 +16,7 @@ import {
   type RegisterFormData,
 } from './useRegisterSubmit';
 
-const labelStyle: React.CSSProperties = {
-  display: 'block',
-  fontSize: 12,
-  fontWeight: 600,
-  color: 'var(--me-ink-2)',
-  marginBottom: 6,
-};
-
-const errorTextStyle: React.CSSProperties = {
-  margin: '6px 0 0',
-  fontSize: 12,
-  color: 'var(--me-err-fg)',
-};
-
-/** Labelled wrapper — keeps the per-field markup consistent + short. */
-function Field({
-  id,
-  label,
-  error,
-  optional,
-  children,
-}: {
-  id: string;
-  label: string;
-  error?: string;
-  optional?: boolean;
-  children: React.ReactNode;
-}) {
-  return (
-    <div style={{ marginBottom: 14 }}>
-      <label htmlFor={id} style={labelStyle}>
-        {label}
-        {optional && (
-          <span style={{ color: 'var(--me-ink-3)', fontWeight: 500 }}>
-            {' '}
-            (optional)
-          </span>
-        )}
-      </label>
-      {children}
-      {error && (
-        <p id={`${id}-error`} style={errorTextStyle} role='alert'>
-          {error}
-        </p>
-      )}
-    </div>
-  );
-}
+import { Field, errorTextStyle } from './RegisterField';
 
 export function RegisterForm() {
   const {
@@ -74,6 +28,8 @@ export function RegisterForm() {
     choice,
     setChoice,
     tenantInvite,
+    staff,
+    setStaff,
     verificationRequired,
     verificationLoginPath,
     resendVerification,
@@ -86,6 +42,7 @@ export function RegisterForm() {
     handleSubmit,
     formState: { errors, isReady, isSubmitting },
     setValue,
+    unregister,
     trigger,
   } = useForm<RegisterFormData>({
     resolver: zodResolver(registerFormSchema),
@@ -159,15 +116,21 @@ export function RegisterForm() {
         </Link>
 
         <h1 id='register-heading' className='t-h1' style={{ marginBottom: 4 }}>
-          {isAgency ? 'Create your agency account' : 'Create your account'}
+          {isAgency && staff
+            ? 'Join your agency'
+            : isAgency
+              ? 'Create your agency account'
+              : 'Create your account'}
         </h1>
         <p
           className='t-body'
           style={{ marginBottom: 22, color: 'var(--me-ink-2)' }}
         >
-          {isAgency
-            ? 'Use the work email on your beta invitation. Once signed in, open Properties to add your first property.'
-            : 'Beta access is by invitation. Use the email address on your current invitation.'}
+          {isAgency && staff
+            ? 'Beta access is by invitation. Your own login keeps your personal properties separate.'
+            : isAgency
+              ? 'Use the work email on your beta invitation. Set up your workspace after verification. One Agency subscription covers your team.'
+              : 'Beta access is by invitation. Use the email address on your current invitation.'}
         </p>
 
         {/* Success */}
@@ -270,6 +233,8 @@ export function RegisterForm() {
             <RegisterRoleChooser
               value={choice}
               onChange={(next) => {
+                if (next !== 'agency') unregister('agency');
+                setStaff(false);
                 setChoice(next);
                 setValue('role', accountRole(next));
                 if (errors.phone) void trigger('phone');
@@ -279,6 +244,18 @@ export function RegisterForm() {
             />
           )}
 
+          {isAgency && (
+            <AgencyFields
+              staff={staff}
+              onChange={(v) => {
+                if (v) unregister('agency');
+                setStaff(v);
+              }}
+              register={register}
+              errors={errors}
+              isReady={isReady && !isSubmitting}
+            />
+          )}
           {/* Name */}
           <div className='grid grid-cols-1 sm:grid-cols-2 gap-6 [&>*]:min-w-0'>
             <Field
@@ -446,7 +423,7 @@ export function RegisterForm() {
         >
           Already have one?{' '}
           <Link
-            href={isAgency ? '/login?redirect=%2Fproperties' : '/login'}
+            href={isAgency ? '/login?redirect=%2Fagency' : '/login'}
             style={{
               color: 'var(--me-brand)',
               fontWeight: 600,

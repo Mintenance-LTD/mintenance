@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { withApiHandler } from '@/lib/api/with-api-handler';
 import { serverSupabase as db } from '@/lib/api/supabaseServer';
+import { requirePortfolioModeSubscription } from '@/lib/middleware/subscription-check';
 import { requireOrgRole } from '@/lib/auth-manager/org-roles';
 import { BadRequestError, NotFoundError } from '@/lib/errors/api-error';
 import {
@@ -43,8 +44,12 @@ function json(
 
 export const GET = withApiHandler(
   { rateLimit: { maxRequests: 30 } },
-  async (_request, { user, params }) => {
+  async (request, { user, params }) => {
     const workspace = await getWorkspace(params.id, user.id);
+    const blocked = await requirePortfolioModeSubscription(request, user.id, {
+      orgId: workspace.id,
+    });
+    if (blocked) return blocked;
     const { data, error } = await db
       .from('organization_document_branding')
       .select('display_name,accent_colour,logo_base64')
@@ -63,6 +68,10 @@ export const PUT = withApiHandler(
   { rateLimit: { maxRequests: 10 } },
   async (request, { user, params }) => {
     const workspace = await getWorkspace(params.id, user.id);
+    const blocked = await requirePortfolioModeSubscription(request, user.id, {
+      orgId: workspace.id,
+    });
+    if (blocked) return blocked;
     const length = Number(request.headers.get('content-length'));
     if (length > 282000)
       throw new BadRequestError('Choose a PNG or JPEG logo under 200 KB.');

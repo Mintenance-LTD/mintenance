@@ -126,6 +126,9 @@ it('loads explicitly selected workspace properties for an active coordinator', a
   );
   expect((await response.json()).properties).toHaveLength(1);
   expect(mock.membership).toHaveBeenCalledWith(orgId, 'actor');
+  expect(mock.blocked).toHaveBeenCalledWith(expect.anything(), 'actor', {
+    orgId,
+  });
   expect(mock.filters).toHaveBeenCalledWith('properties', 'org_id', orgId);
   expect(mock.filters).not.toHaveBeenCalledWith(
     'properties',
@@ -158,5 +161,11 @@ it('uses the authenticated native identity for the subscription check without a 
   const response = await list(request, ctx);
   expect(response.status).toBe(402);
   expect(mock.blocked).toHaveBeenCalledWith(request, user.id);
-  expect(mock.from).not.toHaveBeenCalled();
+  expect(mock.from).toHaveBeenCalledWith('organization_memberships');
+  expect(mock.from).not.toHaveBeenCalledWith('properties');
+  expect(mock.filters).toHaveBeenCalledWith(
+    'organization_memberships',
+    'user_id',
+    user.id
+  );
 });

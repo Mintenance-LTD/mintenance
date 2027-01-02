@@ -48,11 +48,6 @@ function canManageTicket(role: string | null): boolean {
 export const GET = withApiHandler(
   { rateLimit: { maxRequests: 30 } },
   async (request, { user, params }) => {
-    const blocked = await requirePortfolioModeSubscription(request, user.id);
-    if (blocked) {
-      return blocked;
-    }
-
     const { id } = params;
     const { data: ticket, error } = await serverSupabase
       .from('maintenance_tickets')
@@ -69,6 +64,10 @@ export const GET = withApiHandler(
       throw new NotFoundError('Ticket not found');
     }
 
+    const blocked = await requirePortfolioModeSubscription(request, user.id, {
+      orgId: ticket.org_id,
+    });
+    if (blocked) return blocked;
     const role = await getMembershipRole(ticket.org_id, user.id);
     if (
       (!role || role === 'tenant') &&
@@ -139,11 +138,6 @@ export const GET = withApiHandler(
 export const PATCH = withApiHandler(
   { rateLimit: { maxRequests: 30 } },
   async (request, { user, params }) => {
-    const blocked = await requirePortfolioModeSubscription(request, user.id);
-    if (blocked) {
-      return blocked;
-    }
-
     const { id } = params;
     const body = await request.json();
     const parsed = updateTicketSchema.safeParse(body);
@@ -164,6 +158,10 @@ export const PATCH = withApiHandler(
       throw new NotFoundError('Ticket not found');
     }
 
+    const blocked = await requirePortfolioModeSubscription(request, user.id, {
+      orgId: existing.org_id,
+    });
+    if (blocked) return blocked;
     const role = await getMembershipRole(existing.org_id, user.id);
     const isReporter = existing.reported_by === user.id;
     const isAdmin = user.role === 'admin';

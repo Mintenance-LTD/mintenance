@@ -10,11 +10,11 @@ import { hasFeatureAccess } from '@/lib/feature-access-config';
 /**
  * 2026-05-22 Sprint 4: tier gate. Team access (invites + role-based) is
  * Agency-only on the new pricing model. Landlord tier does not include it.
- * Admins bypass. Early-access (-> agency) automatically unlocks.
+ * The owner must have Agency even if an administrator sends the invitation.
+ * Existing founder grants qualify through the owner tier.
  * Returns 402 with feature flag so clients can render the upgrade CTA.
  */
-async function requireAgencyTier(userId: string, role: string) {
-  if (role === 'admin') return null;
+async function requireAgencyTier(userId: string) {
   const tier = await getEffectiveHomeownerTier(userId);
   if (!hasFeatureAccess('HOMEOWNER_TEAM_ACCESS', 'homeowner', tier)) {
     return NextResponse.json(
@@ -84,7 +84,7 @@ export const POST = withApiHandler(
       params.id,
       'manage_team'
     );
-    const tierBlock = await requireAgencyTier(property.owner_id, user.role);
+    const tierBlock = await requireAgencyTier(property.owner_id);
     if (tierBlock) return tierBlock;
     const { data: member, error } = await serverSupabase.rpc(
       'manage_property_team',

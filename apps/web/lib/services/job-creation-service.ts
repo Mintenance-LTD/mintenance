@@ -12,6 +12,7 @@ import {
 } from '@/lib/errors/api-error';
 import type { JobDetail, JobSummary, User } from '@mintenance/types';
 import { PropertyTeamService } from './property-team/PropertyTeamService';
+import { getEffectiveHomeownerTier } from '@/lib/subscription/early-access';
 
 interface JobCreationPayload {
   title: string;
@@ -320,7 +321,9 @@ export class JobCreationService {
       throw new InternalServerError('Unable to validate the requested payer');
     }
 
-    if (!teamMember) {
+    // Only the owner can nominate a payer. An old membership must not
+    // confer new billing authority after that owner's Agency access ends.
+    if (!teamMember || (await getEffectiveHomeownerTier(userId)) !== 'agency') {
       throw new ForbiddenError(
         'The payer must be an accepted property admin or manager'
       );

@@ -41,6 +41,9 @@ vi.mock('@/lib/api/supabaseServer', () => ({
   },
 }));
 import { GET, PATCH, POST } from '@/app/api/properties/[id]/followups/route';
+vi.mock('@/lib/subscription/early-access', () => ({
+  getEffectiveHomeownerTier: async () => 'agency',
+}));
 const id = '00000000-0000-4000-8000-000000000001';
 const payload = {
   kind: 'job',

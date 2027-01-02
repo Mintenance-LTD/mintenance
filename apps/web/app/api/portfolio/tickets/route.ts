@@ -1,3 +1,4 @@
+import { listAgencyWorkspaces } from '@/lib/subscription/agency-access';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { serverSupabase } from '@/lib/api/supabaseServer';
@@ -51,11 +52,6 @@ async function requireActiveMembership(
 export const GET = withApiHandler(
   { rateLimit: { maxRequests: 30 } },
   async (request, { user }) => {
-    const blocked = await requirePortfolioModeSubscription(request, user.id);
-    if (blocked) {
-      return blocked;
-    }
-
     const parsed = listQuerySchema.safeParse({
       orgId: request.nextUrl.searchParams.get('orgId') || undefined,
       propertyId: request.nextUrl.searchParams.get('propertyId') || undefined,
@@ -67,35 +63,17 @@ export const GET = withApiHandler(
       throw new BadRequestError('Invalid query parameters');
     }
 
-    let orgId = parsed.data.orgId;
-    if (!orgId) {
-      const { data: membership, error: membershipError } = await serverSupabase
-        .from('organization_memberships')
-        .select('org_id')
-        .eq('user_id', user.id)
-        .eq('status', 'active')
-        .order('created_at', { ascending: true })
-        .limit(1)
-        .maybeSingle();
-
-      if (membershipError) {
-        throw membershipError;
-      }
-
-      if (!membership?.org_id) {
-        return NextResponse.json({
-          feature: 'portfolio_mode',
-          tickets: [],
-        });
-      }
-
-      orgId = membership.org_id;
-    }
-
-    const resolvedOrgId = orgId;
+    const resolvedOrgId =
+      parsed.data.orgId ?? (await listAgencyWorkspaces(user.id))[0]?.id;
     if (!resolvedOrgId) {
-      throw new BadRequestError('Organization context is required');
+      const denied = await requirePortfolioModeSubscription(request, user.id);
+      if (denied) return denied;
+      return NextResponse.json({ feature: 'portfolio_mode', tickets: [] });
     }
+    const blocked = await requirePortfolioModeSubscription(request, user.id, {
+      orgId: resolvedOrgId,
+    });
+    if (blocked) return blocked;
 
     const membershipRole = await requireActiveMembership(
       resolvedOrgId,
@@ -138,17 +116,16 @@ export const GET = withApiHandler(
 export const POST = withApiHandler(
   { rateLimit: { maxRequests: 30 } },
   async (request, { user }) => {
-    const blocked = await requirePortfolioModeSubscription(request, user.id);
-    if (blocked) {
-      return blocked;
-    }
-
     const body = await request.json();
     const parsed = createTicketSchema.safeParse(body);
     if (!parsed.success) {
       throw new BadRequestError('Invalid request body for ticket creation');
     }
 
+    const blocked = await requirePortfolioModeSubscription(request, user.id, {
+      orgId: parsed.data.orgId,
+    });
+    if (blocked) return blocked;
     await requireActiveMembership(parsed.data.orgId, user.id);
 
     const { data: property, error: propertyError } = await serverSupabase

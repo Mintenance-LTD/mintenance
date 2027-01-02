@@ -6,6 +6,7 @@ import { z } from 'zod';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useCSRF } from '@/lib/hooks/useCSRF';
 import { rememberAgencyReturn } from '@/lib/auth/agency-return';
+import { agencyIntent } from '@/lib/validation/agency-intent';
 import { CUSTOMER_TERMS_VERSION } from '@mintenance/shared';
 
 /**
@@ -47,6 +48,7 @@ export const registerFormSchema = z
       .optional()
       .or(z.literal('')),
     role: z.enum(['homeowner', 'contractor']),
+    agency: agencyIntent.optional(),
     acceptTerms: z
       .boolean()
       .refine(
@@ -87,6 +89,11 @@ export function useRegisterSubmit() {
 
   const roleParam = searchParams?.get('role') ?? null;
   const inviteToken = searchParams?.get('invite') ?? null;
+  const teamToken = z
+    .string()
+    .uuid()
+    .safeParse(searchParams?.get('teamInvite'));
+  const [staff, setStaff] = React.useState(!inviteToken && teamToken.success);
   const [choice, setChoice] = React.useState<RegistrationChoice>(
     !inviteToken && (roleParam === 'contractor' || roleParam === 'agency')
       ? roleParam
@@ -117,6 +124,9 @@ export function useRegisterSubmit() {
           lastName: data.lastName,
           phone: data.phone,
           role: data.role,
+          ...(choice === 'agency' &&
+            !staff &&
+            !inviteToken && { agency: agencyIntent.parse(data.agency) }),
           termsVersion: CUSTOMER_TERMS_VERSION,
           termsAccepted: data.acceptTerms,
         }),
@@ -164,11 +174,13 @@ export function useRegisterSubmit() {
       );
       const returnPath = inviteToken
         ? `/register/invitation?token=${encodeURIComponent(inviteToken)}`
-        : data.role === 'contractor'
-          ? '/contractor/onboarding'
-          : choice === 'agency'
-            ? '/properties'
-            : '/onboarding/homeowner';
+        : teamToken.success && staff && choice === 'agency'
+          ? '/accept-invite?token=' + encodeURIComponent(teamToken.data)
+          : data.role === 'contractor'
+            ? '/contractor/onboarding'
+            : choice === 'agency'
+              ? '/agency'
+              : '/onboarding/homeowner';
       if (responseData.requiresEmailVerification === true) {
         setVerificationEmail(data.email);
         setVerificationRequired(true);
@@ -228,6 +240,8 @@ export function useRegisterSubmit() {
     choice,
     setChoice,
     tenantInvite: Boolean(inviteToken),
+    staff,
+    setStaff,
     verificationRequired,
     verificationLoginPath,
     resendVerification,

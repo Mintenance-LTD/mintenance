@@ -83,25 +83,31 @@ function AcceptInviteInner() {
     })();
   }, [router, token]);
 
-  async function accept() {
+  async function respond(accept: boolean) {
     setAccepting(true);
     try {
       const res = await fetchWithCsrf('/api/organizations/accept-invite', {
-        method: 'POST',
+        method: accept ? 'POST' : 'DELETE',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'same-origin',
         body: JSON.stringify({ token }),
       });
       const json = await res.json();
       if (!res.ok) {
-        toast.error(json?.error?.message || 'Could not accept invite');
+        toast.error(json?.error?.message || 'Could not update invitation');
+        return;
+      }
+      if (!accept) {
+        toast.success('Invitation declined');
+        router.replace('/dashboard');
         return;
       }
       toast.success('You are now a member of the organization');
       router.replace(
         preview?.orgType === 'contractor_company'
           ? '/getting-started?persona=team-member&guide=team-member'
-          : '/getting-started?persona=agency&guide=agency'
+          : '/agency?orgId=' +
+              encodeURIComponent(json.orgId || preview?.orgId || '')
       );
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Accept failed');
@@ -130,6 +136,13 @@ function AcceptInviteInner() {
     );
   }
 
+  if (preview && !preview.matchesYou)
+    return (
+      <p className='mx-auto max-w-md px-4 py-16'>
+        Sign in with the email address that received this invitation to view the
+        team and respond.
+      </p>
+    );
   if (!preview) {
     return null;
   }
@@ -149,21 +162,27 @@ function AcceptInviteInner() {
           .
         </p>
 
-        {preview.matchesYou ? (
+        {preview.orgType !== 'contractor_company' && (
+          <p className='mb-5 text-sm text-teal-900'>
+            Your agency covers workspace access. You don’t need a personal
+            subscription to join.
+          </p>
+        )}
+        <button
+          onClick={() => void respond(true)}
+          disabled={accepting}
+          className='w-full px-4 py-2.5 bg-emerald-600 text-white rounded-lg font-semibold hover:bg-emerald-700 disabled:opacity-50'
+        >
+          {accepting ? 'Updating…' : 'Accept invitation'}
+        </button>
+        {preview.orgType !== 'contractor_company' && (
           <button
-            onClick={accept}
+            className='mt-4 underline text-sm'
             disabled={accepting}
-            className='w-full px-4 py-2.5 bg-emerald-600 text-white rounded-lg font-semibold hover:bg-emerald-700 disabled:opacity-50'
+            onClick={() => void respond(false)}
           >
-            {accepting ? 'Accepting…' : 'Accept invitation'}
+            Decline invitation
           </button>
-        ) : (
-          <div className='text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded-lg p-3 text-left'>
-            This invite was sent to <strong>{preview.invitedEmail}</strong>, but
-            you&apos;re signed in with a different account. Sign out and sign
-            back in as that email, or ask the sender to re-invite your current
-            email.
-          </div>
         )}
       </div>
     </div>

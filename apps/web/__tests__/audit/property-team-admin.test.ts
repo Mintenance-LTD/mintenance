@@ -14,7 +14,10 @@ const m = vi.hoisted(() => ({
 vi.mock('@/lib/api/with-api-handler', () => ({
   withApiHandler: (_: unknown, fn: Function) => (req: NextRequest) =>
     fn(req, {
-      user: { id: m.actor, role: 'homeowner' },
+      user: {
+        id: m.actor,
+        role: m.actor === 'support' ? 'admin' : 'homeowner',
+      },
       params: { id: 'property' },
     }),
 }));
@@ -24,7 +27,7 @@ vi.mock('@/lib/admin-verification', () => ({
 vi.mock('@/lib/subscription/early-access', () => ({
   getEffectiveHomeownerTier: (id: string) => {
     m.tier(id);
-    return Promise.resolve('landlord');
+    return Promise.resolve(m.entitled ? 'agency' : 'landlord');
   },
 }));
 vi.mock('@/lib/feature-access-config', () => ({
@@ -145,4 +148,25 @@ it('validates email before writing', async () => {
       .status
   ).toBe(400);
   expect(m.rpc).not.toHaveBeenCalled();
+});
+it('does not save a new invitation on a downgraded owner’s behalf even for support', async () => {
+  m.actor = 'support';
+  m.entitled = false;
+  expect((await POST(request(), context)).status).toBe(402);
+  expect(m.tier).toHaveBeenCalledWith('owner');
+  expect(m.rpc).not.toHaveBeenCalled();
+});
+it('blocks previous staff rights when the owner downgrades but lets the owner revoke the share', async () => {
+  m.entitled = false;
+  await expect(GET(request('GET'), context)).rejects.toMatchObject({
+    statusCode: 404,
+  });
+  await expect(POST(request(), context)).rejects.toMatchObject({
+    statusCode: 404,
+  });
+  expect(m.rpc).not.toHaveBeenCalled();
+  m.actor = 'owner';
+  expect((await POST(request(), context)).status).toBe(402);
+  m.rpc.mockResolvedValue({ data: { id: member, removed: true }, error: null });
+  expect((await DELETE(request('DELETE'), context)).status).toBe(200);
 });

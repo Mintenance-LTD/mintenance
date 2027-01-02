@@ -2,8 +2,12 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import { NextRequest } from 'next/server';
 const m = vi.hoisted(() => ({
   memberError: null as unknown,
+  tier: vi.fn(),
   filters: vi.fn(),
   select: vi.fn(),
+}));
+vi.mock('@/lib/subscription/early-access', () => ({
+  getEffectiveHomeownerTier: m.tier,
 }));
 vi.mock('@/lib/api/with-api-handler', () => ({
   withApiHandler: (_: unknown, handler: Function) => (request: NextRequest) =>
@@ -43,6 +47,7 @@ vi.mock('@/lib/api/supabaseServer', () => ({
                       property_id: 'shared',
                       properties: {
                         id: 'shared',
+                        owner_id: 'owner',
                         property_name: 'Synthetic share',
                       },
                     },
@@ -58,6 +63,7 @@ vi.mock('@/lib/api/supabaseServer', () => ({
 import { GET } from '@/app/api/properties/route';
 beforeEach(() => {
   m.memberError = null;
+  m.tier.mockResolvedValue('agency');
   vi.clearAllMocks();
 });
 const request = () =>
@@ -90,4 +96,10 @@ it('does not return a misleading partial success when shared access cannot be lo
   await expect(
     GET(request(), { params: Promise.resolve({}) })
   ).rejects.toMatchObject({ statusCode: 500 });
+});
+it('omits accepted shares when the property owner no longer has Agency', async () => {
+  m.tier.mockResolvedValue('landlord');
+  const response = await GET(request(), { params: Promise.resolve({}) });
+  expect(m.tier).toHaveBeenCalledWith('owner');
+  expect((await response.json()).properties).toEqual([]);
 });

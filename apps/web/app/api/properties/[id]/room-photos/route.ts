@@ -8,6 +8,7 @@ import { logger } from '@mintenance/shared';
 import { ForbiddenError, NotFoundError } from '@/lib/errors/api-error';
 import { withApiHandler } from '@/lib/api/with-api-handler';
 import { PropertyTeamService } from '@/lib/services/property-team/PropertyTeamService';
+import { requireLandlordPlan } from '@/lib/services/property-team/property-plan';
 import { validateImageUpload } from '@/lib/utils/fileValidation';
 import { isPropertyRoomPhotoPath } from '@/lib/api/storage-object-path';
 
@@ -135,12 +136,13 @@ export const POST = withApiHandler(
   { roles: ['homeowner', 'admin'], rateLimit: { maxRequests: 30 } },
   async (request, { user, params }) => {
     const propertyId = (await params).id as string;
-    await verifyPropertyAccess(
+    const property = await verifyPropertyAccess(
       propertyId,
       user.id,
       'edit',
       user.role === 'admin'
     );
+    await requireLandlordPlan(property.owner_id, user.role);
 
     const formData = await request.formData();
     const photoFiles = formData

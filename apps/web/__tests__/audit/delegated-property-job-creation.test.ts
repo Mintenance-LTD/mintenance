@@ -5,8 +5,12 @@ import { handleAPIError } from '@/lib/errors/api-error';
 
 const mocks = vi.hoisted(() => ({
   from: vi.fn(),
+  tier: vi.fn(),
   rpc: vi.fn(),
   updateScore: vi.fn(),
+}));
+vi.mock('@/lib/subscription/early-access', () => ({
+  getEffectiveHomeownerTier: mocks.tier,
 }));
 vi.mock('@/lib/api/supabaseServer', () => ({
   serverSupabase: { from: mocks.from, rpc: mocks.rpc },
@@ -62,6 +66,7 @@ const submit = (body: object = form, id = actorId, requestId?: string) =>
 let membership: { role: string; status: string } | null;
 beforeEach(() => {
   vi.resetAllMocks();
+  mocks.tier.mockResolvedValue('agency');
   membership = { role: 'manager', status: 'accepted' };
   mocks.from.mockImplementation((table: string) => {
     const eq = new Map<string, unknown>();

@@ -15,7 +15,10 @@ import {
   PropertyLocationPin,
   type PropertyPin,
 } from '../components/PropertyLocationPin';
-import { PropertyPhotoPicker,PropertyPhotoPreview } from '../components/PropertyPhotoPicker';
+import {
+  PropertyPhotoPicker,
+  PropertyPhotoPreview,
+} from '../components/PropertyPhotoPicker';
 import { uploadPropertyPhotos } from '../components/uploadPropertyPhotos';
 import toast from 'react-hot-toast';
 import { useFeatureAccess } from '@/hooks/useFeatureAccess';
@@ -93,7 +96,6 @@ export default function AddPropertyPage2025() {
   };
 
   const handleImageUpload = (newFiles: File[]) => {
-
     setFormData((prev) => ({
       ...prev,
       images: [...prev.images, ...newFiles],
@@ -158,7 +160,11 @@ export default function AddPropertyPage2025() {
       }
 
       toast.success('Property added successfully!');
-      router.push('/properties');
+      router.push(
+        new URLSearchParams(window.location.search).get('from') === 'agency'
+          ? '/agency'
+          : '/properties'
+      );
     } catch (error) {
       const message =
         error instanceof Error ? error.message : 'Failed to add property';
@@ -418,7 +424,8 @@ export default function AddPropertyPage2025() {
               <div className='grid grid-cols-2 sm:grid-cols-4 gap-4 mt-4'>
                 {formData.images.map((preview, index) => (
                   <div key={index} className='relative group aspect-square'>
-                    <PropertyPhotoPreview file={preview}
+                    <PropertyPhotoPreview
+                      file={preview}
                       alt={`Preview ${index + 1}`}
                       className='w-full h-full object-cover rounded-xl'
                     />

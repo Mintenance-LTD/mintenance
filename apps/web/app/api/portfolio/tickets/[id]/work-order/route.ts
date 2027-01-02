@@ -97,7 +97,9 @@ async function workOrderFor(
 export const GET = withApiHandler(
   { rateLimit: { maxRequests: 30 } },
   async (request, { user, params }) => {
-    const blocked = await requirePortfolioModeSubscription(request, user.id);
+    const blocked = await requirePortfolioModeSubscription(request, user.id, {
+      ticketId: params.id,
+    });
     if (blocked) return blocked;
     return workOrderFor(params.id, user.id, null);
   }
@@ -106,7 +108,9 @@ export const GET = withApiHandler(
 export const PUT = withApiHandler(
   { rateLimit: { maxRequests: 20 } },
   async (request, { user, params }) => {
-    const blocked = await requirePortfolioModeSubscription(request, user.id);
+    const blocked = await requirePortfolioModeSubscription(request, user.id, {
+      ticketId: params.id,
+    });
     if (blocked) return blocked;
     const parsed = workOrderInput.safeParse(
       await request.json().catch(() => null)

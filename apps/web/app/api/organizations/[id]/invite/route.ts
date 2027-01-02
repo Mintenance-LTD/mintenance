@@ -2,10 +2,8 @@
  * POST /api/organizations/:id/invite
  *
  * R6 #18 of docs/RETENTION_ROADMAP_2026.md. Owner/manager invites a
- * teammate by email. If the email already maps to a profile, they're
- * added directly as an active member (no email round-trip). Otherwise
- * we insert a row in organization_invitations and email a signup link
- * with the invitation_token.
+ * teammate by email. Agency staff must accept a verified invitation.
+ * Contractor companies retain their existing direct-add flow.
  *
  * DELETE /api/organizations/:id/invite?invitationId=<uuid>
  *   Revoke a still-pending invite (sets revoked_at).
@@ -15,8 +13,20 @@ import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { serverSupabase } from '@/lib/api/supabaseServer';
 import { withApiHandler } from '@/lib/api/with-api-handler';
+import {
+  requireAgencyStaffRole,
+  teamOrganization,
+} from '@/lib/subscription/agency-access';
+import {
+  workspaceInviteUrl,
+  sendWorkspaceInvitation,
+} from '../../workspace-invitation';
+import { requirePortfolioModeSubscription } from '@/lib/middleware/subscription-check';
 import { requireOrgRole } from '@/lib/auth-manager/org-roles';
-import { BadRequestError } from '@/lib/errors/api-error';
+import {
+  BadRequestError,
+  ServiceUnavailableError,
+} from '@/lib/errors/api-error';
 import { EmailService } from '@/lib/email-service';
 import { env } from '@/lib/env';
 import { logger } from '@mintenance/shared';
@@ -35,8 +45,8 @@ import { FeeCalculationService } from '@/lib/services/payment/FeeCalculationServ
  * 2. Even on Business, the total active memberships + non-revoked
  *    pending invitations must be < 10.
  *
- * No-op for non-contractor orgs (landlord/agency homeowner orgs use a
- * separate /api/properties/[id]/team flow with its own gate).
+ * Agency workspace membership and individual property sharing have their
+ * own checks. Neither counts as a contractor company seat.
  */
 const CONTRACTOR_TEAM_SEAT_CAP = 10;
 
@@ -145,23 +155,14 @@ export const POST = withApiHandler(
       );
     }
 
-    const { data: org } = await serverSupabase
-      .from('organizations')
-      .select('id, name, organization_type, created_by')
-      .eq('id', orgId)
-      .maybeSingle();
-    if (!org) {
-      throw new BadRequestError('Organization not found');
-    }
-
-    // Tier + seat-cap gate for contractor orgs. Returns 402/422 if blocked.
-    const gateResponse = await checkContractorTeamGate(
-      orgId,
-      (org.created_by as string | null) ?? null
-    );
+    const org = await teamOrganization(orgId);
+    if (org.agency) requireAgencyStaffRole(role);
+    const gateResponse = org.agency
+      ? await requirePortfolioModeSubscription(request, user.id, { orgId })
+      : await checkContractorTeamGate(orgId, org.created_by ?? null);
     if (gateResponse) return gateResponse;
 
-    // Fast path: email already maps to a profile → add directly.
+    // Only contractor companies add existing profiles directly.
     // Audit P2 (2026-04-23): switched from `.ilike()` to `.eq()` —
     // an org-admin could otherwise pass `normalizedEmail = '%@%.com'`
     // (after slipping past the schema's email regex via crafted
@@ -170,53 +171,80 @@ export const POST = withApiHandler(
     // case-normalization scan in the matching job-creation-service
     // commit. Profile inserts elsewhere normalize email at write,
     // so the case-sensitivity loss is intentional.
-    const { data: existingProfile } = await serverSupabase
+    const { data: existingProfile, error: profileError } = await serverSupabase
       .from('profiles')
-      .select('id, first_name, last_name, email')
+      .select('id, role, deleted_at')
       .eq('email', normalizedEmail)
       .maybeSingle();
+    if (profileError) throw profileError;
 
     if (existingProfile?.id) {
+      if (
+        org.agency &&
+        (existingProfile.deleted_at || existingProfile.role !== 'homeowner')
+      )
+        throw new BadRequestError(
+          'Choose an active homeowner account for this workspace'
+        );
       // Already a member? Flip to active if previously removed.
-      const { data: priorMembership } = await serverSupabase
-        .from('organization_memberships')
-        .select('id, status, org_role')
-        .eq('org_id', orgId)
-        .eq('user_id', existingProfile.id as string)
-        .maybeSingle();
+      const { data: priorMembership, error: membershipError } =
+        await serverSupabase
+          .from('organization_memberships')
+          .select('id, status, org_role')
+          .eq('org_id', orgId)
+          .eq('user_id', existingProfile.id as string)
+          .maybeSingle();
+      if (membershipError) throw membershipError;
 
-      if (priorMembership?.id) {
-        if (priorMembership.status === 'active') {
-          return NextResponse.json({
-            added: false,
-            message: 'User is already an active member',
-          });
-        }
-        const { error: reActivateErr } = await serverSupabase
-          .from('organization_memberships')
-          .update({ status: 'active', org_role: role })
-          .eq('id', priorMembership.id);
-        if (reActivateErr) {
-          throw reActivateErr;
-        }
-      } else {
-        const { error: insErr } = await serverSupabase
-          .from('organization_memberships')
-          .insert({
-            org_id: orgId,
-            user_id: existingProfile.id as string,
-            org_role: role,
-            status: 'active',
-          });
-        if (insErr) {
-          throw insErr;
-        }
+      if (priorMembership?.status === 'active') {
+        return NextResponse.json({
+          added: false,
+          message: 'User is already an active member',
+        });
       }
+      if (!org.agency) {
+        if (priorMembership?.id) {
+          const { error: reActivateErr } = await serverSupabase
+            .from('organization_memberships')
+            .update({ status: 'active', org_role: role })
+            .eq('id', priorMembership.id);
+          if (reActivateErr) {
+            throw reActivateErr;
+          }
+        } else {
+          const { error: insErr } = await serverSupabase
+            .from('organization_memberships')
+            .insert({
+              org_id: orgId,
+              user_id: existingProfile.id as string,
+              org_role: role,
+              status: 'active',
+            });
+          if (insErr) {
+            throw insErr;
+          }
+        }
 
-      return NextResponse.json({ added: true, direct: true });
+        return NextResponse.json({ added: true, direct: true });
+      }
     }
 
-    // Slow path: send an email invite with signed token.
+    const workspaceUrl = org.agency
+      ? workspaceInviteUrl(request.nextUrl.origin)
+      : null;
+    if (org.agency) {
+      // Reissuing an invitation (possibly for a different role) invalidates
+      // all earlier pending links for this address in this workspace only.
+      const { error } = await serverSupabase
+        .from('organization_invitations')
+        .update({ revoked_at: new Date().toISOString() })
+        .eq('org_id', orgId)
+        .eq('invited_email', normalizedEmail)
+        .is('accepted_at', null)
+        .is('revoked_at', null);
+      if (error) throw error;
+    }
+
     const { data: inv, error: invErr } = await serverSupabase
       .from('organization_invitations')
       .insert({
@@ -232,7 +260,31 @@ export const POST = withApiHandler(
       throw invErr ?? new Error('Invitation failed');
     }
 
-    const baseUrl = env.NEXT_PUBLIC_APP_URL || 'https://mintenance.com';
+    if (workspaceUrl) {
+      const sent = await sendWorkspaceInvitation(
+        normalizedEmail,
+        org.name,
+        role,
+        workspaceUrl,
+        inv.invitation_token
+      ).catch(() => false);
+      if (!sent) {
+        const { error } = await serverSupabase
+          .from('organization_invitations')
+          .update({ revoked_at: new Date().toISOString() })
+          .eq('org_id', orgId)
+          .eq('id', inv.id)
+          .is('accepted_at', null);
+        if (error) throw error;
+        throw new ServiceUnavailableError('Workspace invitation email');
+      }
+      return NextResponse.json(
+        { added: false, invitationId: inv.id },
+        { status: 201 }
+      );
+    }
+
+    const baseUrl = env.NEXT_PUBLIC_APP_URL || 'https://www.mintenance.co.uk';
     const inviteUrl = `${baseUrl}/accept-invite?token=${inv.invitation_token}`;
 
     try {
@@ -245,12 +297,8 @@ export const POST = withApiHandler(
         propertyAddress: `${org.name as string} — ${role.replace('_', ' ')}`,
         inviteUrl,
       });
-    } catch (err) {
-      logger.warn('Failed to deliver org invite email', {
-        orgId,
-        normalizedEmail,
-        err: err instanceof Error ? err.message : String(err),
-      });
+    } catch {
+      logger.warn('Failed to deliver org invite email', { orgId });
     }
 
     return NextResponse.json(
@@ -283,6 +331,7 @@ export const DELETE = withApiHandler(
       .from('organization_invitations')
       .update({ revoked_at: new Date().toISOString() })
       .eq('id', parsed.data.invitationId)
+      .is('accepted_at', null)
       .eq('org_id', orgId);
     if (error) {
       throw error;

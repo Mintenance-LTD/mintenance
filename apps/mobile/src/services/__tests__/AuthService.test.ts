@@ -184,6 +184,36 @@ describe('AuthService', () => {
       expect(supabase.auth.signUp).toHaveBeenCalledWith(expect.objectContaining({password:signUpData.password}));
     });
 
+    it.each(['homeowner', 'contractor'] as const)(
+      'sends agency setup preferences only for homeowners and never grants membership (%s)',
+      async (role) => {
+        jest.mocked(supabase.auth.signUp).mockResolvedValueOnce({
+          data: { user: null, session: null },
+          error: null,
+        });
+        await AuthService.signUp({
+          ...signUpData,
+          role,
+          termsVersion: 'test-version',
+          termsAccepted: true,
+          agency: { companyName: '  Test Lettings  ', propertyCount: 42 },
+        });
+        const request = jest.mocked(supabase.auth.signUp).mock.calls[0]![0];
+        expect(request.options?.data).toEqual({
+          first_name: 'Jane',
+          last_name: 'Smith',
+          full_name: 'Jane Smith',
+          role,
+          terms_accepted: true,
+          terms_version: 'test-version',
+          ...(role === 'homeowner' && {
+            agency_name: 'Test Lettings',
+            agency_portfolio_size: 42,
+          }),
+        });
+      }
+    );
+
     it('should sign up a new user successfully', async () => {
       const mockAuthResponse = {
         data: {

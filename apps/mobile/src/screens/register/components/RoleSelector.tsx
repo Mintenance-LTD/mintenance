@@ -21,7 +21,8 @@ const options = [
     title: 'Letting agency',
     welcomeTitle: 'Letting agency',
     welcomeLabel: 'Continue as a letting agency',
-    description: 'Manage repairs for clients using a homeowner account.',
+    description:
+      'Set up your agency or join a team to manage repairs for clients.',
   },
   {
     id: 'contractor',

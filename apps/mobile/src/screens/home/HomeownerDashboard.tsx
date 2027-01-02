@@ -1,4 +1,5 @@
 import { StreetScene } from '../../components/shared/StreetScene';
+import { AgencyHome } from './agency/AgencyHome';
 import { HomeJourneyCard } from './components/HomeJourneyCard';
 import { PropertyViewSwitcher } from '../../components/properties/PropertyViewSwitcher';
 import { isActiveJob } from '../../utils/jobActivity';
@@ -44,6 +45,17 @@ import { PushPermissionRecoveryBanner } from '../../components/onboarding/PushPe
 const appIcon = require('../../../assets/logo-mark.png');
 
 export const HomeownerDashboard: React.FC = () => {
+  const { user, session } = useAuth();
+  if (!user?.id || user.role !== 'homeowner' || !session)
+    return <PersonalDashboard />;
+  return (
+    <AgencyHome key={user.id} userId={user.id} session={session}>
+      <PersonalDashboard />
+    </AgencyHome>
+  );
+};
+
+const PersonalDashboard: React.FC = () => {
   const { user, signOut } = useAuth();
   const navigation =
     useNavigation<NavigationProp<Record<string, object | undefined>>>();

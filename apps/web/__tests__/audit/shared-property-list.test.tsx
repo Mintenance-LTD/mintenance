@@ -4,13 +4,21 @@ const m = vi.hoisted(() => ({
   error: null as unknown,
   filters: vi.fn(),
   refresh: vi.fn(),
+  tier: vi.fn(),
   data: [
     {
       property_id: 'shared',
       role: 'viewer',
-      properties: { id: 'shared', property_name: 'Synthetic share' },
+      properties: {
+        id: 'shared',
+        owner_id: 'owner',
+        property_name: 'Synthetic share',
+      },
     },
   ],
+}));
+vi.mock('@/lib/subscription/early-access', () => ({
+  getEffectiveHomeownerTier: m.tier,
 }));
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ refresh: m.refresh }),
@@ -33,6 +41,7 @@ vi.mock('@/lib/api/supabaseServer', () => ({
 import { SharedPropertyLinks } from '@/app/properties/components/SharedPropertyLinks';
 beforeEach(() => {
   m.error = null;
+  m.tier.mockResolvedValue('agency');
   m.filters.mockClear();
 });
 it('shows accepted shares separately from the owned-property quota', async () => {
@@ -52,4 +61,9 @@ it('does not conceal a membership lookup failure as no shared properties', async
     screen.getByRole('button', { name: 'Retry shared properties' })
   );
   expect(m.refresh).toHaveBeenCalledTimes(1);
+});
+it('hides the property link if the owner no longer has Agency', async () => {
+  m.tier.mockResolvedValue('free');
+  expect(await SharedPropertyLinks({ userId: 'member' })).toBeNull();
+  expect(m.tier).toHaveBeenCalledWith('owner');
 });

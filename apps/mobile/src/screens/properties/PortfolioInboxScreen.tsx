@@ -81,7 +81,7 @@ export function PortfolioInboxScreen({ navigation, route }: Props) {
       </View>
       {user?.id ? (
         <PortfolioInbox
-          key={user.id}
+          key={user.id + ':' + (route.params?.orgId ?? '')}
           userId={user.id}
           entry={route.params}
           openAssessment={(assessmentId, propertyId) =>
@@ -140,8 +140,10 @@ function PortfolioInbox({
     refetchOnMount: 'always',
   });
   const staffSpaces =
-    workspaces.data?.workspaces?.filter((space) =>
-      isPortfolioStaff(space.role)
+    workspaces.data?.workspaces?.filter(
+      (space) =>
+        isPortfolioStaff(space.role) &&
+        (!entry?.orgId || space.id === entry.orgId)
     ) ?? [];
   const availableEntryWorkspace = staffSpaces.find(
     (space) => space.id === entry?.orgId
@@ -156,6 +158,7 @@ function PortfolioInbox({
       : undefined;
   const canSetup =
     !!workspaces.data?.canSetUp &&
+    (!entry?.orgId || workspace?.role === 'owner') &&
     (!workspace ||
       workspace.role === 'owner' ||
       workspaces.data.unlinkedProperties.length > 0);
@@ -290,8 +293,14 @@ function PortfolioInbox({
               </View>
             )}
 
-            {entry?.ticketId && entry.orgId && !availableEntryWorkspace && (
-              <InboxError message="This ticket's workspace is not available to this account." />
+            {entry?.orgId && !availableEntryWorkspace && (
+              <InboxError
+                message={
+                  entry.ticketId
+                    ? "This ticket's workspace is not available to this account."
+                    : 'This workspace is not available to this account.'
+                }
+              />
             )}
 
             {canSetup && (showSetup || !workspace) ? (
@@ -509,14 +518,20 @@ function WorkspaceInbox({
     queryKey: [...key, filter],
     enabled: mode === 'inbox',
     queryFn: ({ signal }) =>
-      mobileApiClient.get<{ tickets: Ticket[] }>(
-        '/api/portfolio/tickets?orgId=' +
-          encodeURIComponent(workspace.id) +
-          '&limit=' +
-          TICKET_LIMIT +
-          (filter !== 'all' ? '&status=' + filter : ''),
-        { signal }
-      ),
+      mobileApiClient
+        .get<{ tickets: Ticket[] }>(
+          '/api/portfolio/tickets?orgId=' +
+            encodeURIComponent(workspace.id) +
+            '&limit=' +
+            TICKET_LIMIT +
+            (filter !== 'all' ? '&status=' + filter : ''),
+          { signal }
+        )
+        .then((result) => {
+          if (result.tickets.some((ticket) => ticket.org_id !== workspace.id))
+            throw new Error('Invalid workspace response');
+          return result;
+        }),
     retry: false,
   });
 

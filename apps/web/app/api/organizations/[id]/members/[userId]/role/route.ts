@@ -10,6 +10,11 @@ import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { serverSupabase } from '@/lib/api/supabaseServer';
 import { withApiHandler } from '@/lib/api/with-api-handler';
+import {
+  requireAgencyStaffRole,
+  teamOrganization,
+} from '@/lib/subscription/agency-access';
+import { requirePortfolioModeSubscription } from '@/lib/middleware/subscription-check';
 import { requireOrgRole, type OrgRole } from '@/lib/auth-manager/org-roles';
 import {
   BadRequestError,
@@ -52,6 +57,16 @@ export const PATCH = withApiHandler(
 
     // Any owner/manager can change roles, but only owners can mint owners.
     const actor = await requireOrgRole(orgId, user.id, ['owner', 'manager']);
+    const org = await teamOrganization(orgId);
+    if (org.agency) {
+      requireAgencyStaffRole(newRole);
+      if (org.created_by === targetUserId.toLowerCase() && newRole !== 'owner')
+        throw new ForbiddenError('Cannot demote the workspace billing owner');
+      const blocked = await requirePortfolioModeSubscription(request, user.id, {
+        orgId,
+      });
+      if (blocked) return blocked;
+    }
     if (newRole === 'owner' && actor.org_role !== 'owner') {
       throw new ForbiddenError(
         'Only owners can promote another member to owner'
@@ -94,13 +109,22 @@ export const PATCH = withApiHandler(
       }
     }
 
-    const { error: updErr } = await serverSupabase
+    const { data: updated, error: updErr } = await serverSupabase
       .from('organization_memberships')
       .update({ org_role: newRole })
-      .eq('id', target.id);
+      .eq('org_id', orgId)
+      .eq('org_role', target.org_role)
+      .eq('status', 'active')
+      .eq('id', target.id)
+      .select('id')
+      .maybeSingle();
     if (updErr) {
       throw updErr;
     }
+    if (!updated)
+      throw new ForbiddenError(
+        'Membership changed. Refresh the team and retry.'
+      );
 
     return NextResponse.json({ success: true, role: newRole });
   }

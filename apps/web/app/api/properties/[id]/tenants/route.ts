@@ -4,6 +4,7 @@ import {
 } from '@/lib/services/property-team/contact-save-recovery';
 import { z } from 'zod';
 import { getPropertyForManagement } from '@/lib/services/property-team/property-management-access';
+import { requireLandlordPlan } from '@/lib/services/property-team/property-plan';
 import { NextResponse } from 'next/server';
 import { serverSupabase } from '@/lib/api/supabaseServer';
 import { withApiHandler } from '@/lib/api/with-api-handler';
@@ -167,6 +168,7 @@ export const POST = withApiHandler(
       : undefined;
     const recovered = await recoverContactSave(saveId, propertyId, body);
     if (recovered) return recovered;
+    await requireLandlordPlan(property.owner_id, user.role);
 
     if (!name) {
       return NextResponse.json({ error: 'name is required' }, { status: 400 });
@@ -430,7 +432,12 @@ export const PATCH = withApiHandler(
       .safeParse(await req.json());
     if (!parsed.success)
       return NextResponse.json({ error: 'Invalid contact' }, { status: 400 });
-    await getPropertyForManagement(user, params.id, 'manage_contacts');
+    const property = await getPropertyForManagement(
+      user,
+      params.id,
+      'manage_contacts'
+    );
+    await requireLandlordPlan(property.owner_id, user.role);
     const { data: tenant, error } = await serverSupabase
       .from('property_tenants')
       .select(

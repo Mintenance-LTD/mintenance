@@ -71,7 +71,7 @@ function crmWebUrl(workspaceId: string) {
   }
 }
 
-export function AgencyCrmScreen({ navigation }: Props) {
+export function AgencyCrmScreen({ navigation, route }: Props) {
   const { user } = useAuth();
   return (
     <SafeAreaView style={styles.safe}>
@@ -83,7 +83,11 @@ export function AgencyCrmScreen({ navigation }: Props) {
         />
       </View>
       {user?.id && user.role === 'homeowner' ? (
-        <AgencyCrm key={user.id} userId={user.id} />
+        <AgencyCrm
+          key={user.id + ':' + (route?.params?.orgId ?? '')}
+          userId={user.id}
+          orgId={route?.params?.orgId}
+        />
       ) : (
         <InboxError message='Sign in with your agency staff account to open Agency CRM.' />
       )}
@@ -93,7 +97,7 @@ export function AgencyCrmScreen({ navigation }: Props) {
 
 const crmKey = (userId: string) => ['agency-crm', userId] as const;
 
-function AgencyCrm({ userId }: { userId: string }) {
+function AgencyCrm({ userId, orgId }: { userId: string; orgId?: string }) {
   const client = useQueryClient();
   const [selected, setSelected] = useState<string>();
   const [refreshing, setRefreshing] = useState(false);
@@ -121,8 +125,9 @@ function AgencyCrm({ userId }: { userId: string }) {
     refetchOnMount: 'always',
   });
   const eligible =
-    workspaces.data?.workspaces.filter(({ role }) => canManageInbox(role)) ??
-    [];
+    workspaces.data?.workspaces.filter(
+      ({ role, id }) => canManageInbox(role) && (!orgId || id === orgId)
+    ) ?? [];
   const workspace = eligible.find(({ id }) => selected === id) ?? eligible[0];
 
   async function refresh() {

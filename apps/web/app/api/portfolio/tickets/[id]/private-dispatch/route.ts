@@ -8,8 +8,19 @@ import {
 
 export const GET = withApiHandler(
   { rateLimit: { maxRequests: 30 } },
-  async (_request, { user, params }) =>
-    privateDispatchFor(params.id, user.id, null)
+  async (request, { user, params }) => {
+    // The RPC determines which projection this caller may see. Assigned
+    // contractors and designated approvers have separate, personal access.
+    const response = await privateDispatchFor(params.id, user.id, null);
+    const { dispatch } = await response.clone().json();
+    if (dispatch?.viewer === 'staff') {
+      const blocked = await requirePortfolioModeSubscription(request, user.id, {
+        ticketId: params.id,
+      });
+      if (blocked) return blocked;
+    }
+    return response;
+  }
 );
 
 export const POST = withApiHandler(
@@ -21,7 +32,9 @@ export const POST = withApiHandler(
     if (!parsed.success)
       throw new BadRequestError('Check the private work details');
     if (['quote', 'dispatch'].includes(parsed.data.action)) {
-      const blocked = await requirePortfolioModeSubscription(request, user.id);
+      const blocked = await requirePortfolioModeSubscription(request, user.id, {
+        ticketId: params.id,
+      });
       if (blocked) return blocked;
     }
     return privateDispatchFor(params.id, user.id, parsed.data);

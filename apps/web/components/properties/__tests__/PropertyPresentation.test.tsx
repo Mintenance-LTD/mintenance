@@ -19,6 +19,10 @@ const state = vi.hoisted(() => ({
   saved: true,
   setView: vi.fn(),
 }));
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ push: vi.fn() }),
+  usePathname: () => '/dashboard',
+}));
 vi.mock('@/hooks/usePropertyView', () => ({ usePropertyView: () => state }));
 vi.mock('next/image', () => ({
   default: ({

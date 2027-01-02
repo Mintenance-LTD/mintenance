@@ -43,6 +43,8 @@ export const HOMEOWNER_PLANS: SubscriptionPlan[] = [
     features: [
       'Everything in Landlord',
       'Unlimited properties',
+      'Shared maintenance inbox and agency dashboard',
+      'One subscription covers invited workspace staff',
       'Up to 10 team members per property, including pending invites',
       'Admin, manager or viewer access per property',
       'Portfolio compliance summary (PDF) on the web',

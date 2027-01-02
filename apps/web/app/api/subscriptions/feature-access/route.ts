@@ -14,7 +14,10 @@
 import { NextResponse } from 'next/server';
 import { withApiHandler } from '@/lib/api/with-api-handler';
 import { serverSupabase } from '@/lib/api/supabaseServer';
-import { getEarlyAccessEntitlement } from '@/lib/subscription/early-access';
+import {
+  getEarlyAccessEntitlement,
+  getHomeownerPlan,
+} from '@/lib/subscription/early-access';
 import { hasCurrentPlan } from '@/lib/subscription/entitlement';
 import { logger } from '@mintenance/shared';
 
@@ -33,51 +36,29 @@ interface FeatureUsageRow {
 export const GET = withApiHandler(
   { rateLimit: { maxRequests: 60 } },
   async (_request, { user }) => {
-    // Early access bypass — highest tier for either role.
-    const earlyAccess = await getEarlyAccessEntitlement(user.id);
-    if (earlyAccess.eligible && earlyAccess.role === user.role) {
-      const maxTier: SubscriptionTier =
-        earlyAccess.role === 'homeowner' ? 'agency' : 'enterprise';
-      return NextResponse.json({
-        role: user.role,
-        tier: maxTier,
-        status: 'active' satisfies SubscriptionStatus,
-        currentPeriodEnd: null,
-        earlyAccess: true,
-        usage: [],
-      });
-    }
-
     // Resolve subscription tier from the right table for the role.
     let tier: SubscriptionTier = 'free';
     let status: SubscriptionStatus = 'free';
     let currentPeriodEnd: string | null = null;
 
     if (user.role === 'homeowner') {
-      const { data, error } = await serverSupabase
-        .from('homeowner_subscriptions')
-        .select('plan_type, status, current_period_end')
-        .eq('homeowner_id', user.id)
-        .in('status', ['active', 'trial', 'past_due'])
-        .order('created_at', { ascending: false })
-        .limit(1)
-        .maybeSingle();
-
-      if (error) {
-        logger.error(
-          'feature-access: failed to load homeowner subscription',
-          error,
-          {
-            service: 'subscriptions',
-            userId: user.id,
-          }
-        );
-      } else if (data) {
-        tier = (data.plan_type as SubscriptionTier) ?? 'free';
-        status = (data.status as SubscriptionStatus) ?? 'free';
-        currentPeriodEnd = data.current_period_end ?? null;
-      }
+      const ownerPlan = await getHomeownerPlan(user.id);
+      if (ownerPlan.earlyAccess)
+        return NextResponse.json({ role: user.role, ...ownerPlan, usage: [] });
+      tier = ownerPlan.tier;
+      status = ownerPlan.status as SubscriptionStatus;
+      currentPeriodEnd = ownerPlan.currentPeriodEnd;
     } else if (user.role === 'contractor') {
+      const earlyAccess = await getEarlyAccessEntitlement(user.id);
+      if (earlyAccess.eligible && earlyAccess.role === 'contractor')
+        return NextResponse.json({
+          role: user.role,
+          tier: 'enterprise',
+          status: 'active',
+          currentPeriodEnd: null,
+          earlyAccess: true,
+          usage: [],
+        });
       const { data, error } = await serverSupabase
         .from('contractor_subscriptions')
         .select('plan_type, status, current_period_end')
@@ -113,9 +94,12 @@ export const GET = withApiHandler(
       });
     }
 
-    if (!hasCurrentPlan(status, currentPeriodEnd)) {
+    if (
+      user.role === 'contractor' &&
+      !hasCurrentPlan(status, currentPeriodEnd)
+    ) {
       if (status === 'trial' || status === 'active') status = 'expired';
-      tier = user.role === 'contractor' ? 'basic' : 'free';
+      tier = 'basic';
     }
 
     // Usage counters — always filter by current user id.

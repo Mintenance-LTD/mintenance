@@ -10,7 +10,8 @@ import {
   createRequestScopedClient,
 } from '@/lib/api/supabaseServer';
 import { logger } from '@mintenance/shared';
-import { ConflictError } from '@/lib/errors/api-error';
+import { ConflictError, InternalServerError } from '@/lib/errors/api-error';
+import { getAgencyOwnerIds } from '@/lib/services/property-team/property-plan';
 import { rateLimiter } from '@/lib/rate-limiter';
 import { sanitizeText } from '@/lib/sanitizer';
 import { validateRequest } from '@/lib/validation/validator';
@@ -110,22 +111,8 @@ export const GET = withApiHandler(
     let result = ownTagged;
 
     if (includeShared) {
-      // Team-member rows expose properties via property_team_members,
-      // which is not on properties' RLS policy (audit-15 P1). Read
-      // via serverSupabase after PropertyTeamService gates each row
-      // by role. Only accepted memberships count.
-      //
-      // audit-76 follow-up Watch #2: the embedded `properties:property_id`
-      // join below is read with service-role and therefore bypasses
-      // properties RLS. Safety today rests on two facts: (a) properties
-      // use hard-delete with no soft-delete column (per CLAUDE.md), and
-      // (b) the membership row pre-gates access via user_id + accepted
-      // status. If properties ever gains a soft-delete column or any
-      // RLS narrowing beyond ownership, this read needs to route
-      // through a new `PropertyTeamService.getAccessibleProperties()`
-      // helper that bundles the auth check + filter in one place.
-      // TODO(rls-future): swap the service-role embed for a service
-      // helper when soft-delete lands.
+      // Service-role embed: require an accepted role AND the owner's
+      // current Agency entitlement before returning data or signing photos.
       const ROLES_WITH_CREATE_JOB =
         includeShared === 'create_job'
           ? ['admin', 'manager'] // owner already covered by the own-properties block
@@ -134,7 +121,7 @@ export const GET = withApiHandler(
         const query = serverSupabase
           .from('property_team_members')
           .select(
-            `id, role, property_id, properties:property_id (${PROPERTY_COLS})`
+            `id, role, property_id, properties:property_id (owner_id, ${PROPERTY_COLS})`
           )
           .eq('user_id', user.id)
           .eq('status', 'accepted')
@@ -153,25 +140,31 @@ export const GET = withApiHandler(
           property_id: string;
           properties: PropertyRow[] | PropertyRow | null;
         };
-        const sharedTagged: PropertyRow[] = (
-          memberships as unknown as MemberRow[]
-        ).flatMap((m) => {
+        const shared = (memberships as unknown as MemberRow[]).flatMap((m) => {
           const props = Array.isArray(m.properties)
             ? m.properties
             : m.properties
               ? [m.properties]
               : [];
-          return props.map((p) => ({
-            ...(p as PropertyRow),
-            _role: m.role,
-          }));
+          return props.flatMap(({ owner_id, ...p }) =>
+            p.id === m.property_id && typeof owner_id === 'string'
+              ? [{ ownerId: owner_id, property: { ...p, _role: m.role } }]
+              : []
+          );
         });
+        const agencyOwners = await getAgencyOwnerIds(
+          shared.map((row) => row.ownerId)
+        );
         // De-duplicate against own list (a user could in theory own
         // and have a stale membership row for the same property).
         const ownIds = new Set(ownTagged.map((p) => p.id));
         result = [
           ...ownTagged,
-          ...sharedTagged.filter((p) => !ownIds.has(p.id)),
+          ...shared.flatMap(({ ownerId, property }) =>
+            agencyOwners.has(ownerId) && !ownIds.has(property.id)
+              ? [property]
+              : []
+          ),
         ];
       }
     }
@@ -210,7 +203,7 @@ export const GET = withApiHandler(
  * POST /api/properties
  */
 export const POST = withApiHandler(
-  { rateLimit: { maxRequests: 30 } },
+  { roles: ['homeowner', 'admin'], rateLimit: { maxRequests: 30 } },
   async (request, { user }) => {
     // Use RLS-enforced client for user-scoped operations; fall back to service role
     const userDb = createRequestScopedClient(request) ?? serverSupabase;
@@ -225,13 +218,25 @@ export const POST = withApiHandler(
         tier
       );
 
-      if (typeof limit === 'number') {
-        const { count } = await userDb
+      if (limit !== 'unlimited') {
+        if (
+          typeof limit !== 'number' ||
+          !Number.isSafeInteger(limit) ||
+          limit < 1
+        )
+          throw new InternalServerError(
+            'Unable to verify your property limit. Please retry.'
+          );
+        const { count, error } = await userDb
           .from('properties')
           .select('id', { count: 'exact', head: true })
           .eq('owner_id', user.id);
 
-        const currentCount = count || 0;
+        if (error || count == null || !Number.isSafeInteger(count) || count < 0)
+          throw new InternalServerError(
+            'Unable to verify your property count. Please retry.'
+          );
+        const currentCount = count;
         if (currentCount >= limit) {
           return NextResponse.json(
             {
@@ -345,6 +350,19 @@ export const POST = withApiHandler(
         true
       );
     } catch (error) {
+      if (
+        typeof error === 'object' &&
+        error &&
+        'code' in error &&
+        error.code === 'PPL01'
+      )
+        return NextResponse.json(
+          {
+            error: 'Property limit reached. Check your current plan.',
+            upgradeUrl: '/pricing',
+          },
+          { status: 403 }
+        );
       if (
         typeof error === 'object' &&
         error !== null &&

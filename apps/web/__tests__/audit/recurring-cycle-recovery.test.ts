@@ -1,6 +1,7 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 const m = vi.hoisted(() => ({
   create: vi.fn(),
+  tier: vi.fn(),
   notify: vi.fn(),
   filters: vi.fn(),
   update: vi.fn(),
@@ -9,6 +10,9 @@ const m = vi.hoisted(() => ({
   advanceError: null as unknown,
   advanced: true,
   scheduleExtra: {} as Record<string, unknown>,
+}));
+vi.mock('@/lib/subscription/early-access', () => ({
+  getEffectiveHomeownerTier: m.tier,
 }));
 vi.mock('@/lib/services/job-creation-service', () => ({
   JobCreationService: { getInstance: () => ({ createJob: m.create }) },
@@ -48,6 +52,7 @@ vi.mock('@/lib/api/supabaseServer', () => ({
             {
               id: 'schedule',
               owner_id: 'owner',
+              property: { owner_id: 'owner' },
               property_id: 'property',
               title: 'Synthetic schedule',
               frequency: 'monthly',
@@ -71,6 +76,7 @@ beforeEach(() => {
   m.advanceError = null;
   m.advanced = true;
   m.scheduleExtra = {};
+  m.tier.mockResolvedValue('landlord');
   m.create.mockResolvedValue({ id: 'job' });
   m.notify.mockResolvedValue(undefined);
 });
@@ -88,6 +94,20 @@ it.each([
   ['2026-01-01', 'unknown'],
 ])('rejects invalid schedule %s %s', (date, frequency) =>
   expect(() => advanceRecurringDate(date, frequency)).toThrow()
+);
+it.each(['free', 'changed owner'])(
+  'keeps schedules without creating new jobs when %s',
+  async (reason) => {
+    if (reason === 'free') m.tier.mockResolvedValue('free');
+    else m.scheduleExtra = { property: { owner_id: 'someone-else' } };
+    expect(await RecurringJobCreatorService.processSchedules()).toMatchObject({
+      skipped: 1,
+      created: 0,
+    });
+    expect(m.create).not.toHaveBeenCalled();
+    expect(m.update).not.toHaveBeenCalled();
+    expect(m.notify).not.toHaveBeenCalled();
+  }
 );
 it('fails closed when the exact-cycle lookup is unavailable', async () => {
   m.lookupError = { code: '08006' };
@@ -110,7 +130,10 @@ it('recovers an existing exact occurrence without creating or notifying again', 
     'requirements->>schedule_cycle_due',
     '2026-01-31'
   );
-  expect(m.update).toHaveBeenCalledWith({ next_due_date: '2026-02-28', last_job_id: 'job' });
+  expect(m.update).toHaveBeenCalledWith({
+    next_due_date: '2026-02-28',
+    last_job_id: 'job',
+  });
 });
 it('reports advancement failure after creation without sending a misleading next-date notice', async () => {
   m.advanceError = { code: '08006' };

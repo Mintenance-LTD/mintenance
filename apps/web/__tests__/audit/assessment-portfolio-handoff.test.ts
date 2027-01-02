@@ -90,7 +90,9 @@ beforeEach(() => {
 });
 it('publishes only authored summary from a human-reviewed, scoped assessment', async () => {
   expect((await call(POST, writing)).status).toBe(201);
-  expect(m.gate).toHaveBeenCalledWith(expect.anything(), 'owner');
+  expect(m.gate).toHaveBeenCalledWith(expect.anything(), 'owner', {
+    orgId: 'org',
+  });
   expect(m.eq).toHaveBeenCalledWith('building_assessments', 'user_id', 'owner');
   expect(m.eq).toHaveBeenCalledWith('building_assessments', 'property_id', id);
   expect(m.rpc).toHaveBeenCalledWith('create_assessment_portfolio_ticket', {

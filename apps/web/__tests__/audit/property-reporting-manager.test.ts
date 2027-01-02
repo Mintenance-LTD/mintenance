@@ -24,7 +24,7 @@ vi.mock('@/lib/admin-verification', () => ({
 vi.mock('@/lib/subscription/early-access', () => ({
   getEffectiveHomeownerTier: (id: string) => {
     m.tier(id);
-    return Promise.resolve('landlord');
+    return Promise.resolve(m.entitled ? 'agency' : 'free');
   },
 }));
 vi.mock('@/lib/feature-access-config', () => ({
@@ -143,6 +143,7 @@ it('fails closed on a membership lookup error', async () => {
   expect(m.insert).not.toHaveBeenCalled();
 });
 it('allows revocation after downgrade but rejects reactivation', async () => {
+  m.actor = 'owner';
   m.entitled = false;
   const token = '11111111-1111-4111-8111-111111111111';
   expect(

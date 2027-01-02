@@ -64,7 +64,7 @@ export default function LettingAgentsPage() {
           items={[
             {
               q: 'How do I get started?',
-              a: 'Use the work email on your beta invitation to create your account. After signing in, open Properties to add your first property. If you haven’t been invited, request a demo and tell us how many properties you manage.',
+              a: 'Use your invited work email, agency name and portfolio size. Verify your email, choose the Agency plan and link your first property. Your team joins the workspace under one subscription. If you haven’t been invited, request a demo.',
             },
             { q: 'Can I try the Agency plan?', a: TRIAL_OFFER },
             {

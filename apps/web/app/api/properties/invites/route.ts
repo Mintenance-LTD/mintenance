@@ -6,6 +6,7 @@ import { z } from 'zod';
 import { serverSupabase } from '@/lib/api/supabaseServer';
 import { withApiHandler } from '@/lib/api/with-api-handler';
 import { logger } from '@mintenance/shared';
+import { getAgencyOwnerIds } from '@/lib/services/property-team/property-plan';
 import {
   BadRequestError,
   ForbiddenError,
@@ -43,12 +44,14 @@ function firstOf<T>(value: T | T[] | null | undefined): T | null {
 
 type EmbeddedProperty = {
   id: string;
+  owner_id: string;
   property_name: string;
   address: string;
 };
 
 interface InviteRow {
   id: string;
+  user_id: string | null;
   role: string;
   status: string;
   email: string;
@@ -57,15 +60,27 @@ interface InviteRow {
   properties: EmbeddedProperty | EmbeddedProperty[] | null;
 }
 
+function matchesRecipient(
+  invite: { user_id: string | null; email: string },
+  userId: string,
+  verifiedEmail: string
+) {
+  return (
+    verifiedEmail.length > 0 &&
+    (invite.user_id == null || invite.user_id === userId) &&
+    invite.email.toLowerCase() === verifiedEmail
+  );
+}
+
 export const GET = withApiHandler(
-  { rateLimit: { maxRequests: 60 }, csrf: false },
+  { roles: ['homeowner'], rateLimit: { maxRequests: 60 }, csrf: false },
   async (_request, { user }) => {
     const email = await callerEmail(user.id);
     const query = () =>
       serverSupabase
         .from('property_team_members')
         .select(
-          'id, role, status, email, created_at, property_id, properties:property_id (id, property_name, address)'
+          'id, user_id, role, status, email, created_at, property_id, properties:property_id (id, owner_id, property_name, address)'
         )
         .eq('status', 'pending');
     // Separate filters avoid interpolating an email into PostgREST's OR syntax.
@@ -101,19 +116,32 @@ export const GET = withApiHandler(
 
     // The generated types don't narrow a `.or()` query carrying an embed, so
     // the row shape is asserted here rather than fought with generics.
-    const rows = (data || []) as unknown as InviteRow[];
+    const rows = (data as unknown as InviteRow[]).filter((row) =>
+      matchesRecipient(row, user.id, email)
+    );
 
-    const invites = rows.map((row) => {
+    const agencyOwners = await getAgencyOwnerIds(
+      rows.map((row) => firstOf(row.properties)?.owner_id ?? '')
+    );
+    const invites = rows.flatMap((row) => {
       const property = firstOf(row.properties);
-      return {
-        id: row.id,
-        role: row.role,
-        invitedEmail: row.email,
-        createdAt: row.created_at,
-        propertyId: row.property_id,
-        propertyName: property?.property_name ?? 'A property',
-        propertyAddress: property?.address ?? null,
-      };
+      if (
+        !property ||
+        property.id !== row.property_id ||
+        !agencyOwners.has(property.owner_id)
+      )
+        return [];
+      return [
+        {
+          id: row.id,
+          role: row.role,
+          invitedEmail: row.email,
+          createdAt: row.created_at,
+          propertyId: row.property_id,
+          propertyName: property?.property_name ?? 'A property',
+          propertyAddress: property?.address ?? null,
+        },
+      ];
     });
 
     return NextResponse.json({ invites });
@@ -121,7 +149,7 @@ export const GET = withApiHandler(
 );
 
 export const POST = withApiHandler(
-  { rateLimit: { maxRequests: 20 } },
+  { roles: ['homeowner'], rateLimit: { maxRequests: 20 } },
   async (request, { user }) => {
     let raw: unknown;
     try {
@@ -147,7 +175,9 @@ export const POST = withApiHandler(
 
     const { data: invite, error: lookupError } = await serverSupabase
       .from('property_team_members')
-      .select('id, property_id, email, role, status, user_id')
+      .select(
+        'id, property_id, email, role, status, user_id, properties:property_id(id, owner_id)'
+      )
       .eq('id', inviteId)
       .maybeSingle();
 
@@ -163,14 +193,23 @@ export const POST = withApiHandler(
     }
 
     const email = await callerEmail(user.id);
-    const addressedToCaller =
-      invite.user_id === user.id ||
-      (email.length > 0 && (invite.email as string).toLowerCase() === email);
-
-    if (!addressedToCaller) {
+    if (!matchesRecipient(invite, user.id, email)) {
       throw new ForbiddenError(
         'This invitation was sent to a different email address'
       );
+    }
+
+    // Keep declining possible even if the owner's plan has lapsed.
+    if (action === 'accept') {
+      const property = firstOf(invite.properties);
+      if (
+        !property ||
+        property.id !== invite.property_id ||
+        !(await getAgencyOwnerIds([property.owner_id])).has(property.owner_id)
+      )
+        throw new ForbiddenError(
+          'The property owner needs an active Agency plan to share access.'
+        );
     }
 
     // `role` is deliberately not read from the request — it is whatever the

@@ -38,6 +38,7 @@ import type { RegistrationChoice } from './register/components/RoleSelector';
 import { WizardStep1Identity } from './register/components/WizardStep1Identity';
 import { WizardStep2Name } from './register/components/WizardStep2Name';
 import { WizardStep3Contact } from './register/components/WizardStep3Contact';
+import { AgencyRegistration } from './register/components/AgencyRegistration';
 import { useRegistrationForm } from './register/hooks/useRegistrationForm';
 import { me } from '../design-system/mint-editorial';
 import { useScreenCaptureGuard } from '../hooks/useScreenCaptureGuard';
@@ -76,6 +77,7 @@ const RegisterScreen: React.FC<Props> = () => {
   const [agency, setAgency] = React.useState(
     initialRole === 'homeowner' && route.params?.purpose === 'agency'
   );
+  const [joiningTeam, setJoiningTeam] = React.useState(false);
   const {
     form,
     fieldErrors,
@@ -97,6 +99,7 @@ const RegisterScreen: React.FC<Props> = () => {
     handleRegister,
   } = useRegistrationForm({
     initialRole,
+    agencyOwner: agency && !joiningTeam,
     onSignUpSuccess: (email) => {
       navigation.replace('EmailVerificationPending', { email });
     },
@@ -107,6 +110,7 @@ const RegisterScreen: React.FC<Props> = () => {
 
   const selectAccount = (choice: RegistrationChoice) => {
     setAgency(choice === 'agency');
+    if (choice !== 'agency') setJoiningTeam(false);
     updateField('role', choice === 'agency' ? 'homeowner' : choice);
   };
 
@@ -177,13 +181,15 @@ const RegisterScreen: React.FC<Props> = () => {
             <SlideIn direction='up' distance={16} duration={400} delay={100}>
               <View style={styles.formHeading}>
                 <Text style={styles.formTitle} accessibilityRole='header'>
-                  {stepCopy.title}
+                  {agency && isLastStep
+                    ? 'Your letting agency'
+                    : stepCopy.title}
                 </Text>
                 <Text style={styles.formSubtitle}>
                   {agency && isFirstStep
                     ? 'Letting agency registration is by invitation. Use the email address on your invitation.'
                     : agency && isLastStep
-                      ? 'Your letting agency will use a homeowner account. Signing up does not start a subscription.'
+                      ? 'Use your invited work email. Signing up does not start a subscription.'
                       : stepCopy.sub}
                 </Text>
                 {isFirstStep && <AgencyDemoLink />}
@@ -210,6 +216,7 @@ const RegisterScreen: React.FC<Props> = () => {
 
               {currentStep === 1 && (
                 <WizardStep1Identity
+                  agency={agency}
                   email={form.email}
                   password={form.password}
                   confirmPassword={form.confirmPassword}
@@ -254,7 +261,22 @@ const RegisterScreen: React.FC<Props> = () => {
                 />
               )}
 
-              {currentStep === 3 && (
+              {currentStep === 3 && agency && (
+                <AgencyRegistration
+                  email={form.email}
+                  companyName={form.companyName}
+                  propertyCount={form.propertyCount}
+                  joiningTeam={joiningTeam}
+                  errors={fieldErrors}
+                  onSelectTeam={(joining) => {
+                    setJoiningTeam(joining);
+                    updateField('phoneNumber', '');
+                  }}
+                  onChangeName={(name) => updateField('companyName', name)}
+                  onChangeCount={(count) => updateField('propertyCount', count)}
+                />
+              )}
+              {currentStep === 3 && !agency && (
                 <WizardStep3Contact
                   phoneNumber={form.phoneNumber}
                   role={form.role}
