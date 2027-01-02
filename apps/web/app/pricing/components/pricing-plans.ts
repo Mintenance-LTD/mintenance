@@ -1,6 +1,7 @@
 import { Star, Building2, Users, Zap, Crown } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { TRIAL_OFFER } from '@/components/checkout/TrialTerms';
+import { AGENCY_PLAN_FEATURES } from '@/lib/marketing/agency-plan';
 import {
   CONTRACTOR_FEE_LABELS,
   CONTRACTOR_PLAN_FEES,
@@ -79,17 +80,7 @@ export function getHomeownerPlans(isAnnual: boolean): PricingPlan[] {
       price: isAnnual ? 499 : 49.99,
       billingCycle: isAnnual ? 'year' : 'month',
       description: 'Multi-user portfolio management for letting agents',
-      features: [
-        'Landlord features, with unlimited properties',
-        'Unlimited properties',
-        'Team member invites (up to 10)',
-        'Role-based access (admin/manager/viewer)',
-        'Activity audit log',
-        'Bulk job posting',
-        'Bulk compliance export (PDF)',
-        'Year-over-year comparison',
-        'Dedicated support',
-      ],
+      features: ['All Landlord features', ...AGENCY_PLAN_FEATURES],
       cta: 'Choose Agency',
       color: 'purple',
     },

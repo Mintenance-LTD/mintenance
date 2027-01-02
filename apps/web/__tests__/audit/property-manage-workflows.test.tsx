@@ -52,9 +52,6 @@ vi.mock('@/app/properties/[id]/components/TenantContacts', () => ({
 vi.mock('@/app/properties/[id]/components/RoomPhotoGallery', () => ({
   default: () => null,
 }));
-vi.mock('@/app/properties/[id]/components/BulkOperations', () => ({
-  default: () => null,
-}));
 const fetchMock = vi.fn();
 const token = {
   id: 'token',
@@ -76,6 +73,29 @@ const show = () =>
       jobs={[]}
     />
   );
+it('directs Agency buyers to a separate job with photos for the current property', async () => {
+  navigation.view = 'agency';
+  fetchMock.mockResolvedValueOnce({
+    ok: true,
+    json: async () => ({ tokens: [] }),
+  });
+  show();
+  expect(
+    await screen.findByRole('link', { name: 'Post a job for this property' })
+  ).toHaveAttribute('href', '/jobs/create?property_id=property');
+  expect(
+    screen.getByText(/separate job for each property.*at least one photo/i)
+  ).toBeVisible();
+  expect(
+    screen.queryByRole('button', { name: /post across multiple properties/i })
+  ).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Export job history' }));
+  expect(mocks.error).toHaveBeenCalledWith('No completed jobs to export');
+  expect(mocks.success).not.toHaveBeenCalled();
+  expect(fetchMock.mock.calls.map(([url]) => url)).not.toContain(
+    '/api/jobs/bulk'
+  );
+});
 it('honours a People and access link from Home mode', () => {
   navigation.view = 'home';
   navigation.query = 'tab=manage&manage=people';

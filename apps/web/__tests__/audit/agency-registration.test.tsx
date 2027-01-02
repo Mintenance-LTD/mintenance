@@ -7,6 +7,7 @@ import {
   AGENCY_DEMO_PATH,
 } from '@/lib/marketing/public-journey';
 import { isAllowedRedirect } from '@/lib/utils/safe-redirect';
+import { registerSchema } from '@/lib/validation/schemas-auth';
 
 const state = vi.hoisted(() => ({
   search: '',
@@ -70,6 +71,14 @@ async function submitAndVerify(role: string, redirect: string) {
   expect(url).toBe('/api/auth/register');
   expect(options.headers['x-csrf-token']).toBe('test-csrf');
   const body = JSON.parse(options.body);
+  // Validate the actual browser payload against the API's strict schema.
+  expect(registerSchema.safeParse(body).success).toBe(true);
+  expect(registerSchema.safeParse({ ...body, role: 'agency' }).success).toBe(
+    false
+  );
+  expect(
+    registerSchema.safeParse({ ...body, termsAccepted: false }).success
+  ).toBe(false);
   expect(body).toMatchObject({
     role,
     termsAccepted: true,

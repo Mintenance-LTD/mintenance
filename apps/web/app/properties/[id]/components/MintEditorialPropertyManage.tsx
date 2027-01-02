@@ -118,7 +118,7 @@ export function MintEditorialPropertyManage({
           <div>
             <h2 id='manage-work-title'>Plan and coordinate work</h2>
             <p className='pw-muted' style={{ marginTop: 5 }}>
-              Review due maintenance and arrange work at one or more properties.
+              Review upcoming maintenance and arrange work for this property.
             </p>
           </div>
           {onOpenMaintenance && (

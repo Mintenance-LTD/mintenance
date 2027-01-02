@@ -6,6 +6,7 @@ import { useSearchParams, useRouter } from 'next/navigation';
 import { useCSRF } from '@/lib/hooks/useCSRF';
 import { HomeownerPageWrapper } from '@/app/dashboard/components/HomeownerPageWrapper';
 import { HOMEOWNER_TIER_PRICING } from '@/lib/feature-access-config';
+import { AGENCY_PLAN_FEATURES } from '@/lib/marketing/agency-plan';
 import { CurrentPlanCard } from './current-plan-card';
 import {
   Check,
@@ -75,16 +76,7 @@ const PLAN_FEATURES: Record<TierKey, string[]> = {
     'Per-property spend analytics',
     'Priority contractor matching',
   ],
-  agency: [
-    'Unlimited properties',
-    'Team member invites (up to 10)',
-    'Role-based access (admin/manager/viewer)',
-    'Activity audit log',
-    'Bulk job posting',
-    'Bulk compliance export (PDF)',
-    'Year-over-year comparison',
-    'Dedicated support',
-  ],
+  agency: AGENCY_PLAN_FEATURES,
 };
 
 const TIER_CONFIG: Record<

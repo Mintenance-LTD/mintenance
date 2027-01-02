@@ -80,15 +80,21 @@ export const POST = withApiHandler(
     }
 
     const created = results.filter((r) => r.jobId).length;
-    const failed = results.filter((r) => r.error);
-
+    // Older clients can still submit a batch without the required evidence.
+    // Never signal success when every property was rejected.
     return NextResponse.json(
       {
         created,
-        failed: failed.length,
+        failed: results.length - created,
         results,
+        ...(created === 0
+          ? {
+              error:
+                'No jobs were created. Post a separate job with photos for each property.',
+            }
+          : {}),
       },
-      { status: 201 }
+      { status: created > 0 ? 201 : 422 }
     );
   }
 );

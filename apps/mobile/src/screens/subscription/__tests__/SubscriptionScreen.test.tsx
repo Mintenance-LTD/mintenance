@@ -77,6 +77,24 @@ afterEach(() => {
   mockOpen.mockReset();
 });
 
+it('explains per-property Agency access and the web PDF without promising bulk posting', async () => {
+  const ui = renderScreen();
+  await ui.findByText('Unlimited properties');
+  expect(
+    ui.getByText(/10 team members per property, including pending invites/i)
+  ).toBeTruthy();
+  expect(
+    ui.getByText(/admin, manager or viewer access per property/i)
+  ).toBeTruthy();
+  expect(
+    ui.getByText('Portfolio compliance summary (PDF) on the web')
+  ).toBeTruthy();
+  expect(
+    ui.queryByText(/bulk job|bulk compliance|activity audit|dedicated support/i)
+  ).toBeNull();
+  expect(mockPost).not.toHaveBeenCalled();
+});
+
 it('reviews the Landlord offer, refreshes the confirmed trial and cancels renewal in the app', async () => {
   mockGet
     .mockResolvedValueOnce({ role: 'homeowner', subscription: null })
