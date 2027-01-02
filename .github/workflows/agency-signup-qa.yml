@@ -1,0 +1,126 @@
+name: Installed agency signup
+on:
+  push:
+    branches: [qa/trial-20270101]
+    paths: [.github/workflows/agency-signup-qa.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    if: github.repository == 'Mintenance-LTD/mintenance' && github.ref == 'refs/heads/qa/trial-20270101'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15
+            platform: IOS
+            build: dfde9cc8-0b12-4c31-90fe-88fde43ccc01
+            profile: agency-qa-ios-simulator
+            app: com.mintenance.app
+            sha: c79c0a713b1a0f1b0629b909f9218a9642367ab4b18dff985f7e349a8063e5a9
+    name: Installed agency signup (${{ matrix.platform }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 35
+    env:
+      BUILD_ID: ${{ matrix.build }}
+      BUILD_SHA256: ${{ matrix.sha }}
+      APP_ID: ${{ matrix.app }}
+      MAESTRO_CLI_NO_ANALYTICS: '1'
+      MAESTRO_CLI_NO_UPDATE_CHECK: '1'
+      MAESTRO_DRIVER_STARTUP_TIMEOUT: '600000'
+      MAESTRO_CLI_NO_CLOUD: 'true'
+    steps:
+      - name: Require pinned staging archives on disposable runners
+        run: |
+          [[ "${{ runner.debug }}" != 1 ]]
+          [[ "$RUNNER_ENVIRONMENT" = github-hosted ]]
+          [[ "$BUILD_ID" =~ ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$ ]]
+          [[ "$BUILD_SHA256" =~ ^[0-9a-f]{64}$ ]]
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@53b83947a5a98c8d113130e565377fae1a50d02f
+        with:
+          node-version: '22.23.5'
+      - name: Install pinned EAS client
+        run: |
+          cd tools/eas-cli
+          node -e 'const p=require("./package.json");delete p.overrides["diff@7.0.0"];p.overrides["eas-cli"]={diff:"$diff"};require("fs").writeFileSync("package.json",JSON.stringify(p,null,2))'
+          npm ci --ignore-scripts --engine-strict --no-audit --no-fund
+          node -e 'require("node:assert").strictEqual(require("diff/package.json").version,"8.0.4")'
+      - name: Locate internal staging artifact
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          umask 077
+          test -n "$EXPO_TOKEN"
+          mkdir .qa-build-reader
+          cd .qa-build-reader
+          echo '{}' > package.json
+          echo '{"expo":{"name":"Mintenance Staging","slug":"mintenance-android-staging","owner":"mintenance-ltd","extra":{"eas":{"projectId":"65a2e789-0cf7-4dad-b435-fc128a8e4cdc"}}}}' > app.json
+          ../tools/eas-cli/node_modules/.bin/eas build:view "$BUILD_ID" --json > "$RUNNER_TEMP/build.json" 2>/dev/null
+      - name: Verify project, profile, source and archive
+        run: |
+          umask 077
+          cd "$RUNNER_TEMP"
+          trap 'rm -f build.json' EXIT
+          jq -e '.app.id == "65a2e789-0cf7-4dad-b435-fc128a8e4cdc" and .status == "FINISHED" and
+            .id == env.BUILD_ID and .buildProfile == "${{ matrix.profile }}" and
+            .appIdentifier == env.APP_ID and .gitCommitHash == "b4951b834192c0805b0fc74fdc86c5a1ee81d135" and
+            .platform == "${{ matrix.platform }}" and (.platform != "IOS" or .isForIosSimulator == true)' build.json >/dev/null
+          url=$(jq -er '.artifacts.buildUrl | select(startswith("https://expo.dev/"))' build.json)
+          curl --proto '=https' --proto-redir '=https' -fsL "$url" -o qa.archive
+          echo "$BUILD_SHA256  qa.archive" | shasum -a 256 -c -
+      - name: Install verified Maestro CLI
+        run: |
+          cd "$RUNNER_TEMP"
+          curl --proto '=https' --proto-redir '=https' -fsL https://github.com/mobile-dev-inc/Maestro/releases/download/cli-2.14.0/maestro.zip -o maestro.zip
+          echo "8ec4d45b57d8fe1cabac5063fba93fe8badd1b0768a01918be2c192b28b96500  maestro.zip" | shasum -a 256 -c -
+          unzip -q maestro.zip
+          chmod +x maestro/bin/maestro
+          echo "$RUNNER_TEMP/maestro/bin" >> "$GITHUB_PATH"
+          if [ "$(uname -s)" = Darwin ]; then
+            echo "JAVA_HOME=$(/usr/libexec/java_home -v 17)" >> "$GITHUB_ENV"
+          else
+            echo "JAVA_HOME=$JAVA_HOME_17_X64" >> "$GITHUB_ENV"
+            mv qa.archive qa.apk
+            sudo setfacl -m "u:$USER:rw" /dev/kvm
+          fi
+      - name: Install the pinned iOS simulator app
+        if: matrix.platform == 'IOS'
+        run: |
+          test "$(uname -m)" = arm64
+          defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool NO
+          device=$(xcrun simctl list devices available -j | jq -er '[.devices[] | .[] | select(.name | startswith("iPhone"))][0].udid')
+          xcrun simctl boot "$device"
+          xcrun simctl bootstatus "$device" -b
+          mkdir "$RUNNER_TEMP/app"
+          tar -xzf "$RUNNER_TEMP/qa.archive" -C "$RUNNER_TEMP/app"
+          bundle=$(find "$RUNNER_TEMP/app" -type d -name '*.app' -prune | head -1)
+          test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$bundle/Info.plist")" = "$APP_ID"
+          xcrun simctl install "$device" "$bundle"
+          echo "QA_DEVICE=$device" >> "$GITHUB_ENV"
+      - name: Check public signup on iPhone
+        if: matrix.platform == 'IOS'
+        run: node scripts/ci/agency-device-signup.cjs
+      - name: Install the pinned APK and check public signup on Android 14
+        if: matrix.platform == 'ANDROID'
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: 34
+          target: default
+          ram-size: 3072M
+          cores: 2
+          arch: x86_64
+          profile: pixel_7
+          disable-animations: true
+          force-avd-creation: true
+          script: |
+            adb -e install "$RUNNER_TEMP/qa.apk"
+            adb -e shell pm path "$APP_ID" | grep -q '^package:'
+            node scripts/ci/agency-device-signup.cjs
+      - name: Stop the disposable iPhone simulator
+        if: always() && env.QA_DEVICE != ''
+        run: xcrun simctl shutdown "$QA_DEVICE"

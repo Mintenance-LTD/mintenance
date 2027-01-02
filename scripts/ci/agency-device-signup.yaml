@@ -1,0 +1,162 @@
+appId: ${APP_ID}
+name: Inspect owner and staff signup locally without creating an account
+---
+# Only on disposable staging devices via agency-device-signup.cjs. All fields
+# use fictional local input. Do not select the demo link or final submit.
+- launchApp:
+    permissions:
+      all: deny
+- extendedWaitUntil:
+    visible: 'Create a new Mintenance account'
+    timeout: 90000
+- tapOn: 'Create a new Mintenance account'
+- extendedWaitUntil:
+    visible: 'Continue with selected role'
+    timeout: 20000
+- scrollUntilVisible:
+    element:
+      id: 'welcome-role-agency'
+    direction: DOWN
+- tapOn:
+    id: 'welcome-role-agency'
+- waitForAnimationToEnd
+- tapOn: 'Continue with selected role'
+- extendedWaitUntil:
+    visible: 'Work email and password'
+    timeout: 20000
+- assertVisible: 'Letting agency registration is by invitation\. Use the email address on your invitation\.'
+- tapOn:
+    id: 'registration-email-input'
+- waitForAnimationToEnd
+- inputText: 'agencycheck@example.invalid'
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      id: 'registration-password-input'
+    direction: DOWN
+- tapOn:
+    id: 'registration-password-input'
+- waitForAnimationToEnd
+- inputText: 'Sample1@'
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      id: 'confirm-password-input'
+    direction: DOWN
+- tapOn:
+    id: 'confirm-password-input'
+- waitForAnimationToEnd
+- inputText: 'Sample1@'
+- waitForAnimationToEnd
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - pressKey: Enter
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - hideKeyboard
+- waitForAnimationToEnd
+# This toggles local React state only. It is never sent to registration.
+- scrollUntilVisible:
+    element:
+      id: 'terms-checkbox'
+    direction: DOWN
+- tapOn:
+    id: 'terms-checkbox'
+- scrollUntilVisible:
+    element:
+      text: 'Continue to next step'
+    direction: DOWN
+- tapOn:
+    text: 'Continue to next step'
+    retryTapIfNoChange: false
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      id: 'first-name-input'
+    direction: UP
+    timeout: 15000
+- tapOn:
+    id: 'first-name-input'
+- waitForAnimationToEnd
+- inputText: 'Sample'
+- waitForAnimationToEnd
+- tapOn:
+    id: 'last-name-input'
+- waitForAnimationToEnd
+- inputText: 'Tester'
+- waitForAnimationToEnd
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - pressKey: Enter
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - hideKeyboard
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      id: 'role-agency'
+    direction: DOWN
+- assertVisible: 'Letting agency account'
+- scrollUntilVisible:
+    element:
+      text: 'Continue to next step'
+    direction: DOWN
+- tapOn:
+    text: 'Continue to next step'
+    retryTapIfNoChange: false
+# The final step reuses the register-button ID. From here on only the two
+# non-submitting owner/staff choices are tapped. Never press a keyboard key.
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      text: 'Your letting agency'
+    direction: UP
+    timeout: 15000
+- assertVisible: 'Use your invited work email\. Signing up does not start a subscription\.'
+- assertVisible: 'WORK EMAIL'
+- assertVisible: 'agencycheck@example\.invalid'
+- assertVisible: 'Set up an agency'
+- assertVisible: 'Join a team'
+- scrollUntilVisible:
+    element:
+      id: 'agency-company-input'
+    direction: DOWN
+- assertVisible: 'Company name'
+- scrollUntilVisible:
+    element:
+      id: 'agency-properties-input'
+    direction: DOWN
+- assertVisible: 'Properties managed'
+- scrollUntilVisible:
+    element:
+      text: 'After you verify your email, you can review the Agency plan and link your first property\..*'
+    direction: DOWN
+- scrollUntilVisible:
+    element:
+      text: 'Join a team'
+    direction: UP
+- tapOn: 'Join a team'
+- waitForAnimationToEnd
+- assertVisible: 'Confirm your email, then accept the team invitation sent by your agency\. The workspace owner handles billing\.'
+- assertNotVisible:
+    id: 'agency-company-input'
+- assertNotVisible:
+    id: 'agency-properties-input'
+- tapOn: 'Set up an agency'
+- waitForAnimationToEnd
+- assertNotVisible: '.*The workspace owner handles billing\.'
+- scrollUntilVisible:
+    element:
+      id: 'agency-properties-input'
+    direction: DOWN
+- assertNotVisible:
+    id: 'register-success-banner'
+- stopApp
