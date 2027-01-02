@@ -5,10 +5,17 @@ import { serverSupabase } from '@/lib/api/supabaseServer';
 import { requirePortfolioModeSubscription } from '@/lib/middleware/subscription-check';
 import { BadRequestError, ForbiddenError } from '@/lib/errors/api-error';
 import { withApiHandler } from '@/lib/api/with-api-handler';
+import {
+  isTicketStaffRole,
+  listTicketStaff,
+} from '@/lib/services/portfolio/ticket-staff';
 
 const listQuerySchema = z.object({
   orgId: z.string().uuid().optional(),
   propertyId: z.string().uuid().optional(),
+  assignee: z
+    .union([z.enum(['mine', 'unassigned']), z.string().uuid()])
+    .optional(),
   status: z
     .enum(['open', 'triaged', 'in_progress', 'blocked', 'resolved', 'closed'])
     .optional(),
@@ -55,6 +62,7 @@ export const GET = withApiHandler(
     const parsed = listQuerySchema.safeParse({
       orgId: request.nextUrl.searchParams.get('orgId') || undefined,
       propertyId: request.nextUrl.searchParams.get('propertyId') || undefined,
+      assignee: request.nextUrl.searchParams.get('assignee') || undefined,
       status: request.nextUrl.searchParams.get('status') || undefined,
       limit: request.nextUrl.searchParams.get('limit') || undefined,
     });
@@ -68,7 +76,11 @@ export const GET = withApiHandler(
     if (!resolvedOrgId) {
       const denied = await requirePortfolioModeSubscription(request, user.id);
       if (denied) return denied;
-      return NextResponse.json({ feature: 'portfolio_mode', tickets: [] });
+      return NextResponse.json({
+        feature: 'portfolio_mode',
+        tickets: [],
+        staff: [],
+      });
     }
     const blocked = await requirePortfolioModeSubscription(request, user.id, {
       orgId: resolvedOrgId,
@@ -79,6 +91,13 @@ export const GET = withApiHandler(
       resolvedOrgId,
       user.id
     );
+    const canAssign = isTicketStaffRole(membershipRole);
+    const staff = canAssign ? await listTicketStaff(resolvedOrgId) : [];
+    const { assignee } = parsed.data;
+    if (assignee && !canAssign)
+      throw new ForbiddenError(
+        'Staff access is required to filter by assignee'
+      );
 
     let query = serverSupabase
       .from('maintenance_tickets')
@@ -99,17 +118,31 @@ export const GET = withApiHandler(
     if (parsed.data.status) {
       query = query.eq('status', parsed.data.status);
     }
+    if (assignee === 'unassigned') {
+      query = query.is('assigned_to', null);
+    } else if (assignee) {
+      const target = assignee === 'mine' ? user.id : assignee;
+      if (!staff.some((person) => person.id === target))
+        throw new BadRequestError(
+          'Choose an active staff member of this workspace'
+        );
+      query = query.eq('assigned_to', target);
+    }
 
     const { data: tickets, error } = await query;
     if (error) {
       throw error;
     }
 
-    return NextResponse.json({
-      feature: 'portfolio_mode',
-      orgId: resolvedOrgId,
-      tickets: tickets || [],
-    });
+    return NextResponse.json(
+      {
+        feature: 'portfolio_mode',
+        orgId: resolvedOrgId,
+        staff,
+        tickets: tickets || [],
+      },
+      { headers: { 'Cache-Control': 'private, no-store' } }
+    );
   }
 );
 

@@ -40,6 +40,7 @@
 import { shouldDeliverPhoneCall } from './PhoneCallService';
 import { shouldDeliverTravelAlert } from './TravelAlert';
 import { shouldDeliverEmergencyReport } from './EmergencyReportService';
+import { shouldDeliverAgencyUpdate } from '@/lib/reports/agency-ticket';
 import { shouldDeliverJobInvite } from '@/lib/services/jobs/JobDispatchService';
 import { shouldDeliverQuoteAmendment } from './QuoteAmendmentNotification';
 import { serverSupabase } from '@/lib/api/supabaseServer';
@@ -137,6 +138,18 @@ export class NotificationProcessorService {
         const queuedNotif = raw as QueuedNotificationRow;
         try {
           if (!(await claimQueuedNotification(queuedNotif))) continue;
+          if (!(await shouldDeliverAgencyUpdate(queuedNotif))) {
+            const { error } = await serverSupabase
+              .from('notification_queue')
+              .update({
+                status: 'cancelled',
+                error_message: 'agency_report_update_no_longer_current',
+              })
+              .eq('id', queuedNotif.id)
+              .eq('scheduled_for', queuedNotif.scheduled_for);
+            if (error) throw error;
+            continue;
+          }
           if (!(await shouldDeliverTravelAlert(queuedNotif))) {
             const { error } = await serverSupabase
               .from('notification_queue')
@@ -335,6 +348,7 @@ export class NotificationProcessorService {
     // hint for this service, not user-visible metadata.
     const cleanMetadata: Record<string, unknown> = { ...metadata };
     delete cleanMetadata._in_app_only;
+    delete cleanMetadata._agency_report_update;
     delete cleanMetadata._job_dispatch;
     const hasMetadata = Object.keys(cleanMetadata).length > 0;
 

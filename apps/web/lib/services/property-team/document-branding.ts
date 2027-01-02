@@ -26,6 +26,7 @@ export const documentBrandingInput = z
     displayName: name,
     accentColour: colour,
     // Omitted = retain saved logo; explicit null = remove.
+    tenantPortalEnabled: z.boolean().optional(),
     logoDataUrl: z.string().max(279650).regex(dataUrl).nullable().optional(),
   })
   .strict();

@@ -13,17 +13,33 @@ export const metadata: Metadata = {
 export default async function AgencyPage({
   searchParams,
 }: {
-  searchParams: Promise<{ orgId?: string }>;
+  searchParams: Promise<{ orgId?: string; view?: string }>;
 }) {
+  const { orgId, view } = await searchParams;
   const user = await getCurrentUserFromCookies();
-  if (!user) redirect('/login?redirect=%2Fagency');
+  if (!user) {
+    const params = new URLSearchParams();
+    if (
+      typeof orgId === 'string' &&
+      /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(orgId)
+    )
+      params.set('orgId', orgId);
+    if (
+      typeof view === 'string' &&
+      ['certificates', 'spending', 'contractors', 'properties'].includes(view)
+    )
+      params.set('view', view);
+    redirect(
+      '/login?redirect=' +
+        encodeURIComponent('/agency' + (params.size ? '?' + params : ''))
+    );
+  }
   if (user.role !== 'homeowner') redirect('/dashboard');
-  const { orgId } = await searchParams;
   const { data } = await serverSupabase.auth.admin.getUserById(user.id);
   const intent = readAgencyIntent(data?.user?.user_metadata);
   return (
     <AgencyDashboard
-      key={user.id}
+      key={[user.id, orgId, view].join(':')}
       userId={user.id}
       intent={intent}
       preferred={typeof orgId === 'string' ? orgId : undefined}

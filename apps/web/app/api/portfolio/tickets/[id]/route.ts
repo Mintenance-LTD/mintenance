@@ -4,11 +4,17 @@ import { serverSupabase } from '@/lib/api/supabaseServer';
 import { requirePortfolioModeSubscription } from '@/lib/middleware/subscription-check';
 import {
   BadRequestError,
+  ConflictError,
   ForbiddenError,
   NotFoundError,
 } from '@/lib/errors/api-error';
 import { withApiHandler } from '@/lib/api/with-api-handler';
 import { PropertyTeamService } from '@/lib/services/property-team/PropertyTeamService';
+import { getTenantReportLink } from '@/lib/reports/agency-ticket';
+import {
+  isTicketStaffRole,
+  listTicketStaff,
+} from '@/lib/services/portfolio/ticket-staff';
 
 const updateTicketSchema = z.object({
   status: z
@@ -16,6 +22,7 @@ const updateTicketSchema = z.object({
     .optional(),
   priority: z.enum(['low', 'medium', 'high', 'urgent']).optional(),
   assignedTo: z.string().uuid().nullable().optional(),
+  expectedAssignedTo: z.string().uuid().nullable().optional(),
   resolutionNote: z.string().max(5000).optional(),
 });
 
@@ -36,13 +43,6 @@ async function getMembershipRole(
   }
 
   return data?.org_role ?? null;
-}
-
-function canManageTicket(role: string | null): boolean {
-  if (!role) return false;
-  return (
-    role === 'owner' || role === 'manager' || role === 'maintenance_coordinator'
-  );
 }
 
 export const GET = withApiHandler(
@@ -126,12 +126,23 @@ export const GET = withApiHandler(
       throw updatesError;
     }
 
-    return NextResponse.json({
-      feature: 'portfolio_mode',
-      ticket,
-      updates: updates || [],
-      ...(assessmentSource ? { assessmentSource } : {}),
-    });
+    const [staff, sourceReportUrl] = isTicketStaffRole(role)
+      ? await Promise.all([
+          listTicketStaff(ticket.org_id),
+          getTenantReportLink(user.id, ticket),
+        ])
+      : [[], null];
+    return NextResponse.json(
+      {
+        feature: 'portfolio_mode',
+        ticket,
+        staff,
+        sourceReportUrl,
+        updates: updates || [],
+        ...(assessmentSource ? { assessmentSource } : {}),
+      },
+      { headers: { 'Cache-Control': 'private, no-store' } }
+    );
   }
 );
 
@@ -141,13 +152,17 @@ export const PATCH = withApiHandler(
     const { id } = params;
     const body = await request.json();
     const parsed = updateTicketSchema.safeParse(body);
-    if (!parsed.success) {
+    if (
+      !parsed.success ||
+      (parsed.data.expectedAssignedTo !== undefined &&
+        parsed.data.assignedTo === undefined)
+    ) {
       throw new BadRequestError('Invalid request body for ticket update');
     }
 
     const { data: existing, error: existingError } = await serverSupabase
       .from('maintenance_tickets')
-      .select('id, org_id, reported_by, status, resolved_at')
+      .select('id, org_id, reported_by, status, resolved_at, assigned_to')
       .eq('id', id)
       .maybeSingle();
 
@@ -165,7 +180,7 @@ export const PATCH = withApiHandler(
     const role = await getMembershipRole(existing.org_id, user.id);
     const isReporter = existing.reported_by === user.id;
     const isAdmin = user.role === 'admin';
-    const canManage = canManageTicket(role) || isAdmin;
+    const canManage = isTicketStaffRole(role) || isAdmin;
 
     if (!canManage && !isReporter) {
       throw new ForbiddenError(
@@ -190,28 +205,51 @@ export const PATCH = withApiHandler(
     }
 
     if (parsed.data.assignedTo !== undefined) {
-      if (!canManage) {
+      if (!isTicketStaffRole(role)) {
         throw new ForbiddenError(
-          'Only organization managers can assign tickets'
+          'Only active workspace staff can assign tickets'
         );
       }
-      if (parsed.data.assignedTo) {
-        const assigneeRole = await getMembershipRole(
-          existing.org_id,
-          parsed.data.assignedTo
+      const { assignedTo, expectedAssignedTo } = parsed.data;
+      const staff = await listTicketStaff(existing.org_id);
+      if (!staff.some((person) => person.id === user.id))
+        throw new ForbiddenError('Active workspace membership required');
+      if (assignedTo && !staff.some((person) => person.id === assignedTo))
+        throw new BadRequestError(
+          'Choose an active staff member of this workspace'
         );
-        if (!assigneeRole || assigneeRole === 'tenant') {
-          throw new BadRequestError(
-            'Assign tickets to an active staff member of this organization'
-          );
-        }
+      if (
+        expectedAssignedTo !== undefined &&
+        expectedAssignedTo !== existing.assigned_to
+      ) {
+        throw new ConflictError(
+          'Assignment changed. Reload this ticket before saving.'
+        );
       }
+      // Older clients omit the precondition. Still close the race between
+      // reading the ticket here and acquiring the row lock in the RPC.
+      if (expectedAssignedTo === undefined)
+        parsed.data.expectedAssignedTo = existing.assigned_to;
     }
 
     const { data: updated, error: updateError } = await serverSupabase.rpc(
       'update_portfolio_ticket',
       { p_ticket_id: id, p_actor_id: user.id, p_changes: parsed.data }
     );
+    if (updateError?.code === '40001')
+      throw new ConflictError(
+        'Assignment changed. Reload this ticket before saving.'
+      );
+    if (updateError?.code === '42501')
+      throw new ForbiddenError(
+        'You no longer have permission to change this ticket.'
+      );
+    if (updateError?.code === '22023')
+      throw new BadRequestError(
+        'Check the ticket changes and choose an active workspace member.'
+      );
+    if (updateError?.code === 'P0002')
+      throw new NotFoundError('Ticket not found');
     if (updateError) throw updateError;
     return NextResponse.json({
       feature: 'portfolio_mode',

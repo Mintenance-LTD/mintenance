@@ -14,6 +14,7 @@ import {
   inboxLabel,
 } from '../../properties/components/portfolioInboxModel';
 import { readOverview, type AgencySpace } from './agencyWorkspace';
+import { AgencyOperations } from './AgencyOperations';
 
 type Props = {
   workspace: AgencySpace;
@@ -44,12 +45,12 @@ export function AgencyDashboard({
   const overview = useQuery({
     queryKey: ['agency-overview', userId, workspace.id, workspace.role],
     queryFn: ({ signal }) => readOverview(workspace.id, signal),
-    enabled: workspace.covered,
+    enabled: workspace.covered && canManageInbox(workspace.role),
     retry: false,
     gcTime: 0,
     refetchOnMount: 'always',
   });
-  if (!workspace.covered || overview.isError)
+  if (!workspace.covered || !canManageInbox(workspace.role) || overview.isError)
     return (
       <InboxError
         message='Could not verify access to this workspace. Check access again.'
@@ -86,6 +87,11 @@ export function AgencyDashboard({
           <InboxButton label='Landlord CRM' onPress={onCrm} />
         )}
       </View>
+      <AgencyOperations
+        key={userId + ':' + workspace.id + ':' + workspace.role}
+        workspace={workspace}
+        userId={userId}
+      />
       <View style={styles.panel}>
         <Text accessibilityRole='header' style={styles.heading}>
           Open repairs by due date

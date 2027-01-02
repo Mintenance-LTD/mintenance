@@ -30,12 +30,14 @@ async function getWorkspace(id: string, actor: string) {
 function json(
   displayName: string,
   accentColour: string,
-  logoBase64: string | null | undefined
+  logoBase64: string | null | undefined,
+  tenantPortalEnabled = false
 ) {
   return NextResponse.json(
     {
       displayName,
       accentColour,
+      tenantPortalEnabled,
       logoDataUrl: logoBase64 ? 'data:image/jpeg;base64,' + logoBase64 : null,
     },
     { headers: responseHeaders }
@@ -52,14 +54,15 @@ export const GET = withApiHandler(
     if (blocked) return blocked;
     const { data, error } = await db
       .from('organization_document_branding')
-      .select('display_name,accent_colour,logo_base64')
+      .select('display_name,accent_colour,logo_base64,tenant_portal_enabled')
       .eq('org_id', workspace.id)
       .maybeSingle();
     if (error) throw error;
     return json(
       data?.display_name ?? workspace.name,
       data?.accent_colour ?? '#0E5545',
-      data?.logo_base64
+      data?.logo_base64,
+      data?.tenant_portal_enabled === true
     );
   }
 );
@@ -110,11 +113,14 @@ export const PUT = withApiHandler(
       display_name: string;
       accent_colour: string;
       logo_base64?: string | null;
+      tenant_portal_enabled?: boolean;
     } = {
       org_id: workspace.id,
       display_name: displayName,
       accent_colour: accentColour,
     };
+    if (parsed.data.tenantPortalEnabled !== undefined)
+      fields.tenant_portal_enabled = parsed.data.tenantPortalEnabled;
     if (logoDataUrl !== undefined) {
       try {
         fields.logo_base64 = logoDataUrl
@@ -129,9 +135,14 @@ export const PUT = withApiHandler(
     const { data, error } = await db
       .from('organization_document_branding')
       .upsert([fields], { onConflict: 'org_id', defaultToNull: false })
-      .select('display_name,accent_colour,logo_base64')
+      .select('display_name,accent_colour,logo_base64,tenant_portal_enabled')
       .single();
     if (error) throw error;
-    return json(data.display_name, data.accent_colour, data.logo_base64);
+    return json(
+      data.display_name,
+      data.accent_colour,
+      data.logo_base64,
+      data.tenant_portal_enabled === true
+    );
   }
 );

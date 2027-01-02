@@ -1,3 +1,4 @@
+import { tenantPortalBrand } from '@/lib/reports/tenant-portal-brand';
 import { NextResponse } from 'next/server';
 import { randomBytes, createHash, createHmac } from 'node:crypto';
 import { z } from 'zod';
@@ -207,8 +208,8 @@ export const GET = withApiHandler(
       .from('anonymous_report_tokens')
       .select(
         `
-        id, is_active, label,
-        properties:property_id (id, property_name, address, tenant_emergency_phone)
+        id, is_active, label, owner_id,
+        properties:property_id (id, property_name, address, tenant_emergency_phone, org_id, owner_id)
       `
       )
       .eq('token', tokenValue)
@@ -247,6 +248,11 @@ export const GET = withApiHandler(
     return NextResponse.json(
       {
         valid: true,
+        agency: await tenantPortalBrand(
+          linkedProperty.org_id,
+          linkedProperty.owner_id,
+          tokenRecord.owner_id
+        ),
         property: {
           id: linkedProperty.id,
           property_name: linkedProperty.property_name,

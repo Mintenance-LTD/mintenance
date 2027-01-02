@@ -100,6 +100,7 @@ export function AgencyDashboard({ userId, intent, preferred }: Props) {
     setOrgId(id);
     setRetry((x) => x + 1);
     const url = new URL(window.location.href);
+    if (id !== orgId) url.searchParams.delete('view');
     if (id) url.searchParams.set('orgId', id);
     else url.searchParams.delete('orgId');
     window.history.replaceState(window.history.state, '', url);

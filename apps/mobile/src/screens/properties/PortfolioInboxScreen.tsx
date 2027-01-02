@@ -25,9 +25,11 @@ import {
 } from './components/PortfolioInboxControls';
 import { PortfolioWorkOrderPanel } from './components/PortfolioWorkOrderPanel';
 import {
+  assignmentLabel,
   canManageInbox,
   inboxError,
   inboxLabel,
+  inboxStatusCode,
   isPortfolioStaff,
   listKey,
   portfolioInboxKey,
@@ -37,6 +39,7 @@ import {
   ticketPriorities,
   ticketStatuses,
   TICKET_LIMIT,
+  workspaceWebUrl,
 } from './components/portfolioInboxModel';
 import type {
   InboxProperties,
@@ -44,6 +47,7 @@ import type {
   Ticket,
   TicketDetail,
   TicketPriority,
+  TicketStaff,
   TicketStatus,
   Workspace,
   WorkspaceAccess,
@@ -55,21 +59,6 @@ type ViewMode = 'inbox' | 'create' | 'detail';
 type TicketFilter = 'all' | TicketStatus;
 const PORTFOLIO_PATH = '/portfolio';
 const UUID = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i;
-
-function getWebPortfolioUrl() {
-  const configured = process.env.EXPO_PUBLIC_WEB_URL;
-  if (configured) {
-    try {
-      const base = new URL(configured);
-      if (base.protocol === 'https:' && !base.username && !base.password) {
-        return new URL(PORTFOLIO_PATH, base.origin).toString();
-      }
-    } catch {
-      // Fall back to the canonical website if no valid web origin is set.
-    }
-  }
-  return 'https://www.mintenance.co.uk' + PORTFOLIO_PATH;
-}
 
 export function PortfolioInboxScreen({ navigation, route }: Props) {
   const { user } = useAuth();
@@ -173,7 +162,12 @@ function PortfolioInbox({
   };
   const onWebSettings = () => {
     setWebError(false);
-    void Linking.openURL(getWebPortfolioUrl()).catch(() => setWebError(true));
+    const url = workspaceWebUrl(
+      PORTFOLIO_PATH +
+        (workspace ? '?orgId=' + encodeURIComponent(workspace.id) : '')
+    );
+    if (!url) return setWebError(true);
+    void Linking.openURL(url).catch(() => setWebError(true));
   };
 
   useEffect(() => {
@@ -348,7 +342,7 @@ function PortfolioInbox({
           </>
         )}
         {webError && (
-          <InboxError message='Could not open the website. Sign in at mintenance.co.uk and open Portfolio.' />
+          <InboxError message='Could not open the website. Sign in on the web and open Portfolio.' />
         )}
       </ScrollView>
     </KeyboardAvoidingView>
@@ -500,6 +494,9 @@ function WorkspaceInbox({
   const [mode, setMode] = useState<ViewMode>(entryTicket ? 'detail' : 'inbox');
   const [ticketId, setTicketId] = useState(entryTicket ?? '');
   const [filter, setFilter] = useState<TicketFilter>('all');
+  const [assignmentFilter, setAssignmentFilter] = useState<
+    'all' | 'mine' | 'unassigned'
+  >('all');
   const canManage = canManageInbox(workspace.role);
   const key = listKey(userId, workspace.id);
 
@@ -515,20 +512,24 @@ function WorkspaceInbox({
   }, [mode, resetScroll, ticketId]);
 
   const ticketList = useQuery({
-    queryKey: [...key, filter],
+    queryKey: [...key, filter, assignmentFilter],
     enabled: mode === 'inbox',
     queryFn: ({ signal }) =>
       mobileApiClient
-        .get<{ tickets: Ticket[] }>(
+        .get<{ tickets: Ticket[]; staff?: TicketStaff[]; orgId?: string }>(
           '/api/portfolio/tickets?orgId=' +
             encodeURIComponent(workspace.id) +
             '&limit=' +
             TICKET_LIMIT +
-            (filter !== 'all' ? '&status=' + filter : ''),
+            (filter !== 'all' ? '&status=' + filter : '') +
+            (assignmentFilter !== 'all' ? '&assignee=' + assignmentFilter : ''),
           { signal }
         )
         .then((result) => {
-          if (result.tickets.some((ticket) => ticket.org_id !== workspace.id))
+          if (
+            (result.orgId && result.orgId !== workspace.id) ||
+            result.tickets.some((ticket) => ticket.org_id !== workspace.id)
+          )
             throw new Error('Invalid workspace response');
           return result;
         }),
@@ -589,6 +590,27 @@ function WorkspaceInbox({
           />
         ))}
       </View>
+      {canManage && (
+        <>
+          <Text style={styles.text}>Filter by assignee</Text>
+          <View style={styles.buttons}>
+            {(['all', 'mine', 'unassigned'] as const).map((value) => (
+              <InboxButton
+                key={value}
+                label={
+                  value === 'all'
+                    ? 'All assignments'
+                    : value === 'mine'
+                      ? 'Assigned to me'
+                      : 'Unassigned'
+                }
+                selected={assignmentFilter === value}
+                onPress={() => setAssignmentFilter(value)}
+              />
+            ))}
+          </View>
+        </>
+      )}
       {ticketList.isError ? (
         <InboxError
           message={inboxError(ticketList.error, 'Could not load tickets.')}
@@ -598,9 +620,11 @@ function WorkspaceInbox({
         <InboxLoading message='Loading tickets' />
       ) : ticketList.data.tickets.length === 0 ? (
         <Text accessibilityLiveRegion='polite' style={styles.muted}>
-          {filter === 'all'
-            ? 'No internal tickets in this workspace yet.'
-            : 'No internal tickets match this status.'}
+          {assignmentFilter !== 'all'
+            ? 'No tickets match these filters.'
+            : filter === 'all'
+              ? 'No internal tickets in this workspace yet.'
+              : 'No internal tickets match this status.'}
         </Text>
       ) : (
         <>
@@ -619,6 +643,12 @@ function WorkspaceInbox({
                 {inboxLabel(ticket.status)} · {inboxLabel(ticket.priority)}{' '}
                 priority
               </Text>
+              {canManage && (
+                <Text style={styles.text}>
+                  Assignee:{' '}
+                  {assignmentLabel(ticketList.data.staff, ticket.assigned_to)}
+                </Text>
+              )}
               <Text numberOfLines={2} style={styles.muted}>
                 {ticket.description}
               </Text>
@@ -626,8 +656,8 @@ function WorkspaceInbox({
           ))}
           {ticketList.data.tickets.length === TICKET_LIMIT && (
             <Text style={styles.muted}>
-              Showing the newest {TICKET_LIMIT} matching tickets. Use a status
-              filter to narrow this list.
+              Showing the newest {TICKET_LIMIT} matching tickets. Use filters to
+              narrow this list.
             </Text>
           )}
         </>
@@ -873,6 +903,12 @@ function TicketScreen({
   });
   const sourceAssessmentId = detail.data?.assessmentSource?.id;
   const sourcePropertyId = detail.data?.ticket.property_id;
+  const reportPath = detail.data?.sourceReportUrl;
+  const reportUrl =
+    reportPath && /^\/maintenance\/reports\/[a-f0-9-]{36}$/i.test(reportPath)
+      ? workspaceWebUrl(reportPath)
+      : null;
+  const [reportError, setReportError] = useState(false);
   return (
     <View style={styles.panel}>
       <InboxButton label='Back to tickets' onPress={onBack} back />
@@ -894,6 +930,20 @@ function TicketScreen({
             {inboxLabel(detail.data.ticket.category)}
           </Text>
           <Text style={styles.text}>{detail.data.ticket.description}</Text>
+          {reportUrl && canManageInbox(workspace.role) && (
+            <InboxButton
+              label='Open tenant report on the website'
+              onPress={() => {
+                setReportError(false);
+                void Linking.openURL(reportUrl).catch(() =>
+                  setReportError(true)
+                );
+              }}
+            />
+          )}
+          {reportError && (
+            <InboxError message='Could not open the tenant report.' />
+          )}
           {sourceAssessmentId &&
             sourcePropertyId &&
             UUID.test(sourceAssessmentId) &&
@@ -911,6 +961,7 @@ function TicketScreen({
                 userId={userId}
                 workspace={workspace}
                 ticket={detail.data.ticket}
+                staff={detail.data.staff ?? []}
               />
               <PortfolioWorkOrderPanel
                 key={ticketId}
@@ -951,25 +1002,67 @@ function TicketEditor({
   userId,
   workspace,
   ticket,
+  staff,
 }: {
   userId: string;
   workspace: Workspace;
   ticket: Ticket;
+  staff: TicketStaff[];
 }) {
   const client = useQueryClient();
   const [status, setStatus] = useState<TicketStatus>();
   const [priority, setPriority] = useState<TicketPriority>();
+  const [assignment, setAssignment] = useState<{
+    assignedTo: string | null;
+    expectedAssignedTo: string | null;
+  }>();
+  const [conflict, setConflict] = useState(false);
+  const [choosing, setChoosing] = useState(false);
+  const current = ticket.assigned_to ?? null;
+  const selected = assignment ? assignment.assignedTo : current;
+  const stale =
+    conflict ||
+    (assignment &&
+      (assignment.expectedAssignedTo !== current ||
+        (selected && !staff.some((person) => person.id === selected))));
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
   const running = useRef(false);
   const change = {
+    ...assignment,
     ...(status && status !== ticket.status ? { status } : {}),
     ...(priority && priority !== ticket.priority ? { priority } : {}),
     ...(note.trim() ? { resolutionNote: note.trim() } : {}),
   };
-  const valid = Object.keys(change).length > 0;
+  const valid = !stale && Object.keys(change).length > 0;
+  const choose = (target: string | null) => {
+    setAssignment(
+      target === current
+        ? undefined
+        : { assignedTo: target, expectedAssignedTo: current }
+    );
+    setChoosing(false);
+    setMessage('');
+  };
+  const reload = async () => {
+    setBusy(true);
+    setError('');
+    try {
+      await client.refetchQueries(
+        { queryKey: ticketDetailKey(userId, workspace.id, ticket.id) },
+        { throwOnError: true }
+      );
+      setAssignment(undefined);
+      setChoosing(false);
+      setConflict(false);
+    } catch {
+      setError('Could not reload the ticket.');
+    } finally {
+      setBusy(false);
+    }
+  };
   const submit = async () => {
     if (!valid || running.current || !canManageInbox(workspace.role)) return;
     running.current = true;
@@ -981,11 +1074,19 @@ function TicketEditor({
         '/api/portfolio/tickets/' + encodeURIComponent(ticket.id),
         change
       );
+      if (
+        result.ticket.id !== ticket.id ||
+        result.ticket.org_id !== workspace.id ||
+        (assignment && result.ticket.assigned_to !== assignment.assignedTo)
+      )
+        throw new Error('Unconfirmed ticket change');
       const detailKey = ticketDetailKey(userId, workspace.id, ticket.id);
       client.setQueryData<TicketDetail>(detailKey, (current) =>
         current ? { ...current, ticket: result.ticket } : undefined
       );
       setStatus(undefined);
+      setAssignment(undefined);
+      setChoosing(false);
       setPriority(undefined);
       setNote('');
       setMessage('Ticket updated.');
@@ -994,6 +1095,10 @@ function TicketEditor({
         queryKey: listKey(userId, workspace.id),
       });
     } catch (failure) {
+      if (inboxStatusCode(failure) === 409) {
+        setConflict(true);
+        return;
+      }
       setError(
         inboxError(
           failure,
@@ -1007,6 +1112,60 @@ function TicketEditor({
   };
   return (
     <>
+      <Text style={styles.text}>
+        Assignee: {assignmentLabel(staff, current)}
+      </Text>
+      {stale ? (
+        <>
+          <Text accessibilityRole='alert' style={styles.error}>
+            Assignment changed. Reload this ticket before saving.
+          </Text>
+          <InboxButton
+            label='Reload assignment'
+            disabled={busy}
+            onPress={() => void reload()}
+          />
+        </>
+      ) : (
+        staff.length > 0 && (
+          <>
+            {assignment && (
+              <Text style={styles.muted}>
+                After saving: {assignmentLabel(staff, selected)}
+              </Text>
+            )}
+            <InboxButton
+              label={choosing ? 'Hide team' : 'Choose assignee'}
+              onPress={() => setChoosing(!choosing)}
+              disabled={busy}
+            />
+            {choosing && (
+              <View style={styles.buttons}>
+                <InboxButton
+                  label='Unassigned'
+                  selected={!selected}
+                  disabled={busy}
+                  onPress={() => choose(null)}
+                />
+                {staff.map((member) => (
+                  <InboxButton
+                    key={member.id}
+                    label={
+                      member.name +
+                      (member.id === userId ? ' (you)' : '') +
+                      ' · ' +
+                      inboxLabel(member.role)
+                    }
+                    selected={selected === member.id}
+                    disabled={busy}
+                    onPress={() => choose(member.id)}
+                  />
+                ))}
+              </View>
+            )}
+          </>
+        )
+      )}
       <Text style={styles.text}>Status</Text>
       <View style={styles.buttons}>
         {ticketStatuses.map((value) => (

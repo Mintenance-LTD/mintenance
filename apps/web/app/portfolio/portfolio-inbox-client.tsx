@@ -5,14 +5,10 @@ import Link from 'next/link';
 import { getCsrfHeaders } from '@/lib/csrf-client';
 import { ArrowLeft, Inbox, Plus, RotateCw } from 'lucide-react';
 import { PortfolioWorkOrder } from './portfolio-work-order';
+import type { TicketStaff } from '@/lib/services/portfolio/ticket-staff';
 
 type TicketStatus =
-  | 'open'
-  | 'triaged'
-  | 'in_progress'
-  | 'blocked'
-  | 'resolved'
-  | 'closed';
+  'open' | 'triaged' | 'in_progress' | 'blocked' | 'resolved' | 'closed';
 type TicketPriority = 'low' | 'medium' | 'high' | 'urgent';
 
 interface PortfolioInboxClientProps {
@@ -70,6 +66,8 @@ interface TicketUpdate {
 
 interface TicketDetailResponse {
   ticket: TicketSummary;
+  staff?: TicketStaff[];
+  sourceReportUrl?: string | null;
   updates: TicketUpdate[];
   assessmentSource?: { id: string; href: string };
 }
@@ -83,6 +81,11 @@ const STATUS_OPTIONS: TicketStatus[] = [
   'closed',
 ];
 const PRIORITY_OPTIONS: TicketPriority[] = ['low', 'medium', 'high', 'urgent'];
+
+function assignmentLabel(staff: TicketStaff[], id: string | null) {
+  if (!id) return 'Unassigned';
+  return staff.find((member) => member.id === id)?.name ?? 'Needs reassignment';
+}
 
 const toLabel = (value: string) =>
   value.replace(/_/g, ' ').replace(/\b\w/g, (match) => match.toUpperCase());
@@ -114,6 +117,11 @@ function PortfolioInbox({
   const [ticketsLoading, setTicketsLoading] = useState(false);
   const [ticketsError, setTicketsError] = useState<string | null>(null);
   const [statusFilter, setStatusFilter] = useState<'all' | TicketStatus>('all');
+  const [assigneeFilter, setAssigneeFilter] = useState('all');
+  const [staff, setStaff] = useState<TicketStaff[]>([]);
+  const [detailStaff, setDetailStaff] = useState<TicketStaff[]>([]);
+  const [assignedTo, setAssignedTo] = useState('');
+  const [sourceReportUrl, setSourceReportUrl] = useState<string | null>(null);
 
   const [properties, setProperties] = useState<PortfolioProperty[]>([]);
   const [propertiesLoading, setPropertiesLoading] = useState(false);
@@ -202,6 +210,7 @@ function PortfolioInbox({
       if (statusFilter !== 'all') {
         params.set('status', statusFilter);
       }
+      if (assigneeFilter !== 'all') params.set('assignee', assigneeFilter);
 
       const response = await fetch(
         `/api/portfolio/tickets?${params.toString()}`,
@@ -217,23 +226,32 @@ function PortfolioInbox({
       }
 
       const ticketItems = (data?.tickets || []) as TicketSummary[];
+      if (ticketItems.some((ticket) => ticket.org_id !== workspaceId))
+        throw new Error('These tickets do not belong to this workspace.');
+      setStaff(data.staff ?? []);
       setTickets(ticketItems);
 
       setSelectedTicketId((current) =>
-        (current && current === initialTicketId) ||
+        (current &&
+          current === initialTicketId &&
+          statusFilter === 'all' &&
+          assigneeFilter === 'all') ||
         ticketItems.some((ticket) => ticket.id === current)
           ? current
           : ticketItems[0]?.id || null
       );
     } catch (error) {
       if (request !== pendingRequests.current.tickets) return;
+      setTickets([]);
+      setStaff([]);
+      setSelectedTicketId(null);
       setTicketsError(
         error instanceof Error ? error.message : 'Failed to load tickets'
       );
     } finally {
       if (request === pendingRequests.current.tickets) setTicketsLoading(false);
     }
-  }, [statusFilter, workspaceId, initialTicketId]);
+  }, [statusFilter, assigneeFilter, workspaceId, initialTicketId]);
 
   const loadProperties = useCallback(async () => {
     const request = ++pendingRequests.current.properties;
@@ -286,9 +304,19 @@ function PortfolioInbox({
           );
         }
 
-        if (data.ticket.org_id !== workspaceId)
+        if (data.ticket.org_id !== workspaceId || data.ticket.id !== ticketId)
           throw new Error('Task not found in this workspace');
         setSelectedTicket(data.ticket);
+        setAssignedTo(data.ticket.assigned_to ?? '');
+        setDetailStaff(data.staff ?? []);
+        setSourceReportUrl(
+          data.sourceReportUrl &&
+            /^\/maintenance\/reports\/[0-9a-f-]{36}$/i.test(
+              data.sourceReportUrl
+            )
+            ? data.sourceReportUrl
+            : null
+        );
         setAssessmentSource(data.assessmentSource);
         setTicketUpdates(data.updates || []);
         setUpdateStatus(data.ticket.status);
@@ -342,7 +370,13 @@ function PortfolioInbox({
   }, [selectedTicketId, access?.allowed, loadTicketDetail]);
 
   const submitTicketUpdate = async () => {
-    if (!canManage || !selectedTicketId || !selectedTicket) return;
+    if (
+      !canManage ||
+      !selectedTicket ||
+      selectedTicket.id !== selectedTicketId ||
+      updatingTicket
+    )
+      return;
     const detailRevision = pendingRequests.current.detail;
     setUpdatingTicket(true);
     setTicketError(null);
@@ -352,6 +386,10 @@ function PortfolioInbox({
       if (updateStatus !== selectedTicket.status) payload.status = updateStatus;
       if (updatePriority !== selectedTicket.priority)
         payload.priority = updatePriority;
+      if (assignedTo !== (selectedTicket.assigned_to ?? '')) {
+        payload.assignedTo = assignedTo || null;
+        payload.expectedAssignedTo = selectedTicket.assigned_to ?? null;
+      }
       if (resolutionNote.trim().length > 0)
         payload.resolutionNote = resolutionNote.trim();
 
@@ -538,6 +576,35 @@ function PortfolioInbox({
               </select>
             </label>
 
+            {canManage && (
+              <label className='mb-3 block text-xs text-gray-600'>
+                Assignee filter
+                <select
+                  value={assigneeFilter}
+                  onChange={(event) => setAssigneeFilter(event.target.value)}
+                  disabled={updatingTicket}
+                  className='mt-1 block min-h-11 w-full min-w-0 rounded-lg border border-slate-300 px-3 py-2 text-base focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/25 sm:text-sm'
+                >
+                  <option value='all'>All assignments</option>
+                  <option value='mine'>Assigned to me</option>
+                  <option value='unassigned'>Unassigned</option>
+                  {staff
+                    .filter((person) => person.id !== user.id)
+                    .map((person) => (
+                      <option key={person.id} value={person.id}>
+                        {person.name}
+                      </option>
+                    ))}
+                  {!['all', 'mine', 'unassigned'].includes(assigneeFilter) &&
+                    !staff.some((person) => person.id === assigneeFilter) && (
+                      <option value={assigneeFilter} disabled>
+                        Unavailable teammate
+                      </option>
+                    )}
+                </select>
+              </label>
+            )}
+
             {ticketsLoading ? (
               <p className='text-sm text-gray-600'>Loading tickets...</p>
             ) : ticketsError ? (
@@ -550,13 +617,13 @@ function PortfolioInbox({
                   className='mb-3 text-teal-800'
                 />
                 <p className='text-sm font-semibold text-slate-900'>
-                  {statusFilter === 'all'
+                  {statusFilter === 'all' && assigneeFilter === 'all'
                     ? 'No maintenance tickets yet'
                     : 'No tickets match this filter'}
                 </p>
                 <p className='mt-1 text-sm leading-5'>
-                  {statusFilter !== 'all'
-                    ? 'Choose another status or show all tickets.'
+                  {statusFilter !== 'all' || assigneeFilter !== 'all'
+                    ? 'Try another status or assignee.'
                     : canManage
                       ? 'Create a ticket to record a repair against a property.'
                       : 'Tickets will appear here when your team logs a repair.'}
@@ -586,6 +653,9 @@ function PortfolioInbox({
                       {toLabel(ticket.status)}
                     </p>
                     <p className='mt-1 text-xs text-gray-500'>
+                      {assignmentLabel(staff, ticket.assigned_to)}
+                    </p>
+                    <p className='mt-1 text-xs text-gray-500'>
                       {new Date(ticket.created_at).toLocaleString()}
                     </p>
                   </button>
@@ -606,7 +676,18 @@ function PortfolioInbox({
             {ticketLoading ? (
               <p className='text-sm text-gray-600'>Loading ticket detail...</p>
             ) : ticketError ? (
-              <p className='text-sm text-red-700'>{ticketError}</p>
+              <div role='alert' className='text-sm text-red-700'>
+                <p>{ticketError}</p>
+                {selectedTicketId && (
+                  <button
+                    type='button'
+                    className='min-h-11 font-semibold text-teal-800 underline'
+                    onClick={() => void loadTicketDetail(selectedTicketId)}
+                  >
+                    Reload ticket
+                  </button>
+                )}
+              </div>
             ) : !selectedTicket ? (
               <p className='text-sm text-gray-600'>
                 Select a ticket to view details.
@@ -628,6 +709,14 @@ function PortfolioInbox({
                       Open source assessment
                     </Link>
                   )}
+                  {sourceReportUrl && (
+                    <Link
+                      className='mt-2 block text-sm text-teal-800 underline'
+                      href={sourceReportUrl}
+                    >
+                      Open tenant report
+                    </Link>
+                  )}
                   <div className='mt-3 flex flex-wrap gap-2 text-xs text-gray-600'>
                     <span className='rounded bg-gray-100 px-2 py-1'>
                       Status: {toLabel(selectedTicket.status)}
@@ -637,6 +726,10 @@ function PortfolioInbox({
                     </span>
                     <span className='rounded bg-gray-100 px-2 py-1'>
                       Category: {toLabel(selectedTicket.category)}
+                    </span>
+                    <span className='rounded bg-teal-50 px-2 py-1 text-teal-900'>
+                      Assignee:{' '}
+                      {assignmentLabel(detailStaff, selectedTicket.assigned_to)}
                     </span>
                   </div>
                 </div>
@@ -676,6 +769,35 @@ function PortfolioInbox({
                     </select>
                   </label>
                 </div>
+
+                {canManage && detailStaff.length > 0 && (
+                  <label className='block text-sm text-gray-700'>
+                    Assign to
+                    <select
+                      value={assignedTo}
+                      disabled={updatingTicket}
+                      onChange={(event) => setAssignedTo(event.target.value)}
+                      className='mt-1 block min-h-11 w-full min-w-0 rounded-lg border border-slate-300 px-3 py-2 text-base focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/25 sm:text-sm'
+                    >
+                      <option value=''>Unassigned</option>
+                      {selectedTicket.assigned_to &&
+                        !detailStaff.some(
+                          (person) => person.id === selectedTicket.assigned_to
+                        ) && (
+                          <option disabled value={selectedTicket.assigned_to}>
+                            Needs reassignment
+                          </option>
+                        )}
+                      {detailStaff.map((person) => (
+                        <option key={person.id} value={person.id}>
+                          {person.name}
+                          {person.id === user.id ? ' (you)' : ''} ·{' '}
+                          {toLabel(person.role)}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
 
                 <label className='block text-sm text-gray-700'>
                   Resolution note (optional)

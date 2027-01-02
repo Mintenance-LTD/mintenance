@@ -1,5 +1,6 @@
 import React from 'react';
 import { fireEvent, render, waitFor } from '@testing-library/react-native';
+import { Linking } from 'react-native';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { PortfolioInboxScreen } from '../PortfolioInboxScreen';
 
@@ -125,6 +126,131 @@ it('loads and opens a real ticket, then updates status and a private note', asyn
   expect(
     mockGet.mock.calls.some(([url]) => url.startsWith('/api/portfolio/queue'))
   ).toBe(false);
+});
+
+const staff = [
+  { id: user, name: 'River Test', role: 'owner' },
+  { id: 'manager', name: 'Alex Taylor', role: 'manager' },
+];
+function assignmentFixture(initial: string | null, conflict = false) {
+  let assigned_to = initial;
+  const repair = () => ({ ...ticket, assigned_to });
+  mockGet.mockImplementation(async (path: string) => {
+    if (path === '/api/portfolio/access') return { allowed: true };
+    if (path === '/api/portfolio/workspace')
+      return {
+        workspaces: [{ ...workspace, role: 'owner' }],
+        unlinkedProperties: [],
+        canSetUp: false,
+      };
+    if (path.startsWith('/api/portfolio/tickets?'))
+      return { orgId: org, tickets: [repair()], staff };
+    if (path === '/api/portfolio/tickets/' + ticket.id)
+      return {
+        ticket: repair(),
+        staff,
+        updates: [],
+        sourceReportUrl: '/maintenance/reports/' + assessmentId,
+      };
+    if (path === workOrderPath) return { workOrder: null };
+    throw new Error('Unexpected request');
+  });
+  mockPatch.mockImplementation(
+    async (_path: string, body: { assignedTo: string | null }) => {
+      if (conflict) {
+        assigned_to = 'manager';
+        throw Object.assign(new Error('Conflict'), { statusCode: 409 });
+      }
+      assigned_to = body.assignedTo;
+      return { ticket: repair() };
+    }
+  );
+}
+
+it.each([
+  [null, 'Alex Taylor · Manager', 'manager', 'Alex Taylor'],
+  ['manager', 'Unassigned', null, 'Unassigned'],
+  ['inactive', 'River Test (you) · Owner', user, 'River Test'],
+] as const)(
+  'saves an explicit assignment from %s with a precondition',
+  async (from, option, to, name) => {
+    assignmentFixture(from);
+    const view = show({ orgId: org, ticketId: ticket.id });
+    fireEvent.press(await view.findByText('Choose assignee'));
+    fireEvent.press(view.getByText(option));
+    expect(mockPatch).not.toHaveBeenCalled();
+    fireEvent.press(view.getByText('Save ticket changes'));
+    await view.findByText('Ticket updated.');
+    expect(mockPatch).toHaveBeenCalledWith(
+      '/api/portfolio/tickets/' + ticket.id,
+      { assignedTo: to, expectedAssignedTo: from }
+    );
+    expect(view.getByText('Assignee: ' + name)).toBeTruthy();
+    fireEvent.press(view.getByText('Back to tickets'));
+    await view.findByText('Assignee: ' + name);
+  }
+);
+
+it('combines status and assignee filters in scoped server requests', async () => {
+  assignmentFixture('manager');
+  const view = show();
+  await view.findByText('Assignee: Alex Taylor');
+  fireEvent.press(view.getByText('Assigned to me'));
+  await waitFor(() =>
+    expect(
+      mockGet.mock.calls.some(([path]) => path.endsWith('&assignee=mine'))
+    ).toBe(true)
+  );
+  fireEvent.press(view.getByText('Closed'));
+  fireEvent.press(view.getByText('Unassigned'));
+  await waitFor(() =>
+    expect(
+      mockGet.mock.calls.some(
+        ([path]) =>
+          path ===
+          '/api/portfolio/tickets?orgId=' +
+            org +
+            '&limit=50&status=closed&assignee=unassigned'
+      )
+    ).toBe(true)
+  );
+});
+
+it('blocks repeat writes on conflict and reloads the actual assignment', async () => {
+  assignmentFixture(null, true);
+  const view = show({ orgId: org, ticketId: ticket.id });
+  fireEvent.press(await view.findByText('Choose assignee'));
+  fireEvent.press(view.getByText('River Test (you) · Owner'));
+  fireEvent.press(view.getByText('Save ticket changes'));
+  await view.findByText(/Assignment changed/);
+  fireEvent.press(view.getByText('Save ticket changes'));
+  expect(mockPatch).toHaveBeenCalledTimes(1);
+  fireEvent.press(view.getByText('Reload assignment'));
+  await view.findByText('Assignee: Alex Taylor');
+  expect(mockPatch).toHaveBeenCalledTimes(1);
+});
+
+it('opens only the configured site for the selected workspace and authorised tenant report', async () => {
+  const original = process.env.EXPO_PUBLIC_WEB_URL;
+  process.env.EXPO_PUBLIC_WEB_URL = 'https://staging.example.invalid';
+  const link = jest.spyOn(Linking, 'openURL').mockResolvedValue(true);
+  try {
+    assignmentFixture(null);
+    const view = show({ orgId: org });
+    fireEvent.press(await view.findByText('Manage teammates on the website'));
+    expect(link).toHaveBeenCalledWith(
+      'https://staging.example.invalid/portfolio?orgId=' + org
+    );
+    fireEvent.press(await view.findByText(ticket.title));
+    fireEvent.press(await view.findByText('Open tenant report on the website'));
+    expect(link).toHaveBeenCalledWith(
+      'https://staging.example.invalid/maintenance/reports/' + assessmentId
+    );
+  } finally {
+    link.mockRestore();
+    if (original === undefined) delete process.env.EXPO_PUBLIC_WEB_URL;
+    else process.env.EXPO_PUBLIC_WEB_URL = original;
+  }
 });
 
 it('creates a scoped internal ticket using an actual workspace property', async () => {

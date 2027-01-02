@@ -41,12 +41,27 @@ export type Ticket = {
   category: string;
   priority: TicketPriority;
   status: TicketStatus;
+  assigned_to: string | null;
   sla_due_at: string | null;
   created_at: string;
 };
 
+export type TicketStaff = { id: string; name: string; role: string };
+
+export function assignmentLabel(
+  staff: TicketStaff[] | undefined,
+  id: string | null
+) {
+  if (!id) return 'Unassigned';
+  return (
+    staff?.find((person) => person.id === id)?.name ?? 'Needs reassignment'
+  );
+}
+
 export type TicketDetail = {
   ticket: Ticket;
+  staff?: TicketStaff[];
+  sourceReportUrl?: string | null;
   assessmentSource?: { id: string; href: string } | null;
   updates: {
     id: string;
@@ -83,6 +98,35 @@ export function isPortfolioStaff(role: string) {
 
 export function canManageInbox(role: string) {
   return ['owner', 'manager', 'maintenance_coordinator'].includes(role);
+}
+
+// Keep workspace links on the configured site. Preview builds must never
+// fall through to a production account or expose identifiers in a redirect.
+export function workspaceWebUrl(path: string) {
+  const production = process.env.EXPO_PUBLIC_ENVIRONMENT === 'production';
+  const configured =
+    process.env.EXPO_PUBLIC_WEB_URL ||
+    (production ? 'https://www.mintenance.co.uk' : undefined);
+  if (
+    !configured ||
+    !/^\/(agency|portfolio|maintenance\/reports)(?:[?/]|$)/.test(path)
+  )
+    return null;
+  try {
+    const base = new URL(configured);
+    if (
+      base.protocol !== 'https:' ||
+      !base.hostname ||
+      base.username ||
+      base.password
+    )
+      return null;
+    if (!production && /(^|\.)mintenance\.co\.uk\.?$/i.test(base.hostname))
+      return null;
+    return 'https://' + base.host + path;
+  } catch {
+    return null;
+  }
 }
 
 export const inboxLabel = (value: string) =>

@@ -1,5 +1,6 @@
 'use client';
 
+import Image from 'next/image';
 import React, { useEffect, useRef, useState } from 'react';
 import { ReportExtras } from '@/app/maintenance/reports/ReportExtras';
 import {
@@ -20,6 +21,40 @@ interface PropertyInfo {
   property_name: string;
   address: string;
   emergencyPhone?: string;
+  agency?: {
+    displayName: string;
+    accentColour: string;
+    logoBase64: string | null;
+  };
+}
+
+function AgencyIdentity({ brand }: { brand: PropertyInfo['agency'] }) {
+  if (!brand) return null;
+  return (
+    <div
+      className='mb-6 flex min-w-0 items-center gap-4 rounded-xl border border-l-4 border-slate-200 bg-white px-4 py-3'
+      style={{ borderLeftColor: brand.accentColour }}
+    >
+      {brand.logoBase64 && (
+        <Image
+          unoptimized
+          src={'data:image/jpeg;base64,' + brand.logoBase64}
+          alt=''
+          width={100}
+          height={50}
+          className='h-12 w-20 shrink-0 object-contain'
+        />
+      )}
+      <div className='min-w-0'>
+        <span className='text-xs font-medium text-slate-600'>
+          Property team
+        </span>
+        <p className='break-words font-semibold text-slate-950'>
+          {brand.displayName}
+        </p>
+      </div>
+    </div>
+  );
 }
 
 function PropertyEmergencyContact({ phone }: { phone?: string }) {
@@ -124,6 +159,7 @@ export function TenantReportForm({ token }: { token: string }) {
         if (active) {
           setProperty({
             ...data.property,
+            agency: data.agency,
             emergencyPhone:
               typeof data.emergency_phone === 'string' &&
               /^\+?[0-9]{7,15}$/.test(data.emergency_phone)
@@ -266,6 +302,7 @@ export function TenantReportForm({ token }: { token: string }) {
   if (state === 'success')
     return (
       <section className={card + ' mx-auto max-w-2xl'}>
+        <AgencyIdentity brand={property?.agency} />
         <CheckCircle2
           aria-hidden='true'
           className='mb-4 h-10 w-10 text-emerald-700'
@@ -387,6 +424,7 @@ export function TenantReportForm({ token }: { token: string }) {
 
   return (
     <div>
+      <AgencyIdentity brand={property?.agency} />
       <div className='mb-7'>
         <p className='mb-2 text-sm font-semibold uppercase tracking-widest text-emerald-800'>
           Tenant reporting

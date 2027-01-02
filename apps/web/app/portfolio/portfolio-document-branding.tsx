@@ -9,6 +9,7 @@ interface Branding {
   displayName: string;
   accentColour: string;
   logoDataUrl: string | null;
+  tenantPortalEnabled?: boolean;
 }
 
 const hexColour = /^#[0-9a-f]{6}$/i;
@@ -142,6 +143,7 @@ function BrandingEditor({ workspaceId }: { workspaceId: string }) {
           displayName,
           accentColour: values.accentColour,
           logoDataUrl: newLogo,
+          tenantPortalEnabled: values.tenantPortalEnabled === true,
         }),
       });
       if (!result.ok) {
@@ -154,7 +156,9 @@ function BrandingEditor({ workspaceId }: { workspaceId: string }) {
       }
       setValues((await result.json()) as Branding);
       setNewLogo(undefined);
-      setNotice('Branding saved for new inspections.');
+      setNotice(
+        'Branding saved for new inspections and tenant reporting preferences.'
+      );
     } catch (e) {
       setError(
         e instanceof Error ? e.message : 'Could not save branding settings.'
@@ -202,6 +206,23 @@ function BrandingEditor({ workspaceId }: { workspaceId: string }) {
                   setValues({ ...values, displayName: e.target.value })
                 }
               />
+            </label>
+            <label className='flex items-start gap-3 rounded-xl bg-teal-50 p-4 text-sm leading-6 text-teal-950'>
+              <input
+                type='checkbox'
+                className='mt-1 h-5 w-5 shrink-0 accent-teal-800'
+                checked={values.tenantPortalEnabled === true}
+                onChange={(e) =>
+                  setValues({
+                    ...values,
+                    tenantPortalEnabled: e.target.checked,
+                  })
+                }
+              />
+              <span>
+                Show the agency name, colour and logo to anyone with a current
+                tenant reporting link for this workspace.
+              </span>
             </label>
             <label className='block text-sm font-medium text-slate-900'>
               Accent colour (hex)

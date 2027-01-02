@@ -21,6 +21,13 @@ vi.mock('@/lib/api/supabaseServer', () => ({
 vi.mock('@/lib/middleware/subscription-check', () => ({
   requirePortfolioModeSubscription: async () => null,
 }));
+vi.mock('@/lib/services/portfolio/ticket-staff', () => ({
+  listTicketStaff: async () => [],
+  isTicketStaffRole: (role: string) => role === 'manager',
+}));
+vi.mock('@/lib/reports/agency-ticket', () => ({
+  getTenantReportLink: async () => null,
+}));
 vi.mock('@/lib/services/property-team/PropertyTeamService', () => ({
   PropertyTeamService: {
     getRole: async () => (mock.canReadSource ? 'manager' : null),
